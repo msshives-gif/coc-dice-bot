@@ -23,14 +23,34 @@ import re
 import sqlite3
 import json
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence
 from engine import launch
-from engine.game import resolve
+from engine.game import Game, Texts, resolve
 from engine.text import limits, neutral
 
 
-def _load_texts(game=None):
-    game = game or launch.current()
+class _Texts(NamedTuple):
+    names: dict[str, str]
+    catalogue: dict[str, tuple]
+    defaults: Mapping[str, Any]
+    languages: tuple[str, ...]
+    name_params: set[str]
+    source: Texts
+    default: str
+
+
+def _load_texts(game: Game) -> _Texts:
+    # Build once on the loop inside each game's startup checks. Concurrent first loads can race.
+    # Keep one description per key. A replacement evicts the previous tables.
+    cached = _Table.by_game.get(game.key)
+    if cached and cached[0] is game:
+        return cached[1]
+    result = _build_texts(game)
+    _Table.by_game[game.key] = game, result
+    return result
+
+
+def _build_texts(game: Game) -> _Texts:
     texts = game.texts
     languages = texts.languages.copy()
     if len(languages) == 2:
@@ -48,7 +68,9 @@ def _load_texts(game=None):
         raise RuntimeError(f"{game.title} declares {len(texts.languages)} languages, so it offers /language, which "
                            "saves each person's choice in the shared schema: add engine/schema to Schema.folders.")
     _check_shared(tuple(texts.languages), entries)
-    return languages, entries, game.resolve_target("texts.defaults", texts.defaults) if texts.defaults else {}
+    defaults = game.resolve_target("texts.defaults", texts.defaults) if texts.defaults else {}
+    columns = tuple(languages)
+    return _Texts(languages, entries, defaults, columns, texts.name_params, texts, columns[0])
 
 
 def _check_shared(columns: tuple[str, ...], entries: Mapping[str, Any]) -> None:
@@ -82,14 +104,79 @@ def _check_shared(columns: tuple[str, ...], entries: Mapping[str, Any]) -> None:
         raise RuntimeError(" ".join(problems))
 
 
-LANG_NAMES, CATALOG, _PARAM_DEFAULTS = _load_texts()
-LANGS = tuple(LANG_NAMES)
-DEFAULT_LANG = LANGS[0]
+class _Table:
+    """An imported table follows the request. Iterators and views belong to the table that returned them."""
+
+    by_game: dict[str, tuple[Game, _Texts]] = {}
+    fixed: _Texts | None = None
+
+    def __init__(self, field: str):
+        self.field = field
+
+    def _value(self):
+        return getattr(_load_texts(launch.current()), self.field)
+
+    def __getattr__(self, name):
+        return getattr(self._value(), name)
+
+    def __getitem__(self, key):
+        return self._value()[key]
+
+    # In universal tests patch the concrete table, or undo inside the same using().
+    # A proxy writes to the game active at teardown.
+    def __setitem__(self, key, value):
+        self._value()[key] = value
+
+    def __delitem__(self, key):
+        del self._value()[key]
+
+    def __contains__(self, key):
+        return key in self._value()
+
+    def __iter__(self):
+        return iter(self._value())
+
+    def __len__(self):
+        return len(self._value())
+
+    def __eq__(self, other):
+        return self._value() == other
+
+    def __or__(self, other):
+        return self._value() | other
+
+    def __ror__(self, other):
+        return other | self._value()
+
+
+def _tables():
+    # A separate launch validates at import and keeps the actual containers
+    # (also inspected by catalogue_same). A request alone fixes no process game.
+    if not launch._universal:
+        tables = _load_texts(launch.current())
+        if launch._game is not None:
+            _Table.fixed = tables
+            return tables.names, tables.catalogue, tables.defaults, tables.languages, tables.name_params
+    return _Table("names"), _Table("catalogue"), _Table("defaults"), _Table("languages"), _Table("name_params")
+
+
+LANG_NAMES, CATALOG, _PARAM_DEFAULTS, LANGS, _SKILL_PARAMS = _tables()
+if _Table.fixed is not None:
+    DEFAULT_LANG = _Table.fixed.default
+
+
+def default_lang() -> str:
+    return LANGS[0]
+
+
+def __getattr__(name: str):
+    if name == "DEFAULT_LANG":
+        return default_lang()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 NamesByLang = Mapping[str, Mapping[str, str]]   # {"en": {key: name}, "zh": {key: name}}
 
-# Parameters whose values are keys in the game’s display names.
-_SKILL_PARAMS = launch.current().texts.name_params
 _KEY_LIKE = re.compile(r"[a-z0-9_]+")
 
 
@@ -97,38 +184,46 @@ def fallback_name(key: str) -> str:
     return key.replace("_", " ").title()
 
 
-def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional[NamesByLang]) -> str:
+def _render_one(code: str, lang: str, params: Mapping[str, Any], context: tuple[_Texts, NamesByLang | None]) -> str:
+    tables, names = context
     if params.get("n") == 1:
-        code = launch.current().texts.singular.get(code, code)
-    params = {**_PARAM_DEFAULTS.get(code, {}), **params}
-    row = CATALOG.get(code)
-    template = row[LANGS.index(lang)] if row and row[LANGS.index(lang)] is not None else neutral.template(code, lang)
-    names_l = (names or {}).get(lang) or {}
-    names_en = (names or {}).get(DEFAULT_LANG) or {}
+        code = tables.source.singular.get(code, code)
+    params = {**tables.defaults.get(code, {}), **params}
+    row = tables.catalogue.get(code)
+    template = row[tables.languages.index(lang)] if row else None
+    if template is None:
+        template = neutral.template(code, lang)
     values = {}
     for k, v in params.items():
         if isinstance(v, Msg):
-            values[k] = _render_one(v.code, lang, v.params, names)
+            values[k] = _render_one(v.code, lang, v.params, context)
         elif isinstance(v, (list, tuple)):
-            values[k] = "\n- ".join(_render_one(m.code, lang, m.params, names) if isinstance(m, Msg) else str(m)
+            values[k] = "\n- ".join(_render_one(m.code, lang, m.params, context) if isinstance(m, Msg) else str(m)
                                     for m in v)
-        elif isinstance(v, dict) and any(key in v for key in launch.current().texts.languages):
-            values[k] = v.get(lang) or next((v[key] for key in launch.current().texts.languages if v.get(key)), "")
-        elif k in _SKILL_PARAMS and isinstance(v, str):
+        elif isinstance(v, dict) and any(key in v for key in tables.source.languages):
+            values[k] = v.get(lang) or next((v[key] for key in tables.source.languages if v.get(key)), "")
+        elif k in tables.name_params and isinstance(v, str):
             # a key is localized; a name already rendered (Lore (UFO)) is shown as it is, never re-cased
-            values[k] = names_l.get(v) or names_en.get(v) or (fallback_name(v) if _KEY_LIKE.fullmatch(v) else v)
+            name = None
+            if names:
+                name = (names.get(lang) or {}).get(v) or (names.get(tables.default) or {}).get(v)
+            values[k] = name or (fallback_name(v) if _KEY_LIKE.fullmatch(v) else v)
         else:
             values[k] = v
     return template.format(**values)
 
 
-def render(code: str, lang: str = DEFAULT_LANG, names: Optional[NamesByLang] = None, **params: Any) -> str:
+def render(code: str, lang: str | None = None, names: Optional[NamesByLang] = None, **params: Any) -> str:
     """Render one catalogue column or the pair side by side."""
-    if lang not in LANGS:
-        lang = DEFAULT_LANG
+    # Both columns and nested messages use the same tables and display names.
+    tables = _Table.fixed or _load_texts(launch.current())
+    context = tables, names
+    if lang is None or lang not in tables.languages:
+        lang = tables.default
     if lang != "both":
-        return _render_one(code, lang, params, names)
-    return both(_render_one(code, LANGS[0], params, names), _render_one(code, LANGS[1], params, names))
+        return _render_one(code, lang, params, context)
+    return both(_render_one(code, tables.languages[0], params, context),
+                _render_one(code, tables.languages[1], params, context))
 
 
 def both(en: str, zh: str) -> str:
@@ -177,7 +272,7 @@ def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None,
     """Fall back to English for long bilingual labels. Shorten a variable field before cutting a suffix."""
     text = render(code, lang, names, **params)
     if len(text) > limit and lang == "both":
-        lang = DEFAULT_LANG
+        lang = default_lang()
         text = render(code, lang, names, **params)
     if len(text) > limit and fit_field:
         value = params[fit_field]
@@ -195,9 +290,11 @@ class Msg(str):
     params: Dict[str, Any]
 
     def __new__(cls, code: str, names: Optional[Mapping[str, str]] = None, **params: Any) -> "Msg":
-        if code not in CATALOG and code not in neutral.ENGLISH and code not in neutral.CAMPAIGN_REFUSALS:
+        tables = _Table.fixed or _load_texts(launch.current())
+        if code not in tables.catalogue and code not in neutral.ENGLISH and code not in neutral.CAMPAIGN_REFUSALS:
             raise KeyError(code)
-        obj = super().__new__(cls, _render_one(code, DEFAULT_LANG, params, {DEFAULT_LANG: names or {}}))
+        lang = tables.default
+        obj = super().__new__(cls, _render_one(code, lang, params, (tables, {lang: names or {}})))
         obj.code = code
         obj.params = params
         return obj

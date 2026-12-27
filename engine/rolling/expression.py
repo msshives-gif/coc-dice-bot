@@ -7,7 +7,7 @@ from typing import List, Mapping, Tuple
 
 from engine import launch
 from engine.game import resolve
-from engine.text.i18n import DEFAULT_LANG, Msg, render
+from engine.text.i18n import Msg, default_lang, render
 from engine.rolling import dice
 
 MAX_TERMS = 10                 # a technical guard, as dice.MAX_DICE_COUNT is
@@ -134,7 +134,7 @@ def roll(terms: List[Term], named: Mapping[str, NamedTerm], lang: str) -> Tuple[
         elif t.kind == "number":
             out.append(RolledTerm(t, str(t.value), t.sign * t.value))
         else:
-            label = render(named[t.word].label, DEFAULT_LANG if lang == "both" else lang)
+            label = render(named[t.word].label, default_lang() if lang == "both" else lang)
             s, count, sides, number = values[t.word]
             if count:
                 rolled = dice.roll_dice(count, sides)

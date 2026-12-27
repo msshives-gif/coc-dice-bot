@@ -35,7 +35,7 @@ from cocbot.ui.experience_text import sheet_fields
 from cocbot.ui.keeper_text import campaign_sheet_note, sheet_conditions, skill_cap_msg
 from cocbot.ui.sheet_text import build_sheet_text, selection_summary, status_badge
 from engine.table import contracts
-from engine.text.i18n import DEFAULT_LANG, Msg, decode_msgs, label, localize, localized_names, render
+from engine.text.i18n import Msg, decode_msgs, default_lang, label, localize, localized_names, render
 
 # (page key, label key, emoji), in tab order. The keys are stored in posted controls: never rename them.
 TABS = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
@@ -231,7 +231,7 @@ def story_page(conn, inv: Investigator, page: str, lang: str) -> contracts.Page:
 
 def sheet_view(tx, character, page, viewer, place) -> contracts.Page:
     """The page a viewer may see (engine/table/contracts.py::Viewing): the owner's, or a Keeper's read-only one."""
-    lang = viewer.lang or DEFAULT_LANG
+    lang = viewer.lang or default_lang()
     page = page if page in PAGES else "sheet"
     if getattr(viewer, "access", contracts.EDIT) == contracts.VIEW:
         if page == "sheet":

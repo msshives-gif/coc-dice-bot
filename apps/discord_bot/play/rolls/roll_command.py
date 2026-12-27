@@ -9,7 +9,7 @@ from cocbot.campaigns.checks import refuse_hidden_roll, roller_investigator
 from engine.storage.channel_links import in_thread
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
-from engine.text.i18n import DEFAULT_LANG, render
+from engine.text.i18n import default_lang, render
 from engine.rolling import expression
 
 
@@ -55,4 +55,4 @@ def register_roll(bot) -> None:
             if not in_thread():
                 raise
             # An expression has no stored roll or game effect.
-            await replies.private(interaction, replies.error_text(exc, DEFAULT_LANG, bot.db_path))
+            await replies.private(interaction, replies.error_text(exc, default_lang(), bot.db_path))

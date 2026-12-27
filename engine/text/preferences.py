@@ -5,9 +5,24 @@ import sqlite3
 from typing import Optional
 
 from engine import launch
-from engine.text.i18n import DEFAULT_LANG, LANGS
+from engine.text.i18n import LANGS, default_lang
 
-_AVAILABLE = launch.current().uses_journal
+# Checking the schema resolves filesystem paths. Do that once per installation.
+_AVAILABLE = {}
+
+
+def _available() -> bool:
+    game = launch.current()
+    cached = _AVAILABLE.get(game.key)
+    if cached and cached[0] is game:
+        return cached[1]
+    available = game.uses_journal
+    _AVAILABLE[game.key] = game, available
+    return available
+
+
+if not launch._universal:
+    _available()
 
 
 def language_from_locale(locale: Optional[object]) -> str:
@@ -18,11 +33,11 @@ def language_from_locale(locale: Optional[object]) -> str:
         for prefix, lang in texts.locale_prefixes.items():
             if value.startswith(prefix):
                 return lang
-    return DEFAULT_LANG
+    return default_lang()
 
 
 def get_language(conn: sqlite3.Connection, user_id: object, locale: Optional[object] = None) -> str:
-    if not _AVAILABLE:
+    if not _available():
         return language_from_locale(locale)
     row = conn.execute("SELECT language FROM user_preferences WHERE user_id=?", (str(user_id),)).fetchone()
     if row and row[0] in LANGS:
@@ -31,13 +46,13 @@ def get_language(conn: sqlite3.Connection, user_id: object, locale: Optional[obj
 
 
 def has_language(conn: sqlite3.Connection, user_id: object) -> bool:
-    if not _AVAILABLE:
+    if not _available():
         return False
     return conn.execute("SELECT 1 FROM user_preferences WHERE user_id=?", (str(user_id),)).fetchone() is not None
 
 
 def set_language(conn: sqlite3.Connection, user_id: object, language: str) -> str:
-    if not _AVAILABLE:
+    if not _available():
         raise ValueError("Language preferences require the shared schema")
     language = str(language).lower()
     if language not in LANGS:

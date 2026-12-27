@@ -17,7 +17,7 @@ from engine.storage.requests import current
 from engine.storage.connection import PathLike, get_conn
 from engine.table import audience
 from engine import launch
-from engine.text.i18n import DEFAULT_LANG, Msg, localized_names, localize, render
+from engine.text.i18n import Msg, default_lang, localized_names, localize, render
 from engine.text.preferences import get_language, language_from_locale
 from engine.text.variant_text import readable_variants
 from engine.text import refusals
@@ -47,7 +47,7 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
     names = None
     if isinstance(payload, Msg):
         payload = readable_variants(payload)
-        if lang == DEFAULT_LANG:
+        if lang == default_lang():
             # Msg already contains the default spelling supplied by the rules.
             return f"⚠️ {payload}"
         if db_path is not None and launch.current().texts.names:
@@ -72,7 +72,7 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
         if rec.control or getattr(interaction, "type", None) in _CONTROLS:
             await settle(interaction, "on_error", db_path)
         return
-    lang = DEFAULT_LANG
+    lang = default_lang()
     if isinstance(err, CharacterError):
         try:
             lang = presser_language(db_path, interaction)

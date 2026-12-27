@@ -13,7 +13,7 @@ from cocbot.characters import sheet_values
 from cocbot.db import repo_investigators
 from cocbot.db.repo_skill_defs import skill_names
 from engine.table import contracts
-from engine.text.i18n import DEFAULT_LANG, render
+from engine.text.i18n import default_lang, render
 
 SHEET_LIST = "weapons"   # the list the weapons page opens
 SPLIT = "-.,()（）、/"      # also separate words when searching, as cocbot.weapon_list.search folds them
@@ -48,7 +48,7 @@ def unoffered(weapons, modern: bool, ruleset: Optional[str], lang: str) -> dict:
 
 
 def _lang(viewer) -> str:
-    return viewer.lang or DEFAULT_LANG
+    return viewer.lang or default_lang()
 
 
 def pick_list(tx, key, character, viewer):

@@ -2,11 +2,15 @@
 import asyncio
 import os
 import pickle
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from unittest import TestCase
+
+EMPTY = {}
 
 
 def _run(case):
@@ -25,6 +29,52 @@ def test_offer_then_choose():
 
 def test_first_read_takes_offer():
     _run("promote")
+
+
+def _texts(first, second):
+    from engine import launch
+    from engine.text import i18n, neutral, preferences
+    from engine.text.i18n import CATALOG, LANGS, render
+    from moshbot.game import GAME as third
+
+    wording = {}
+    for game in (first, second, third):
+        expected = i18n._build_texts(game).catalogue
+        with launch.using(game):
+            assert CATALOG == expected, game.key
+            if game is not third:
+                wording[game.key] = render("help_wounds")
+                assert wording[game.key] == expected["help_wounds"][0], game.key
+    assert wording[first.key] != wording[second.key]
+
+    with launch.using(first):
+        assert preferences.language_from_locale("zh-CN") == "zh"
+    with launch.using(second):
+        assert preferences.language_from_locale("zh-CN") == "en"
+
+    # A replacement keeps the key, but its default language and schema can differ.
+    standalone = replace(second, schema=replace(second.schema, folders=()),
+                         texts=replace(second.texts, languages={"zh": "中文"}))
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE user_preferences(user_id TEXT PRIMARY KEY, language TEXT, updated_at TEXT)")
+        with launch.using(second):
+            preferences.set_language(db, "player", "en")
+        with launch.using(standalone):
+            assert preferences.get_language(db, "player") == i18n.DEFAULT_LANG == "zh"
+            assert render("browse_search") == i18n.Msg("browse_search") == neutral.CHINESE["browse_search"]
+            with TestCase().assertRaises(ValueError):
+                preferences.set_language(db, "player", "zh")
+        with launch.using(second):
+            assert preferences.has_language(db, "player")
+            assert db.execute("SELECT language FROM user_preferences").fetchone() == ("en",)
+
+    empty = replace(second.texts, languages={}, entries="__main__:EMPTY", replaces={})
+    with TestCase().assertRaises(IndexError):
+        i18n._load_texts(replace(second, texts=empty))
+    with launch.using(first):
+        assert LANGS[:2] == ("en", "zh") and render("browse_search") == neutral.ENGLISH["browse_search"]
+    with TestCase().assertRaises(launch.NoGame):
+        render("browse_search")
 
 
 async def _requests():
@@ -47,6 +97,7 @@ async def _requests():
     with raises(RuntimeError):
         launch.choose(second)
 
+    _texts(first, second)
     with launch.using(first):
         from engine.config import GAME
         assert GAME.key == "coc"

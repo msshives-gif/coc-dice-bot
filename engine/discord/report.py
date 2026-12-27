@@ -24,7 +24,7 @@ from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table.contracts import Filed, Ticket
 from engine.text import limits
-from engine.text.i18n import DEFAULT_LANG, render
+from engine.text.i18n import default_lang, render
 from engine.text.preferences import get_language, language_from_locale
 
 TEXT_LIMIT = 1000
@@ -67,7 +67,7 @@ def _with_link(reply: str, ticket: Ticket, filed: Filed, filename: str | None = 
     if not base:
         return reply
     lang, text = ticket.language, ticket.text
-    language = DEFAULT_LANG if lang == "both" else lang  # one form and one copy of the text in bilingual mode
+    language = default_lang() if lang == "both" else lang  # one form and one copy of the text in bilingual mode
 
     def message(length):
         excerpt = text[:length] + ("…" if length < len(text) else "")
