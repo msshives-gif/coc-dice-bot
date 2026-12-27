@@ -22,13 +22,14 @@ UI = ("apps.im_bot.", "engine.discord.")                 # where controls are bu
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
 HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
-           "target": "sheet", "patient": "sheet", "row": "affliction", "card": "sheet", "request": "question"}
+           "target": "sheet", "patient": "sheet", "row": "affliction", "card": "sheet", "request": "question", "task": "task"}
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
 # Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
 # way, or one shown and not listed here. tests/test_proof.py checks that every reason the game's code gives a question
 # is in one of them.
 QUESTIONS = (
+    "extended/gm//extended/False/", "extended/extended//extended/False/",
     "roll/answer/superiority/superiority/False/channel", "roll/answer_p/superiority/superiority/False/private",
     "roll/answer/effect_1/effects/False/channel", "roll/answer_p/effect_1/effects/False/private",
     "roll/start_test//effects/False/channel", "sheet/recover//heal/False/change:",
@@ -49,7 +50,7 @@ QUESTIONS = (
 )
 TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
           "campaign": ("campaign_records", "campaign_id"), "question": ("question_records", "question_id"),
-          "affliction": ("im_afflictions", "affliction_id"),
+          "affliction": ("im_afflictions", "affliction_id"), "task": ("im_tasks", "task_id"),
           "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
 facts = facts_im
 Balances = balances_im.Balances
@@ -150,7 +151,7 @@ def randomness(r):
 def suggestion(ids, option, choice):
     label, value = choice.name, choice.value
     group = {"sheet": "sheet", "contest": "contest", "critical": "critical", "weapon": "weapon", "target": "sheet",
-             "card": "sheet", "campaign": "campaign"}.get(option)
+             "card": "sheet", "campaign": "campaign", "task": "task"}.get(option)
     if group and str(value).isdecimal():
         label = re.sub(r"\(#(\d+)\)$", lambda m: f"(#⟨{ids.get(group, m[1])}⟩)", label)
         label = re.sub(r"^#(\d+) ·", lambda m: f"#⟨{ids.get(group, m[1])}⟩ ·", label)

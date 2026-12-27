@@ -4,7 +4,7 @@ import time
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from apps.im_bot import corruption, standing
+from apps.im_bot import corruption, extended, standing
 from apps.im_bot.campaigns import show_request
 from apps.im_bot.combatants import _access, _managed, combatant_commands, manage_magazine, show_magazine
 from engine.errors import CharacterError
@@ -183,15 +183,23 @@ def register(bot):
         return await sheets.show(interaction, sheet)
 
     @bot.tree.command(name="test", description=render("npc_test_hint"))
-    @app_commands.describe(opposed="Open a contest in this channel.")
+    @app_commands.describe(opposed="Open a contest in this channel.", task=render("ext_task"))
+    @app_commands.autocomplete(task=extended.tasks)
     @test_options
     async def test(interaction, subject: str, sheet: PositiveID = None, value: RollValue = None, kind: str = None,
-                   difficulty: str = data.default, modifier: Modifier = 0, advantage: SourceCount = 0, disadvantage: SourceCount = 0,
+                   difficulty: str = None, modifier: Modifier = 0, advantage: SourceCount = 0, disadvantage: SourceCount = 0,
                    added: Levels = 0, buy: SourceCount = 0, buy_extra: SourceCount = 0, choose: app_commands.Range[int, 1, 100] = None,
-                   no_spend: bool = False, opposed: bool = False, influence: str = None):
+                   no_spend: bool = False, opposed: bool = False, influence: str = None, task: PositiveID = None):
+        attempt = {}
+        if task is not None:
+            if value is not None:
+                return await replies.private(interaction, render("ext_public"))
+            attempt["task"] = extended.turn(interaction, task)
+        elif difficulty is None:
+            difficulty = data.default
         await _test(interaction, subject, sheet, value, "open" if opposed else None, kind=kind,
                     difficulty=difficulty, modifier=modifier, advantage=advantage, disadvantage=disadvantage,
-                    added=added, buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend, influence=influence)
+                    added=added, buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend, influence=influence, **attempt)
 
     @bot.tree.command(name="answer", description="Answer an open contest here with your own test settings.")
     @app_commands.describe(contest="Open contest number shown on the invitation.")
@@ -619,6 +627,7 @@ TOPICS = (
     Topic("reminders", "help_reminders", (Page("help_reminders_text", params=help_situation.reminders, lines="reminders"),)),
     _topic("corruption", "help_corr", "help_corr_text"),
     _topic("superiority", "sup_help", "sup_guide"),
+    _topic("extended", "help_extended", "help_extended_text"),
 )
 
 

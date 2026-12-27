@@ -4,6 +4,7 @@ from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
 from imbot.catalogue_corruption import CORRUPTION
 from imbot.catalogue_effects import EFFECTS
+from imbot.catalogue_extended import EXTENDED
 from imbot.catalogue_experience import EXPERIENCE, XP_GUIDE, XP_MORE
 from imbot.catalogue_patrons import PATRONS
 from imbot.catalogue_influence import INFLUENCE
@@ -687,5 +688,6 @@ ENGLISH.update(ATTACKS)
 ENGLISH.update(TALENTS)
 ENGLISH.update(CORRUPTION)
 ENGLISH.update(EFFECTS)
+ENGLISH.update(EXTENDED)
 
 ENTRIES = {key: (text,) for key, text in ENGLISH.items()}

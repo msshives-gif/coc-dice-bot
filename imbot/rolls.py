@@ -11,6 +11,7 @@ from engine.text.post_text import escape_markdown
 from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
 from imbot import care, cast, corruption, corruption_changes, effects, influence, standing, superiority
 from imbot.content import content
+from imbot import extended
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
 from imbot.payments import confirm, pay, plan, price
@@ -98,6 +99,12 @@ def start_test(call, subject, options, contest, replaces):
         name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (call.character,)).fetchone()
         return Outcome("refused", Msg("attack_defeated", name=escape_markdown(name)))
     profile = call.rules.values
+    task = None
+    if "task" in options:
+        options = dict(options)
+        task = extended.attempt(call, options, contest)
+        if isinstance(task, Outcome):
+            return task
     concealed = options.get("concealed", False)
     if concealed:
         options = {k: v for k, v in options.items() if k != "concealed"}
@@ -211,6 +218,8 @@ def start_test(call, subject, options, contest, replaces):
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
     _record(call, test, data, payments, ids, choice)
+    if task:
+        extended.attach(call, task, test)
     if track:
         return corruption_changes.started(call, track, test)
     if "due" in data:

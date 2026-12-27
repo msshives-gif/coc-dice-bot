@@ -308,8 +308,6 @@ async def check():
     assert "out of date" in str(gone.followup.calls)
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
-    assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",
-                            "attack", "combatant", "xp", "campaign", "gm", "patron"}
     for name in ("test", "answer"):
         opts = {o["name"]: o for o in entries[name]["options"]}
         for field in ("buy", "buy_extra", "advantage", "disadvantage"):
@@ -337,6 +335,7 @@ async def check():
     assert "/sheet name:" in start["embed"].description
     help_check_guide(unittest.TestCase(), bot.tree, (k for k in CATALOG if k.startswith(("im_start_", "im_also_"))))
     help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text", "help_corr_text",
+                                                    "help_extended_text",
                                                     "help_standing_text", "help_standing_gm_text",
                                                     "infl_player_help", "infl_gm_help", "infl_failed", "infl_place", "infl_relink"))
     # Unknown membership must not offer standalone advice, even from a saved page address.

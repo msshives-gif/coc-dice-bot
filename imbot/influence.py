@@ -28,7 +28,8 @@ def eligible(tx, test):
     if not test or not test.campaign or not test.character or test.visibility != "public":
         return False
     original = test.history[0].record
-    if "attack" in original or "answer" in original or original.get("inputs", {}).get("kind") != "ordinary":
+    if ("attack" in original or "answer" in original or original.get("inputs", {}).get("kind") != "ordinary"
+            or results.closed(tx, test.id)):
         return False
     link = linked_channel(tx, test.channel)
     return link and link[0] == test.campaign and tx.execute("""
@@ -61,30 +62,44 @@ class Request:
 COLUMNS = "test_id,attempt,version,campaign_id,character_id,asker,status,reason"
 
 
+def request(tx, row):
+    ask = Request(*row)
+    if ask.status == "waiting" and results.closed(tx, ask.number):
+        return replace(ask, status="closed")
+    return ask
+
+
 def latest(tx, number):
     row = tx.execute(f"SELECT {COLUMNS} FROM im_influence_requests WHERE test_id=? ORDER BY attempt DESC LIMIT 1",
                      (number,)).fetchone()
-    return Request(*row) if row else None
+    return request(tx, row) if row else None
+
+
+def shared(tx, number, version):
+    """Only a public answer for this exact reading can enter another public calculation."""
+    row = tx.execute("SELECT answer FROM im_influence_requests WHERE test_id=? AND version=? "
+                     "AND status='revealed'", (number, version)).fetchone()
+    return json.loads(row[0]) if row else None
 
 
 def owner_lines(tx, character):
     entries = []
     for row in tx.execute(f"SELECT {COLUMNS},(SELECT max(version) FROM test_versions WHERE test_id=i.test_id) "
                           "FROM im_influence_requests i WHERE character_id=? ORDER BY rowid", (character,)):
-        ask = Request(*row[:-1])
+        ask = request(tx, row[:-1])
         line = ask.line()
         if ask.earlier(row[-1]):
             if ask.status in ("private", "declined", "revealed"):
                 line += " · " + render("infl_earlier_short")
             else:
-                line = render("infl_earlier")
+                line = render("infl_closed" if results.closed(tx, ask.number) else "infl_earlier")
         title = render("infl_item", number=ask.number, version=ask.version, attempt=ask.attempt)
         entries.append((title, render("infl_record", number=ask.number, version=ask.version, line=line)))
     return entries
 
 
 def queue(tx, campaign):
-    return [Request(*row) for row in tx.execute(
+    return [request(tx, row) for row in tx.execute(
         f"SELECT {COLUMNS} FROM im_influence_requests WHERE campaign_id=? "
         "ORDER BY status='waiting' DESC,rowid DESC", (campaign,))]
 
@@ -101,15 +116,13 @@ def post(tx, test):
         return render("standing_restored")
     ask = latest(tx, test.id)
     if ask and ask.earlier(test.version):
-        return render("infl_earlier")
+        return render("infl_old" if results.closed(tx, test.id) else "infl_earlier")
     if ask and ask.version == test.version:
         if ask.status == "waiting":
             return render("infl_asking", name=_character(test))
         clause = "\n" + render("infl_contest") if test.contest else ""
         if ask.status == "revealed":
-            row = tx.execute("SELECT answer FROM im_influence_requests WHERE test_id=? AND attempt=? "
-                             "AND status='revealed'", (test.id, ask.attempt)).fetchone()
-            return render("infl_shared", result=description(json.loads(row[0]))) + clause
+            return render("infl_shared", result=description(shared(tx, test.id, test.version))) + clause
         if ask.status == "private":
             return render("infl_weighed") + clause
         if ask.status in ("declined", "released", "changed"):
@@ -126,6 +139,7 @@ def player(conn, actor, channel, number, version, attempt, *, withdraw=False):
         except results.Unreadable:
             raise InvalidState(Msg("infl_expired")) from None
         require(test.channel == channel and test.roller == actor and test.visibility == "public", "owner")
+        require(not results.closed(tx, number), "closed")
         ask = latest(tx, number)
         require(test.version == version, "changed")
         if ask and ask.version == version:
@@ -227,7 +241,7 @@ def review(tx, actor, channel, number, attempt, *, selected=None):
     row = tx.execute(f"SELECT {COLUMNS} FROM im_influence_requests WHERE test_id=? AND attempt=?",
                      (number, attempt)).fetchone()
     require(row, "expired")
-    ask = Request(*row)
+    ask = request(tx, row)
     check_gm(tx, actor, ask.campaign)
     test = results.recorded_test(tx, number)
     require(test.channel == channel, "place")

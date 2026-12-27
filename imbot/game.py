@@ -18,7 +18,8 @@ GAME = Game(
     load_content="imbot.content:load_content",
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
                        "apps.im_bot.commands:condition_commands", "apps.im_bot.commands:combatant_commands",
-                       "apps.im_bot.commands:xp_commands", "apps.im_bot.campaigns:Campaign", "apps.im_bot.campaigns:GM"),
+                       "apps.im_bot.commands:xp_commands", "apps.im_bot.campaigns:Campaign", "apps.im_bot.campaigns:GM",
+                       "apps.im_bot.extended:commands"),
                       ("apps.im_bot.commands:register", "apps.im_bot.patrons:register"),
                       quick_answer=True, cast_actions=True, dead_press="apps.im_bot.campaigns:dead_press",
                       after_ready=("apps.im_bot.campaigns:recover_requests",),
@@ -27,7 +28,7 @@ GAME = Game(
                       roll_controls="apps.im_bot.care:roll_controls",
                       post_controls="apps.im_bot.influence:controls",
                       campaign_screen="apps.im_bot.campaigns:CampaignScreen",
-                      decisions=("engine.discord.campaign_confirmations:decision_kinds",
+                      decisions=("apps.im_bot.extended:campaign_decisions",
                                  "apps.im_bot.campaigns:talent_decisions")),
     texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",

@@ -24,7 +24,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from apps.im_bot import corruption, influence, patrons, standing
+from apps.im_bot import corruption, extended, influence, patrons, standing
 from imbot.catalogue_standing import STANDING
 from imbot import cast, combatants, superiority, talent_requests, xp_sheet
 from imbot.campaigns import review
@@ -128,7 +128,7 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                            target="A channel, thread or forum on this server. Omit to use this place.")
     async def channel(self, interaction, link: bool = True, campaign: str = None,
                       target: app_commands.Transform[object, LinkTarget] = None):
-        await campaign_commands.channel(self, interaction, link, campaign, target)
+        await extended.channel(self, interaction, link, campaign, target)
 
     @announcer.command(name="rename", description="Rename a campaign as primary GM.")
     @app_commands.describe(name="New campaign name.", campaign=CAMPAIGN)

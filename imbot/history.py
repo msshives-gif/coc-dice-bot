@@ -12,6 +12,7 @@ from engine.text.post_text import escape_markdown
 
 from imbot import attack_records, attack_text, care, combatants, corruption, effects, influence, standing, superiority, talents
 from imbot.changes import payment_text
+from imbot.extended import roll_line
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
 
@@ -265,6 +266,8 @@ def _side(tx, test, result, full, viewer, place):
             lines.append(render("roll_"+kind, result=render("remark_"+d.combat_word)))
     if i.no_spend:
         lines.append(render("roll_locked"))
+    if task := roll_line(tx, test.id, test.version, d.final):
+        lines.append(task)
     paid = [payment_text(json.loads(row[0])) for row in tx.execute(
         "SELECT pays FROM events WHERE paid_test_id=? ORDER BY event_id", (test.id,))]
     if full and len(test.history) > 1:

@@ -314,7 +314,8 @@ populated installation is taped: `tests/im_table.py`'s plain installation is
 not (see the report's list of what the tape does not hold).
 
 Each allocated table numbers its rows from its own four-digit start (1001, 1501,
-2001, …, 500 rows each). A number shown anywhere, in a post, a label, a History
+2001, …). Tasks use the last range so older numbers stay stable. Keep the
+shifted task numbers under five digits. A number shown anywhere, in a post, a label, a History
 line or a receipt, names one stored row, and the reader finds its handle by
 looking the number up. A number in two groups stops the reader. Numbers below
 1001 are never rows. A stored post id the scenario never posted stops the

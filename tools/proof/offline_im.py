@@ -185,7 +185,10 @@ def number_ranges(db):
     no stored number is short enough to be mistaken for a count. renumber.py moves the starts, keeping the widths."""
     tables = [name for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name")
               if "AUTOINCREMENT" in (sql or "").upper()]
-    if FIRST - 1 + RANGE * len(tables) + 450 > 9999:     # renumber.py's shift (game_im.shift) stays within four digits
+    # Use the last range for tasks, keeping earlier starts stable. The shift is
+    # within each range, not an additional range after the final table.
+    tables.sort(key=lambda name: name == "im_tasks")
+    if FIRST + RANGE * (len(tables) - 1) + 450 > 9999:
         raise ValueError("too many allocated tables for four-digit ranges")
     for i, name in enumerate(tables):
         if db.execute(f'SELECT 1 FROM "{name}" LIMIT 1').fetchone():

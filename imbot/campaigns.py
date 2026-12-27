@@ -12,7 +12,7 @@ from engine.table.records import Rules
 from engine.table.roster import CampaignRoster
 from engine.text import refusals
 from engine.text.i18n import Msg, render
-from imbot import attack_records, cast, combatants, superiority, talent_requests
+from imbot import attack_records, cast, combatants, extended, superiority, talent_requests
 from imbot.subjects import finished_sheets, rules_in_force
 
 
@@ -221,6 +221,9 @@ def event_scope(tx, request):
         ids = tuple(n for n, in tx.execute(
             "SELECT character_id FROM campaign_cast WHERE campaign_id=? AND status='active' "
             "AND (? IS NULL OR user_id=?) ORDER BY character_id", (cid, target, target)))
+        if kind == "campaign.end" and (tasks := extended.active(tx, cid)):
+            permits = tuple(EventPermit("extended", task.character) for task in tasks)
+            return EventScope("anyone", permits, characters=ids, question=data["question"], record_campaign=True)
     else:
         return None
     return EventScope("anyone", (), characters=ids, question=data["question"])

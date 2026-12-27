@@ -10,6 +10,9 @@ else:
 readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
+    "im_tasks": ("task", "task_id character_id campaign_id channel opener name subject difficulty modifier "
+                          "needed total attempts maximum pace state post"),
+    "im_attempts": ("attempt", "test_id task_id event_id contribution running goal outcome"),
     "im_superiority": ("superiority", "campaign_id revision actor created_at action phase total"),
     "im_standing_seed": ("standing_seed", "character_id unresolved"),
     "im_standing": ("standing", "standing_id character_id faction contact rating temporary"),
@@ -49,7 +52,7 @@ SCHEMA = journal_facts.SCHEMA | {
 }
 LINKS = journal_facts.LINKS | {"standing_id": "standing", "critical_id": "critical", "condition_id": "condition", "specialisation_id": "spec",
                                "weapon_id": "weapon", "armour_id": "armour", "gear_id": "gear", "talent_id": "talent",
-                               "parent_id": "talent", "affliction_id": "affliction"}
+                               "parent_id": "talent", "affliction_id": "affliction", "task_id": "task"}
 SCHEMA_FOLDERS = ("imbot/schema", "engine/schema")
 journal_facts.RENAMES.update({("im_armour", "armour"): "rating"})   # beside armour_id, the row's own handle
 
@@ -59,9 +62,9 @@ def schema(db):
 
 
 SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear", "talent", "standing",
-         "campaign", "question", "affliction")
+         "campaign", "question", "affliction", "task")
 SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear", "talent", "standing", "affliction")
-NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|campaign:|request:|card:|row:|@)(\d{4,})")
+NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|campaign:|request:|card:|row:|task:|@)(\d{4,})")
 CODE = re.compile(r"c:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*:\S+|(?:test|contest):\d+:\d+:[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{16}")
 # Keys inside an attack's records and lines whose numbers name rows (imbot/attack_changes.py): the target, the tests
 # its settling line names, the record a line is about, and the kind of answer, "m" with the weapon's row.
@@ -74,7 +77,7 @@ KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"), 
          ("im_specialisations", "specialisation_id", "spec"), ("im_weapons", "weapon_id", "weapon"),
          ("im_armour", "armour_id", "armour"), ("im_gear", "gear_id", "gear"),
          ("im_talents", "talent_id", "talent"), ("im_standing", "standing_id", "standing"),
-         ("im_afflictions", "affliction_id", "affliction"))
+         ("im_afflictions", "affliction_id", "affliction"), ("im_tasks", "task_id", "task"))
 
 
 class Handles(journal_facts.Handles):
@@ -126,11 +129,13 @@ class Handles(journal_facts.Handles):
         return f"{kind[1]}⟨{first}⟩" + (f"s⟨{shield}⟩" if shield else "")
 
     JSON_LINKS = journal_facts.Handles.JSON_LINKS | {
-        "patient": "sheet", "wound": "critical",
+        "patient": "sheet", "wound": "critical", "task": "task",
         "campaign": "campaign", "cid": "campaign", "question": "question", "characters": "sheet",
         "request_event": "event", "close_question": "question", "target_campaign": "campaign", "seat": "event"}
 
     def nested(self, obj, key="", table=""):
+        if key == "task" and isinstance(obj, list):
+            return [self.get("task", obj[0]), obj[1]]
         if key == "weapon" and type(obj) is int:
             return self.find(obj, ("weapon",)) or obj
         if key == "ref" and isinstance(obj, list) and len(obj) == 3 and obj[0] in ("condition", "critical"):

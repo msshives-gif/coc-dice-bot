@@ -18,6 +18,7 @@ INFLUENCE = {
     "infl_withdrawn": "The request was withdrawn.",
     "infl_released": "The request closed when the character stopped playing in this campaign.",
     "infl_changed": "This reading has changed. Only a request on the new reading can be answered.",
+    "infl_closed": "This roll is settled. No further patron request or decision is possible.",
     "infl_private": "The GM answered privately.",
     "infl_declined": "The patron’s help does not apply to this test.",
     "infl_revealed": "The GM shared the adjusted result.",

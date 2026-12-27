@@ -56,6 +56,60 @@ or revoke an assistant's role. Assistants can manage players and requests. Only 
 primary GM can manage links, use `/gm rename` or confirm `/gm end`. Ending archives
 the campaign, releases its cast, closes requests and invitations and removes its links.
 
+### Extended tests
+
+Use an extended test for work that takes several attempts (core pp. 190–191).
+
+1. In a linked channel a GM or assistant uses `/extended open` with the lead
+   character’s sheet, a public name, subject and SL goal. Pick a difficulty
+   and optional target modifier. The GM sets the pace and can set a public
+   attempt limit with **maximum**. Leave a secret deadline off the post.
+   Outside campaigns, a player can record agreed terms on their own finished
+   sheet in an unlinked channel. This creates a solo task.
+2. In that same place, use `/test` with **task**, your sheet and the agreed
+   subject. Leave difficulty blank to use the task default, or enter the
+   difficulty agreed for this roll. Its post shows the choice. The task
+   modifier still adds to yours.
+   The GM can allow different skills across attempts or contributors.
+   Each participating cast member rolls once in the attempt. A helper
+   rolls separately instead of giving the lead Advantage.
+3. Check the pending contribution on each roll. Use the normal controls
+   for conditions, Fate and, in combat, Superiority. Review the rolls in
+   `/rolls`. Once everyone is ready, the GM or solo owner checks
+   `/extended list` for the lead sheet and uses `/extended count` once.
+   Before counting, use **Exclude roll** in `/extended edit` with the
+   roll number to discard a mistaken contribution. Fate stays spent.
+   Count accepts all waiting results together. A pass adds at least one SL.
+   A miss costs at least one. A Critical or Fumble has no extra effect
+   on this arithmetic (pp. 187–191, 196, 213, 220). We read simultaneous
+   work on p. 191 as one attempt. Add everyone's contributions before
+   checking for a negative total, regardless of roll order.
+4. The task completes at or above its goal. A negative total fails it,
+   as does using the final attempt below the goal. Open a fresh task
+   for a retry. Before the task ends, the GM or solo owner can use
+   `/extended edit` to replace the running total, goal or attempt limit
+   (zero removes the limit), close or cancel. A change to a number that
+   would end the task asks for **Confirm** and lists any rolls at risk.
+   Changes are signed. Ending a task discards any uncounted rolls and
+   keeps payments. The journal keeps counted readings fixed.
+
+For patron Influence (pp. 192–193), settle or withdraw a pending request
+before counting. A shared adjustment counts only for the reading the GM
+shared. A private decision keeps the original SL in the public tally.
+The GM gets the roll number privately and handles any correction by hand.
+Consider that effect before counting a roll that might end the task.
+Settled rolls take no more patron requests.
+
+The task post names what remains by hand. The GM tracks time and hidden
+deadlines, approves subjects and settles opposition and special consequences.
+Secret GM rolls stay separate because the tally could reveal a result.
+If a lead leaves or is removed, a current GM can still list, close or
+cancel the task in its original channel. Unlinking lists open tasks
+privately for the GM. Relink the same campaign to resume. Ending the
+campaign closes its tasks and discards waiting rolls. Copying a sheet
+leaves that play history behind. Deleting the lead removes the tracker.
+Recorded tests remain.
+
 ### The campaign patron
 
 In a linked place, `/patron action:create` opens one shared post. Everyone in

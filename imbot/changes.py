@@ -14,7 +14,8 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
-from imbot import card_profiles, cast, corruption, corruption_changes, creation, creation_changes, standing_changes, standing_data, superiority
+from imbot import extended, superiority
+from imbot import card_profiles, cast, corruption, corruption_changes, creation, creation_changes, standing_changes, standing_data
 from imbot.payments import other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
@@ -374,6 +375,8 @@ def _gm_change(call, change):
     if call.authority not in audience.gm_roles() or change.fields:
         return Outcome("refused", Msg("cast_gm"))
     operation = change.data["operation"]
+    if operation == "extended":
+        return extended.change(call, change.data)
     if operation == "superiority":
         return superiority.change(call, change.data)
     if operation == "standing_mission":
@@ -448,6 +451,8 @@ def make_change(call, change):
         return creation_changes.make(call, change, apply_move)
     if why := creation.busy(call.tx, call.character):
         return Outcome("refused", why)
+    if change.kind == "extended" and not change.fields:
+        return extended.change(call, change.data)
     if (change.kind in ("xp_award", "xp_manual", "refund") and not change.fields
             or change.kind == "take" and change.data.get("section") == xp_sheet.SECTION
             or change.kind == "edit" and change.data.get("form") in (xp_sheet.FORM, xp_sheet.TALENT_FORM)):
@@ -567,10 +572,7 @@ def payment_text(pays):
 
 
 def tell(tx, result, viewer, place):
-    """History lines. For the channel, only what the table sees, the same from a command or a button:
-    wounds, Critical Wounds, conditions and Fumbles whole; of gear, reloads, table rolls and the load's
-    conditions; of an edit, the load's conditions. Fate, sheets and the rest of an edit are the presser's.
-    """
+    """Keep Fate and sheet details private when projecting events into the channel."""
     if isinstance(result, Outcome) and result.status == "refused":
         return (result.why,) if isinstance(result.why, Msg) else ()
     if place == "private" and isinstance(result, Outcome) and isinstance(result.detail, Msg):
@@ -595,7 +597,7 @@ def tell(tx, result, viewer, place):
         if public and kind in wound_changes.EVENTS and not combatants.may_see_numbers(tx, owner, viewer, place):
             output.extend(attack_text.public_event(tx, kind, owner, json.loads(raw)))
             continue
-        if role in audience.gm_roles() and (kind in cast.EVENTS.values() or kind in cast.DECISIONS):
+        if kind == "extended" or role in audience.gm_roles() and (kind in cast.EVENTS.values() or kind in cast.DECISIONS):
             if public and kind == "card":  # sent separately to the linked place
                 continue
             name = tx.execute("SELECT name FROM characters WHERE character_id=?", (owner,)).fetchone()

@@ -17,7 +17,7 @@ from imbot import influence
 
 
 # Command operation -> the one event its existing writer records per sheet.
-EVENTS = {"standing": "standing", "standing_mission": "standing_mission",
+EVENTS = {"extended": "extended", "standing": "standing", "standing_mission": "standing_mission",
           "xp_award": "xp_award", "refund": "xp_refund", "session": "session",
           "damage": "damage", "critical": "critical", "treat": "treated", "heal": "heal",
           "condition": "condition", "uncondition": "condition", "fumble": "fumble", "corruption": "corruption"}
@@ -86,6 +86,13 @@ def scope(tx, request):
         if (link and link[0] != cid) or (not link and data.get("linked")):
             _refuse("cast_place")
     operation = data.get("operation")
+    if operation == "extended" and data.get("op") in ("close", "cancel"):
+        # A former lead is no longer in the cast. Only the original task can be closed.
+        if not tx.execute("SELECT 1 FROM im_tasks WHERE task_id=? AND campaign_id=? AND character_id=? AND channel=?",
+                          (data.get("task"), cid, action.character, request.channel)).fetchone():
+            _refuse("ext_missing")
+        return contracts.EventScope("anyone", (contracts.EventPermit("extended", action.character),),
+                                    may=audience.GM, record_campaign=True)
     if operation == "superiority" and action.character is None:
         return contracts.EventScope("anyone", (), may=audience.GM, record_campaign=True)
     all_sheets = operation in ("xp_award", "session", "standing_mission") and action.character is None
@@ -157,6 +164,8 @@ def notice(tx, event, *, public=False):
     from imbot import wound_text  # wound_text uses the sheet's labels
     character, name, actor, when, kind, raw, cid = event
     lines = json.loads(raw)
+    if kind == "extended":
+        return lines[0]["new"]
     heading = render("cast_notice", by=stamp(actor, when), sheet=character,
                      name=escape_markdown(name or "—"), campaign=cid)
     if kind == "talent_cancel":

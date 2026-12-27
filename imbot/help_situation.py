@@ -9,6 +9,7 @@ from typing import Optional
 from engine.launch import current
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
+from engine.table import results
 from engine.text.post_text import escape_markdown
 from imbot.content import content
 from imbot.campaigns import Roster
@@ -56,10 +57,10 @@ def read(tx, user, channel) -> Situation:
     eligible = {choice.id for choice in roster.choices(user, here[0])} if here and finished else set()
     ready = next((row for row in finished if not here or row[0] in eligible), None)
     runs_here = bool(here) and campaigns.role(tx, here[0], user) in gms
-    waiting = (runs_here or playing) and tx.execute("""
-        SELECT 1 FROM im_influence_requests i JOIN tests t USING(test_id)
+    waiting = (runs_here or playing) and any(not results.closed(tx, n) for n, in tx.execute("""
+        SELECT test_id FROM im_influence_requests i JOIN tests t USING(test_id)
         WHERE i.status='waiting' AND t.channel=? AND (i.asker=? OR ?)
-          AND i.campaign_id=? LIMIT 1""", (str(channel), str(user), runs_here, here[0])).fetchone()
+          AND i.campaign_id=?""", (str(channel), str(user), runs_here, here[0])))
     return Situation(
         campaign=here[1] if here else None,
         runs_here=runs_here, influence=bool(waiting),
