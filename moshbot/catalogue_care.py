@@ -114,6 +114,8 @@ CARE = {
     "air_roll_low": "Oxygen {total} · below {limit}. Mark [−] on all rolls by hand.",
     "air_low": "Below {limit} · mark all rolls [−].",
     "air_check": "Below {limit} · each breather makes a Save. Failure requires a manual Death Save.",
+    "air_check_later": "Below {limit} · each breather makes a Save. On a failure use Delayed Death Save on /sheet "
+                       "or /warden sheet.",
     "air_empty": "Supply exhausted. Resolve blackout and survival immediately by hand.",
     "air_change": "Campaign #{id} · {move} · from {old} · {people} breathing{extra}\n{next}",
     "air_roll": "Roll supply",

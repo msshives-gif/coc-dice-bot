@@ -13,7 +13,8 @@ DOWNTIME = {
                         "Confirm payment on the post, then pick the Save sign. On success choose a separate "
                         "conversion sign if offered. If totals differ, agree the reading and press it. Use /downtime allocate for each share. No Stats.\n"
                         "Use /downtime train then Confirm to pay. Agree elapsed time and any tutoring by hand. "
-                        "Use /downtime complete and Confirm. A service contract needs its own check, then /downtime service "
+                        "Use /downtime complete and Confirm. A service contract is taken as its course: in /downtime train "
+                        "choose the skill marked service contract. It needs its own check, then /downtime service "
                         "if you live. Reopen with /downtime status. Include skill for one agreed learned skill "
                         "on the Save or service check. Booking and training posts are public.",
     "dock_open": "Starting credits",
@@ -51,7 +52,8 @@ DOWNTIME = {
     "field_debtors": "Debtors",
     "field_survived": "High Score",
     "dock_survived": "+1 High Score",
-    "dock_member": "Only a seated survivor from this session can claim once in a linked channel. Without one, ask the Warden for /warden adjust field:survived.",
+    "dock_member": "Only a survivor in this session’s cast can claim, once, in the campaign’s linked channel. Without one, ask the Warden for /warden adjust field:High Score.",
+    "dock_claimed": "Already claimed for this session. High Score was counted once.",
     "dock_rulers": "Only the owner or this campaign’s Warden can choose the reading.",
     "dock_close_only": "Give an unfinished paid course skill or omit skill for a paid stay before its Save.",
     "dock_close": "Close step · {name} (paid {cost} cr). No benefits, charge or refund. For an agreed refund use /warden pay.",
@@ -60,6 +62,7 @@ DOWNTIME = {
     "dock_stale": "No matching step is open. Check /sheet or reopen current steps with /downtime status.",
     "dock_time": "{name} · {years:g} years. Track time and any exceptions by hand. Use /downtime complete when ready.",
     "dock_contract": "This contract has a fixed term. Omit full_time.",
+    "dock_contract_mark": "service contract",
     "dock_service": "Contract ends with a {label} check. A critical failure kills the character.",
     "dock_skill": "Choose a listed skill by name or code.",
     "dock_cast_short": "Sheet #{sheet} has {have} cr and needs {price}. Nothing charged to anyone.",

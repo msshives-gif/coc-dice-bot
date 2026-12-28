@@ -30,7 +30,7 @@ def summary(air):
     if total < people * rule["warning"]:
         lines.append(render("air_low", limit=people * rule["warning"]))
     if total < people * rule["check"]:
-        lines.append(render("air_check", limit=people * rule["check"]))
+        lines.append(render("air_check_later" if content().death else "air_check", limit=people * rule["check"]))
     if not total:
         lines.append(render("air_empty"))
     lines.append(rule["note"])

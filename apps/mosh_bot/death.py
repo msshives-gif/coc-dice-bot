@@ -20,7 +20,7 @@ from moshbot.content import content
 def sheet_button(tx, viewer, view):
     if content().death and not view.public and (row := death.character(tx, viewer.character)):
         view.add(render("death_later"), partial(later, sheet=viewer.character, campaign=row["campaign_id"]),
-                 disabled=death.outside_play(tx, row, viewer.channel))
+                 disabled=death.outside_play(tx, row, getattr(viewer, "channel", None)))  # unknown: outside play
 
 
 async def later(it, sheet, campaign):

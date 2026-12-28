@@ -139,8 +139,14 @@ async def submit(it, sheet, move, **data):
 
 
 async def skills(interaction, current: str):
-    return [app_commands.Choice(name=s["name"] + " · " + s["tier"], value=k)
-            for k, s in content().skills.items() if current.casefold() in s["name"].casefold()][:25]
+    """A service contract is started through its course, which says so and is found by those words too."""
+    book, typed = content(), current.casefold()
+    contract = (book.downtime or {}).get("service", {}).get("fixed", [None])[0]
+    marked = render("dock_contract_mark")
+    found = [(k, s) for k, s in book.skills.items()
+             if typed in s["name"].casefold() or k == contract and typed in marked.casefold()]
+    return [app_commands.Choice(name=" · ".join((s["name"], s["tier"]) + ((marked,) if k == contract else ())), value=k)
+            for k, s in found][:25]
 
 
 class Credits(GroupCog, group_name="credits", group_description="Credits, spending and debt."):
@@ -186,7 +192,7 @@ class Downtime(GroupCog, group_name="downtime", group_description="Shore leave, 
     async def saves(self, interaction, current: str):
         return [app_commands.Choice(name=v, value=k) for k, v in content().saves.items() if current.casefold() in v.casefold()]
 
-    @announcer.command(name="train", description="Review a skill course or service contract and confirm to start.")
+    @announcer.command(name="train", description="Review a course or a service contract (marked in the skill list) and confirm to start.")
     @app_commands.autocomplete(sheet=choices, skill=skills)
     async def train(self, interaction, skill: str, full_time: bool = False, sheet: Sheet = None):
         await submit(interaction, sheet, "study", skill=skill, full_time=full_time)

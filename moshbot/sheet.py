@@ -222,7 +222,10 @@ def sheet_view(tx, character, page, viewer, place):
         lines.append(render("sheet_danger"))
     if row["finished"]:
         from moshbot import downtime
-        if content().death and place == "private" and death.outside_play(tx, death.character(tx, character), viewer.channel):
+        # Only a sheet screen's viewer (contracts.Viewing) knows its channel; the picker's plain Viewer reads this
+        # page without one. An unknown channel counts as outside play: the notice stays and nothing is offered.
+        channel = getattr(viewer, "channel", None)
+        if content().death and place == "private" and death.outside_play(tx, death.character(tx, character), channel):
             lines.append(render("death_place", sheet=character))
         fields.extend(downtime.fields(tx, character))
         if owner:

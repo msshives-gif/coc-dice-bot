@@ -84,7 +84,9 @@ def fields(tx, n):
         yield render("dock_response"), content().classes[values["response"]]["response"]
     for stage, raw in tx.execute("SELECT stage,terms FROM mosh_projects WHERE character_id=? ORDER BY event_id", (n,)):
         terms = json.loads(raw)
-        yield terms["name"], instruction(stage, terms)
+        text = instruction(stage, terms)
+        # The field is already headed by the name its line starts with.
+        yield terms["name"], text.removeprefix(terms["name"] + " · ")
 
 
 def receipts(tx, events, place):

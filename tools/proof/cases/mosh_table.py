@@ -335,7 +335,8 @@ def register(add):
                  protection, readiness, interruptions, costs, overlapping, limits, paired, instant, rounds, daily, patients,
                  courses, stimulant, exposure, supply, separate_dice, one_hit, alternatives, one_course, direct_loss,
                  air_previews, partial_treatment, recovery_routes, reissued, revised_injury, sealed, solo_death,
-                 last_choice, fatal, terminal, horrors, fragile, ceiling, carry, empty_crew, waiting, later, save_routes):
+                 last_choice, fatal, terminal, horrors, fragile, ceiling, carry, empty_crew, waiting, later, save_routes,
+                 death_lists):
         add(case.__name__, case)
 
 
@@ -1503,6 +1504,20 @@ async def later(g):
     assert "Coma" in shown(g)
     await g.cmd("rolls")
     assert "Elm" in str(g.line["messages"])
+
+
+async def death_lists(g):
+    """Choose lists on a finished, seated sheet with the Death Save table, then one opened outside play."""
+    install_death(g)
+    await cast(g)
+    await take(g, armour=True)
+    await take(g)
+    skills = await g.press(await panel(g, "Skills"), "Choose skill")
+    await g.press(await g.option(skills, g.r.MENU), "Take")
+    assert scalar(g, "SELECT count(*) FROM mosh_weapons") == 1
+    assert scalar(g, "SELECT count(*) FROM mosh_skills") == 1
+    g.at(939)
+    await g.press(await panel(g, "Armour & Bleeding"), "Choose armour")
 
 
 async def save_routes(g):

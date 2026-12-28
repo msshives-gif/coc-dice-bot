@@ -186,11 +186,12 @@ def claim(call, event):
     if not source:
         return refuse("dock_member")
     cid = source[0]
+    seat = tx.execute("SELECT claimed FROM mosh_survivors WHERE event_id=? AND character_id=?", (event, n)).fetchone()
     if (not results.active(tx, cid) or not campaigns.here(tx, call.channel, cid)
-            or campaigns.player(tx, cid, n) != call.actor or crew.session(tx, cid)[1] != event
-            or not tx.execute("SELECT 1 FROM mosh_survivors WHERE event_id=? AND character_id=? AND claimed=0",
-                              (event, n)).fetchone()):
+            or campaigns.player(tx, cid, n) != call.actor or crew.session(tx, cid)[1] != event or not seat):
         return refuse("dock_member")
+    if seat[0]:
+        return refuse("dock_claimed")
     values = account(tx, n)
     old = values["survived"]
     if old >= sheet.SCORE_LIMIT:
