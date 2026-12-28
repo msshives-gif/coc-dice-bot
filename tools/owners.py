@@ -10,6 +10,7 @@ else:
     from packages import GAME_FOLDERS
 
 OWNERS = {
+    "campaign_counts": "engine/table/counts.py",
     "campaign_records": "engine/storage/campaigns.py",
     "campaign_people": "engine/storage/campaigns.py",
     "campaign_cast": "engine/storage/campaigns.py",

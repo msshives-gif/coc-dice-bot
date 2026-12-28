@@ -6,20 +6,20 @@ from discord import app_commands
 from discord.ext import commands
 
 from engine import launch
-from engine.discord import campaign_requests, replies, sheet_open
+from engine.discord import announcer, campaign_requests, replies, rolls, sheet_open
 from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
-from engine.discord.channels import LINKABLE, THREADS, gm_mention, primary_gm_id
+from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel, gm_mention, primary_gm_id
 from engine.discord.post_views import announce
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.connection import get_conn
 from engine.table import audience, lifecycle
-from engine.table.campaigns import resolve_campaign
+from engine.table.campaigns import campaign_reference, resolve_campaign
 from engine.table.console_text import mention
 from engine.table.roster import primary_role, roster
 from engine.text import refusals
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 
 
 def _all_roles():
@@ -281,6 +281,7 @@ async def invite(cog, interaction, user, campaign=None):
     else:
         reply = text("invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
                      name=character.name if character else "?")
+        notify = screen().address(user.id)
         post = approved_post(user.id, character, camp, notes, ctx.lang)
     if notes.private:
         reply += "\n" + notes.private
@@ -398,3 +399,124 @@ async def end(cog, interaction, campaign=None):
         await replies.reply_error(interaction, e, ctx.db_path)
         return
     await confirm_end(interaction, ctx, camp)
+
+
+CAMPAIGN = "Defaults to the linked campaign. In an unlinked place, defaults to your only eligible campaign."
+SHEET = "Choose a character in this campaign’s cast."
+SheetID = app_commands.Range[int, 1]
+
+
+class Campaign(CampaignCogBase, group_name="campaign", group_description="Start a campaign or play a character in one."):
+    parse_campaign = staticmethod(campaign_reference)
+
+    @announcer.command(name="create", description="Start a campaign here as its GM.")
+    @app_commands.describe(name="Campaign name.", link_channel="Link this channel or thread. Defaults to True.")
+    async def create(self, interaction, name: str, link_channel: bool = True):
+        await create(self, interaction, name, link_channel)
+
+    @announcer.command(name="info", description="See this campaign’s GM, players and linked places.")
+    async def info(self, interaction):
+        await info(self, interaction)
+
+    @announcer.command(name="join", description="Join with an invitation or ask a GM to admit your character.")
+    @app_commands.describe(sheet="Your finished sheet number.", campaign="Campaign number. Omit to join here.")
+    async def join(self, interaction, sheet: str, campaign: str = None):
+        await join(self, interaction, sheet, campaign)
+
+    @announcer.command(name="leave", description="Leave a campaign and keep your sheet.")
+    @app_commands.describe(campaign="Campaign number. Omit to leave here or your only campaign in an unlinked place.")
+    async def leave(self, interaction, campaign: str = None):
+        await leave(self, interaction, campaign)
+
+    @join.autocomplete("sheet")
+    @at_channel(1)
+    async def sheets(self, interaction, current: str):
+        return await self.join_characters(interaction, current)
+
+    join.autocomplete("campaign")(CampaignCogBase.invited_campaigns)
+    leave.autocomplete("campaign")(CampaignCogBase.member_campaigns)
+
+
+class GMCommands(CampaignCogBase, group_name="gm", group_description="Manage a campaign and its players."):
+    linked_refusal = "camp_linked_role"
+    parse_campaign = staticmethod(campaign_reference)
+
+    @announcer.command(name="panel", description="Review requests to join your campaign.")
+    @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
+    async def panel(self, interaction, player: discord.User = None, campaign: str = None):
+        return await panel(self, interaction, player, campaign)
+
+    @announcer.command(name="invite", description="Invite a player. If they’ve already applied, approve their request.")
+    @app_commands.describe(player="Who to invite.", campaign=CAMPAIGN)
+    async def invite(self, interaction, player: discord.User, campaign: str = None):
+        await invite(self, interaction, player, campaign)
+
+    @announcer.command(name="remove", description="Remove a player, revoke an invitation or close a request.")
+    @app_commands.describe(player="Who to remove.", reason="Why you’re removing them.", campaign=CAMPAIGN)
+    async def remove(self, interaction, player: discord.User, reason: str = None, campaign: str = None):
+        await remove(self, interaction, player, reason, campaign)
+
+    @announcer.command(name="assistant", description="Grant or revoke the assistant GM role as primary GM.")
+    @app_commands.describe(player="Who will help run the game.", enabled="True to grant, False to revoke.",
+                           campaign=CAMPAIGN)
+    async def assistant(self, interaction, player: discord.User, enabled: bool, campaign: str = None):
+        await assistant(self, interaction, player, enabled, campaign)
+
+    @announcer.command(name="channel", description="Link or unlink a channel, thread or whole forum as primary GM.")
+    @app_commands.describe(link="True to link, False to unlink.", campaign=CAMPAIGN,
+                           target="A channel, thread or forum on this server. Omit to use this place.")
+    async def channel(self, interaction, link: bool = True, campaign: str = None,
+                      target: app_commands.Transform[object, LinkTarget] = None):
+        await channel(self, interaction, link, campaign, target)
+
+    @announcer.command(name="rename", description="Rename a campaign as primary GM.")
+    @app_commands.describe(name="New campaign name.", campaign=CAMPAIGN)
+    async def rename(self, interaction, name: str, campaign: str = None):
+        await rename(self, interaction, name, campaign)
+
+    @announcer.command(name="end", description="Archive a campaign and release its characters as primary GM.")
+    @app_commands.describe(campaign=CAMPAIGN)
+    async def end(self, interaction, campaign: str = None):
+        await end(self, interaction, campaign)
+
+    @announcer.command(name="sheet", description="Read a cast sheet without private notes.")
+    async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
+        await view_sheet(self, interaction, sheet, campaign, missing="cast_target")
+
+    @at_channel(1)
+    async def cast(self, interaction, current: str):
+        try:
+            cid = self.resolve(interaction, getattr(interaction.namespace, "campaign", None)).id
+            with get_conn(self.db_path) as tx:
+                return GMCommands.cast_choices(tx, cid, interaction.user.id, current)
+        except CharacterError:
+            return []
+
+    @at_channel(1)
+    async def linked_cast(self, interaction, current: str):
+        with get_conn(self.db_path) as tx:
+            link = linked_channel(tx, interaction.channel_id)
+            return GMCommands.cast_choices(tx, link[0], interaction.user.id, current) if link else []
+
+    @staticmethod
+    def cast_choices(tx, cid, user, current):
+        if not audience.is_gm(tx, cid, user):
+            return []
+        svc = roster(tx)
+        items = [(p.character_id, svc.sheet_name(p.character_id)) for p in svc.active_participants(cid)]
+        return [app_commands.Choice(name=f"#{n} {name}"[:100], value=n) for n, name in items
+                if current.casefold() in f"#{n} {name}".casefold()][:25]
+
+    view_sheet.autocomplete("sheet")(cast)
+    for cmd in (panel, invite, remove, view_sheet):
+        cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
+    for cmd in (assistant, channel, rename, end):
+        cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
+    del cmd
+
+    async def linked_test(self, interaction, subject, options, *, character=None):
+        with get_conn(self.db_path) as tx:
+            link = linked_channel(tx, interaction.channel_id)
+        if not link:
+            return await replies.private(interaction, render(key("secret_place")))
+        return await rolls.start(interaction, subject, options, character=character, campaign=link[0])

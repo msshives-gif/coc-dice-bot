@@ -201,11 +201,18 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   History and help exist in `engine/discord/` (`picker.py`, `confirm.py`, `decisions.py` and more).
   A game supplies only what is its own; a second copy of a shared basic inside a game is a defect.
 - **Public posts.** Put the game's own `<@id>` tags in the text and pass the players' IDs in
-  `notify` on the outcome or post. Use `engine.text.post_text.escape_mentions` on typed text.
+  `notify` on the outcome or post. Set `Texts.escape_names=True` for shared names.
+  Use `engine.text.post_text.escape_typed` for the game's own typed values. Put a notification
+  tag in message content, even on an embed. Pair each part with its recipients before filtering.
   Each of the first 100 distinct IDs can notify on its first tagged part. Edits, reposts and
   recovery stay silent. A Post with no targets specified uses the live campaign links.
   Outbox rows store no list. Only an explicit initial `deliver(..., notify=...)` can notify.
-- **Campaigns.** Follow `moshbot/game.py` for `campaign_roster`, `Commands.campaign_screen`
+- **Campaigns.** For finished numbered sheets, start with `engine/table/roster.py::FinishedRoster`
+  and set its sheet table. Register `Campaign` and subclass `GMCommands` from
+  `engine/discord/campaign_commands.py`. Give `TableScreen` the game's campaign words for the
+  standard request panel and membership notices. Register `reopen_request` for old presses.
+  Use `campaign_start` in `engine/discord/help.py` for a role or draft based starting card.
+  For a custom group or screen, follow `moshbot/game.py` for `campaign_roster`, `Commands.campaign_screen`
   and `campaign_answering`. In `engine/discord/campaign_screen.py`, use `NumberedSheetScreen`
   with `campaign_words` and roster methods `find` and `choices` for numbered joins. Use `Screen`
   for other lookups or a review without the campaign and sheet line.
@@ -226,6 +233,12 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   the original campaign number or None, even after the channel is unlinked. Use
   `engine/discord/campaign_commands.py::view_sheet` for private GM reads. Keep the game's
   private fields and any extra sheet controls appropriate for a read-only viewer.
+- **Campaign counts.** Use `engine/table/counts.py` for named quantities. Quote the opening
+  revision with `preview`, even when a reservation could change an otherwise free roll.
+  Apply the change alongside the reading under the runner lock. A signed correction can use
+  `signed_change` and the notice readers in `engine/table/signed.py`. Authorize linked writes
+  through `engine/table/campaign_actions.py::linked_scope`. A GM's private view needs an
+  explicit owner check before rendering notes.
 - **Writes.** Sheet changes go through the journal's runner (`engine/table/actions.py::run`) and
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
   come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason
@@ -275,6 +288,10 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   Reuse the journal adapter's `header`, `cases`, `absent` and `build_inventory`.
   Inherit `Reader` and `Balances` from `tools/proof/journal_facts.py`. Give the reader its
   ordered `KNOWN` tables for handles, and the balance checker the game's displayed fields.
+  Declare new engine tables in both journal and first-game facts and JSON columns where needed.
+  For strict coverage set `FOUR_WAYS`, declare `QUESTIONS` and register any `GREYED_PAIRS`
+  in the inventory. Exercise an untouched restart separately from a repeated press after restart.
+  See `tools/proof/game_eote.py` and `tools/proof/cases/eote_controls.py`.
 - **What still takes a hand edit.**
   - Add the game's rows to the table of moments in [CONTRIBUTING.md](../CONTRIBUTING.md).
     `tests/test_layers.py` checks that it names every Discord Python file, including initializers.

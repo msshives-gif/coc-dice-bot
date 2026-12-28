@@ -1,4 +1,6 @@
 """Offline registration, stored facts and balance checks for invented symbol dice."""
+import ast
+import asyncio
 import json
 import re
 from functools import partial
@@ -18,18 +20,24 @@ ID_START = 100000
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
-FOUR_WAYS = False
+FOUR_WAYS = True
 QUESTIONS = ("sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
-             "roll/start_test//pool/False/channel")
+             "roll/start_test//pool/False/channel", "roll/start_test//counts/False/channel",
+             "sheet/counts//counts/False/change:", "sheet/gm//cast/False/change:")
+GREYED_PAIRS = (
+    # With no selection removal has only the section navigation address. Selecting a skill enables its writer.
+    (("engine.discord.sheets.show,key=rows,section=skills", "Reset and remove"),
+     ("engine.discord.sheets.change,section=skills", "Reset and remove")),
+)
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
 shift = partial(adapter.shift, sections_with_ids=("eote_skills",))
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
-absent = partial(adapter.absent, adapter.TABLES)
+absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_records", "campaign_id")})
 
 
 class Hooks:
@@ -42,6 +50,15 @@ class Hooks:
     @staticmethod
     def load(r):
         r.seed = lambda db: {}
+        original = r.as_discord
+
+        async def with_edits(*args):
+            # Direct presses, like gateway presses, include edits queued by the receipt.
+            await original(*args)
+            if pending := [job for job in r.recovery._TASKS if not job.done()]:
+                await asyncio.gather(*pending)
+
+        r.as_discord = with_edits
 
 
 def open_tree(root, install):
@@ -49,7 +66,8 @@ def open_tree(root, install):
 
 
 def suggestion(ids, option, choice):
-    value = ids.get("sheet", choice.value) if option == "sheet" else choice.value
+    group = HANDLES.get(option)
+    value = ids.get(group, choice.value) if group and str(choice.value).isdecimal() else choice.value
     return dict(label=ids.text(choice.name), value=value)
 
 
@@ -89,21 +107,29 @@ SCHEMA = journal.SCHEMA | {
     "eote_skills": ("skill", "skill_id character_id code rank career_skill"),
 }
 LINKS = journal.LINKS | {"skill_id": "skill"}
-KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
+KNOWN = (("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("question_records", "question_id", "question"),
          ("eote_skills", "skill_id", "skill"))
 
 
 class Handles(journal.Handles):
     KNOWN = KNOWN
-    NUMBER = re.compile(r"(#|code:|roll:|number:|sheet:)([0-9a-f]{6}\b|\d{4,})")
+    NUMBER = re.compile(r"(#|code:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"eote_skills": "skill"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question"}
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question",
+                                             "question": "question", "campaign": "campaign", "characters": "sheet", "sheet": "sheet",
+                                             "cid": "campaign", "request_event": "event", "seat": "event"}
 
     def nested(self, obj, key="", table=""):
+        if key == "roster" and isinstance(obj, list):
+            # A second application or membership adds a tagged event beside the cast rows.
+            return [[n, self.get("event", rest[0])] if n in ("membership", "request")
+                    else [self.get("sheet", n), *rest] for n, *rest in obj]
+        if key == "target" and isinstance(obj, int) and obj in self.numbers.get("sheet", {}):
+            return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -127,6 +153,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
@@ -140,6 +167,11 @@ class Inventory(scan.Inventory):
         # GameBot inherits indirectly from Bot. A cold restart calls its ready listener.
         self.add("listener", "engine.discord.bot.on_ready", "engine/discord/bot.py")
 
+    def binding(self, path, module, n, top_level):
+        if module == "engine.table.campaign_events" and isinstance(n, ast.Assign):
+            for kind in scan.literals(n.value):
+                self.add("event", "history." + kind, f"{path}:{n.lineno}")
+
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         if fn == "event" and target.endswith(".journal.event"):
             for kind in scan.literals(n.args[0]):
@@ -149,6 +181,7 @@ class Inventory(scan.Inventory):
 def inventory(root, tree, r):
     inv = adapter.build_inventory(root, tree, r, Inventory, facts)
     inv.finish()
+    inv.items["greyed_pairs"] = GREYED_PAIRS
     for name in QUESTIONS:
         inv.add("question", name, "tools/proof/game_eote.py")
         inv.items["question"][name]["uses"] = 1

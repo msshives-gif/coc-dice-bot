@@ -248,14 +248,14 @@ def _remove(call):
     if state in ("invited", "requested"):
         code = "invite_revoked" if state == "invited" else "request_closed"
         reply = text(code, lang, user=mention(target), campaign=camp.name)
-        return decision_types.Outcome(reply, (Post(reply, cid),), stored="remove")
+        return decision_types.Outcome(reply, (Post(reply, cid, notify=screen().address(target)),), stored="remove")
     carries = screen().leave_line(tx, character.id, cid, lang) if character else None
     named = {c: text("post_removed_name", c, name=character.name) if character else "" for c in ("en", "zh")}
     post = text("post_removed", lang, user=mention(target), campaign=camp.name, name=named)
     if carries:
         post = limits.fit(f"{post}\n{carries}", limits.MESSAGE)
     reply = text("removed", lang, user=mention(target), campaign=camp.name)
-    return decision_types.Outcome(reply, (Post(post, campaign=cid),), stored="remove")
+    return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=screen().address(target)),), stored="remove")
 
 
 def _end(call):

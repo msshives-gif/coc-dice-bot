@@ -153,7 +153,7 @@ class RequestView(_Review):
         if overflow:
             await replies.private(interaction, "\n".join(overflow))
         post = approved_post(self.user_id, character, camp, notes, ctx.lang)
-        await screen().announce_join(interaction, ctx, cid, post, notes.offers)
+        await screen().announce_join(interaction, ctx, cid, post, notes.offers, notify=screen().address(self.user_id))
 
     async def _deny(self, interaction):
         data = dict(deny=self.user_id, guild=self.ctx.guild_id)
@@ -220,7 +220,7 @@ class Denial(_Review):
         if not cancel:
             post = text("post_denied", ctx.lang, user=mention(self.user_id),
                         name=character.name if character else "?", campaign=camp.name)
-            await announce(interaction, ctx.db_path, cid, post, ctx.lang)
+            await announce(interaction, ctx.db_path, cid, post, ctx.lang, notify=screen().address(self.user_id))
 
 
 

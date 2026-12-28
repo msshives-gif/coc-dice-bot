@@ -1,10 +1,12 @@
 """Owner writes. Check the new values together before saving a form."""
+from engine.table import signed
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done
-from engine.table.records import Outcome
-from engine.text.i18n import Msg
+from engine.table.records import Need, Outcome
+from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_typed
 
 from eotebot import sheet
 from eotebot.content import content
@@ -115,6 +117,11 @@ def edit(call, change):
 
 def make_change(call, change):
     tx, character = call.tx, call.character
+    if change.kind == "counts":
+        from eotebot import destiny
+        return destiny.change(call, change.data)
+    if change.kind == "gm":
+        return adjust(call, change.data)
     if not character or call.authority != "owner" or change.target != character:
         return refuse("sheet_owner")
     if change.kind == "edit":
@@ -147,4 +154,33 @@ def make_change(call, change):
 def tell(tx, result, viewer, place):
     if (lines := direct_message(result, place)) is not None:
         return lines
+    events = result.events if isinstance(result, Outcome) else result
+    if lines := tuple(signed.notices(tx, "cast_signature", events=events)):
+        return lines
     return (Msg("sheet_saved"),) if place == "private" else ()
+
+
+def adjust(call, data):
+    from eotebot.destiny import valid_reason
+
+    field, amount, reason = data["field"], data["amount"], data["reason"]
+    if field not in ("wounds", "strain") or type(amount) is not int or not amount:
+        return refuse("cast_amount")
+    if not valid_reason(reason):
+        return refuse("dest_reason")
+    row = sheet.sheet(call.tx, call.character)
+    old = row[field]
+    new = old + amount
+    high = 2 * row["wound_threshold"] if field == "wounds" else sheet.bounds(field).high
+    if not 0 <= new <= high:
+        return refuse("sheet_bounds", field=sheet.label(field), low=0, high=high)
+    row[field] = new
+    body = render("cast_adjust", owner=row["owner"], name=escape_typed(row["name"]), field=sheet.label(field),
+                  old=old, new=new, reason=escape_typed(reason))
+    text = "\n".join((body, *sheet.warnings(row)))
+    if not call.confirmed:
+        return Outcome("needs", need=Need(("cast",), text, {"revision": row["revision"]}))
+    call.tx.execute(f"UPDATE eote_sheets SET {field}=? WHERE character_id=?", (new, call.character))
+    revise(call.tx, call.character)
+    call.journal.event("adjust", call.character, lines=(Line(field, old, new), signed.notice(text)))
+    return signed.delivered(call, (row["owner"],))

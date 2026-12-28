@@ -281,3 +281,16 @@ def register(bot) -> None:
     @bot.tree.command(name="help", description=render(declared.command), announce=False)
     async def help_page(interaction: discord.Interaction) -> None:
         await open_page(interaction)
+
+
+def campaign_start(tx, asker, *, gm, player, draft, default, has_draft):
+    """Choose a linked role first, then a draft or a general starting card."""
+    from engine.storage.channel_links import linked_channel
+    from engine.table import audience
+
+    if link := linked_channel(tx, asker.channel):
+        if audience.is_gm(tx, link[0], asker.user):
+            return Start(gm)
+        if audience.role(tx, link[0], asker.user):
+            return Start(player)
+    return Start(draft if has_draft(tx, asker.user) else default)

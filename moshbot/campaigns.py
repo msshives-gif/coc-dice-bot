@@ -4,10 +4,9 @@ from engine.storage import questions
 from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, authority, campaign_actions, contracts, results
 from engine.table.outcomes import refuse
-from engine.table.roster import CampaignRoster
+from engine.table.roster import cast_delete_refusal, CampaignRoster
 from engine.text import refusals
 from engine.text.i18n import Msg
-from engine.text.post_text import escape_typed
 from moshbot.content import content
 
 
@@ -75,8 +74,7 @@ def delete_refusal(tx, character):
     if tx.execute("SELECT 1 FROM mosh_horrors JOIN campaign_records USING(campaign_id) "
                   "WHERE character_id=? AND status='active'", (character,)).fetchone():
         return Msg("horror_keep")
-    if camp := Roster(tx).playing_elsewhere(character, 0):
-        return Msg("camp_delete", campaign=escape_typed(camp.name), id=camp.id)
+    return cast_delete_refusal(tx, character, key="camp_delete")
 
 
 def seat_for(tx, cid, user):

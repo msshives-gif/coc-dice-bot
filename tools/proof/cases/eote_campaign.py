@@ -1,0 +1,209 @@
+"""A cast and two sides using the same public ledger."""
+from types import SimpleNamespace
+import json
+
+from cases.eote_table import enter, scalar, messages, private
+
+GM = "third"
+
+
+def person(g, who="hero"):
+    return SimpleNamespace(id=g.uid(who), bot=False)
+
+
+def notified(g, who):
+    assert [m["mentions"]["users"] for m in g.line["messages"]
+            if (m.get("mentions") or {}).get("users")] == [[g.uid(who)]], messages(g)
+
+
+async def cast(g):
+    await enter(g)
+    n = scalar(g, "SELECT character_id FROM characters")
+    await g.cmd("campaign create", name="Harbor", who=GM)
+    await g.cmd("gm invite", player=person(g), who=GM)
+    notified(g, "hero")
+    await g.cmd("campaign join", sheet=str(n))
+    assert scalar(g, "SELECT count(*) FROM campaign_cast WHERE status='active'") == 1
+    return n
+
+
+async def confirm(g, name, who=GM, feed=(), **kw):
+    post = await g.cmd(name, who=who, **kw)
+    assert post.has("Confirm"), messages(g)
+    return await g.press(post, "Confirm", who=who, feed=feed)
+
+
+def state(g):
+    return json.loads(scalar(g, "SELECT balances FROM campaign_counts ORDER BY revision DESC LIMIT 1"))
+
+
+async def balances(g):
+    n = await cast(g)
+    await g.cmd("campaign info")
+    await confirm(g, "gm session", feed=[2])
+    notified(g, "hero")
+    assert state(g) == dict(light=0, dark=2) and "Passed" not in messages(g) and "Failed" not in messages(g)
+    await confirm(g, "destiny set", light=3, dark=2, reason="New tide")
+    assert state(g) == dict(light=3, dark=2)
+    await confirm(g, "destiny reserve", sheet=n)
+    notified(g, "hero")
+    await g.cmd("destiny view")
+    assert "against" in messages(g)
+    await confirm(g, "test", "hero", subject="kite_mending", difficulty="still", destiny=True, feed=[1]*4)
+    assert state(g) == dict(light=3, dark=2)
+    notified(g, GM)
+    assert scalar(g, "SELECT count(*) FROM tests JOIN campaign_counts USING(request,campaign_id)") == 2
+    await confirm(g, "cast adjust", sheet=n, field="wounds", amount=8, reason="Rocks")
+    notified(g, "hero")
+    assert "Critical Injury" in messages(g)
+    await g.cmd("gm sheet", sheet=n, who=GM)
+    assert "Lost spool" not in messages(g)
+    await g.cmd("rolls")
+
+
+async def secret(g):
+    n = await cast(g)
+    await confirm(g, "destiny set", light=3, dark=2, reason="Harbor")
+    post = await confirm(g, "gm test", sheet=n, subject="kite_mending", difficulty="still",
+                         destiny=True, feed=[1]*4)
+    notified(g, "hero")
+    assert post.has("Reveal"), messages(g)
+    public = str([m for m in g.line["messages"] if not m["private"]])
+    assert not any(word in public for word in ("Kite", "Passed", "Failed", "Mint", "Stone"))
+    number = scalar(g, "SELECT test_id FROM tests")
+    for actor in ("hero", "peer"):
+        await g.cmd("rolls", **g.shown(number), who=actor)
+        assert "Kite" not in messages(g)
+    await g.cmd("destiny view")
+    assert "Kite" not in messages(g)
+    await g.press(post, "Reveal", who=GM)
+    assert "Kite" in messages(g)
+    await g.cmd("rolls", **g.shown(number))
+    assert "Kite" in messages(g)
+    await confirm(g, "destiny reserve", "hero")
+    notified(g, GM)
+    post = await confirm(g, "gm test", subject="Dusk", pool="1 Mint", destiny=True, feed=[1, 1])
+    assert state(g) == dict(light=5, dark=0)
+    await g.restart(post, "Reveal", who=GM)
+    assert "Dusk" in messages(g)
+
+
+async def concurrent(g):
+    n = await cast(g)
+    await enter(g, "peer", "Bud")
+    await g.cmd("gm invite", who=GM, player=person(g, "peer"))
+    await g.cmd("campaign join", sheet=str(n + 1), who="peer")
+    await confirm(g, "gm session", feed=[1, 2])
+    assert state(g) == dict(light=1, dark=2)
+    first = await g.cmd("test", subject="Dawn", pool="1 Mint", destiny=True)
+    other = await g.cmd("test", subject="Twilight", pool="1 Mint", destiny=True, who="peer")
+    await g.perform("hero", dict(press=g.address(*first.get("Confirm")),
+                                overlap=dict(actor="peer", press=g.address(*other.get("Confirm"))),
+                                overlap_followup=True, overlap_channel=True), feed=[1])
+    assert "No free light" in messages(g), messages(g)
+    assert state(g) == dict(light=0, dark=3) and scalar(g, "SELECT count(*) FROM tests") == 2
+    await confirm(g, "destiny story", reason="Side passage")
+    quote = await g.cmd("test", subject="Wind", pool="1 Mint", destiny=True)
+    await confirm(g, "destiny set", light=1, dark=2, reason="Recount")
+    await g.press(quote, "Confirm")
+    assert scalar(g, "SELECT count(*) FROM tests") == 2
+    await g.cmd("test", subject="wind_riding", difficulty="eclipse", destiny=True)
+    assert "One point" in messages(g)
+    ready = await g.cmd("test", subject="wind_riding", difficulty="eclipse")
+    await g.restart(ready, "Confirm", feed=[1]*6)
+    assert state(g) == dict(light=0, dark=3)
+    await g.restart(ready, "Confirm")
+    assert scalar(g, "SELECT count(*) FROM tests") == 3
+
+
+async def archive(g):
+    n = await cast(g)
+    cid = scalar(g, "SELECT campaign_id FROM campaign_cast")
+    await confirm(g, "destiny set", light=2, dark=1, reason="Rocks")
+    await confirm(g, "destiny responders", players="target")
+    await confirm(g, "destiny reserve", "hero")
+    await g.cmd("test", who=GM, subject="Passage", pool="1 Mint")
+    assert "target" in messages(g)
+    await confirm(g, "test", subject="Passage", pool="1 Mint", target=n, feed=[1, 1])
+    await confirm(g, "destiny reserve", sheet=n)
+    await confirm(g, "destiny withdraw", sheet=n)
+    await confirm(g, "destiny reserve", sheet=n)
+    pending = await g.cmd("test", subject="kite_mending", difficulty="still", destiny=True)
+    await confirm(g, "gm end")
+    await g.restart(pending, "Confirm")
+    assert scalar(g, "SELECT count(*) FROM tests") == 1
+    assert scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1") == "[]"
+    await g.cmd("destiny view", campaign=cid)
+    assert "Archived" in messages(g) and "Dark 2" in messages(g), messages(g)
+    await g.cmd("destiny view", campaign=cid, who="peer")
+    assert "Dark 2" not in messages(g)
+
+
+async def requests(g):
+    await g.cmd("campaign create", name="Sky", who=GM)
+    await g.cmd("gm rename", name="Dusk", who=GM)
+    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
+    await g.cmd("sheet", name="Leaf")
+    await g.cmd("help")
+    await g.cmd("campaign join", sheet=str(scalar(g, "SELECT character_id FROM characters")))
+    assert "finished" in messages(g)
+    await enter(g)
+    n = scalar(g, "SELECT max(character_id) FROM characters")
+    await g.cmd("campaign join", sheet=str(n))
+    notified(g, GM)
+    panel = await g.cmd("gm panel", who=GM)
+    review = await g.option(panel, g.r.MENU, who=GM)
+    await g.press(review, "Approve", who=GM)
+    notified(g, "hero")
+    await g.cmd("help", who=GM)
+    await g.cmd("help")
+    for index in range(2, 5):
+        await g.option(await g.cmd("help"), g.r.MENU, index)
+    await confirm(g, "cast adjust", "peer", sheet=n, field="strain", amount=7, reason="Heat")
+    await confirm(g, "gm remove", player=person(g))
+    notified(g, "hero")
+    await g.cmd("gm channel", who=GM, link=False)
+    await g.cmd("gm channel", who=GM)
+
+
+async def release(g):
+    n = await cast(g)
+    await confirm(g, "destiny set", light=2, dark=2, reason="Drift")
+    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
+    await confirm(g, "destiny reserve", "peer", sheet=n)
+    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=False)
+    assert scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1") == "[]"
+    await confirm(g, "destiny reserve", "hero")
+    await confirm(g, "destiny reserve", sheet=n)
+    await confirm(g, "campaign leave", "hero")
+    assert scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1") == "[]"
+    assert state(g) == dict(light=2, dark=2)
+
+
+async def refusals(g):
+    n = await cast(g)
+    await g.cmd("gm session")
+    private(g)
+    await g.cmd("test", who="peer", subject="Spark", pool="1 Mint", destiny=True)
+    assert "cast" in messages(g)
+    await confirm(g, "destiny set", light=1, dark=1, reason="Quiet")
+    await confirm(g, "destiny story", "hero", reason="Found shelter")
+    assert state(g) == dict(light=0, dark=2)
+    await confirm(g, "destiny reserve", sheet=n)
+    await g.cmd("destiny withdraw")
+    assert "Only the person" in messages(g)
+    await g.cmd("gm test", sheet=n, subject="kite_mending", difficulty="still", destiny=True, who=GM)
+    assert "One point" in messages(g)
+    await g.autocomplete("gm test", "sheet", "Pip", who=GM)
+    await g.autocomplete("destiny reserve", "sheet", "", who=GM)
+    await g.autocomplete("gm test", "subject", "kite", who=GM)
+    await g.autocomplete("gm test", "difficulty", "still", who=GM)
+    await g.cmd("gm test", subject="Dusk", pool="1 Mint", who="peer")
+    private(g)
+    await confirm(g, "test", GM, subject="Dusk", pool="1 Mint", destiny=True, feed=[1])
+    assert state(g) == dict(light=1, dark=1)
+
+
+def register(add):
+    for case in (balances, secret, concurrent, archive, requests, release, refusals):
+        add(case.__name__, case)

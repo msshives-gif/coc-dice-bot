@@ -353,9 +353,11 @@ class PoolError(ValueError):
         self.limit = limit
 
 
-def parse(text: str, labels: dict[str, str], limit: int) -> tuple[tuple[str, int], ...]:
+def parse(text: str, labels: dict[str, str], limit: int, *, aliases=None) -> tuple[tuple[str, int], ...]:
     """Read count/name groups without expanding. A label may contain multiple words."""
     lookup = {name.casefold(): key for key, label in labels.items() for name in (key, label)}
+    if aliases:
+        lookup.update(aliases)
     words = text.split()
     if not words:
         raise PoolError(text)

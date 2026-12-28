@@ -19,6 +19,12 @@ NAME_MAX_LEN = 80
 link_guard = None  # Installed only by the universal host. The check and write must stay synchronous.
 
 
+def cast_delete_refusal(tx, character, *, key):
+    """Protect a sheet that still has an active seat at a table."""
+    if camp := Membership(tx).playing_elsewhere(character, 0):
+        return Msg(key, campaign=display_name(camp.name, markdown=True), id=camp.id)
+
+
 def primary_role() -> str:
     role = current().campaign_gm_role
     if role is None:
@@ -353,3 +359,38 @@ class CampaignRoster(Membership):
 
     def _after_rules(self, campaign_id, actor_id, current_rules, new):
         """Apply consequences of the new settings after their History event."""
+
+
+class FinishedRoster(CampaignRoster):
+    sheet_table: str
+    sheet_denied = "camp_sheet_denied"
+    membership_changes_sheet = False
+
+    def _available(self, character, *, owner=False):
+        if self.conn.execute(f"SELECT 1 FROM {self.sheet_table} WHERE character_id=? AND finished=1",
+                             (character.id,)).fetchone():
+            return character
+
+    def find(self, user, ref):
+        number = str(ref).strip().removeprefix("#")
+        if number.isascii() and number.isdecimal() and len(number) <= 19 and int(number) < 2**63:
+            sheet = self._character(int(number))
+            if sheet and sheet.owner_user_id == str(user):
+                if not self._available(sheet):
+                    raise InvalidState(refusals.message("join_needs_ready"))
+                return sheet
+        raise NotFound(Msg(self.sheet_denied))
+
+    def choices(self, user, campaign):
+        if campaign and self.role_of(campaign, user):
+            return []
+        return [self._character(n) for n, in self.conn.execute(
+            f"SELECT character_id FROM characters JOIN {self.sheet_table} USING(character_id) WHERE owner=? AND finished=1 "
+            "AND character_id NOT IN (SELECT character_id FROM campaign_cast WHERE status='active') "
+            "ORDER BY name, character_id", (str(user),))]
+
+    def player(self, cid, character):
+        seat = self.conn.execute("SELECT user_id FROM campaign_cast JOIN characters USING(character_id) "
+                                 f"JOIN {self.sheet_table} USING(character_id) WHERE campaign_id=? AND character_id=? "
+                                 "AND status='active' AND user_id=owner AND finished=1", (cid, character)).fetchone()
+        return seat[0] if seat else None

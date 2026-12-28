@@ -6,7 +6,7 @@ from engine.rolling.pool import Kind, Rules
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, read_json, reference, require
 
-from eotebot.dice import ROLES, RULES, SYMBOLS, digest
+from eotebot.dice import ROLES, RULES, SYMBOLS, digest, short_name
 
 
 @dataclass(frozen=True)
@@ -78,11 +78,16 @@ def read_kind(path, key, row, roles):
 def validate(data):
     checks.fields(data, FIELDS, "root", required=FIELDS, indexed=True)
     roles, kinds, labels = {}, {}, {}
+    spellings = {}
     for path, key, row in rows(data, "dice", len(ROLES)):
         kinds[key] = read_kind(path, key, row, roles)
         labels[key] = row["label"]
         require(all(not word.isdecimal() for word in labels[key].split()) and "  " not in labels[key],
                 path + ".label", "ambiguous count or spacing")
+        short = short_name(labels[key])
+        require(len(short) == 3, path + ".label", "expected at least three letters")
+        for word in (key, labels[key].casefold(), short):
+            require(spellings.setdefault(word, key) == key, path + ".label", "ambiguous die abbreviation")
     rules = Rules(kinds, RULES)
     characteristics = {}
     soak = None

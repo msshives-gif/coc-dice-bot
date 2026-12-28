@@ -18,7 +18,7 @@ async def publication(c):
 
     servers.base, servers.launch = base, launch
     ask, restart = servers._ask, servers._restart
-    reads = ["coc", "im", "mosh"]
+    reads = ["coc", "im", "mosh", "eote"]
     original = base._snapshot(c)
     uploads = []
 
@@ -90,15 +90,15 @@ async def publication(c):
     c._load_store()
     await ask(c, "enable", "im", guild=91, write=True)
     line = await ask(c, "enable", "eote", guild=91, write=True)
-    assert all(s in line for s in ("/test", "26 options", "25", c.titles["im"], c.titles["eote"], "/bot disable"))
-    assert c.server_games["91"] == {"im"}
-    with closing(sqlite3.connect(c.store.path)) as db, db:
-        db.execute("INSERT INTO server_games VALUES ('91','eote','7','then')")
-    broken = restart(c)
-    with TestCase().assertLogs(publication.__name__, "ERROR"):
-        line = await ask(broken, "status", guild=91, reads=reads)
-    assert all(s in line for s in ("held back", "/test", "26", "25"))
-    await broken.close()
+    assert "is on" in line and c.server_games["91"] == {"im", "eote"}
+    await c.publisher._turn("91")
+    for name in ("campaign", "gm", "test"):
+        assert c.published["91"].owners[name] == ["eote", "im"]
+    assert len(uploads[-1]["test"]["options"]) == 21
+    assert len(uploads[-1]["gm"]["options"]) == 25
+    restored = restart(c)
+    assert restored.published["91"] == c.published["91"]
+    await restored.close()
     c._load_store()
     for game in ("im", "mosh"):
         await ask(c, "enable", game, write=True)
@@ -165,7 +165,7 @@ async def ownership(c, base, servers, wire):
             assert "link_channel" not in line and "create" not in line.lower()
 
     # A later parent link beats a preference but not the thread's own link.
-    reads = ["coc", "im", "mosh"]
+    reads = ["coc", "im", "mosh", "eote"]
     await create(c, 98, perms=16, parent=99)
     options = [dict(name="name", type=3, value="Parent"), dict(name="game", type=3, value="mosh")]
     await submit(c, 99, "campaign create", options, key="mosh")
@@ -177,18 +177,18 @@ async def ownership(c, base, servers, wire):
     assert c.channel_games["101"] == "mosh"
 
     failed = servers._restart(c, failure=True)
-    line = await ask(failed, "channel", "coc", perms=16, channel=97, write=True, reads=["coc", "mosh"])
+    line = await ask(failed, "channel", "coc", perms=16, channel=97, write=True, reads=["coc", "mosh", "eote"])
     assert "saved" in line and c.titles["im"] in line and "cannot play" in line
     assert failed.channel_games["97"] == "coc"
     assert "start-up failed" in await base._request(failed, None, channel=97)
-    assert "cannot play" in await ask(failed, "status", channel=97, reads=["coc", "mosh"])
+    assert "cannot play" in await ask(failed, "status", channel=97, reads=["coc", "mosh", "eote"])
     await failed.close()
     c._load_store()
     _, yes, _ = await ask(c, "disable", "im", preview=True, reads=["im"])
     await ask(c, None, custom=yes, write=True, reads=["im"])
     await c.publisher._turn("81")
     before = base._snapshot(c)
-    line = await ask(c, "status", channel=95, reads=["coc", "im", "mosh"])
+    line = await ask(c, "status", channel=95, reads=["coc", "im", "mosh", "eote"])
     assert "This channel plays" not in line
     message = await base._request(c, None, channel=95)
     assert "Earlier" in message and "Manage Server" in message and message in line
@@ -201,18 +201,26 @@ async def ownership(c, base, servers, wire):
     assert base._snapshot(c) == before and not linked(95)
     await failed.close()
 
-    # A failed default without campaigns cannot own a link, but can resume after restart.
-    with patch.dict(c.server_games, {"81": {"coc", "mosh", "eote"}}), patch.dict(c.server_default, {"81": "eote"}), \
+    # A failed campaign game cannot safely be ruled out as the owner of a link.
+    await ask(c, "enable", "eote", write=True)
+    await c.publisher._turn("81")
+    assert c.published["81"].owners["campaign"] == ["coc", "eote", "mosh"]
+    with patch.dict(c.server_default, {"81": "eote"}), \
             patch.dict(c.started), patch.dict(c.failed, {"eote": "failed"}):
         del c.started["eote"]
-        line = await create(c, 102)
-        assert c.titles["eote"] in line and "Manage Channels" in line
+        line = await create(c, 102, perms=16)
+        assert c.titles["eote"] in line and "start-up failed" in line, line
         assert base._snapshot(c) == before and not linked(102)
-        await create(c, 102, perms=16)
-        assert linked(102)
-        with patch.dict(c.channel_games, {"103": "coc"}):
-            await create(c, 103)
-            assert linked(103)
+        # Model an installation without campaign support separately.
+        with patch.object(c, "without_campaigns", {"eote"}):
+            line = await create(c, 102)
+            assert c.titles["eote"] in line and "Manage Channels" in line
+            assert base._snapshot(c) == before and not linked(102)
+            await create(c, 102, perms=16)
+            assert linked(102)
+            with patch.dict(c.channel_games, {"103": "coc"}):
+                await create(c, 103)
+                assert linked(103)
 
 
 async def links(c, base, wire):
@@ -231,7 +239,7 @@ async def links(c, base, wire):
         own = Path(c.database_paths[key])
         opened = base._opens[start:]
         assert str(own) in opened
-        allowed = {Path(p).as_uri() + "?mode=ro" for k, p in c.database_paths.items() if k != "eote"}
+        allowed = {Path(p).as_uri() + "?mode=ro" for p in c.database_paths.values()}
         assert set(opened) <= allowed | {str(own)}, opened
         assert Path(c.database_paths["coc"]).as_uri() + "?mode=ro" in opened
         return line

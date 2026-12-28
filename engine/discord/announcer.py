@@ -94,7 +94,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
             raise
         if fallback and not quiet and (not GAME.facilities.outbox or not receipt.ids):
             lang = replies.language(receipt.req.path if receipt.req else None, it)
-            if await replies.private(it, render("post_private", lang) + "\n" + body,
+            if await replies.private(it, replies.uncertain_post(lang) + "\n" + body,
                                      view if fallback_view else None,
                                      allowed_mentions=discord.AllowedMentions.none()) is None:
                 raise

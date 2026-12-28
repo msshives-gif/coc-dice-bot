@@ -266,18 +266,22 @@ async def resume_vitals(bot):
     with get_conn(DB) as tx:
         assert test not in results.recent(tx, C, HERE, per_channel=True)
         admitted = results.readable(tx, test, str(C), "private")
+        lookup = {"roll": test}
+        if bot.tree.get_command("rolls").get_parameter("code"):
+            from engine.table import shown_ids
+            lookup = {"code": shown_ids.shown(tx, test)}
     if not getattr(GAME, "may_unseal", None):
         # This older reader admits the roller on a numbered private lookup.
         # The old evaluator cannot interpret this reading. Never rely on that for privacy.
         assert admitted
-        old = reply(await command(bot, "rolls", C, roll=test))
+        old = reply(await command(bot, "rolls", C, **lookup))
         print("Older numbered lookup:", old["body"])
         assert not old.get("embed")
         await click(bot, custom, message=mid, user=A)
         assert not query("SELECT 1 FROM posts WHERE about_kind='reveal'")
         return
     assert not admitted
-    assert not reply(await command(bot, "rolls", C, roll=test)).get("embed")
+    assert not reply(await command(bot, "rolls", C, **lookup)).get("embed")
     await click(bot, custom, message=mid, user=975)
     assert not query("SELECT 1 FROM posts WHERE about_kind='reveal'")
     # Publication commits a posts address instead of an action receipt.

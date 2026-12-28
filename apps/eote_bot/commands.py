@@ -2,28 +2,33 @@
 from discord import app_commands
 
 from engine.discord import replies, roll_options, rolls, sheet_command as entry
-from engine.discord.help import Help, Page, Start, Topic
+from engine.discord.help import Help, Page, Topic, campaign_start
+from engine.storage.connection import get_conn
 from engine.text.i18n import render
+from eotebot.campaigns import check_table, has_draft
 from eotebot.content import content
-from eotebot.dice import LIMIT
+from eotebot.dice import LIMIT, adjustment_list, die_list
 
 
 Sheet = app_commands.Range[int, 1]
-Count = app_commands.Range[int, 0, LIMIT]
 Short = app_commands.Range[str, 1, 60]
 
 
 def guide():
     def start(tx, asker):
-        return Start("help_start")
+        return campaign_start(tx, asker, gm="help_gm_start", player="help_player_start", draft="help_draft",
+                              default="help_start", has_draft=has_draft)
 
     def kinds():
         labels = content().labels
-        return dict(kinds=", ".join(labels.values()), example=labels[content().roles["force"]], limit=LIMIT)
+        return dict(kinds=die_list(labels), example=labels[content().roles["force"]], limit=LIMIT)
 
     return Help("help_command", "eote_title", 0x254963, start,
-                (Topic("checks", "help_checks", (Page("help_options"), Page("help_pool", params=kinds))),
-                 Topic("manual", "help_manual", (Page("help_table"),))))
+                (Topic("checks", "help_checks", (Page("help_options", params=lambda: dict(words=adjustment_list(), limit=LIMIT)), Page("help_pool", params=kinds))),
+                 Topic("manual", "help_manual", (Page("help_table"),)),
+                 Topic("players", "help_players", (Page("help_play"),)),
+                 Topic("gm", "help_gm", (Page("help_manage"),)),
+                 Topic("destiny", "dest_title", (Page("help_spending"),))))
 
 
 async def subjects(it, current: str):
@@ -53,11 +58,7 @@ def register(bot):
     @app_commands.choices(difficulty=[app_commands.Choice(name=row["label"], value=key)
                                      for key, row in content().difficulties.items()])
     async def test(interaction, subject: Short, sheet: Sheet = None, difficulty: str = None,
-                   boost: Count = 0, setback: Count = 0,
-                   upgrade_ability: Count = 0, upgrade_difficulty: Count = 0,
-                   downgrade_ability: Count = 0, downgrade_difficulty: Count = 0,
-                   remove_setback: Count = 0, remove_boost: Count = 0,
-                   reason: Short = None, pool: str = None):
+                   adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: Sheet = None):
         if pool is not None:
             if sheet is not None:
                 return await replies.private(interaction, render("roll_conflict"))
@@ -66,8 +67,14 @@ def register(bot):
             sheet = await entry.owned_sheet(interaction, sheet, missing=missing, denied="sheet_owner")
             if sheet is None:
                 return
-        options = dict(difficulty=difficulty, boost=boost, setback=setback,
-                       upgrade_ability=upgrade_ability, upgrade_difficulty=upgrade_difficulty,
-                       downgrade_ability=downgrade_ability, downgrade_difficulty=downgrade_difficulty,
-                       remove_setback=remove_setback, remove_boost=remove_boost, reason=reason, pool=pool)
-        return await rolls.start(interaction, subject, options, character=sheet)
+        options = dict(difficulty=difficulty, adjustments=adjustments,
+                       reason=reason, pool=pool)
+        if destiny:
+            options["destiny"] = True
+        if target:
+            options["target"] = target
+        with get_conn(interaction.client.db_path) as tx:
+            table = check_table(tx, interaction.channel_id, interaction.user.id)
+        options.update(table)
+        campaign = table["cid"] if pool is not None and table.get("role") else None
+        return await rolls.start(interaction, subject, options, character=sheet, campaign=campaign)

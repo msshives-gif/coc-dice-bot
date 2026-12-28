@@ -239,7 +239,7 @@ class Posts:
         lines): the roll's number, why it came privately, or why a press was refused. None when it begins with
         none of them."""
         shown = self._shown(number)
-        for notice in (render("roll_footer", self.lang, id=shown), render("jr_private", self.lang, id=shown),
+        for notice in (render("roll_footer", self.lang, id=shown), replies.uncertain_post(self.lang, "jr_private", id=shown),
                        *(interactions.reason(why, self.lang, roll=True) for why in NOTICE_WHYS)):
             if text == notice or text.startswith(notice + "\n"):
                 return notice
@@ -489,7 +489,7 @@ class Posts:
         try:
             sent = await interactions.send_public(it, from_private=from_private, notify=notify, **data)
         except (discord.HTTPException, OSError):
-            notice = render("jr_private", self.lang, id=self._shown(number))
+            notice = replies.uncertain_post(self.lang, "jr_private", id=self._shown(number))
             if await self.private(number, notice, saved=True) is None:
                 raise RuntimeError("Private roll delivery failed")
             return delivery.Status.SAVED

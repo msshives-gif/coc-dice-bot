@@ -21,6 +21,9 @@ BUILD_TABLES = {
     "build_presses": ("buildPress", "request run character_id presser"),
 }
 
+COUNT_TABLES = {
+    "campaign_counts": ("counts", "campaign_id revision actor request created_at operation reason previous balances holds"),
+}
 SCHEMA = {
     "active_characters": ("selection", "user_id scope character_id updated_at"),
     "campaign_cast": ("cast", "campaign_id character_id user_id status joined_at updated_at"),
@@ -63,7 +66,7 @@ LINKS = {
 }
 POSTS = {"post", "first_post", "second_post", "message_id"}               # a recorded message
 REQUESTS = {"request", "external_key", "interaction_id", "confirmation"}  # one action's identity, often a uuid
-JSON_COLUMNS = {"lines", "reads", "pays", "record", "throws", "price", "outcome", "snapshot", "settings", "answer",
+JSON_COLUMNS = {"holds", "balances", "previous", "lines", "reads", "pays", "record", "throws", "price", "outcome", "snapshot", "settings", "answer",
                 "paid_by"}
 KINDS = {"test": "roll", "contest": "contest", "sheet": "sheet", "character": "sheet", "event": "event"}  # a row by its kind
 
@@ -139,6 +142,8 @@ def schema(db, declared):
         declared = declared | {"posts": (None, POST_COLUMNS)}
     if "open_builds" in names:
         declared = declared | BUILD_TABLES
+    if "campaign_counts" in names:
+        declared = declared | COUNT_TABLES
     if "roll_counter" in names:
         group, columns = declared["tests"]
         declared = declared | {"tests": (group, columns + " shown_id"), "roll_counter": COUNTER}

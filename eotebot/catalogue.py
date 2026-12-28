@@ -1,11 +1,97 @@
 """English words for typed sheets and checks. The installation supplies the tables."""
 
+from eotebot.catalogue_campaigns import CAMPAIGNS
+
 NOTICE = ("Unofficial Star Wars fan tool. No affiliation with or endorsement from "
           "Fantasy Flight Games, Edge Studio or Lucasfilm.")
 OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary strain threshold "
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
+    **CAMPAIGNS,
+    "cast_missing": "GM, choose a cast character with sheet, or supply your own dice with pool.",
+    "cast_log": "Signed changes",
+    "cast_amount": "GM, choose wounds or strain and enter a nonzero signed change.",
+    "cast_signature": "Campaign #{campaign} · <@{actor}> · <t:{when}:f>",
+    "cast_adjust": "<@{owner}> · **{name}** · {field} {old} → {new} · {reason}",
+    "secret_confirm": "Review {n} dice privately. Confirm conceals the result until a GM uses Reveal.",
+    "secret_title": "Concealed check",
+    "opt_destiny": "Spend a point to upgrade your side. For Impossible, leave this off and pay the automatic cost.",
+    "dest_manual": "Settle this at the table and ask the GM to record the flip with /destiny set.",
+    "dest_link": "Destiny belongs to a campaign. Use a linked channel. A GM can start here with /campaign create.",
+    "dest_changed": "The link or your role changed. Run /test again for a fresh preview here.",
+    "dest_left": "You’re no longer in this campaign. Ask the GM to invite you again, then start over.",
+    "dest_outside": "Impossible needs GM permission and one light point. Use a cast sheet in a linked campaign "
+                    "(/campaign create), or pay and flip by hand and roll the full pool with /test pool.",
+    "dest_member": "Use your cast sheet here. Join with /campaign join sheet or ask a GM to invite you.",
+    "dest_balance": "Light {light} · Dark {dark}",
+    "dest_head": "**Destiny · Campaign #{cid}** · {pool}",
+    "dest_sheet": "sheet #{n}",
+    "dest_gm": "the GM",
+    "dest_held": "{user} · 1 {side} against {target}",
+    "dest_entry": "#{n} · <t:{when}:f> · {user} · {action} · {reason}\n{old} → {new}",
+    "dest_any": "Any player can oppose the next open GM check.",
+    "dest_target": "Only the targeted player can oppose an open GM check. GM, specify target.",
+    "dest_answers_side": "One answer from the players per check.",
+    "dest_answers_player": "One answer per eligible player per check.",
+    "dest_pending": "Player reservations stay pending for an open GM check. This check is concealed.",
+    "dest_archive": "Archived · final totals, read only.",
+    "dest_reason": "Give a public reason in 1–100 printable characters without mentions.",
+    "dest_range": "GM, enter both totals from 0 to 999.",
+    "dest_reserved": "Have the people who reserved points use /destiny withdraw first.",
+    "dest_empty": "No free {side} point. Check /destiny view. The reserver can withdraw or the GM can correct the pool.",
+    "dest_player": "Players oppose the GM. Omit sheet. Only a GM may select a cast sheet.",
+    "dest_mine": "Only the person who reserved that point may withdraw it. Check /destiny view.",
+    "dest_limit": "One point already committed for this slot. Omit the extra spend or ask the reserver to withdraw.",
+    "dest_order": "Roller chooses first. Each response upgrades difficulty once. Player points wait for an open GM check.",
+    "dest_story": "Flip 1 {side} to {other}. The GM approves the effect and the table resolves it.",
+    "dest_check": "Use Destiny on a check. Omit the spend and target on a resource roll.",
+    "dest_victim": "GM, give the targeted cast sheet in target for your own typed check. Otherwise omit target.",
+    "dest_impossible": "The player needs GM permission and must use their own sheet for Impossible with /test.",
+    "dest_flip": "{user} · 1 {side} for {use} · flips to {other} after the action",
+    "dest_ability": "one ability upgrade",
+    "dest_difficulty": "one difficulty upgrade",
+    "dest_attempt": "the Impossible attempt",
+    "dest_title": "Destiny",
+    "dest_pools": "Dice before and after Destiny · {old} → {new}",
+    "dest_cast": "Have a player join with a finished sheet before /gm session.",
+    "dest_large": "Too many players for one notification. GM, roll by hand and set totals with /destiny set.",
+    "dest_session": "One Force die each in this order · {users}\nReplace {old} and clear reservations. "
+                    "For absent players, subtract their pips afterwards with /destiny set. " + OBLIGATION,
+    "dest_roll": "Session Destiny",
+    "dest_dice": "One per player in mention order",
+    "dest_started": "New pool · {pool}. Reservations cleared. " + OBLIGATION,
+    "dest_op_session": "Session",
+    "dest_op_story": "Story",
+    "dest_op_set": "Correction",
+    "dest_op_rule": "Response rule",
+    "dest_op_reserve": "Reserve",
+    "dest_op_withdraw": "Withdraw",
+    "dest_op_check": "Check",
+    "dest_op_release": "Reservation released on departure",
+    "help_gm_start": "Run this campaign with /gm panel, /gm invite and /gm session. See GM tools and Destiny.\n" + NOTICE,
+    "help_player_start": "Your character plays here. Use /test, /rolls and /destiny view. See Players for edits.\n" + NOTICE,
+    "help_draft": "Finish your draft in /sheet with Edit, Finish and Confirm before joining or rolling skills.\n" + NOTICE,
+    "help_players": "Players",
+    "help_gm": "GM tools",
+    "help_play": "Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
+                 "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
+    "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. The primary GM can use "
+                   "assistant, channel, rename, end and /destiny responders. /cast adjust signs wounds or strain. /gm test hides "
+                   "a cast skill or your own typed pool until Reveal. Cast checks here are always concealed. "
+                   "You can oppose them with dark. For a player’s light upgrade, agree it by hand, enter "
+                   "1 upa in adjustments and record the flip with /destiny set. Archiving locks hidden checks and the pool. "
+                   "Use /destiny view campaign with the number.\n" + OBLIGATION,
+    "help_spending": "/gm session rolls one Force die per cast player. Count each pip for its side. Subtract absent "
+                     "players’ pips with /destiny set. See /destiny view. Players use light, GMs dark. "
+                     "The roller chooses first. Select destiny for an ability upgrade. Then /destiny reserve commits "
+                     "a difficulty upgrade before the roller sees the final pool. A changed preview appears again "
+                     "for Confirm. GMs specify sheet. Player points wait for an open GM /test. "
+                     "Use /destiny withdraw before the roll. Points flip on the roll. /destiny responders chooses any "
+                     "player or only the target, with one answer per side (default) or one per eligible player. "
+                     "Impossible costs one light with GM permission, no upgrade. /destiny story flips a point with "
+                     "GM approval. Settle story and talent effects and timing across checks by hand.",
+
     "eote_title": "Edge of the Empire",
     "cmd_sheet": "Open or list your sheets. Add a name to start a draft or copy the selected sheet.",
     "cmd_test": "Check a skill or roll a typed pool. Review privately before rolling in this channel.",
@@ -18,33 +104,28 @@ ENGLISH = {
     "opt_reason": "Public source of modifiers, such as a talent or Destiny.",
     "opt_pool": "Without a sheet, enter counts and die names in pairs. See /help.",
     "opt_difficulty": "Select the level set by the GM. Raising the level adds dice.",
-    "opt_boost": "Boost dice for favourable circumstances.",
-    "opt_setback": "Setback dice for obstacles.",
-    "opt_upgrade_ability": "Extra ability upgrades from effects or Destiny.",
-    "opt_upgrade_difficulty": "Difficulty upgrades from effects or Destiny. Keep the level unchanged.",
-    "opt_downgrade_ability": "Downgrades on your side after upgrades.",
-    "opt_downgrade_difficulty": "Downgrades on the difficulty side after upgrades.",
-    "opt_remove_boost": "Boost dice to remove last.",
-    "opt_remove_setback": "Setback dice to remove last.",
+    "opt_adjustments": "Counts and changes, e.g. 2 boost 1 upd. See /help for words and abbreviations.",
     "help_command": "Learn how to make a sheet and roll. See which steps need the table.",
     "help_start": "Start with /sheet name. Enter final values via Edit. Under Skills, choose a skill and edit "
-                  "its rank and career flag. Review the draft and select Finish, then Confirm. Only the owner "
-                  "can edit. Use /test for a public roll and /rolls for history here. Campaigns, signed GM edits "
-                  "and Destiny tracking stay with the table until slice 2.\n" + NOTICE,
+                  "its rank and career flag. Review the draft and select Finish, then Confirm. Use /test for a "
+                  "public roll and /rolls for history. Enter a public number or a secret code, even after Reveal. Join with /campaign join or start one with /campaign create.\n" + NOTICE,
     "help_checks": "Building a pool",
     "help_options": "Choose a skill and the GM’s difficulty. Agree on modifiers first. Raising the level adds dice. "
-                    "Upgrades change dice. Enter boosts and setbacks separately. Add upgrades only from Destiny, "
-                    "talents or other effects, then downgrades and removals. Give the source in reason. "
+                    "In adjustments enter counts and words in any order, e.g. 2 boost 1 upd or boost 2 upgrade_difficulty 1. "
+                    "Spaces and underscores work. Blank means none. Repeats add up to {limit} per change.\n{words}\n"
+                    "Upgrades precede downgrades and removals. Use destiny for paid upgrades. Give the source in reason. "
                     "Check the preview before Confirm. Cancel to change inputs.",
     "help_pool": "For a sheetless roll use a public label in subject and counts in pool, for example 2 {example}. "
-                 "Kinds · {kinds}. Maximum {limit} dice. Omit sheet, difficulty and modifiers. For session Destiny "
-                 "count light and dark pips separately. Resource rolls have no pass or fail.",
+                 "Kinds · {kinds}. Maximum {limit} dice. Omit sheet, difficulty and modifiers. Resource rolls "
+                 "have no pass or fail. Only /gm session sets Destiny from pips. Typed checks use Destiny "
+                 "spends and applicable reservations.",
     "help_manual": "By hand",
     "help_table": "The table checks eligibility, including incapacitation and recovery. Apply conditions, equipment, "
                   "defence, assistance, talent effects, rerolls and fixed symbols by hand. Settle opposed and "
                   "competitive rolls, combat, injuries, Force use and costs at the table. The roller spends advantage "
-                  "and triumph, the GM handles threat and despair. Track Destiny and flip spent points after the "
-                  "action. No automatic spending or sheet changes from rolls. Creation limits, career costs and "
+                  "and triumph, the GM handles threat and despair. Handle fear, adversary cards, healing, "
+                  "Motivation, XP, gear and guided creation by hand. "
+                  "No history undo. Record injuries and changes to wounds and strain yourself. Creation limits, career costs and "
                   "advancement are manual.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "
                   "Build the full pool by hand with /test pool and account for any difference in soak.",
@@ -107,13 +188,14 @@ ENGLISH = {
     "roll_label": "Use 1–60 printable characters for the label or reason and leave out mentions.",
     "roll_sheet": "Use the sheet option to choose one of your sheets.",
     "roll_missing": "Give a skill, sheet and difficulty, or use a public label and the pool option.",
-    "roll_conflict": "A typed pool takes no sheet, difficulty or modifiers. Include all dice in pool.",
+    "roll_conflict": "For a typed pool drop sheet, difficulty and modifiers. For a sheet skill drop pool.",
     "roll_unsupported": "Enter a new check. Contests and replacements are handled at the table.",
     "roll_option": "Check the option names and values for /test.",
     "roll_skill": "Choose a skill from your sheet’s list, including untrained skills.",
     "roll_level": "Choose the difficulty the GM set before rolling.",
     "roll_draft": "The owner must finish this draft before rolling.",
-    "roll_count": "{field} Enter 0–{limit}.",
+    "roll_adjustments": "In adjustments, pair a count (0–{limit} per change) with each word. "
+                        "Use spaces or underscores. Example · 2 boost 1 upd. Accepted · {choices}.",
     "roll_over": "Pool limit · {limit} dice in total. Too many at {part}.",
     "roll_size": "This check needs {n} dice. The limit is {limit}.",
     "roll_parse": "Check “{part}”. Use a positive count then a die name · {choices}.",
@@ -131,8 +213,8 @@ ENGLISH = {
     "pool_ignored": "{why} · {n} ignored for lack of {die} dice",
     "pool_basis": "{stat} {score} · rank {rank} · GM level {level} · difficulty dice added {n}",
     "pool_reason": "Source · {reason}",
-    "pool_impossible": "By hand · With GM approval the player pays 1 Destiny to try. No upgrade for that point or further spend by that player. One point per side. Flip after the action.",
-    "pool_destiny": "By hand · Agree Destiny upgrades before rolling. At most 1 point per side. Flip after the action.",
+    "pool_impossible": "GM approval required. One light point pays for the attempt. No extra upgrade or further player spend.",
+    "pool_destiny": "Declare Destiny before rolling. Use the linked campaign for spending and /destiny view for limits.",
     "pool_confirm": "Check the pool · dice to roll {n}. Confirm to roll publicly.",
     "pool_pips": "By hand · Count light and dark pips separately. Resolve spending and costs at the table.",
     "pool_spend": "By hand · Roller spends advantage and triumph. GM spends threat and despair. Track Force pips separately.",

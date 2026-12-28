@@ -67,6 +67,9 @@ async def send_public(it, *args, from_private=False, channel_only=False, notify=
                 delivery.shown(it)
                 return sent
             except (discord.HTTPException, OSError) as error:
+                # Games with an uncertainty notice can avoid duplicating a possible success.
+                if GAME.texts.uncertain_post and getattr(error, "status", None) not in (403, 404):
+                    raise
                 # A deferred private answer cannot stand in for a shared channel card.
                 if channel_only or (not notifications.addressed(data)
                                     and not isinstance(error, (discord.HTTPException, PermissionError))):
@@ -110,9 +113,9 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
             raise  # don't send an entire second copy after an earlier part succeeded
     if outcome.tests:
         with get_conn(it.client.db_path) as tx:
-            notice = render("action_private", lang, id=shown_ids.shown(tx, outcome.tests[0]))
+            notice = replies.uncertain_post(lang, "action_private", id=shown_ids.shown(tx, outcome.tests[0]))
     else:
-        notice = render("post_private", lang)
+        notice = replies.uncertain_post(lang)
     private = (render("action_saved", lang) + " " + notice if receipt_shown
                else notice + "\n" + _lines(it, outcome, viewer, "private", lang))
     # Never track this as a public post.

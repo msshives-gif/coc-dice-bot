@@ -1,0 +1,112 @@
+"""Campaign-only commands. Every write rechecks the role, cast and link under lock."""
+from typing import Literal
+
+from discord import app_commands
+from engine.discord import announcer, replies, sheets
+from engine.discord.campaign_commands import CampaignCogBase, GMCommands, SheetID
+from engine.discord.campaign_screen import TableScreen, campaign_words
+from engine.storage.channel_links import linked_channel
+from engine.storage.connection import get_conn
+from engine.table.contracts import Change
+from engine.text.i18n import render
+from apps.eote_bot.commands import Short
+from eotebot import campaigns as policy, destiny
+from eotebot.catalogue_campaigns import CAMPAIGNS
+from eotebot.content import content
+
+
+Reason = app_commands.Range[str, 1, 100]
+Total = app_commands.Range[int, 0, 999]
+
+
+class CampaignScreen(TableScreen):
+    words = campaign_words(CAMPAIGNS)
+
+
+async def change(it, operation, *, character=None, **data):
+    with get_conn(it.client.db_path) as tx:
+        link = linked_channel(tx, it.channel_id)
+    if not link:
+        return await replies.private(it, render("dest_link"))
+    move = Change("gm" if character else "counts", character, (), "", dict(data, operation=operation))
+    return await sheets.change(it, move, command=True, campaign=link[0])
+
+
+class Cast(CampaignCogBase, group_name="cast", group_description="Make signed GM changes to cast sheets."):
+    @announcer.command(name="adjust", description="Preview a signed change to wounds or strain.")
+    async def adjust(self, interaction, sheet: SheetID, field: Literal["wounds", "strain"],
+                     amount: app_commands.Range[int, -999999999, 999999999], reason: Reason):
+        await change(interaction, "adjust", character=sheet, field=field, amount=amount, reason=reason)
+
+    adjust.autocomplete("sheet")(GMCommands.linked_cast)
+
+
+class GM(GMCommands, group_name="gm", group_description="Manage the campaign, cast and Destiny."):
+    @announcer.command(name="session", description="Start a session with one Force die per player. Reset Destiny.")
+    async def session(self, interaction):
+        await self.linked_test(interaction, render("dest_roll"), {"session": True})
+
+    @announcer.command(name="test", description="Conceal a cast skill check or your own typed pool until Reveal.")
+    @app_commands.describe(adjustments=render("opt_adjustments"),
+                           destiny="Spend dark to upgrade your own ability or oppose the selected character.",
+                           target="Target of your typed check. Player reservations wait for an open /test.")
+    async def test(self, interaction, subject: Short, sheet: SheetID = None, difficulty: str = None,
+                   adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: SheetID = None):
+        if sheet is not None and pool is not None:
+            return await replies.private(interaction, render("roll_conflict"))
+        if not sheet and pool is None:
+            return await replies.private(interaction, render("cast_missing"))
+        options = dict(concealed=True, difficulty=difficulty, adjustments=adjustments,
+                       reason=reason, pool=pool,
+                       destiny=destiny, target=target)
+        await self.linked_test(interaction, subject, options, character=sheet)
+
+    @test.autocomplete("difficulty")
+    async def levels(self, interaction, current: str):
+        return [app_commands.Choice(name=v["label"], value=k) for k, v in content().difficulties.items()
+                if current.casefold() in v["label"].casefold()][:25]
+
+    @test.autocomplete("subject")
+    async def skills(self, interaction, current: str):
+        return [app_commands.Choice(name=v["label"], value=k) for k, v in content().skills.items()
+                if current.casefold() in v["label"].casefold()][:25]
+
+    test.autocomplete("sheet")(GMCommands.linked_cast)
+    test.autocomplete("target")(GMCommands.linked_cast)
+
+
+class Destiny(CampaignCogBase, group_name="destiny", group_description="Review and spend campaign Destiny."):
+    @announcer.command(name="set", description="Set both sides of the Destiny pool and sign the correction.")
+    async def correct(self, interaction, light: Total, dark: Total, reason: Reason):
+        await change(interaction, "set", light=light, dark=dark, reason=reason)
+
+    @announcer.command(name="responders", description="Choose who can spend against an NPC. Primary GM only.")
+    @app_commands.describe(answers="Allow one answer from the side or one from each eligible player.")
+    async def responders(self, interaction, players: Literal["any", "target"],
+                         answers: Literal["side", "player"] = None):
+        await change(interaction, "rule", responders=players, answers=answers)
+
+    @announcer.command(name="view", description="Review Destiny, reservations and recent changes. Give a number for an archive.")
+    async def view(self, interaction, campaign: SheetID = None):
+        with get_conn(self.db_path) as tx:
+            link = linked_channel(tx, interaction.channel_id)
+            text = destiny.view(tx, campaign or (link and link[0]), interaction.user.id)
+        await replies.private(interaction, text)
+
+    if policy.STORY_SPENDS:
+        @announcer.command(name="story", description="With GM approval, flip one point for a story effect.")
+        async def story(self, interaction, reason: Reason):
+            await change(interaction, "story", reason=reason)
+
+    if policy.RESERVE_NEXT_CHECK:
+        @announcer.command(name="reserve", description="Oppose the next check. GMs choose a sheet. Players omit it.")
+        async def reserve(self, interaction, sheet: SheetID = None):
+            await change(interaction, "reserve", sheet=sheet)
+
+        reserve.autocomplete("sheet")(GMCommands.linked_cast)
+
+    @announcer.command(name="withdraw", description="Release your reservation. GMs choose a sheet. Players omit it.")
+    async def withdraw(self, interaction, sheet: SheetID = None):
+        await change(interaction, "withdraw", sheet=sheet)
+
+    withdraw.autocomplete("sheet")(GMCommands.linked_cast)

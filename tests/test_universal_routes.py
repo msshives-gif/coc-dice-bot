@@ -90,6 +90,16 @@ async def routes(c):
     with patch.dict(c.server_games, {"81": {"mosh", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
         assert "at most 60 characters" in await send("test", 85, subject="x" * 61)
         assert "guided" in await send("sheet", 85, guided=False)
+    fourth = c.started["eote"]
+    with patch.dict(c.server_games, {"81": {"im", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
+        for path, options in (("gm test", dict(subject="Cloud", adjustments="1 boo")),
+                              ("test", dict(subject="Wind", adjustments="2 set")),
+                              ("gm session", {}), ("campaign info", {})):
+            with observe(fourth, path):
+                ns, params = await send(path, 85, fourth, **options)
+                assert ns == options and all(params[k] == v for k, v in options.items())
+        assert "adjustments" in await send("gm test", 82, sheet=1, subject="Cloud", adjustments="1 boo")
+        assert "modifier" in await send("gm test", 85, subject="Cloud", modifier=1)
     # A packet from the previous layout must not silently lose a field on any shared root.
     with patch.dict(c.server_games, {"81": {"coc"}}):
         assert "target_or_skill" in await send("check", 84, shared=False)

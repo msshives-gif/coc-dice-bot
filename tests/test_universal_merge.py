@@ -58,14 +58,6 @@ def real(client):
             for name, sources in groups.items():
                 if len(sources) < 2:
                     continue
-                if name == "test" and {"im", "eote"} <= sources.keys():
-                    count = 28 if "mosh" in sources else 26
-                    with TestCase().assertRaises(merged.MergeRefused) as failure:
-                        merged.merge(name, sources)
-                    exc = failure.exception
-                    assert exc.name == name and exc.keys == tuple(sorted(sources))
-                    assert f"{count} options" in exc.reason and "25" in exc.reason
-                    continue
                 layout = merged.merge(name, sources)
                 assert not layout.missing, layout.missing
                 assert layout == merged.merge(name, stored[name])
@@ -82,9 +74,15 @@ def real(client):
                         assert required["description"].startswith(client.titles["mosh"] + ": ")
                         assert len(required["description"]) <= 100
                     assert counts == expected
+                elif name == "gm":
+                    assert len(layout.root["options"]) == 25
+                    assert len(layout.leaves["gm test"].declared) == 13
+                    assert set(layout.leaves["gm session"].own) == {"im", "eote"}
                 else:
+                    test_options = {frozenset(("im", "mosh")): 19, frozenset(("im", "eote")): 21,
+                                    frozenset(("mosh", "eote")): 12, frozenset(("im", "mosh", "eote")): 23}
                     expected = dict(help=0, rolls=3 if "coc" in sources else 2, sheet=3,
-                                    attack=22, test=19 if "im" in sources else 17)
+                                    attack=22, test=test_options.get(frozenset(sources)))
                     assert len(layout.root["options"]) == expected[name], name
                 if name == "rolls":
                     code, = [o for o in layout.root["options"] if o["name"] == "code"]

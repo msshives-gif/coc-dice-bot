@@ -436,12 +436,24 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
     return sent
 
 
+def uncertain_post(lang, fallback="post_private", **params):
+    """The channel may have received the post even when the response was lost."""
+    key = GAME.texts.uncertain_post
+    return render(key, lang) if key else render(fallback, lang, **params)
+
+
 async def send_parts(first, rest, text: str | None, view: discord.ui.View | None, *, parts=None, track=True,
                      log_failure=True, notify=(), notify_parts=None, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
-    parts = [part for part in (parts or split_message(text or "")) if part.strip()]
+    if notify_parts is not None:
+        source = parts if parts is not None else split_message(text or "")
+        pairs = [(part, tuple(ids)) for part, ids in zip(source, notify_parts, strict=True) if part.strip()]
+        parts = [part for part, _ in pairs]
+        notify_parts = [ids for _, ids in pairs]
+    else:
+        parts = [part for part in (parts or split_message(text or "")) if part.strip()]
     if not parts and any(options.get(key) for key in ("embed", "embeds")):
         parts = [None if text is None else ""]    # a card with nothing above it
     if not parts:

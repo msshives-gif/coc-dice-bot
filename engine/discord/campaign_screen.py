@@ -12,8 +12,9 @@ from engine.storage import builds
 from engine.table import campaign_actions
 from engine.table.campaigns import campaign_reference
 from engine.table.console_text import mention
+from engine.text import limits
 from engine.text.i18n import Msg, render
-from engine.text.post_text import display_name
+from engine.text.post_text import display_name, escape_typed
 
 
 def campaign_words(catalogue) -> dict[str, str]:
@@ -53,6 +54,9 @@ class Screen:
     character_key = "character"       # in saved terms
     action_character = "character"    # in the game's event scope
     legacy = None
+
+    def address(self, user):
+        return ()
 
     def context(self, path, interaction):
         return Context(path, builds.owner(interaction.user.id), interaction.guild_id,
@@ -229,3 +233,46 @@ def approved_post(user, character, campaign, notes, lang):
     if notes.public:
         post += "\n" + notes.public
     return post
+
+
+class TableScreen(NumberedSheetScreen):
+    warn_secrets = True
+    report_ended_channels = True
+    standalone_posts = True
+    require_request_sheet = True
+
+    def address(self, user):
+        return (str(user),)
+
+    def end_warning(self, terms, lang):
+        if count := terms.get("unrevealed"):
+            return render(self.words["end_secrets"], lang, n=count)
+        return ""
+
+    def info(self, svc, campaign, gm, role, lang):
+        players = [f"{mention(p.user_id)} · #{p.character_id} {escape_typed(svc.sheet_name(p.character_id))}"
+                   for p in svc.active_participants(campaign, roster=True)]
+        body = render(self.words["info_body"], lang, gm=gm, id=campaign,
+                      players=limits.fit("\n".join(players) or "—", 3000))
+        return body if role else body + "\n" + render(self.words["info_join"], lang)
+
+    def roster(self, ctx, campaign):
+        return _panel(ctx, campaign)
+
+
+def _panel(ctx, cid):
+    from engine.discord import campaign_requests
+    from engine.storage.connection import get_conn
+    from engine.table.roster import roster
+
+    with get_conn(ctx.db_path) as tx:
+        svc = roster(tx)
+        camp = svc.require_gm(ctx.owner_id, cid)
+        pending = svc.pending(ctx.owner_id, cid)
+    return campaign_requests.request_panel(ctx, cid, camp.name, pending)
+
+
+def reopen_request(bot, it):
+    from engine.discord import campaign_requests, recovery
+
+    return recovery.recover(it, campaign_requests.reopen, it.data.get("custom_id", ""))

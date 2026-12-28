@@ -18,19 +18,24 @@ def private(g):
     assert g.line["messages"] and all(m["private"] for m in g.line["messages"] if m.get("content"))
 
 
-async def edit(g, page, form, *values):
-    editor = await g.press(page, "Edit")
-    return await g.fill(await g.press(editor, form), *values)
+async def edit(g, page, form, *values, who="hero"):
+    editor = await g.press(page, "Edit", who=who)
+    return await g.fill(await g.press(editor, form, who=who), *values, who=who)
 
 
-async def enter(g):
-    page = await g.cmd("sheet", name="Pip")
-    page = await edit(g, page, "Details", "Pip", "Moth", "Weaver", "Loom", "Lost spool")
-    page = await edit(g, page, "Characteristics 1–3", "3", "2", "1")
-    page = await edit(g, page, "Characteristics 4–6", "4", "5", "6")
-    page = await edit(g, page, "Wounds and strain", "7", "0", "6", "0")
-    page = await edit(g, page, "Soak and defence", "2", "1", "0")
-    return await g.press(await g.press(page, "Finish"), "Confirm")
+async def ready(g, who="hero", name="Pip"):
+    page = await g.cmd("sheet", name=name, who=who)
+    page = await edit(g, page, "Details", name, "Moth", "Weaver", "Loom", "Lost spool", who=who)
+    page = await edit(g, page, "Characteristics 1–3", "3", "2", "1", who=who)
+    page = await edit(g, page, "Characteristics 4–6", "4", "5", "6", who=who)
+    page = await edit(g, page, "Wounds and strain", "7", "0", "6", "0", who=who)
+    page = await edit(g, page, "Soak and defence", "2", "1", "0", who=who)
+    return page
+
+
+async def enter(g, who="hero", name="Pip"):
+    page = await ready(g, who, name)
+    return await g.press(await g.press(page, "Finish", who=who), "Confirm", who=who)
 
 
 async def reopen(g):
@@ -105,23 +110,23 @@ async def checks(g):
     await train(g, 1, 3)
     await train(g, 2, 1)
     await g.autocomplete("test", "subject", "Kite")
-    first = await roll(g, "Kite Mending", [1, 3, 3, 1], difficulty="still", upgrade_difficulty=2)
+    first = await roll(g, "Kite Mending", [1, 3, 3, 1], difficulty="still", adjustments="2 upgrade difficulty")
     assert first["net"]["result"] == 0 and not first["outcome"]["passed"]
     assert first["net"]["triumph"] == first["net"]["despair"] == 1
     second = await roll(g, "star_sewing", [2, 3, 3, 3, 1, 3], difficulty="ripple",
-                        boost=1, setback=1, reason="Tailwind and spray")
+                        adjustments="1 boost 1 setback", reason="Tailwind and spray")
     assert second["outcome"]["passed"] and second["net"]["effects"] == 1
     third = await roll(g, "wind_riding", [1, 1, 2], difficulty="wave")
     assert third["net"]["result"] == 0 and third["net"]["triumph"] == 1 and third["net"]["effects"] == -1
     plain = await roll(g, "cloud_painting", [1] * 7, difficulty="surge")
     assert plain["net"]["result"] == 1
-    more = await roll(g, "kite_mending", [3] * 8, difficulty="squall", upgrade_ability=3)
+    more = await roll(g, "kite_mending", [3] * 8, difficulty="squall", adjustments="upgrade_ability 3")
     assert [d["kind"] for d in more["dice"]] == ["sun"] * 3 + ["stone"] * 4 + ["sun"]
-    await roll(g, "wind_riding", [3] * 6, difficulty="tempest", boost=1, setback=2,
-               upgrade_difficulty=1, downgrade_difficulty=3, downgrade_ability=2, remove_boost=2, remove_setback=3)
+    await roll(g, "wind_riding", [3] * 6, difficulty="tempest",
+               adjustments="reb 2 res 3 2 doa 3 dod upd 1 2 set boo 1")
     assert "ignored" in shown(g)
-    await roll(g, "wind_riding", [2, 1, 3, 3, 3, 3], difficulty="eclipse", upgrade_difficulty=1)
-    assert "pays 1 Destiny" in shown(g)
+    await g.cmd("test", subject="wind_riding", difficulty="eclipse", adjustments="1 upd")
+    assert all(word in messages(g) for word in ("/campaign create", "Impossible", "by hand"))
     await g.cmd("rolls")
 
 
@@ -143,7 +148,7 @@ async def pools(g):
         if view == "recent":
             await g.cmd("rolls")
         if view == "detail":
-            await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
+            await g.cmd("rolls", **g.shown(scalar(g, "SELECT test_id FROM tests")))
         assert "1 light" in messages(g) and "2 dark" in messages(g)
         assert "Failed" not in messages(g) and "Passed" not in messages(g)
     await roll(g, "Dusk", [2, 3], pool="1 Tide 1 Reed")
@@ -157,16 +162,16 @@ async def pools(g):
     previous = scalar(g, "SELECT max(test_id) FROM tests")
     await g.restart()
     await g.cmd("rolls")
-    await g.cmd("rolls", roll=previous)
+    await g.cmd("rolls", **g.shown(previous))
     old = shown(g)
     assert "Mint" in old
     setup(g, "rename")
-    await g.cmd("rolls", roll=previous)
+    await g.cmd("rolls", **g.shown(previous))
     assert shown(g) == old
     await roll(g, "Growth", [1], pool="1 Sprig")
     assert "Sprig" in shown(g)
     setup(g, "restore")
-    await g.cmd("rolls", roll=previous)
+    await g.cmd("rolls", **g.shown(previous))
 
 
 async def previews(g):
@@ -176,14 +181,14 @@ async def previews(g):
     assert "pool option" in messages(g)
     await enter(g)
     number = scalar(g, "SELECT character_id FROM characters")
-    for conflict in (dict(sheet=number), dict(difficulty="still"), dict(boost=1)):
+    for conflict in (dict(sheet=number), dict(difficulty="still"), dict(adjustments="1 boost")):
         await g.cmd("test", subject="Drift", pool="1 Mint", **conflict)
         private(g)
         assert "typed pool" in messages(g)
     await g.cmd("test", subject="kite_mending", sheet=number, difficulty="still", who="peer")
     private(g)
     assert "owner" in messages(g)
-    await g.cmd("test", subject="kite_mending", difficulty="still", boost=20)
+    await g.cmd("test", subject="kite_mending", difficulty="still", adjustments="20 boost")
     private(g)
     assert "23" in messages(g)
     pending = await g.cmd("test", subject="kite_mending", difficulty="still")

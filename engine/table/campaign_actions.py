@@ -129,3 +129,23 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, selected=No
             except InvalidState as exc:
                 raise questions.StaleAnswer(exc) from exc
         yield tx
+
+
+def linked_scope(tx, request, *, event=None, gm=True, test=False, missing="cast_target", place="secret_place"):
+    """One linked campaign write, optionally with a fresh check on a cast member or a typed check."""
+    from engine.storage.channel_links import linked_to_campaign
+    from engine.table import authority, results
+    from engine.table.outcomes import refuse
+
+    cid, action = request.campaign, request.action
+    if not cid or request.in_place or not results.active(tx, cid):
+        raise authority.Cancel(refuse("camp_inactive"))
+    if not linked_to_campaign(tx, request.channel, cid) or action.contest or action.test or action.offer:
+        raise authority.Cancel(refuse(place))
+    if gm and not audience.is_gm(tx, cid, request.actor):
+        raise authority.Cancel(refuse("refuse_gm"))
+    if action.character is not None and not roster(tx).player(cid, action.character):
+        raise authority.Cancel(refuse(missing))
+    permits = (contracts.EventPermit(event, action.character),) if event else ()
+    return contracts.EventScope("anyone", permits, may=audience.GM if gm else audience.MEMBER,
+                                versions=(contracts.TestPermit(),) if test else (), record_campaign=True)

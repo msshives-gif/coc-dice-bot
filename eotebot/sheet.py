@@ -1,8 +1,8 @@
 """A typed draft doubles as its review page. The shared editor owns every control."""
-from engine.table import contracts as c
+from engine.table import contracts as c, signed
 from engine.table.records import Need
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_typed
 
 from eotebot.content import content
 
@@ -25,7 +25,7 @@ def sheet_storage():
 
 
 def sheet(tx, character):
-    return dict(tx.execute("SELECT name, revision, s.* FROM characters JOIN eote_sheets s USING(character_id) "
+    return dict(tx.execute("SELECT owner, name, revision, s.* FROM characters JOIN eote_sheets s USING(character_id) "
                            "WHERE character_id=?", (character,)).fetchone())
 
 
@@ -126,7 +126,7 @@ def creation_state(tx, character):
     absent = missing(row, scores(tx, character))
     if absent:
         return c.Creation((), "entry", notes=(render("sheet_missing", fields=", ".join(absent)),))
-    need = Need(("review",), render("sheet_confirm", name=escape_markdown(row["name"])),
+    need = Need(("review",), render("sheet_confirm", name=escape_typed(row["name"])),
                 {"revision": row["revision"]})
     return c.Creation(("entry",), "review", notes=(render("sheet_review"),), need=need)
 
@@ -152,9 +152,9 @@ def sheet_view(tx, character, page, viewer, place):
     trained = skills(tx, character)
     fields = []
     for item in read_values(tx, character, None, viewer, place, "show").items:
-        if item.key == "name" or item.row is not None or (item.key == "notes" and place != "private"):
+        if item.key == "name" or item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
             continue
-        shown = escape_markdown(str(item.now)) if item.now not in ("", None) else "—"
+        shown = escape_typed(str(item.now)) if item.now not in ("", None) else "—"
         fields.append((label(item.key), shown))
     lines = []
     if data.soak in numbers:
@@ -170,8 +170,9 @@ def sheet_view(tx, character, page, viewer, place):
         remove=render("sheet_remove"), full=render("sheet_full") if len(trained) == len(data.skills) else "")
     lines.append(render("sheet_count", n=len(trained)))
     state = render("sheet_ready" if row["finished"] else "sheet_draft")
-    title = f'#{character} · {escape_markdown(row["name"])} · {state}'
-    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section,))
+    title = f'#{character} · {escape_typed(row["name"])} · {state}'
+    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section, *signed.log(
+        tx, character, "cast_signature", "log", "cast_log")))
 
 
 def describe(row):

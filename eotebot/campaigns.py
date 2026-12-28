@@ -1,0 +1,143 @@
+"""Cast, archive access and the authority for linked actions."""
+from dataclasses import dataclass, replace
+import json
+import time
+
+from engine.storage import campaigns
+from engine.storage.channel_links import linked_channel
+from engine.storage.one_tx import history_request
+from engine.table import audience, authority, campaign_actions, campaign_events, counts, lifecycle, results
+from engine.table.outcomes import refuse
+from engine.table.roster import cast_delete_refusal, FinishedRoster
+
+
+@dataclass(frozen=True)
+class Spending:
+    responders: str
+    answers: str = "side"  # Settings written before the answer limit was selectable.
+
+    @property
+    def individual_slots(self):
+        return self.responders == "target" or self.answers == "player"
+
+    def to_json(self):
+        return json.dumps({"responders": self.responders, "answers": self.answers})
+
+
+# Table policy. Completed flips and existing reservations remain readable if entry is disabled.
+RESERVE_NEXT_CHECK = True
+STORY_SPENDS = True
+ORIGINAL = Spending("any", "side")
+DEFAULT = ORIGINAL
+
+
+def setting(tx, cid):
+    row = campaigns.latest_settings(tx, cid)
+    return Spending(**json.loads(row[1])) if row else ORIGINAL
+
+
+class Roster(FinishedRoster):
+    sheet_table = "eote_sheets"
+
+    def _first_settings(self):
+        return DEFAULT
+
+    def _clear(self, cid, actor, user, sheet=None):
+        before = counts.current(self.conn, cid)
+        remaining = tuple(h for h in before.holds if h.actor != str(user)
+                          and (sheet is None or h.character != sheet))
+        if before.holds != remaining:
+            counts.append(self.conn, cid, actor, int(time.time()), "release", str(user),
+                          before, replace(before, holds=remaining), request=history_request(self.conn))
+
+    def _before_leave(self, campaign_id, character_id, actor_id):
+        self._clear(campaign_id, actor_id, self.player(campaign_id, character_id), character_id)
+
+    def _leave(self, campaign_id, user_id, actor_id, kind, reason, expect_rev=None):
+        if audience.is_gm(self.conn, campaign_id, user_id):
+            self._clear(campaign_id, actor_id, user_id)
+        super()._leave(campaign_id, user_id, actor_id, kind, reason, expect_rev)
+
+    def set_assistant(self, actor_id, campaign_id, user_id, enabled):
+        with self.transaction():
+            super().set_assistant(actor_id, campaign_id, user_id, enabled)
+            if not enabled:
+                self._clear(campaign_id, actor_id, user_id)
+
+
+def delete_refusal(tx, character):
+    return cast_delete_refusal(tx, character, key="camp_delete")
+
+
+def can_read(tx, cid, user):
+    if audience.role(tx, cid, user):
+        return True
+    # Only seats released by the archive itself retain access.
+    return tx.execute("SELECT 1 FROM events e JOIN events a USING(request,campaign_id) "
+                      "WHERE e.campaign_id=? AND e.kind=? AND a.kind=? AND json_extract(e.lines,'$[0].old')=?",
+                      (cid, campaign_events.REMOVE, lifecycle.END_EVENT, str(user))).fetchone() is not None
+
+
+def check_table(tx, channel, actor):
+    """Bind the effective place even for an outsider and a check without a sheet."""
+    link = linked_channel(tx, channel)
+    if not link:
+        return {}
+    cid, place, _ = link
+    role = audience.role(tx, cid, actor)
+    roster = Roster(tx)
+    seat = roster.seat(cid, actor) if role else None
+    return dict(cid=cid, linked=place, role=role, sheet=seat.character_id if seat else None,
+                seat=roster.membership_revision(cid, actor) if role else None)
+
+
+def verify_table(tx, request, options):
+    old = options.get("cid")
+    if old and not results.active(tx, old):
+        raise authority.Cancel(refuse("camp_inactive"))
+    now = check_table(tx, request.channel, request.actor)
+    if options.get("role") and not audience.role(tx, old, request.actor):
+        raise authority.Cancel(refuse("dest_left"))
+    if old != now.get("cid") or any(options.get(k) != v for k, v in now.items()):
+        raise authority.Cancel(refuse("dest_changed"))
+    if request.action.character is None:
+        expected = now.get("cid") if now.get("role") else None
+        if request.campaign != expected:
+            raise authority.Cancel(refuse("dest_changed"))
+
+
+def event_scope(tx, request):
+    action, cid = request.action, request.campaign
+    if action.kind.startswith("campaign."):
+        return campaign_actions.membership_scope(tx, request)
+    if action.kind == "start_test":
+        options = action.data.get("options", {})
+        if "concealed" in options or "session" in options:
+            secret = options.get("concealed") is True
+            if not secret and (options != {"session": True} or action.character is not None):
+                raise authority.Cancel(refuse("roll_option"))
+            return campaign_actions.linked_scope(tx, request, event="secret_test" if secret else None, test=True)
+        verify_table(tx, request, options)
+        if cid and not request.in_place:
+            if action.character is not None or not audience.role(tx, cid, request.actor):
+                raise authority.Cancel(refuse("dest_member"))
+            return campaign_actions.linked_scope(tx, request, gm=False, test=True, place="dest_link")
+    if action.kind == "gm":
+        if action.character is None:
+            raise authority.Cancel(refuse("cast_target"))
+        return campaign_actions.linked_scope(tx, request, event="adjust", place="dest_link")
+    if action.kind == "counts":
+        if not results.active(tx, cid):
+            raise authority.Cancel(refuse("camp_inactive"))
+        member = Roster(tx).member(cid, request.actor) if cid else None
+        if member and member.status == "removed":
+            raise authority.Cancel(refuse("dest_left"))
+        if action.character is not None or not member or member.status != "active":
+            raise authority.Cancel(refuse("dest_member"))
+        gm = action.data["data"]["operation"] in ("set", "rule")
+        return campaign_actions.linked_scope(tx, request, event="counts", gm=gm, place="dest_link")
+
+
+def has_draft(tx, user):
+    return tx.execute("SELECT 1 FROM characters JOIN eote_sheets USING(character_id) "
+                      "WHERE owner=? AND finished=0", (str(user),)).fetchone()

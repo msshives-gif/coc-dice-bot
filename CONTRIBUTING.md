@@ -41,6 +41,8 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Building, throwing and replaying symbol dice | `engine/rolling/pool.py` | |
 | Edge of the Empire installation and typed sheets | `eotebot/game.py`, `eotebot/content.py`, `eotebot/schema/001_eote_sheet.sql`, `eotebot/sheet.py`, `eotebot/changes.py`, `eotebot/catalogue.py` | `apps/eote_bot/__init__.py`, `apps/eote_bot/main.py`, `apps/eote_bot/commands.py` |
 | Edge of the Empire checks and history | `eotebot/dice.py`, `eotebot/rolls.py` | `apps/eote_bot/commands.py` |
+| Shared campaign counts, signed notices and roles | `engine/table/counts.py`, `engine/table/signed.py`, `engine/table/roster.py`, `engine/table/campaign_actions.py`, `engine/schema/021_campaign_counts.sql` | `engine/discord/campaign_commands.py`, `engine/discord/campaign_screen.py` |
+| Edge of the Empire campaigns and Destiny | `eotebot/campaigns.py`, `eotebot/destiny.py`, `eotebot/catalogue_campaigns.py` | `apps/eote_bot/campaigns.py` |
 | Journal write permissions | `engine/table/permits.py`, `engine/table/contracts.py` | |
 | Private JSON, catalogue installation and saved references | `engine/storage/content.py` (shape checks, checked paths and `InstalledContent`) | |
 | Typed sheet commands and receipts | `engine/table/changes.py` (names, copy checks and field parsing), `engine/table/outcomes.py` (refusal, redraw and receipt helpers) | `engine/discord/sheet_command.py` (selection and ownership) |

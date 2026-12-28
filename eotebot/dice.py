@@ -1,6 +1,7 @@
 """Core pp. 10–23. Only this game assigns roles and orders the pool changes."""
 import hashlib
 import json
+import re
 
 from engine.rolling import pool
 
@@ -14,21 +15,66 @@ RULES = (
     ("cancel", "advantage", "threat", "effects"),
 )
 LIMIT = 20
-COUNTS = ("boost", "setback", "upgrade_ability", "upgrade_difficulty", "downgrade_ability",
-          "downgrade_difficulty", "remove_setback", "remove_boost")
+ADJUSTMENTS = {
+    "boost": "boo", "setback": "set",
+    "upgrade_ability": "upa", "upgrade_difficulty": "upd",
+    "downgrade_ability": "doa", "downgrade_difficulty": "dod",
+    "remove_setback": "res", "remove_boost": "reb",
+}
+ADJUSTMENT_NAMES = {word: name for name, short in ADJUSTMENTS.items() for word in (name, short)}
+
+
+def adjustment_list():
+    return ", ".join(f"{name.replace('_', ' ')} ({short})" for name, short in ADJUSTMENTS.items())
+
+
+def adjustments(text):
+    """Accept either count order per pair. The build always applies the usual operation order."""
+    values = dict.fromkeys(ADJUSTMENTS, 0)
+    words = re.sub(r"\b(upgrade|downgrade|remove)\s+(ability|difficulty|boost|setback)\b", r"\1_\2",
+                   (text or "").casefold().replace(",", " ")).split()
+    if len(words) % 2:
+        raise ValueError("Unpaired adjustment")
+    for a, b in zip(words[::2], words[1::2]):
+        count, word = (a, b) if a.isdecimal() else (b, a)
+        name = ADJUSTMENT_NAMES.get(word)
+        if not name or not count.isdecimal() or len(count) > len(str(LIMIT)):
+            raise ValueError("Unknown adjustment or invalid count")
+        values[name] += int(count)
+        if values[name] > LIMIT:
+            raise ValueError("Too many adjustments")
+    return values
+
+
+def short_name(label):
+    return "".join(c for c in label.casefold() if c.isalpha())[:3]
+
+
+def die_list(labels):
+    return ", ".join(f"{label} ({short_name(label)})" for label in labels.values())
 
 
 def digest(dice):
     return hashlib.sha256(json.dumps(dice, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def build(data, subject, options):
+def upgrade(plan, data, upgrades):
+    from engine.text.i18n import render
+
+    for role in upgrades:
+        higher = "proficiency" if role == "ability" else "challenge"
+        plan.replace(data.roles[role], data.roles[higher], 1, render("dest_title"), excess="add")
+
+
+def build(data, subject, options, upgrades=()):
     from engine.text.i18n import render
 
     plan = pool.Build()
     if subject.kind == "pool":
-        for key, count in pool.parse(options["pool"], data.labels, LIMIT):
+        aliases = {short_name(label): key for key, label in data.labels.items()}
+        for key, count in pool.parse(options["pool"], data.labels, LIMIT, aliases=aliases):
             plan.add(key, count, render("why_typed"))
+        upgrade(plan, data, upgrades)
         return plan
     stat, rank = subject.parts["score"], subject.value
     level = data.difficulties[options["difficulty"]]
@@ -45,6 +91,7 @@ def build(data, subject, options):
     for base, higher in changes:
         if n := options["upgrade_" + base]:
             plan.replace(kinds[base], kinds[higher], n, render("why_upgrade"), excess="add")
+    upgrade(plan, data, upgrades)
     for base, higher in changes:
         if n := options["downgrade_" + base]:
             plan.replace(kinds[higher], kinds[base], n, render("why_downgrade"), excess="ignore")

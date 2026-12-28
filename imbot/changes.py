@@ -8,6 +8,7 @@ from engine.table import shown_ids
 from engine.storage import campaigns
 from engine.table import audience
 from engine.table.campaigns import Membership
+from engine.table.roster import cast_delete_refusal
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, edit_value, text_edit, valid_name
 from engine.table.contracts import Bounds, Edit
 from engine.table.journal import Line
@@ -132,8 +133,7 @@ def copy_sheet(call, source, target):
 
 
 def delete_refusal(tx, character):
-    if camp := Membership(tx).playing_elsewhere(character, 0):
-        return Msg("camp_delete", campaign=escape_markdown(camp.name), id=camp.id)
+    return cast_delete_refusal(tx, character, key="camp_delete")
 
 
 def forget_sheet(call, character):
