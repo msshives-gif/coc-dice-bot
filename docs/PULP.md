@@ -13,6 +13,10 @@ Status column: **auto** = the bot applies it; **assist** = the bot rolls or reco
 asked; **ref** = shown as reference text only (`/pulp reference`, the archetype screen, or a hint on a
 form); **none** = not modelled (Keeper handles it).
 
+The `pulp_events` table is append-only: its triggers refuse a change to or the deletion of a row.
+Every Pulp action is idempotent by its request id: a repeated press does
+nothing (`docs/code/stored-names.md`, "Pulp event kinds, details and request ids").
+
 ## 1. Hero creation (chapter 2)
 
 | # | Rule | Page | Status |

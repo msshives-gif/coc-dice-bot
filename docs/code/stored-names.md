@@ -14,7 +14,7 @@ Three things make a rename expensive:
 - **Append-only tables.** Triggers refuse edits to campaign rows in `events` (`trg_campaign_events_no_edit` in
   `data/sql/103_history.sql`), `pulp_events` (`trg_pulp_events_no_update` in `data/sql/001_coc.sql`) and
   `roll_events` (`trg_roll_events_no_update` in `data/sql/001_coc.sql`). A migration cannot simply `UPDATE` old
-  rows to a new name: it has to drop the trigger, rewrite the rows and create the trigger again. `AGENTS.md` says to
+  rows to a new name: it has to drop the trigger, rewrite the rows and create the trigger again. `docs/PULP.md` says to
   keep `pulp_events` append-only, so for that table the only way is a reader that accepts both names.
 - **Names compiled into the stored schema.** Triggers, views and CHECK constraints live in the database file. An
   applied migration never runs again, so editing it changes nothing in an existing database.

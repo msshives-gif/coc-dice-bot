@@ -7,9 +7,7 @@ the installations on `engine/`. For a typed sheet with campaigns and optional gu
 see [Mothership](mothership-setup.md). Read first:
 
 - [AGENTS.md](../AGENTS.md): the modular vision, the rules that are easy to break, the pace of work.
-  Its bullets marked "Call of Cthulhu" are the first game's: a new game puts new text in its own
-  catalogue, in English (section 5), records readings and accepted limits in its own setup guide
-  (section 4), and is started for testing as section 6 says. The rest applies as written.
+  It applies to every game as written.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): where each moment of play lives, conventions, tests, the
   replay. Its opening paragraph (rules listed in `docs/PULP.md` and `docs/ROLLS.md`) and its
   bullet on text keys (`cocbot/catalogue.py`, English beside Chinese) are the first game's.
@@ -76,8 +74,8 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | Terms | standing | Generic tabletop words in `engine/` (`gm`, `character`, `test`); the game's own words in its package and on its screens. |
 | Language | standing | English only to start. |
 | Readings | standing | From the book's text each time, never from earlier work (section 4). |
-| Controls | standing | Hidden or greyed the same way in every game (the one-feel bullet in AGENTS.md). |
-| Pushes and deploys | standing | A push to the public repository needs the owner's approval; a deploy needs a separate approval. |
+| Controls | standing | The same in every screen of every game: a control the thing has but cannot use now is greyed; one it never has is not shown; a two-way switch shows only the side that applies; a refusal is private and says who can act. |
+| Pushes and deploys | standing | As the Pushing bullet in AGENTS.md says: reviewed work may be pushed and the live bots restarted without asking each time; a force push always asks. |
 | What players see | default | Each secret number gets one switch, starting as the book has it. NPC cards' exact numbers stay with the GM. |
 | Automatic, offered or by hand | default | The bot applies what the book states exactly (the arithmetic of a roll, a hit, a price); a choice the player or GM makes is a control; what needs judgment is a reminder or a named manual step. |
 | What belongs to whom | default | A character's states (conditions, wounds) stay with the character, also outside a campaign; party numbers stay with the campaign. |
@@ -170,7 +168,7 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   Both use the selected installation's settings. Keep its database inside its own data folder.
 - **Private files.** Use `<key>.settings` and `<key>-data/` at the checkout root. The patterns in
   `.gitignore` cover both. Verify with `git check-ignore` before putting a token or private tables
-  there. Treat the settings file as AGENTS.md treats the first game's `.env`.
+  there. The settings file is a private file ("Private files stay out" in AGENTS.md).
 - **The content file**, where the licence calls for private tables: a private JSON file read at
   start-up by the game's loader and checked by its validator (`imbot/content.py` and the
   `*_content.py` modules beside it). Unknown or duplicate fields stop start-up with a message naming
@@ -313,7 +311,7 @@ one screen, end to end, offline before a connected test. Each later slice takes 
    - each new migration rehearsed offline (section 5), and the word-for-word check (section 4).
 5. Land on `main`, update the game's setup guide and record a fresh reference
    (`tools/proof/record_all.py --game <key>`, [record_all.md](../tools/proof/record_all.md)). Push
-   only with the owner's approval of that push, and deploy only with a separate approval
+   and deploy as the Pushing bullet in [AGENTS.md](../AGENTS.md) says
    ([docs/code/release.md](code/release.md)).
 
 **The first recording.** Playback and renumbering need an existing tape. Before the first slice

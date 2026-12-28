@@ -9,17 +9,20 @@ on the server back up, pull and restart.
 
 ## Before the push
 
-1. **The suite.** Run the whole suite once for the batch:
+1. **The review.** One review of the batch by two reviewers from two model families, asked what
+   would go wrong at the table, then one fix run (`AGENTS.md`, "Pace and tests"). The suite and
+   the replay below run once, after the fix run.
+2. **The suite.** Run the whole suite once for the batch:
    `python -m pytest -q` from the project's virtual environment. It ends with its wall time
    against the budget (`BUDGET_SECONDS` in `tests/conftest.py`). Every test passes, and the run
    is under budget. GitHub runs the same suite on every push (`.github/workflows/tests.yml`), on
    Python 3.10, 3.12 and 3.13, so code that only works on 3.12 fails there.
-2. **The replay.** Record the batch's code and the code it replaces with
+3. **The replay.** Record the batch's code and the code it replaces with
    `python tools/replay/replay.py <source dir> <output file>`, then compare the two with
    `python tools/replay/diff.py a b` (what the table sees) and `python tools/replay/cmp_tables.py a b`
    (what the database holds). A refactoring leaves the recording identical. A behaviour change
    explains every difference. See [CONTRIBUTING.md](../../CONTRIBUTING.md), "The replay".
-3. **A new migration, rehearsed on a copy.** For the switch from the original
+4. **A new migration, rehearsed on a copy.** For the switch from the original
    database follow the separate procedure below. For later changes to `data/sql/` or `engine/schema/` take a
    copy of the live database (step 6 below says how). Before migration 102 run
    `python scripts/check_campaigns.py <the copy>` on that copy. It reads only. Errors identify links
@@ -31,11 +34,8 @@ on the server back up, pull and restart.
    the migration changed. Rehearse it on a copy of the live data, not on a fresh database: old
    rows are where a migration fails. Compare the upgraded schema with a fresh installation. Engine versions run
    from 002 through 099. Game additions start at 100. Keep applied files unchanged (`AGENTS.md`, "Migrations").
-4. **The review.** One review of the batch by two reviewers from two model families, asked what
-   would go wrong at the table, then one fix run (`AGENTS.md`, "Pace and tests"). After the fix
-   run, run the test files it touched, or the whole suite again if it touched shared code.
-5. **The push.** The fork is public: push to `main` only when the owner approves that push, and
-   never rewrite a pushed commit (`AGENTS.md`, "Pushing").
+5. **The push.** The fork is public. Push to `main` as `AGENTS.md`, "Pushing", says, and never
+   rewrite a pushed commit.
 
 ## On the server
 
@@ -129,8 +129,8 @@ Set it to that game's exact absolute database path while an archive remains near
 ### Returning to the original release
 
 **Only before the journal has accepted play**, stop the service, prevent restarts
-and preserve its last served journal. Restore the previous release with the usual
-push approval, original path and write access. Restart only the old service.
+and preserve its last served journal. Restore the previous release with a push as
+`AGENTS.md`, "Pushing", allows, the original path and write access. Restart only the old service.
 Discard controls from the withdrawn release. The old code cannot check stamps.
 
 After any play, keep the service stopped, back up the journal and repair forward

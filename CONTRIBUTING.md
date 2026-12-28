@@ -7,8 +7,8 @@ their investigators in Discord, roll checks against them, and play in campaigns 
 runs from a private console. Everything is stored in one SQLite database, and every rule the
 bot applies is listed with its book page in `docs/PULP.md` and `docs/ROLLS.md`.
 
-The rules that are easy to break (no rulebook text, migration numbers, `pulp_events`, secrets,
-one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are not repeated here.
+The rules that are easy to break (no rulebook text, private files, commit hooks, migration
+numbers, one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are not repeated here.
 
 ## Shared engine and game layers
 
