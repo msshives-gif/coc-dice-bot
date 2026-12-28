@@ -10,7 +10,7 @@ import traceback
 from typing import Protocol
 
 from engine import config, launch
-from engine.discord import bot
+from engine.discord import bot, command_sets
 from engine.game import Game, TargetError
 from engine.storage import connection, migrate
 
@@ -83,7 +83,7 @@ class UniversalBot(bot.DiscordBot):
         super().__init__()
         self.started: dict[str, Game] = {}
         self.failed: dict[str, str] = {}
-        self.game_cogs: dict[str, tuple] = {}
+        self.game_commands: dict[str, command_sets.GameCommands] = {}
         self.ready_tasks: dict[str, asyncio.Task] = {}
         self._prepared: dict[str, _Prepared] = {}
         self._checked = False
@@ -94,6 +94,9 @@ class UniversalBot(bot.DiscordBot):
     def is_started(self, key: str) -> bool:
         """Only fully built games may receive requests, even after partial registration."""
         return key in self.started
+
+    def projection(self, keys: Iterable[str]) -> command_sets.Projection:
+        return command_sets.project(self, keys)
 
     def _selected(self) -> _Prepared:
         key = launch.current().key
@@ -112,12 +115,17 @@ class UniversalBot(bot.DiscordBot):
     def _fail(self, key, game, progress, exc, path=None):
         launch.raise_if_fatal(exc)
         reason, trace = _diagnostic(progress.step, exc)
+        # A command name or digit sequence can coincide with a setting. Keep
+        # only this typed diagnostic separate from the paths and ledger below.
+        public = ""
+        if isinstance(exc, command_sets.CommandTooLarge):
+            public, reason = reason, ""
         if path is not None:
             # A parser exception during bootstrap may carry no file name.
             if trace and progress.before is not None and progress.applied is None and self._prepared[key].content:
                 reason += ". Content inputs: " + ", ".join(map(str, self._prepared[key].content))
             reason += f". Database: {path}. Migrations applied: {_applied(path, progress)}"
-        self.failed[key] = config.startup_message(reason)
+        self.failed[key] = public + config.startup_message(reason)
         log.error("%s switched off. %s%s", game.title if game else key, self.failed[key], trace, extra={"game": key})
 
     def prepare(self, enabled: Mapping[str, Callable[[], Game]], *, bot_settings: Path,
@@ -179,7 +187,7 @@ class UniversalBot(bot.DiscordBot):
                 for path in item.content:
                     if not path.exists():
                         log.warning("%s", config.startup_message(f"Missing content file: {path}"))
-                self.game_cogs[game.key] = bot.open_game(self, item.path, universal=progress)
+                self.game_commands[game.key] = bot.open_game(self, item.path, universal=progress)
                 self.started[game.key] = game
             except (Exception, SystemExit) as exc:
                 self._fail(game.key, game, progress, exc, item.path)

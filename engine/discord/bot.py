@@ -21,7 +21,7 @@ from engine.storage import connection, migrate
 from engine.storage.generation import read_generation
 from engine.game import resolve
 from engine.text.i18n import render
-from engine.discord import announcer, controls, help, language, recovery, replies, report, response_watch
+from engine.discord import announcer, command_sets, controls, help, language, recovery, replies, report, response_watch
 
 log = logger(__name__)
 
@@ -191,11 +191,16 @@ def open_game(client, path, *, universal: Startup | None = None):
     groups = (build_group(group, client, path) for group in GAME.commands.groups)
     if not universal:
         return groups
-    # Only a complete set of detached groups can admit controls.
     built = tuple(groups)
+    builder = command_sets.Builder(client, built)
+    progress.step = "free commands"
+    register_free(builder)
+    commands = command_sets.GameCommands.collect(GAME.key, builder, built)
+    progress.step = "command sizes"
+    commands.check_sizes(client.tree)
     progress.step = "control generation"
     controls.install(generation)
-    return built
+    return commands
 
 
 def log_start(path, applied, *, separate=True):
@@ -278,12 +283,16 @@ class GameBot(DiscordBot):
         log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")
 
 
-def register_commands(bot: GameBot) -> None:
+def register_free(bot) -> None:
     for register in GAME.commands.free:
         resolve(register)(bot)
     language.register(bot)
     help.register(bot)
     report.register(bot)
+
+
+def register_commands(bot: GameBot) -> None:
+    register_free(bot)
 
     @bot.tree.error
     async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:

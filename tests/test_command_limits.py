@@ -14,8 +14,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _problems(cmd, path, out):
+def _problems(cmd, path, out, tree=None):
     name = (path + " " + cmd.name).strip()
+    if tree is not None:
+        from engine.discord.command_sets import MAX_CHARACTERS, command_size
+        if command_size(cmd.to_dict(tree)) > MAX_CHARACTERS:
+            out.append((name, "more than 8,000 characters"))
     if not 1 <= len(getattr(cmd, "description", "") or "") <= 100:
         out.append((name, "description"))
     if not 1 <= len(cmd.name) <= 32:
@@ -116,7 +120,7 @@ if __name__ == "__main__":
     tree = inventory.main()
     problems = []
     for command in tree.get_commands():
-        _problems(command, "", problems)
+        _problems(command, "", problems, tree)
     check_routes(tree, problems)
     print(json.dumps(problems))
     sys.exit(0)

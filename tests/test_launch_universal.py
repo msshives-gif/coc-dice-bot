@@ -9,6 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, ExitStack
 from dataclasses import replace
+from itertools import permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -158,6 +159,17 @@ def _broken_group(client, path):
     raise TypeError("invented")
 
 
+def _broken_free(target):
+    raise SystemExit("invented registration failure")
+
+
+def _oversize_free(target):
+    # Both the name and part of the size (8432) coincide with installation values.
+    @target.tree.command(name="pulp", description="x" * 8428)
+    async def oversized(interaction):
+        pass
+
+
 def _collisions(first, second, root):
     from engine import config
     from engine.discord import universal
@@ -199,8 +211,8 @@ async def _fatal(client, game, root):
 
 
 async def _failed_games(first, second, root):
-    from engine import bootstrap, launch
-    from engine.discord import controls
+    from engine import bootstrap, config, launch
+    from engine.discord import controls, universal
     from engine.discord.universal import UniversalBot
     from engine.storage import migrate
     from moshbot.game import GAME as third
@@ -256,6 +268,40 @@ async def _failed_games(first, second, root):
         for name in ("db_path", "dead_press"):
             with TestCase().assertRaisesRegex(RuntimeError, "im"):
                 getattr(client, name)
+    projected = client.projection(["mosh", "im"])
+    assert projected.included == ("mosh",) and projected.left_out == ("im",)
+    assert projected.owners["vitals"] == "mosh" and set(projected.owners.values()) == {"mosh"}
+    assert "patron" not in projected.owners
+    mixed = client.projection(["mosh", "im", "coc"])
+    assert mixed.left_out == ("coc", "im")
+    for keys in permutations(("mosh", "im", "coc")):
+        assert client.projection(keys + keys) == mixed
+    with TestCase().assertRaisesRegex(ValueError, "unknown"):
+        client.projection(["unknown"])
+    empty = client.projection([])
+    assert not (empty.roots or empty.owners or empty.included or empty.left_out or empty.payload)
+    await client.close()
+
+    free = replace(cogs, key="free", env_prefix="FREE_", env_file="free", db_default=str(root / "second/free.db"),
+                   commands=replace(cogs.commands, groups=(), free=("__main__:_broken_free",)))
+    large = replace(free, key="large", env_prefix="LARGE_", env_file="large", db_default=str(root / "second/pulp432.db"),
+                    help=None, operations=tuple(op for op in free.operations if op != "help"),
+                    commands=replace(free.commands, free=("__main__:_oversize_free",)))
+    with patch.object(universal, "_attempted", False), patch.dict(config._universal_values, COC_DEFAULT_RULESET="pulp"), \
+            TestCase().assertLogs("engine.discord.universal", "ERROR") as logs:
+        client = UniversalBot()
+        client.prepare({"free": lambda: free, "large": lambda: large}, bot_settings=root / "installation",
+                       inventory=dict(GAMES, **{g.key: inventory["cogs"]._replace(settings=g.env_file)
+                                                for g in (free, large)}))
+        client.open_games()
+    with launch.using(free):
+        assert not client.is_started("free") and not controls.active
+    assert any("free commands failed (SystemExit)" in line for line in logs.output)
+    with launch.using(large):
+        assert not client.is_started("large") and not controls.active
+    message, = [r.getMessage() for r in logs.records if r.game == "large"]
+    assert "/pulp has 8432 characters (limit 8000). Database:" in message
+    assert "pulp432.db" not in message
     await client.close()
 
 
@@ -304,7 +350,7 @@ async def _startup(root):
     from engine import launch
     launch.universal()
     from engine import config
-    from engine.discord import controls, recovery, registry
+    from engine.discord import command_sets, controls, recovery, registry
     from engine.discord.universal import UniversalBot
     from engine.game import resolve
     from engine.storage import connection
@@ -370,6 +416,30 @@ async def _startup(root):
     assert not any(m.startswith(("moshbot", "apps.mosh_bot")) for m in sys.modules)
     assert LAUNCHERS.intersection(sys.modules) == {main.__name__}
     assert not client.tree.get_commands() and not client.cogs and not hasattr(client, "sheet_changes")
+    assert launch.peek() is None
+    roots = client.game_commands["coc"].roots
+    assert {"language", "report"} <= roots.keys() and callable(roots["check"].extras["plain_check"])
+    assert not {"language", "report"}.intersection(client.game_commands["im"].roots)
+    with TestCase().assertRaises(command_sets.MergeNeeded) as clash:
+        client.projection(["coc", "im"])
+    assert clash.exception.conflicts == {name: ("coc", "im") for name in ("campaign", "help", "rolls")}
+    assert tuple(clash.exception.conflicts) == ("campaign", "help", "rolls")
+    with patch.dict(client.failed, offline="unavailable"):
+        for keys in permutations(("im", "offline", "coc")):
+            with TestCase().assertRaises(command_sets.MergeNeeded) as other:
+                client.projection(keys + keys)
+            assert other.exception.conflicts == clash.exception.conflicts
+            assert str(other.exception) == str(clash.exception)
+        # Two disjoint sets can share a server before merged commands exist.
+        games = {}
+        for key, name in (("coc", "report"), ("im", "patron")):
+            game = client.game_commands[key]
+            games[key] = replace(game, roots={name: game.roots[name]})
+        with patch.dict(client.game_commands, games):
+            expected = client.projection(["coc", "im", "offline"])
+            assert expected.included == ("coc", "im") and expected.left_out == ("offline",)
+            for keys in permutations(("coc", "im", "offline")):
+                assert client.projection(keys + keys) == expected
     for name in ("db_path", "dead_press"):
         with TestCase().assertRaises(launch.NoGame):
             getattr(client, name)
