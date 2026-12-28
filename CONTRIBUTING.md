@@ -61,6 +61,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Guided drafts | `engine/table/steps.py` (ordered steps and inputs) | `engine/discord/steps.py` (navigation, review and restart), `engine/discord/step_layout.py` (host controls and overflow), `engine/discord/step_preview.py` (preview, leave controls and claims), `engine/discord/step_place.py` (destinations and compact addresses) |
 | Sealed roll storage | `engine/schema/019_sealed.py` widens the visibility constraint. | — |
 | Reading tests and contests | `engine/table/results.py` evaluates histories, checks comparisons and selects offers for a viewer. | — |
+| Taking back consequences while a roll stays open | `engine/table/standing.py` finds the outstanding events, checks whether undo is safe and writes reversals. | — |
 | Writing a set of checks | `engine/table/test_sets.py::run_set` groups readings, payments and contests. `cocbot/rolls/service.py` supplies eligibility and result callbacks. | — |
 | Campaign records, roles and links | `engine/table/campaigns.py` (membership, selection, cast and whether a post can still act), `engine/storage/campaigns.py`, `engine/storage/channel_links.py` | `engine/discord/channels.py` |
 | Shared number visibility | `engine/table/secrecy.py` (last disclosure and live updates) | — |

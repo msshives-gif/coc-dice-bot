@@ -23,6 +23,7 @@ class Packages(NamedTuple):
     data_files: tuple[str, ...]  # database and bundled inputs reserved even without importing the game
     external_paths: tuple[str, ...]  # additional path settings relative to the working directory
     marker: str  # permanent first character of a universal control ID
+    words: tuple[str, ...]  # game terms to keep out of the engine
 
     def choose(self):
         """Scripts must select the game before importing storage or settings."""
@@ -50,13 +51,16 @@ GAMES = {
                     ("coc_journal.sqlite3", "occupations/occupations.json", "pulp/occupations.json",
                      "pulp/archetypes.json", "pulp/talents.json", "pulp/tables.json", "combat_weapons.json",
                      "combat_weapon_list.json", "experience_packages.json"),
-                    ("OCCUPATIONS_PATH", "PULP_OCCUPATIONS_PATH"), "%"),
+                    ("OCCUPATIONS_PATH", "PULP_OCCUPATIONS_PATH"), "%",
+                    ("keeper", "investigator", "sanity", "luck", "mythos", "pulp")),
     "im": Packages("imbot", "apps.im_bot", "apps.im_bot.main", "imbot.game",
                    "im-data", "im.settings", "game_im", ("imbot.content:content_path",),
-                   ("im.sqlite3", "im-content.json", "patron.pdf"), (), "^"),
+                   ("im.sqlite3", "im-content.json", "patron.pdf"), (), "^",
+                   ("corruption", "superiority", "imperium", "maledictum")),
     "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
                      "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",),
-                     ("mosh.sqlite3", "mosh-content.json"), (), "~"),
+                     ("mosh.sqlite3", "mosh-content.json"), (), "~",
+                     ("warden", "contractor", "mothership")),
 }
 DEFAULT = "coc"
 FIRST = GAMES[DEFAULT]

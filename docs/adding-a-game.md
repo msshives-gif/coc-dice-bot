@@ -221,6 +221,7 @@ launched bots working. Replay each game's recorded reference unchanged, includin
 - **Add one entry in `tools/packages.py`** to `GAMES`. Give the key, top-level rules package,
   dotted Discord package under `apps`, launcher module, module exporting `GAME`, data folder,
   settings filename and proof adapter module under `tools/proof/`. Match the paths in `GAME`.
+  Supply a nonempty `words` tuple of game terms that must stay out of engine names and strings.
   This list belongs to the tools. The engine reads the request's game through `engine/launch.py::current`.
   The import, writer, patch, unanswered-control, documentation and cold-import checks follow
   the entry. Later games have one rules layer and one Discord layer each.
@@ -249,7 +250,27 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   test. Do not reserve a second independent test inside its answer. Use an adjustment
   for a choice without dice. Keep the offer terms stable and recheck the owner.
   In `engine/table/journal.py`, an unreversed consequence with a test in its causes
-  closes the test to further offers. Use reads for a dependency that leaves it open.
+  closes the test to further offers unless it pays for that test. A read of the
+  same roll does not cancel the lock.
+
+  To keep a roll open, write its consequence with `reads=` naming the test version
+  in the same request that writes a version of that test. A later request that
+  only reads the roll will be invisible to `standing.standing`.
+  Use `standing.undoable` from `engine/table/standing.py` with the sheet and a tuple
+  of event kinds. A later roll or an intervening change to the sheet blocks undo,
+  even when the change is a line in another sheet's event. Undo also stops if
+  an outstanding event names a selected event in `follows`, `causes` or `reads`.
+
+  Under the write lock, authorize the actor and sheet, recompute the selection
+  and apply the game's own rules. Use the same sheet and transaction for
+  `standing.take_back`, with the roll in `reads=` and a callback that restores
+  values and returns each event's lines. It rechecks eligibility before the
+  first callback and reverses the selected events newest first.
+
+  **Batch undo limit.** Take back related consequences together. Reversing only
+  the newest leaves a reversal that blocks undo of the older ones. Raise the
+  need for repeated one-at-a-time undo when designing a game that requires it.
+
   Supply nonempty private receipt text from tell even when the editor redraws the
   entire page. The text renderer reserves names for localization.
   In the proof adapter map the Python option name as well as any Discord rename

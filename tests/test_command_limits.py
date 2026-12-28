@@ -113,10 +113,10 @@ def check_routes(tree, out):
                     supplied.add(option[1])
                     if option[1] not in options:
                         out.append((where, f"{route} {option[1]}:"))
-                # A bare command is also a topic reference. Inline option examples must be executable.
-                # CoC and IM still print partial option examples. Keep their unknown-option guard
-                # until those examples can be completed in the respective games.
-                if supplied and GAME.key == "mosh":
+                # A bare command can name a topic. CoC and IM still omit required options
+                # in some printed examples. All games check unknown options.
+                partial_routes = {"coc", "im"}
+                if supplied and GAME.key not in partial_routes:
                     for parameter in getattr(cmd, "parameters", ()):
                         if parameter.required and parameter.display_name not in supplied:
                             out.append((where, f"{route} missing {parameter.display_name}:"))

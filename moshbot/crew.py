@@ -2,7 +2,7 @@
 import json
 
 from engine.storage import questions
-from engine.table import audience, results
+from engine.table import audience, journal, results
 from engine.table.journal import Line
 from engine.text.i18n import render
 
@@ -117,7 +117,7 @@ def offer(call, test, row, roll):
             roll["manual_crew"] = True
         return
     cast = [p.character_id for p in campaigns.Roster(tx).active_participants(cid) if p.character_id != call.character]
-    count, = tx.execute("SELECT count(*) FROM test_versions WHERE test_id=?", (test,)).fetchone()
+    count = journal.version_of(tx, test)
 
     def add(scope, label, amount=0, save=None, holders=None, echo=None):
         slot = count * 1000 + len(roll.setdefault("crew", []))

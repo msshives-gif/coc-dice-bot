@@ -1,8 +1,7 @@
 """One test per post. A required Panic throw adds a reading, leaving the original verdict intact."""
 import hashlib
-import json
 
-from engine.table import audience, contracts as c, results
+from engine.table import audience, contracts as c, results, standing
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, Result, Rules, Subject, Version, option_values
@@ -329,18 +328,8 @@ def reversible(tx, test):
     first = test.history[0].record
     if first.get("downtime") or first["passed"] or any(v.record["kind"] == "panic" for v in test.history):
         return None
-    events = tx.execute("""
-        SELECT e.event_id,e.lines,e.kind FROM events e JOIN test_versions c USING(request)
-        WHERE c.test_id=? AND e.kind IN ('stress','overflow') AND e.character_id=?
-          AND NOT EXISTS (SELECT 1 FROM tests t WHERE t.character_id=e.character_id AND t.test_id>?)
-          AND NOT EXISTS (SELECT 1 FROM event_reversals r WHERE r.event_id=e.event_id)
-        ORDER BY e.event_id DESC
-    """, (test.id, test.character, test.id)).fetchall()
-    if not events or events[-1]["kind"] != "stress":
-        return None
-    later = tx.execute("SELECT count(*) FROM events WHERE character_id=? AND event_id>=?",
-                       (test.character, events[-1]["event_id"])).fetchone()[0]
-    return events if later == len(events) else None
+    items = standing.undoable(tx, test.id, character=test.character, kinds=("stress", "overflow"))
+    return items if items and items[-1].kind == "stress" else None
 
 
 def loss_key(code):
@@ -429,9 +418,10 @@ def answer(call, about, key, typed):
     cause = (Version("test", test.id, test.version),)
     if key == "undo" and (undo := reversible(call.tx, test)):
         restored = []
-        for previous, saved, _ in undo:
+
+        def restore(previous):
             lines = []
-            for item in json.loads(saved):
+            for item in previous.lines:
                 k = item["key"]
                 if k == "stress":
                     row[k] = max(row["minimum"], item["old"])
@@ -441,7 +431,9 @@ def answer(call, about, key, typed):
                     restored.append([content().scores[k[6:]], item["new"], item["old"]])
                 if k != "overflow" or item["new"]:
                     lines.append(Line(k, item["new"], item["old"]))
-            call.journal.event("undo_stress", call.character, reverts=previous, reads=cause, lines=tuple(lines))
+            return tuple(lines)
+
+        standing.take_back(call.journal, call.character, undo, "undo_stress", reads=cause, lines=restore)
         changes.save(call.tx, call.character, row, numbers)
         undo_record = dict(kind="undo", restored=restored)
         if "left" in test.history[0].record.get("attack", {}):
