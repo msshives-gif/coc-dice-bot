@@ -197,14 +197,15 @@ async def resume_draft(bot):
 
 
 async def resume(bot):
+    mid, loss, other, row = json.loads(transfer.read_text(encoding="utf-8"))
+    # Take the two stored message numbers before any press here sends a reply of its own.
+    failed, pick = Message({}, "channel"), Message({}, "channel")
+    assert (failed.id, pick.id) == (mid, other)
     if (folder / "ship.json").exists():
         ship, custom = json.loads((folder / "ship.json").read_text(encoding="utf-8"))
         await click(bot, custom, user=C)
         expected = (0, 2) if bot.tree.get_command("ship") else (1, 0)
         assert query(f"SELECT hull,mdmg FROM mosh_ships WHERE character_id={ship}") == [expected]
-    mid, loss, other, row = json.loads(transfer.read_text(encoding="utf-8"))
-    failed, pick = Message({}, "channel"), Message({}, "channel")
-    assert (failed.id, pick.id) == (mid, other)
     # Settle the quoted course before the Panic choice revises its sheet.
     if (folder / "course.json").exists():
         n, button_id = json.loads((folder / "course.json").read_text(encoding="utf-8"))
