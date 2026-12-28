@@ -380,12 +380,12 @@ for. An attempt is looked up by the address it pressed, so shown, attempted and
 the five ways use that one identity. `coverage.py --require-four-ways` (which
 `record_all.py` passes for this game) fails unless every control shown is
 attempted every way, and fails when no control was recorded at all. A
-disabled (greyed) control is recorded as greyed: it cannot be attempted on
-that copy (an attempt on it stops the check), and it is covered only by the
-same control attempted every way where it is pressable, so one that is only
-ever greyed fails. The private No answer button has a waiting caption and no
-callback until expiry. Coverage pairs that greyed first button with the private
-No answer after expiry. The tape keeps both captions. A full weapon's Reload and Mark recharged are proved
+disabled (greyed) copy cannot be pressed. An attempt on it stops the check.
+Each live action and caption needs all five attempts. A control seen only greyed
+fails unless the adapter declares its exact disabled and live keys in the
+inventory's `greyed_pairs`. Both keys include the action and caption, numbers
+included. Strict coverage rejects unused pairs, a disabled key also seen live,
+or a missing or incomplete live partner. A full weapon's Reload and Mark recharged are proved
 greyed where they are reached full, and tried every way on a spent weapon.
 
 What a control does is the function its callback ends in (or the form's class),
@@ -425,6 +425,20 @@ submission, as Discord delivers them (`game_im.py::Mixin.typed`), so a press
 on a private screen is answered in place of that screen, as at the table. The
 first game's harness does not type its presses; its tape keeps the answers it
 was recorded with.
+
+## Several games in one process
+
+Each scenario draws its interactions and messages from one sequence. The
+adapter's `ID_START` gives Call of Cthulhu 10000–39999, Imperium Maledictum
+40000–69999 and Mothership 70000–99999. The loader rejects overlapping
+ranges. The first game's compound adjustment keeps its separate eight-digit
+sequence for the extra command and its posts.
+
+Use the same ranges for recording, playback and renumbering. A confirmation
+can store its interaction ID as the answer, and an Imperium patron can store
+the message ID in its published address. A tape recorded at a different
+start will therefore fail the ordinary fact comparison. Renumbering shifts
+database rows only.
 
 ## Game adapters
 

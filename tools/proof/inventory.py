@@ -29,6 +29,10 @@ EXCEPTIONS = {n for n, t in vars(builtins).items() if isinstance(t, type) and is
 JOURNAL_WRITERS = {"question_records": {"engine/storage/questions.py"},
                    "payments": {"engine/table/test_sets.py"},
                    "events": {"engine/storage/history.py", "engine/table/journal.py", "engine/table/test_sets.py"}}
+# The journal's own event writer and the position of its kind. An engine function that passes one of its own
+# parameters there (or to another such function) is found by the scan as a writer of that position, and the kinds
+# its callers pass are read where they call it. The journal's own calls stay with each game's inventory.
+EVENT_ROOTS = {"engine.table.journal.Journal.event": (0, "kind")}
 WRITE = re.compile(r'\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE)\s+["\x60\[]?(?:\w+\.)?(\w+|\{\})', re.I)
 
 
@@ -117,11 +121,13 @@ class Inventory:
         self.sites = {}
         self.uses = Counter()
         self.classes = {}
+        self.raised_exports = defaultdict(list)
         self.game_raises = set()
         self.count = Counter()
         self.guards = defaultdict(list)
         self.refusal_keys = {}
         self.written = set()
+        self.kind_calls = []    # (target, call, location, the engine module function it sits in and its parameters)
 
     def add(self, kind, label, where):
         row = self.items[kind].setdefault(label, {"at": []})
@@ -133,6 +139,11 @@ class Inventory:
             func = inspect.unwrap(func)
             return f"{Path(inspect.getfile(func)).relative_to(root).as_posix()}:{func.__code__.co_firstlineno}"
 
+        # Follow the registered client's MRO, including handlers inherited through
+        # intermediate bot classes. Other clients in the same file do not run here.
+        for event, handler in inspect.getmembers(type(tree.client), inspect.iscoroutinefunction):
+            if event.startswith("on_") and (handler.__module__.replace(".", "/") + "/").startswith(self.UI_PATHS):
+                self.add("listener", handler.__module__ + "." + event, source(handler))
         for cmd in tree.get_commands():
             if getattr(getattr(cmd, "type", None), "name", "") in ("user", "message"):
                 self.add("command", f"context.{cmd.type.name}.{cmd.name}", source(cmd.callback))
@@ -174,15 +185,20 @@ class Inventory:
         aliases = imports(tree, module)
         for n in ast.walk(tree):
             check_sql(path, n, parents, self.written, self.SQL_WRITERS, self.template)
+            # A module can still expose and raise an exception moved to a sibling.
+            # Older tapes name the original module. Require both the binding and a raise.
+            if isinstance(n, ast.Raise):
+                raised = n.exc.func if isinstance(n.exc, ast.Call) else n.exc
+                if isinstance(raised, ast.Name):
+                    origin, _, cls = aliases.get(raised.id, "").rpartition(".")
+                    if cls == raised.id and origin.rpartition(".")[0] == module.rpartition(".")[0]:
+                        self.raised_exports[origin, cls].append((stem, f"{path}:{n.lineno}"))
             if ui and isinstance(n, FUNCTION):
                 for d in n.decorator_list:
                     decorator = name(d.func if isinstance(d, ast.Call) else d)
                     if decorator in ("event", "listener", "loop"):
                         self.add("loop" if decorator == "loop" else "listener", module + "." + n.name,
                                  f"{path}:{d.lineno}")
-                if n.name.startswith("on_") and isinstance(parents.get(n), ast.ClassDef) and any(
-                        name(b) in ("Bot", "Client") for b in parents[n].bases):
-                    self.add("listener", module + "." + n.name, f"{path}:{n.lineno}")
             if isinstance(n, ast.Constant) and isinstance(n.value, str):
                 self.uses[n.value] += 1
                 # Direct guard replies can bypass the exception hierarchy.
@@ -222,6 +238,7 @@ class Inventory:
             if not isinstance(n, ast.Call):
                 continue
             target = qualified(n.func, aliases)
+            self.kind_call(n, target, aliases, module, parents, f"{path}:{n.lineno}")
             if isinstance(parents.get(n), ast.Raise) and not module.startswith("engine."):
                 self.game_raises.add(target)
             if target == "engine.game.Texts":
@@ -272,7 +289,65 @@ class Inventory:
             except (ValueError, IndexError) as exc:
                 raise ValueError(f"{loc}: {exc}") from exc
 
+    def kind_call(self, call, target, aliases, module, parents, loc):
+        """Note a call that may name an event kind for an engine writer: a module function, or a method of the class
+        its receiver parameter is annotated with."""
+        outer = parents.get(call)
+        while outer is not None and not isinstance(outer, FUNCTION):
+            outer = parents.get(outer)
+        arguments = (*outer.args.posonlyargs, *outer.args.args, *outer.args.kwonlyargs) if outer else ()
+        annotations = {a.arg: a.annotation for a in arguments if a.annotation is not None}
+        func = call.func
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in annotations:
+            kind = annotations[func.value.id]
+            kind = aliases.get(kind.value, kind.value) if isinstance(kind, ast.Constant) else qualified(kind, aliases)
+            target = kind + "." + func.attr
+        elif isinstance(func, ast.Name) and func.id not in aliases:
+            target = module + "." + func.id   # a function of the same module
+        if not target.startswith("engine."):
+            return
+        enclosing = None
+        if outer and module.startswith("engine.") and isinstance(parents.get(outer), ast.Module):
+            enclosing = (module + "." + outer.name, [a.arg for a in (*outer.args.posonlyargs, *outer.args.args)],
+                         {a.arg for a in arguments})
+        self.kind_calls.append((target, call, loc, enclosing))
+
+    def forwarded_kinds(self):
+        """The event kinds passed to engine writers found from EVENT_ROOTS (see there)."""
+        def argument(call, index, keyword):
+            if index is not None and index < len(call.args) and not any(
+                    isinstance(a, ast.Starred) for a in call.args[:index + 1]):
+                return call.args[index]
+            return next((k.value for k in call.keywords if k.arg == keyword), None)
+
+        writers, forwards = dict(EVENT_ROOTS), set()
+        while True:
+            found = {}
+            for i, (target, call, loc, enclosing) in enumerate(self.kind_calls):
+                if target not in writers or i in forwards:
+                    continue
+                expr = argument(call, *writers[target])
+                if enclosing and isinstance(expr, ast.Name) and expr.id in enclosing[2]:
+                    forwards.add(i)
+                    name_, positional, _ = enclosing
+                    found[name_] = (positional.index(expr.id) if expr.id in positional else None, expr.id)
+            if not found.keys() - writers.keys():
+                break
+            writers.update(found)
+        for i, (target, call, loc, enclosing) in enumerate(self.kind_calls):
+            if target not in writers or target in EVENT_ROOTS or i in forwards:
+                continue
+            expr = argument(call, *writers[target])
+            try:
+                if expr is None:
+                    raise ValueError("missing event kind")
+                for kind in literals(expr):
+                    self.add("event", "history." + kind, loc)
+            except ValueError as exc:
+                raise ValueError(f"{loc}: {exc}") from exc
+
     def finish(self):
+        self.forwarded_kinds()
         self.game_finish()
         # A guard can raise a reason whose text key is supplied by the game.
         # Follow the mapping once, even when a key is itself another reason.
@@ -296,6 +371,8 @@ class Inventory:
                 continue
             if errors.intersection(bases) and not cls.startswith("_"):
                 self.add("refusal", mod.split(".")[-1] + "." + cls, loc)
+                for alias, site in self.raised_exports[mod, cls]:
+                    self.add("refusal", alias + "." + cls, site)
             if forms.intersection(bases) and mod.startswith(self.FORM_MODULES):
                 label = mod.split(".")[-1] + "." + cls
                 self.add("form", label, loc)

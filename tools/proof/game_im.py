@@ -17,6 +17,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 NAME, LABEL = "im", "Imperium Maledictum"
+ID_START = 40000
 CASE_PREFIX = "im_"
 UI = ("apps.im_bot.", "engine.discord.")                 # where controls are built
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
@@ -25,12 +26,24 @@ HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest"
            "target": "sheet", "patient": "sheet", "row": "affliction", "card": "sheet", "request": "question", "task": "task"}
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
+GREYED_PAIRS = (
+    # The channel roll cannot spend an empty pool. One point enables the same offer.
+    (("engine.discord.rolls.press,custom=jr:c", "Use Superiority · +0 SL"),
+     ("engine.discord.rolls.press,custom=jr:c", "Use Superiority · +1 SL")),
+    # The private roll shows the same total but has its own callback argument.
+    (("engine.discord.rolls.press,custom=jr:p", "Use Superiority · +0 SL"),
+     ("engine.discord.rolls.press,custom=jr:p", "Use Superiority · +1 SL")),
+    # The starter's private button has no callback until the reply period ends.
+    (("discord.ui.item.Item.callback", "No answer (once time is up)"),
+     ("engine.discord.rolls.press,custom=jr:p", "No answer")),
+)
 # Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
 # way, or one shown and not listed here. tests/test_proof.py checks that every reason the game's code gives a question
 # is in one of them.
 QUESTIONS = (
     "extended/gm//extended/False/", "extended/extended//extended/False/",
     "roll/answer/superiority/superiority/False/channel", "roll/answer_p/superiority/superiority/False/private",
+    "roll/answer/effect_0/effects/False/channel",
     "roll/answer/effect_1/effects/False/channel", "roll/answer_p/effect_1/effects/False/private",
     "roll/start_test//effects/False/channel", "sheet/recover//heal/False/change:",
     "sheet/recover//treatment/False/change:",
@@ -83,6 +96,7 @@ absent = partial(journal_adapter.absent, TABLES)
 
 def inventory(root, tree, r):
     inv = inventory_im.build(root, tree, r)
+    inv.items["greyed_pairs"] = GREYED_PAIRS
     for name in QUESTIONS:
         inv.add("question", name, "tools/proof/game_im.py")
         inv.items["question"][name]["uses"] = 1

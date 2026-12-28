@@ -1,9 +1,11 @@
 """Small checks only. The offline game itself is an on-demand run."""
 import importlib.util
+import inspect
 import json
 from pathlib import Path
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
 
@@ -22,7 +24,130 @@ def _start_inventories():
     return start_inventories()
 
 
+def shown(post, action, label, person, index=0, edition=1, how="offered"):
+    return (how, "control:" + json.dumps([post, edition, index, action, label, person]))
+
+
+def press(step, actor, post, action, mode="press", show=(), index=0, label="Go"):
+    return {"step": step, "actor": actor, "messages": [],
+            "input": {mode: {"post": post, "edition": 1, "index": index, "type": "button", "label": label}},
+            "coverage": [*show, ("attempted", "action:" + action)]}
+
+
+def ways(rows):
+    from tools.proof import coverage
+
+    attempts = coverage.Attempts()
+    attempts.scenario()
+    for row in rows:
+        attempts.row("s", row)
+    return attempts
+
+
+def controls(live, greyed, *, fresh=True):
+    rows = []
+    for i, (action, label) in enumerate(live):
+        def offer(post):
+            return [shown(post, action, label, "hero", i)]
+
+        step = len(rows) + 1
+        rows.append(press(step, "peer", "m1", action, "press", offer("m1"), i, label))
+        for mode in ("press", "press", "dead"):
+            rows.append(press(len(rows) + 1, "hero", "m1", action, mode, index=i, label=label))
+        if fresh:
+            rows.append(press(step + 4, "hero", "m2", action, "dead", offer("m2"), i, label))
+    # The greyed controls replace the live ones at the very same positions.
+    events = [shown("m1", *key, "hero", i, 2, "greyed") for i, key in enumerate(greyed)]
+    rows.append(dict(step=len(rows) + 1, actor="hero", messages=[], coverage=events, input={}))
+    return ways(rows)
+
+
+async def _restart_proof(folder, operation):
+    import sys
+    from dataclasses import replace
+    from pathlib import Path
+    from unittest import TestCase
+    from unittest.mock import patch
+    sys.path.insert(0, str(Path.cwd()))
+    from tools.offline import isolate
+    isolate(read_settings=True)
+    from engine import launch
+    launch.universal()
+    from apps.universal.main import descriptions
+    from engine import config
+    from engine.discord.universal import UniversalBot
+    from engine.storage import connection
+    from tools.packages import GAMES
+    from discord.ext import commands
+
+    # Either attempt permanently closes the reset, so exercise them in separate processes.
+    if operation == "connect":
+        client = UniversalBot()
+        with patch.object(commands.Bot, "connect"):
+            await client.connect()
+        await client.close()
+        with TestCase().assertRaises(RuntimeError):
+            launch.reset_for_offline_proof()
+        return
+
+    root = Path(folder)
+    path = root / "installation"
+    lines = ["DISCORD_TOKEN=offline", "BOT_APPLICATION_ID=432", "GAMES=" + ",".join(GAMES)]
+    for key in GAMES:
+        data = root / key
+        data.mkdir()
+        lines.extend([f"{key.upper()}_DB_PATH={data / 'proof.db'}", f"{key.upper()}_SHEETS_DIR={data / 'sheets'}"])
+    for key in ("im", "mosh"):
+        lines.append(f"{key.upper()}_CONTENT_FILE={Path('tests', key + '_fixture.json').resolve()}")
+    neighbour = root / "coc" / "neighbour"
+    neighbour.write_bytes(b"not a database")
+    path.write_text("\n".join(lines), encoding="utf8")
+    values = config.read_universal(path)
+    loads = descriptions(values, path, GAMES)
+    enabled = {k: lambda f=f, d=root / k: replace(f(), data_dir=str(d)) for k, f in loads.items()}
+    for attempt in range(2):
+        if attempt:
+            launch.reset_for_offline_proof()
+        config.configure_universal(dict(values, IM_DISCORD_GUILD_ID=str(700 + attempt)))
+        client = UniversalBot(store=root / "store.db")
+        client.prepare(enabled, bot_settings=path, inventory=GAMES)
+        client.open_games()
+        assert client.started.keys() == GAMES.keys(), list(client.failed)
+        assert config.settings_for(client.started["im"]).DISCORD_GUILD_ID == 700 + attempt
+        with launch.using(client.started["im"]), TestCase().assertRaises(RuntimeError):
+            launch.reset_for_offline_proof()
+        with launch.using(client.started["coc"]), connection._startup_inspection(), TestCase().assertRaises(RuntimeError):
+            connection.check_neighbour(neighbour)
+        with TestCase().assertRaises(RuntimeError):
+            client.prepare(enabled, bot_settings=path, inventory=GAMES)
+        if attempt:
+            with patch.object(commands.Bot, "login") as login, TestCase().assertRaises(RuntimeError):
+                await client.login("offline")
+            login.assert_not_called()
+        await client.close()
+    with TestCase().assertRaises(RuntimeError):
+        launch.reset_for_offline_proof()
+
+
 class ProofTests(unittest.TestCase):
+    def test_reset_is_exclusive_to_offline_proofs(self):
+        from engine import launch
+        with self.assertRaises(RuntimeError):
+            launch.reset_for_offline_proof()
+        for folder in ("engine", "apps", *(game.rules for game in GAMES.values())):
+            for path in Path(folder).rglob("*.py"):
+                occurrences = path.read_text("utf8").count("reset_for_offline_proof")
+                self.assertEqual(occurrences, int(path == Path("engine/launch.py")), str(path))
+
+    def test_offline_proof_can_restart_all_games(self):
+        code = "import sys, asyncio\n" + inspect.getsource(_restart_proof) + "\nasyncio.run(_restart_proof(*sys.argv[1:]))"
+        env = {k: v for k, v in early.environ().items() if not k.startswith(("COC_", "IM_", "MOSH_", "DISCORD_"))}
+        for operation in ("connect", "login"):
+            with self.subTest(operation=operation):
+                args = [sys.executable, "-I", "-B", "-c", code, str(early.folder()), operation]
+                result = early.run(args, env=env, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_answered_removal_requires_its_receipt(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
@@ -446,20 +571,6 @@ class ProofTests(unittest.TestCase):
         # passed through another with its caption; an invitation's poster counted as its person; no records passed.
         from tools.proof import coverage
 
-        def shown(post, action, label, person, index=0):
-            return ("offered", "control:" + json.dumps([post, 1, index, action, label, person]))
-
-        def press(step, actor, post, action, mode="press", show=()):
-            return {"step": step, "actor": actor, "messages": [],
-                    "input": {mode: {"post": post, "edition": 1, "index": 0, "type": "button", "label": "Go"}},
-                    "coverage": [*show, ("attempted", "action:" + action)]}
-
-        def ways(rows):
-            attempts = coverage.Attempts()
-            attempts.scenario()
-            for row in rows:
-                attempts.row("s", row)
-            return attempts
         public, private = "rolls.press,custom=jr:c", "rolls.press,custom=jr:p"
         fresh_only = ways([press(1, "hero", "m1", public, show=[shown("m1", public, "Go", "hero")]),
                            press(2, "hero", "m2", public, "dead", show=[shown("m2", public, "Go", "hero")])])
@@ -472,12 +583,44 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(set(invite.ways["answer", "Go"]), {"someone else", "its person"})
         with self.assertRaisesRegex(ValueError, "no control was recorded"):
             coverage.Attempts().report(True)
-        # A greyed control cannot be attempted where it is greyed, and one only ever greyed is never covered.
-        greyed = [("greyed",) + shown("m1", public, "Go", "hero")[1:]]
+        # A greyed control cannot be attempted where it is greyed.
+        greyed = [shown("m1", public, "Go", "hero", how="greyed")]
         with self.assertRaisesRegex(ValueError, "shown greyed"):
             ways([press(1, "hero", "m1", public, show=greyed)])
         with self.assertRaisesRegex(ValueError, "1 only ever greyed"):
             ways([{"step": 1, "actor": "hero", "messages": [], "input": {}, "coverage": greyed}]).report(True)
+
+    def test_reused_slot_cannot_cover_an_undeclared_greyed_control(self):
+        with self.assertRaisesRegex(ValueError, "1 only ever greyed"):
+            controls([("roll", "Confirm")], [("roll", "Apply the blow back")]).report(True)
+
+    def test_declared_greyed_control_needs_its_exact_live_partner(self):
+        grey, live = ("waiting", "Wait"), ("reply", "Go")
+        attempts = controls([live], [grey])
+        attempts.report(True, [(grey, live)])
+        for wrong in (("other", "Go"), ("reply", "Next")):
+            with self.assertRaisesRegex(ValueError, "needs live partner"):
+                attempts.report(True, [(grey, wrong)])
+
+    def test_unused_greyed_declaration_fails(self):
+        grey, live = ("waiting", "Wait"), ("reply", "Go")
+        for offered, greyed in (([live], []), ([live, grey], [grey])):
+            attempts = controls(offered, greyed)
+            attempts.report(True)
+            with self.assertRaisesRegex(ValueError, "unused greyed declaration"):
+                attempts.report(True, [(grey, live)])
+
+    def test_greyed_partner_missing_one_way_fails(self):
+        grey, live = ("waiting", "Wait"), ("reply", "Go")
+        with self.assertRaisesRegex(ValueError, "needs live partner"):
+            controls([live], [grey], fresh=False).report(True, [(grey, live)])
+
+    def test_removing_live_points_offers_leaves_every_total_uncovered(self):
+        pairs = [((action, "Points +0"), (action, "Points +1")) for action in ("channel", "private")]
+        greyed = [(action, f"Points +{n}") for action in ("channel", "private") for n in range(3)]
+        others = [(action, f"Other {i}") for i, (action, _) in enumerate(greyed)]
+        with self.assertRaisesRegex(ValueError, "6 only ever greyed"):
+            controls(others, greyed).report(True, pairs)
 
     def test_missing_null_and_boolean_are_distinct(self):
         ctx = dict(scenario="new", step=1, actor="hero", language="en")

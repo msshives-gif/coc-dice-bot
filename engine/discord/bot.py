@@ -14,7 +14,7 @@ from discord.state import ConnectionState
 
 # Settings load the chosen texts before any Discord feature builds labels.
 from engine.config import GAME, kit_bot_id, setting, settings
-from engine.launch import current, logger
+from engine.launch import current, logger, network_attempted
 from engine.bootstrap import bootstrap
 from engine.storage.connection import get_conn
 from engine.storage import connection, migrate
@@ -63,7 +63,12 @@ class DiscordBot(commands.Bot):
         self._dns = None
         self._owns_connector = False
 
+    async def connect(self, *, reconnect=True):
+        network_attempted()
+        await super().connect(reconnect=reconnect)
+
     async def login(self, token: str) -> None:
+        network_attempted()
         # The constructor runs outside the loop. By setup_hook the HTTP session already exists.
         if self.http.connector is discord.utils.MISSING:
             self._owns_connector = True

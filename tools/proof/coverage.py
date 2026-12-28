@@ -33,8 +33,8 @@ class Attempts:
     ('offered': its post, edition and position, what it does, its caption, and the person it is for); an attempt is
     looked up by the address it pressed, so shown, attempted and the five ways all use that one identity: what the
     control does with its caption. One caption on two screens, or on a public and a private post, is two controls.
-    A greyed (disabled) control is shown but cannot be attempted on that copy; it counts as covered only when the same
-    control is attempted every way where it is pressable, so one that is always greyed never passes."""
+    A greyed-only control needs an explicit, fully attempted live partner in the game's inventory.
+    Each live caption still needs all five attempts of its own."""
     def __init__(self):
         self.ways = defaultdict(dict)       # (action, caption) -> {kind: (scenario, step)}
         self.shown = {}                     # (action, caption) -> (scenario, step)
@@ -49,15 +49,9 @@ class Attempts:
             if how in ("offered", "greyed"):
                 post, edition, index, action, text, person = json.loads(label[len("control:"):])
                 key = (action, caption(text))
-                # The starter's private "No answer" has no callback until the contest expires.
-                # Its waiting label is longer. Require all five attempts on the private live version.
-                if (how == "greyed" and action == "discord.ui.item.Item.callback"
-                        and text == "No answer (once time is up)" and index == 0
-                        and any(m.get("post") == post and m.get("edition") == edition and m.get("private")
-                                for m in row["messages"])):
-                    key = ("engine.discord.rolls.press,custom=jr:p", "No answer")
-                self.controls[post, edition, index] = key, person, how == "greyed"
-                (self.greyed if how == "greyed" else self.shown).setdefault(key, (scenario, row["step"]))
+                greyed = how == "greyed"
+                self.controls[post, edition, index] = key, person, greyed
+                (self.greyed if greyed else self.shown).setdefault(key, (scenario, row["step"]))
                 self.offers += 1
         action = row["input"]
         mode = next((k for k in ("press", "submit", "dead") if k in action), None)
@@ -104,11 +98,21 @@ class Attempts:
             raise ValueError(f"{len(missing)} declared questions not attempted every way, {len(undeclared)} undeclared")
         return complete & declared
 
-    def report(self, require):
+    def report(self, require, greyed_pairs=()):
         gaps = [(key, [k for k in KINDS if k not in ways]) for key, ways in sorted(self.ways.items())]
         gaps = [(key, missing) for key, missing in gaps if missing]
         unpressed = sorted(set(self.shown) - set(self.ways))
-        only_greyed = sorted(set(self.greyed) - set(self.shown))   # an attempt needs a pressable copy
+        complete = self.ways.keys() - {key for key, _ in gaps}
+        only_greyed = self.greyed.keys() - self.shown.keys()
+        invalid = []
+        for disabled, partner in greyed_pairs:
+            grey, live = tuple(disabled), tuple(partner)
+            if grey not in only_greyed:
+                invalid.append(f"unused greyed declaration: {grey!r} is absent, live or already paired")
+            elif live not in self.shown or live not in complete:
+                invalid.append(f"greyed {grey!r} needs live partner {live!r} attempted every way")
+            else:
+                only_greyed.remove(grey)
         print(f"control attempts: {len(self.shown)} controls shown, {len(self.ways)} attempted, "
               f"{len(self.ways) - len(gaps)} every way ({', '.join(KINDS)}); {len(unpressed)} shown and never "
               f"attempted; {len(self.greyed)} also shown greyed, {len(only_greyed)} only ever greyed")
@@ -117,9 +121,13 @@ class Attempts:
         for action, label in unpressed:
             scenario, step = self.shown[action, label]
             print(f"  shown, never attempted: {label!r} ({action}) first at {scenario} step {step}")
-        for action, label in only_greyed:
+        for action, label in sorted(only_greyed):
             scenario, step = self.greyed[action, label]
             print(f"  only ever greyed, never attempted: {label!r} ({action}) first at {scenario} step {step}")
+        for error in invalid:
+            print("  " + error)
+        if require and invalid:
+            raise ValueError(f"{len(only_greyed)} only ever greyed, invalid declaration: {invalid[0]}")
         if require and not self.offers:
             raise ValueError("no control was recorded as shown: the tape cannot show every control attempted")
         if require and (gaps or unpressed or only_greyed):
@@ -128,6 +136,8 @@ class Attempts:
 
 
 def report(index, paths, out, require_four_ways=False):
+    index = index.copy()
+    greyed_pairs = index.pop("greyed_pairs", ())
     hits = {k + ":" + name: defaultdict(lambda: defaultdict(list)) for k, entries in index.items()
             for name in entries}
     scenarios = set()
@@ -191,8 +201,8 @@ def report(index, paths, out, require_four_ways=False):
     if "question" in index:
         for name in attempts.questions(set(index["question"]), require_four_ways):
             hits["question:" + name]["attempted"]["every way"].append(0)   # reached: attempted all five ways
-    if attempts.offers or attempts.ways or require_four_ways:
-        attempts.report(require_four_ways)
+    if attempts.offers or attempts.ways or require_four_ways or greyed_pairs:
+        attempts.report(require_four_ways, greyed_pairs)
     for label, attempts in sorted(missing.items()):
         scenario, step = attempts[0]
         print(f"WARNING missing catalogue key {label[5:]} requested at {scenario} step {step} "

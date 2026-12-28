@@ -5,7 +5,6 @@ from contextlib import closing, contextmanager
 import datetime as dt
 from dataclasses import replace
 import importlib.util
-import itertools
 import json
 import os
 from pathlib import Path
@@ -391,7 +390,7 @@ class Game:
         self.ch = HERE
         self.fixtures = dict(fixtures)
         self.players = {k: (v,) for k, v in USERS.items()}
-        self.ids = itertools.count(10000)
+        self.ids = discord_ids()
         self.by_id = {}
         self.later_by = 0
         # Discord owns posted views. Keep them alive for the bot's weak lookups even

@@ -1,7 +1,6 @@
 """Offline play transcript. See README.md. Run with the checkout's test dependencies."""
 import asyncio
 import datetime as dt
-import itertools
 import json
 import os
 from pathlib import Path
@@ -35,6 +34,12 @@ sys.modules["dotenv"] = None  # config's optional import must fail before it can
 os.environ["COC_DEFAULT_RULESET"] = ""
 os.environ["COC_SHEETS_DIR"] = str(source / "data" / "sheets")
 import discord
+
+# The tools checkout owns the adapter, even when replay loads an older game checkout.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "proof"))
+import games as proof_games
+
+adapter = proof_games.load(proof_games.LEGACY)
 
 # Keep SQL defaults, comparisons and Python deadlines on the same timeline.
 # A separate unpatched connection does SQLite's own formatting and date arithmetic.
@@ -499,7 +504,7 @@ class Game:
         self.players = dict(zip((P, E, T), fixtures[1][standard]))
         self.iid = {k: v[1] for k, v in self.players.items()}
         self.name = {k: v[2] for k, v in self.players.items()}
-        self.ids = itertools.count(10000)
+        self.ids = proof_games.ids(adapter)
         # Discord owns posted views. Keep them alive for the bot's weak lookups even
         # when a script discards the Posts result before the next interaction.
         self.live = []
@@ -571,7 +576,7 @@ class Game:
             if name == "adjust" and kw.get("mp") == "2":
                 # Keep replay time and IDs of later actions aligned with the old single-step command.
                 ids, original_id = self.ids, i.id
-                self.ids, i.id = itertools.count(99000000), original_id + 90000000
+                self.ids, i.id = adapter.compound_ids(original_id)
                 try:
                     await cmd.callback(*bound, i, *args, **kw)
                 finally:

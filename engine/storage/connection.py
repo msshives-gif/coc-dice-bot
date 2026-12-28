@@ -47,6 +47,12 @@ _inspection = ContextVar("startup_inspection", default=None)
 _inspection_finished = False
 
 
+@launch.register_proof_reset
+def _reset_inspection():
+    global _inspection_finished
+    _inspection_finished = False
+
+
 def finish_inspection() -> None:
     """Permanently close the neighbour exception once startup leaves its database phase."""
     global _inspection_finished

@@ -326,6 +326,14 @@ _settings: dict[str, Settings] = {}
 _lock = Lock()
 
 
+@launch.register_proof_reset
+def _reset_configuration():
+    global _universal_values
+    _universal_values = None
+    _files.clear()
+    _settings.clear()
+
+
 def settings_for(game: Game) -> Settings:
     """Return a stable snapshot, also for startup before a request exists."""
     with launch.using(game):

@@ -542,10 +542,7 @@ async def quiet_checks(g):
     assert not g.shows("settled at once")
 
 
-async def patron_answer(g, reveal=True):
-    await grid(g)
-    await gm(g, "set", 2)
-    await gm(g, "fight")
+async def patron_prompt(g, reveal):
     choice = await preview(g, await request(g))
     if reveal:
         shared = await g.press(await g.press(choice, REVEAL, who=GM), "Confirm", who=GM)
@@ -556,6 +553,15 @@ async def patron_answer(g, reveal=True):
     roll = shared if reveal else await g.cmd("rolls", number=n)
     prompt = await g.press(roll, USE)
     assert prompt.private().has("Confirm") and g.shows("ask again") and not g.shows("Thorns")
+    return prompt
+
+
+async def patron_answer(g, reveal=True):
+    await grid(g)
+    await gm(g, "set", 2)
+    await gm(g, "fight")
+    prompt = await patron_prompt(g, reveal)
+    n = g.last("tests", "test_id")
     await g.press(prompt, "Cancel")
     assert g.last("test_versions", "version", test_id=n) == 1
     assert g.has("im_influence_requests", test_id=n, status="revealed" if reveal else "private")

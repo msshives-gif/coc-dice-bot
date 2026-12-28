@@ -23,6 +23,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 NAME, LABEL = "coc", "Call of Cthulhu"
+ID_START = 10000
 CASE_PREFIX = ""
 UI = ("apps.discord_bot.", "engine.discord.")              # where controls are built
 PACKAGES = ("engine.", "cocbot.", "apps.discord_bot.")     # whose exceptions count as refusals
@@ -37,6 +38,11 @@ facts = facts_coc
 Balances = balances_coc.Balances
 links = references_coc.Links
 check_reference = facts_coc.project_reference
+
+
+def compound_ids(original):
+    """Keep an adjustment's extra command and posts outside the normal scenario sequence."""
+    return itertools.count(99000000), original + 90000000
 
 
 def open_tree(root, install):
@@ -487,7 +493,7 @@ class Mixin:
         r = self.r
         # Preserve replay's compound interaction and its request numbering.
         ids, original = self.ids, i.id
-        self.ids, i.id = itertools.count(99000000), original + 90000000
+        self.ids, i.id = compound_ids(original)
         try:
             await cmd.callback(*bound, i, **options)
         finally:

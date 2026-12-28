@@ -15,6 +15,7 @@ else:
     import journal_facts as journal
 
 NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
+ID_START = 70000
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")

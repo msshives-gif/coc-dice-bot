@@ -31,6 +31,26 @@ _offered: Game | None = None
 _game: Game | None = None
 _universal = False
 _here: ContextVar[Game | None] = ContextVar("request_game", default=None)
+_network_attempted = False
+_proof_resets = []
+
+
+def register_proof_reset(reset):
+    _proof_resets.append(reset)
+    return reset
+
+
+def network_attempted() -> None:
+    global _network_attempted
+    _network_attempted = True  # Permanent, even on failure or after close.
+
+
+def reset_for_offline_proof() -> None:
+    """Allow a fresh universal startup only in a never-networked proof process."""
+    if not _universal or _network_attempted or peek() is not None:
+        raise RuntimeError("Proof reset requires an offline universal process outside a game.")
+    for reset in _proof_resets:
+        reset()
 
 
 class NoGame(RuntimeError):

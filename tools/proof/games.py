@@ -2,6 +2,8 @@
 
 An adapter module supplies
 
+* ID_START: the first synthetic Discord interaction or message ID. The next 30,000 five-digit
+  values belong to that adapter alone. Each scenario gets a fresh bounded iterator.
 * NAME, LABEL, CASE_PREFIX: its name, a title, and the prefix of its case modules under cases/ ("" takes every
   module no other game claims).
 * open_tree(root, install): load the game's offline harness, hand it to install(harness) before running it (the
@@ -50,7 +52,7 @@ NAMES = tuple(sorted(GAMES))
 LEGACY = "coc"       # a tape with no game field predates the field: it is the first game's
 
 
-def load(name):
+def _adapter(name):
     if name not in NAMES:
         raise ValueError(f"unknown game {name}")
     module = GAMES[name].adapter
@@ -58,6 +60,25 @@ def load(name):
         raise ValueError(f"Write tools/proof/{module}.py for {name}. "
                          "The adapter contract is in the tools/proof/games.py module docstring.")
     return importlib.import_module(f".{module}", __package__) if __package__ else importlib.import_module(module)
+
+
+WIDTH = 30000
+
+
+def load(name):
+    adapter = _adapter(name)
+    starts = [_adapter(k).ID_START for k in NAMES]
+    if any(type(n) is not int or n < 10**4 or n + WIDTH > 10**5 for n in starts):
+        raise ValueError("Proof adapters need five-digit Discord ID ranges")
+    starts.sort()
+    if any(b - a < WIDTH for a, b in zip(starts, starts[1:])):
+        raise ValueError("Proof adapters need disjoint five-digit Discord ID ranges")
+    return adapter
+
+
+def ids(adapter):
+    start = adapter.ID_START
+    return iter(range(start, start + WIDTH))
 
 
 def option(parser):

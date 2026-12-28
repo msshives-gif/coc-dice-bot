@@ -62,6 +62,8 @@ def open_table(key, hooks, install):
     spec = importlib.util.spec_from_file_location("offline_" + key, path)
     r = importlib.util.module_from_spec(spec)
     r.key, r.packages, r.hooks, r.harness = key, games.GAMES, hooks, r
+    adapter = games.load(key)
+    r.discord_ids = lambda: games.ids(adapter)
     install(r)
     spec.loader.exec_module(r)
     return r

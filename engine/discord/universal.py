@@ -22,6 +22,12 @@ log = launch.logger(__name__)
 _attempted = False
 
 
+@launch.register_proof_reset
+def _reset_attempt():
+    global _attempted
+    _attempted = False
+
+
 class Installation(Protocol):
     settings: str
     data: str
@@ -143,6 +149,7 @@ class UniversalBot(bot.DiscordBot):
         self._checked = False
 
     async def login(self, token: str) -> None:
+        launch.network_attempted()
         if not self.started:
             raise RuntimeError("No game started; the universal bot does not log in.")
         raise RuntimeError("The universal bot does not connect before stage 16.")
