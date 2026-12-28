@@ -134,7 +134,7 @@ def called(it, outcome):
     with get_conn(path) as tx:
         for event in outcome.events:
             retire(tx, it, event)
-            if view := contractors.on_event(tx, event):
+            if view := contractors.on_event(tx, event, it):
                 return view
             if view := downtime.on_event(tx, event):
                 return view
@@ -210,7 +210,7 @@ def button(label, code, *, disabled=False):
 
 
 def controls(tx, test, viewer=None):
-    if button_override := contractors.override(tx, test):
+    if button_override := contractors.override(tx, test, "history" if viewer else "override"):
         yield button_override
     yield from downtime.on_roll(tx, test)
     if offer := tx.execute("SELECT * FROM mosh_care WHERE test_id=?", (test.id,)).fetchone():

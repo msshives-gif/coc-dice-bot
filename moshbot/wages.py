@@ -16,6 +16,10 @@ def pending(tx, n):
     return tx.execute(f"SELECT * FROM mosh_wages WHERE character_id=? AND {OPEN}", (n,)).fetchone()
 
 
+def can_charge(tx, row):
+    return bool(row["hirer"] and campaigns.player(tx, row["campaign_id"], row["hirer"]) == row["owner"])
+
+
 def visible_owed(tx, row):
     # A private roll spends the actual flag, but only publication or a Warden release
     # retires its public reminder. Another shortfall can set a fresh flag meanwhile.
@@ -32,14 +36,15 @@ def terms(item):
     return render("contract_terms", label=label, months=item["months"], due=item["due"])
 
 
-def summary(item):
+def summary(item, *, actions=False):
     if not item:
         return render("contract_no_pay")
     stage = item["stage"]
     if stage == "paid" and item["amount"] < item["due"]:
         stage = "partial"
     if stage == "quote":
-        return terms(item) + " · " + render("contract_quote", card=item["character_id"])
+        note = terms(item) + " · " + render("contract_pending")
+        return note + " " + render("contract_review", card=item["character_id"]) if actions else note
     return terms(item) + " · " + render("contract_" + stage, amount=item["amount"])
 
 
@@ -88,8 +93,16 @@ def pay(call, row, data):
     tx, n, move = call.tx, call.character, data["move"]
     opened = pending(tx, n)
     if move == "first":
-        if tx.execute("SELECT 1 FROM mosh_wages WHERE character_id=? AND kind='salary'", (n,)).fetchone():
-            return refuse("contract_first_used")
+        first = tx.execute("SELECT * FROM mosh_wages WHERE character_id=? AND kind='salary' "
+                           "ORDER BY event_id LIMIT 1", (n,)).fetchone()
+        if first:
+            if first["stage"] == "quote":
+                if not first["closed_by"]:
+                    return refuse("contract_first_quote", card=n)
+                first = tx.execute("SELECT * FROM mosh_wages WHERE event_id=?", (first["closed_by"],)).fetchone()
+                if not first:
+                    return refuse("contract_first_closed", card=n)
+            return refuse("contract_first_used", card=n, decision=summary(first))
         if row["salary"] != data["salary"] or opened:
             return refuse("contract_changed")
     elif move in ("accept", "decline"):
@@ -105,15 +118,15 @@ def pay(call, row, data):
             or data.get("hazard") and amount is not None and not opened):
         return refuse("contract_pay_usage")
     if not covered and move != "decline" and amount != 0:
-        if campaigns.player(tx, call.campaign, row["hirer"]) != row["owner"]:
+        if not can_charge(tx, row):
             return refuse("contract_absent", card=n, route=render("contract_absent_quote") if opened else "")
     dice = ""
     if opened:
         if months is not None or data.get("hazard") and opened["kind"] != "hazard":
-            return refuse("contract_open", terms=terms(opened))
+            return refuse("contract_open", terms=terms(opened), card=n)
         item = dict(opened)
         if move == "pay" and amount is None and not covered:
-            return refuse("contract_open", terms=terms(opened))
+            return refuse("contract_open", terms=terms(opened), card=n)
     else:
         reading = None
         hazard = data.get("hazard")

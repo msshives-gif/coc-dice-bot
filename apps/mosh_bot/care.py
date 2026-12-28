@@ -30,8 +30,9 @@ def entries(group):
 
 async def start(it, sheet, group, item=None, subject=None, skill=None, advantage=False, disadvantage=False, **kwargs):
     with get_conn(it.client.db_path) as tx:
-        if any(k and contractors.card(tx, k) for k in (sheet, kwargs.get("patient"))):
-            return await replies.private(it, render("contract_character"))
+        for n in (sheet, kwargs.get("patient")):
+            if why := contractors.redirect(tx, n, it.user.id, it.channel_id):
+                return await replies.private(it, why)
     n = await sheet_command.owned_sheet(it, sheet, missing="roll_sheet", denied="roll_sheet")
     if not n:
         return

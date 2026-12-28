@@ -920,8 +920,10 @@ Solo players keep contractors in Notes.
   controls. Open **Contractor history** to page through earlier events. Its maker can also open it through `/sheet`. The hirer's
   sheet lists their hires. Use `/contractor control` to let another player roll
   and handle hits. The maker or Warden can assign control. Omit the player to
-  return it, including when handing it back yourself. The table judges who has
-  a character in the scene (PSG 41). The maker, controller or Warden can use
+  return it, including when handing it back yourself. If the maker has left,
+  control goes to the Warden, who can choose another campaign player.
+  The table judges who has a character in the scene (PSG 41).
+  The maker, controller or Warden can use
   `/contractor rename` to correct the name or select an occupation label.
   The numbers stay unchanged. Use `/contractor adjust` for numeric corrections.
 - Use `/contractor check` for Combat, Instinct for other tests and Loyalty when
@@ -977,9 +979,12 @@ Solo players keep contractors in Notes.
   if its maximum could take Loyalty past 99. Agree a correction by hand if needed.
 - Before leaving or ending play, settle pay and transfer control or use
   `/contractor dismiss`. Cards remain in the campaign when a hirer dies or leaves.
+  Former members can read their own cards through `/sheet`. Ask the Warden
+  to manage the card or invite the maker back.
   Ending closes open quotes without payment. The maker and the campaign's
-  Wardens can still read archived cards with `/contractor list`. Give the
-  campaign number to find an older roster or supply the card number directly.
+  Wardens can still read archived cards. Use `/contractor list campaign:N`
+  with the old campaign number if another campaign uses the same channel.
+  You can also give the card number directly.
   For a replacement start `/sheet name:<name> guided:True`,
   roll fresh character stats including Combat, choose skills and dismiss the
   original card (PSG 41). Nothing converts automatically.

@@ -132,8 +132,8 @@ async def submit(it, sheet, move, **data):
     if not n:
         return
     with get_conn(it.client.db_path) as tx:
-        if contractors.card(tx, n):
-            return await replies.private(it, render("contract_character"))
+        if why := contractors.redirect(tx, n, it.user.id, it.channel_id):
+            return await replies.private(it, why)
     if move == "grants":
         with get_conn(it.client.db_path) as tx:
             row = tx.execute("SELECT event_id FROM mosh_projects WHERE character_id=? AND stage='choose'",
@@ -227,8 +227,8 @@ class Downtime(GroupCog, group_name="downtime", group_description="Shore leave, 
         view = announcer.View(timeout=900)
         lines = []
         with get_conn(interaction.client.db_path) as tx:
-            if contractors.card(tx, n):
-                return await replies.private(interaction, render("contract_character"))
+            if why := contractors.redirect(tx, n, interaction.user.id, interaction.channel_id):
+                return await replies.private(interaction, why)
             code = downtime.skill_code(skill) if skill is not None else None
             if skill is not None and (not code or code not in records.learned(tx, n).values()):
                 return await replies.private(interaction, render("roll_skill"))

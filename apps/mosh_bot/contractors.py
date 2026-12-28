@@ -1,5 +1,8 @@
 """Hiring, playing and paying campaign contractors."""
+from contextvars import ContextVar
 from functools import partial
+import logging
+from weakref import WeakValueDictionary
 import re
 from typing import Literal
 
@@ -7,9 +10,9 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, replies, roll_posts, rolls, sheet_command, sheets
+from engine.discord import announcer, replies, roll_posts, rolls, sheet_command, sheets, tasks
 from engine.discord.channels import at_channel
-from engine.storage.channel_links import thread_parent
+from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.one_tx import one_tx
 from engine.text import limits
 from engine.storage.connection import get_conn
@@ -21,6 +24,16 @@ from engine.text.i18n import render
 from apps.mosh_bot import combat
 from moshbot import cards, contractors as service, wages
 from moshbot.content import content
+
+# Only Discord's live controls retain editable hosts. A recovered press checks the journal.
+_opening = ContextVar("opening_loyalty", default=None)
+_originals = WeakValueDictionary()
+_first_months = WeakValueDictionary()
+
+
+def host_key(it, number):
+    return id(it.client), str(it.client.db_path), number
+
 
 Number = combat.Number
 Score = app_commands.Range[int, 0, 99]
@@ -52,9 +65,9 @@ async def attacks(it, current: str):
 async def players(it, current: str):
     with get_conn(it.client.db_path) as tx:
         cid = available(tx, it)
-        rows = tx.execute("SELECT user_id,name FROM campaign_cast JOIN characters USING(character_id) "
+        rows = tx.execute("SELECT user_id,character_id,name FROM campaign_cast JOIN characters USING(character_id) "
                           "WHERE campaign_id=? AND status='active' ORDER BY character_id", (cid,))
-        return combat.choices(((f"{name} · {user}", user) for user, name in rows), current)
+        return combat.choices(((f"#{n} {name}", user) for user, n, name in rows), current)
 
 
 async def employers(it, current: str):
@@ -79,14 +92,16 @@ async def pools(it, current: str):
 
 
 def missing(tx, it, row=None):
-    return render(service.unavailable(tx, it.channel_id, it.user.id, row))
+    return service.unavailable(tx, it.channel_id, it.user.id, row)
 
 
 def roster(tx, it, campaign=None):
     if not content().contractors:
         return []
     active = available(tx, it)
-    cid = campaign or active or lifecycle.ended_here(tx, str(it.channel_id))
+    cid = campaign or active
+    if not cid and not linked_channel(tx, it.channel_id):
+        cid = lifecycle.ended_here(tx, str(it.channel_id))
     if not cid or (active != cid and results.active(tx, cid)):
         return []
     rows = tx.execute(service.READ + "WHERE campaign_id=? ORDER BY character_id", (cid,))
@@ -100,7 +115,8 @@ async def change(it, card, move, **values):
         cid = available(tx, it)
         row = service.card(tx, card)
         if not cid or not row or cid != row["campaign_id"]:
-            return await replies.private(it, missing(tx, it, row))
+            await replies.private(it, missing(tx, it, row))
+            return
         if move == "pay" and values.get("amount") is not None and (quote := wages.pending(tx, card)):
             values["request_event"] = quote["event_id"]
     data = dict(values, move=move)
@@ -117,7 +133,11 @@ async def roll(it, card, key, secret, advantage, disadvantage, attack=None, dama
     subject = Subject("contractor", key, render("contract_" + key), 0, {})
     options = dict(attack_id=attack, secret=secret, advantage=advantage, disadvantage=disadvantage,
                    damage_plus=damage_plus, damage_minus=damage_minus, distance=distance, cover=cover)
-    return await rolls.start(it, subject, options, character=card, campaign=cid)
+    token = _opening.set(it if secret and key == "loyalty" else None)
+    try:
+        return await rolls.start(it, subject, options, character=card, campaign=cid)
+    finally:
+        _opening.reset(token)
 
 
 def button(move, key, label, *, disabled=False):
@@ -127,21 +147,36 @@ def button(move, key, label, *, disabled=False):
     return item
 
 
-def quote_buttons(view, item):
-    view.add_item(button("accept", item["event_id"], render("contract_pay", amount=item["due"])))
+def quote_buttons(view, item, *, payable=True):
+    view.add_item(button("accept", item["event_id"], render("contract_pay", amount=item["due"]), disabled=not payable))
     view.add_item(button("decline", item["event_id"], render("contract_refuse")))
 
 
-def on_event(tx, event):
+async def disable_first(message, event, salary):
+    view = announcer.View(timeout=900)
+    view.add_item(button("first", f"{event}:{salary}", render("contract_first"), disabled=True))
+    try:
+        await message.edit(view=view)
+    except (discord.HTTPException, OSError, LookupError):
+        logging.getLogger(__name__).warning("Could not retire first salary button for hire %s", event)
+
+
+def on_event(tx, event, it):
+    salary = tx.execute("SELECT character_id FROM mosh_wages WHERE event_id=? AND kind='salary'", (event,)).fetchone()
+    if salary and (host := _first_months.pop(host_key(it, salary[0]), None)):
+        if getattr(host, "message", None) and getattr(getattr(it, "message", None), "id", None) != host.message.id:
+            tasks.schedule(disable_first(host.message, *host.first))
     item = tx.execute("SELECT * FROM mosh_wages WHERE event_id=? AND " + wages.OPEN, (event,)).fetchone()
     view = announcer.View(timeout=900)
     if item:
         quote_buttons(view, item)
     else:
-        row = tx.execute("SELECT k.salary FROM mosh_contractors k JOIN events e USING(character_id) "
+        row = tx.execute("SELECT k.salary,k.character_id FROM mosh_contractors k JOIN events e USING(character_id) "
                          "WHERE event_id=? AND kind='contract_hire' AND hirer IS NOT NULL", (event,)).fetchone()
         if row:
             view.add_item(button("first", f"{event}:{row[0]}", render("contract_first")))
+            view.first = event, row[0]
+            _first_months[host_key(it, row[1])] = view
     return view if view.children else None
 
 
@@ -150,9 +185,10 @@ def loyalty(test):
     return record.get("kind") == "contractor" and record.get("subject") == "loyalty"
 
 
-def override(tx, test):
+def override(tx, test, move="override"):
     if loyalty(test) and test.history[0].record["passed"]:
-        return button("override", test.id, render("contract_override"), disabled=bool(service.ruled(tx, test)))
+        disabled = not results.active(tx, test.campaign) or bool(service.ruled(tx, test))
+        return button(move, test.id, render("contract_override"), disabled=disabled)
 
 
 def secret_controls(tx, test, viewer, buttons):
@@ -164,9 +200,13 @@ def secret_controls(tx, test, viewer, buttons):
         if item.custom_id.startswith(("jr:reveal:", "jr:repost:")):
             move = "refresh" if results.reveal_address(tx, test.id) else "reveal"
             buttons[i] = button(move, test.id, item.label, disabled=item.disabled)
-    if item := override(tx, test):
+    opening = _opening.get()
+    if item := override(tx, test, "override" if opening else "history"):
+        if opening and not item.disabled:
+            item.original_roll = opening
+            _originals[host_key(opening, test.id)] = item
         buttons.append(item)
-    if not results.reveal_address(tx, test.id) and tx.execute(
+    if results.active(tx, test.campaign) and not results.reveal_address(tx, test.id) and tx.execute(
             "SELECT 1 FROM mosh_loyalty WHERE test_id=? AND used=1 AND cleared=0", (test.id,)).fetchone():
         buttons.append(button("clear", test.id, render("contract_clear")))
         return render("contract_clear_hint")
@@ -238,7 +278,7 @@ async def listing(it, card=None, campaign=None, index=None):
             active = results.active(tx, cid)
             if (active and available(tx, it) != cid) or (not active and not manager):
                 return await replies.private(it, missing(tx, it, row))
-            page = service.page(tx, row, user, "private")
+            page = service.page(tx, row, user, "private", listing=True)
             if index:
                 history = next(part for part in page.sections if part.key == "history")
                 pages = limits.pages(history.rows, limits.OPTIONS, measure=lambda entry: len(entry.line)+1, limit=1700)
@@ -258,7 +298,9 @@ async def listing(it, card=None, campaign=None, index=None):
                         lines.extend((part.title, *(entry.line for entry in part.rows)))
                 if active and manager:
                     if item := wages.pending(tx, card):
-                        quote_buttons(view, item)
+                        payable = wages.can_charge(tx, row)
+                        if payable or audience.is_gm(tx, cid, user):
+                            quote_buttons(view, item, payable=payable)
                     if content().creation and content().combat:
                         for i, career in enumerate(content().creation["classes"]):
                             view.add_item(button("kit", f"{card}:{i}", render("contract_loadout") + " · " + career,
@@ -271,11 +313,21 @@ async def listing(it, card=None, campaign=None, index=None):
     await replies.private(it, text, view if view.children else None)
 
 
+async def refresh_original(origin, key):
+    # Draw as the original reader. Never copy a different Warden's private screen.
+    try:
+        if data := roll_posts.Posts(origin, rolls.press).draw(key):
+            await origin.edit_original_response(**data)
+    except (discord.HTTPException, OSError, LookupError):
+        logging.getLogger(__name__).info("The original private roll reply is no longer editable")
+
+
 async def press(it, custom):
-    match = re.fullmatch(r"hire:(first|accept|decline|override|kit|page|reveal|refresh|clear):([1-9][0-9]{0,18})(?::([0-9]{1,9}))?", custom)
+    match = re.fullmatch(r"hire:(first|accept|decline|override|history|kit|page|reveal|refresh|clear):([1-9][0-9]{0,18})(?::([0-9]{1,9}))?", custom)
     if not match or int(match[2]) >= 2**63 or it.type != discord.InteractionType.component:
         return await replies.private(it, render("contract_changed"))
-    move, key = match[1], int(match[2])
+    source = "history" if match[1] == "history" else "post"
+    move, key = ("override" if source == "history" else match[1]), int(match[2])
     if move == "page":
         return await listing(it, key, index=int(match[3] or 0))
     with get_conn(it.client.db_path) as tx:
@@ -292,6 +344,14 @@ async def press(it, custom):
                 return await replies.private(it, render("contract_changed"))
             if move in ("reveal", "refresh"):
                 return await publish(it, key, test.campaign, again=move == "refresh")
+            if (move == "override" and available(tx, it) == test.campaign and test.channel == str(it.channel_id)
+                    and audience.is_gm(tx, test.campaign, it.user.id) and (prior := service.ruled(tx, test))):
+                why = service.already_ruled(test, prior)
+                if getattr(it.message.flags, "ephemeral", False):
+                    if data := roll_posts.Posts(it, rolls.press).draw(key):
+                        data["content"] = "\n".join(filter(None, (why, data["content"])))
+                        return await replies.update(it, **data)
+                return await replies.private(it, why)
             row = (test.character,)
         else:
             row = tx.execute("SELECT character_id FROM events WHERE event_id=? AND kind=?", (
@@ -299,7 +359,7 @@ async def press(it, custom):
     if not row:
         return await replies.private(it, render("contract_changed"))
     if move in ("override", "clear"):
-        result = await change(it, row[0], move, roll=key)
+        result = await change(it, row[0], move, roll=key, source=source)
         if result and result.status == "done":
             posts = roll_posts.Posts(it, rolls.press)
             with get_conn(it.client.db_path) as tx:
@@ -309,13 +369,21 @@ async def press(it, custom):
                     await posts.redraw(key, saved=True)
                 elif released:
                     await publish(it, key, test.campaign, again=True, correction=True)
+                if original := _originals.pop(host_key(it, key), None):
+                    if source == "history" or not it.message.flags.ephemeral:
+                        await refresh_original(original.original_roll, key)
             if getattr(getattr(it.message, "flags", None), "ephemeral", False):
                 if data := posts.draw(key):
                     await it.edit_original_response(**data)
         return
     if move == "first" and match[3] is None:
         return await replies.private(it, render("contract_changed"))
-    return await change(it, row[0], move, event=key, salary=int(match[3] or 0))
+    salary = int(match[3] or 0)
+    result = await change(it, row[0], move, event=key, salary=salary)
+    if move == "first" and result and (result.status == "done" or getattr(result.why, "code", None) in (
+            "contract_first_used", "contract_first_quote", "contract_first_closed", "contract_finished", "contract_dead")):
+        await disable_first(it.message, key, salary)
+    return result
 
 
 class Contractor(GroupCog, group_name="contractor", group_description="Hire and run contractors in this campaign."):

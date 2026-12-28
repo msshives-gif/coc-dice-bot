@@ -128,4 +128,4 @@ def roll(call, options):
 
 def display(tx, test, viewer, place, size, word):
     private = place == "private" and audience.is_gm(tx, test.campaign, viewer.user) and results.active(tx, test.campaign)
-    return cards.display(test, word, private, cards.targets(test), size=size)
+    return cards.display(test, word, private, cards.targets(tx, test), size=size)

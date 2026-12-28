@@ -8,6 +8,7 @@ from engine.table.roster import CampaignRoster
 from engine.text import refusals
 from engine.text.i18n import Msg
 from engine.text.post_text import escape_markdown
+from moshbot.content import content
 
 
 class Roster(CampaignRoster):
@@ -56,10 +57,13 @@ def pending(tx, campaign, character=None):
 
 
 def delete_refusal(tx, character):
-    if tx.execute("SELECT 1 FROM mosh_contractors k JOIN campaign_records r USING(campaign_id) "
-                  "WHERE character_id=? AND r.status='active' AND k.status='serving' AND wounds<max_wounds",
-                  (character,)).fetchone():
-        return Msg("contract_keep")
+    row = tx.execute("SELECT campaign_id,owner FROM mosh_contractors k JOIN campaign_records r USING(campaign_id) "
+                     "JOIN characters USING(character_id) WHERE character_id=? AND r.status='active' "
+                     "AND k.status='serving' AND wounds<max_wounds", (character,)).fetchone()
+    if row:
+        if not content().contractors:
+            return Msg("contract_off")
+        return Msg("contract_keep", card=character) if audience.role(tx, *row) else Msg("contract_left_keep")
     if tx.execute("SELECT 1 FROM mosh_horrors JOIN campaign_records USING(campaign_id) "
                   "WHERE character_id=? AND status='active'", (character,)).fetchone():
         return Msg("horror_keep")

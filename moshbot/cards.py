@@ -193,11 +193,18 @@ def display(test, word, private, extra=(), *, size):
     return Display(test.label, 0x753E61, tuple(lines), (), Footer(number=test.id))
 
 
+def serving(tx, cid):
+    return cid and content().contractors and tx.execute(
+        "SELECT 1 FROM mosh_contractors k JOIN campaign_records r USING(campaign_id) WHERE campaign_id=? "
+        "AND r.status='active' AND k.status='serving' AND wounds<max_wounds LIMIT 1", (cid,)).fetchone()
+
+
 def mark_targets(call, reading):
-    if call.campaign and reading["passed"] and call.tx.execute(
-            "SELECT 1 FROM mosh_contractors WHERE campaign_id=? LIMIT 1", (call.campaign,)).fetchone():
+    if reading["passed"] and serving(call.tx, call.campaign):
         reading["contractors"] = True
 
 
-def targets(test):
-    return (render("contract_target"),) if test.history[0].record.get("contractors") else ()
+def targets(tx, test):
+    if test.history[0].record.get("contractors") and serving(tx, test.campaign):
+        return (render("contract_target"),)
+    return ()

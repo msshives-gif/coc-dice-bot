@@ -7,7 +7,7 @@ SECRET = "Thistledown"
 
 
 def register(add):
-    for case in (confidence, disclosure, payroll, equipment, replacement, boundaries, missing_payer, corrections):
+    for case in (confidence, disclosure, payroll, equipment, replacement, boundaries, missing_payer, corrections, departure):
         add(case.__name__, case)
 
 
@@ -288,3 +288,44 @@ async def corrections(g):
     await confirmed(g, "contractor adjust", WARDEN, card=k, field="loyalty", amount=63)
     await g.cmd("contractor loyalty", card=k, who=WARDEN, reason="extreme", pool="1d6")
     assert "exceeds 99" in str(g.line["messages"]) and not g.line["dice"]
+
+
+async def departure(g):
+    """The maker retains a sheet, but only current members can act in the campaign."""
+    await table(g, crew=True)
+    k, _ = await hire(g, occupation="Kite mender")
+    cid = scalar(g, "SELECT campaign_id FROM mosh_contractors")
+    await g.cmd("contractor control", card=k, player=str(g.uid("peer")))
+    quote = await g.cmd("contractor pay", card=k, hazard=True, months=2)
+    for who in ("peer", OTHER):
+        await g.cmd("contractor list", card=k, who=who)
+        text = str(g.line["messages"])
+        assert "/contractor pay" not in text and "/contractor dismiss" not in text
+        assert ("/contractor control" in text) == (who == "peer")
+    await confirmed(g, "campaign leave")
+    page = await g.cmd("sheet", sheet=k)
+    text = str(g.line["messages"])
+    assert "left this campaign" in text and "/contractor" not in text
+    assert page.get("Delete")[2].disabled
+    await g.press(page, "Contractor history")
+    assert "/contractor" not in str(g.line["messages"])
+    await g.press(quote, "Pay · 14 cr")
+    assert "left this campaign" in str(g.line["messages"])
+    await g.cmd("contractor control", card=k, who=WARDEN)
+    assert scalar(g, "SELECT controller FROM mosh_contractors") == str(g.uid(WARDEN))
+    assert "/contractor control" in str(g.line["messages"])
+    card = await g.cmd("contractor list", card=k, who=WARDEN)
+    assert card.get("Pay · 14 cr")[2].disabled and not card.get("Not paid")[2].disabled
+    await g.press(card, "Not paid", who=WARDEN)
+    await confirmed(g, "contractor dismiss", WARDEN, card=k)
+    await g.cmd("contractor pay", card=k, who=WARDEN)
+    assert "dismissed" in str(g.line["messages"])
+    await confirmed(g, "warden end", WARDEN)
+    await g.cmd("campaign create", name="Cloud Harbor", who=WARDEN)
+    for who in ("hero", WARDEN):
+        await g.cmd("contractor control", card=k, who=who)
+        assert f"/contractor list campaign:{cid}" in str(g.line["messages"])
+        await g.cmd("contractor list", campaign=cid, who=who)
+        assert "Willow" in str(g.line["messages"])
+        await g.cmd("contractor list", card=k, who=who)
+        assert "/contractor pay" not in str(g.line["messages"])

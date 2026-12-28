@@ -6,7 +6,7 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import accounts, campaigns, care, combat, contractors, creation, creation_changes, death, downtime, gear, horrors, sheet, warden
+from moshbot import accounts, campaigns, care, combat, contract_log, contractors, creation, creation_changes, death, downtime, gear, horrors, sheet, warden
 from moshbot.content import content
 
 
@@ -48,8 +48,8 @@ def finish_sheet(call):
 
 
 def copy_sheet(call, source, target):
-    if contractors.card(call.tx, source):
-        return refuse("contract_copy")
+    if why := contractors.redirect(call.tx, source, call.actor, call.channel, copy=True):
+        return refuse(why.code, **why.params)
     if horrors.card(call.tx, source):
         return refuse("horror_copy")
     if creation.draft(call.tx, source) is not None:
@@ -168,8 +168,8 @@ def make_change(call, change):
         return contractors.hire(call, change.data)
     if change.kind == "contractor":
         return contractors.change(call, change.data)
-    if change.target and contractors.card(call.tx, change.target):
-        return refuse("contract_character")
+    if why := contractors.redirect(call.tx, change.target, call.actor, call.channel):
+        return refuse(why.code, **why.params)
     if change.kind == "horror":
         return horrors.change(call, change.data)
     if change.target and horrors.card(call.tx, change.target):
@@ -237,7 +237,7 @@ def tell(tx, result, viewer, place):
     if (lines := direct_message(result, place)) is not None:
         return lines
     events = result.events if isinstance(result, Outcome) else result
-    if (notice := contractors.receipts(tx, events, place)) is not None:
+    if (notice := contract_log.receipts(tx, events, place)) is not None:
         return notice
     if rolls := tuple(creation_changes.receipts(tx, events)):
         return rolls

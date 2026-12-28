@@ -1,5 +1,4 @@
 """Campaign hires and authority. PSG 40–41 and WOM 48."""
-import json
 
 from engine.storage.channel_links import linked_channel
 from engine.table import audience, contracts as c, lifecycle, results
@@ -7,10 +6,10 @@ from engine.table.changes import valid_name
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
 from engine.table.records import Need, Outcome, Version
-from engine.text.i18n import Msg, render, utc_epoch
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import campaigns, cards, gear, wages
+from moshbot import campaigns, cards, contract_log, gear, wages
 from moshbot.content import content
 
 
@@ -32,27 +31,55 @@ def membership(tx, channel, actor):
         return link[0]
 
 
+def ended(tx, cid, user, row=None):
+    if audience.is_gm(tx, cid, user) or (row["owner"] == str(user) if row else tx.execute(
+            READ + "WHERE campaign_id=? AND owner=? LIMIT 1", (cid, str(user))).fetchone()):
+        return Msg("contract_ended", campaign=cid)
+    return Msg("contract_ended_private")
+
+
 def unavailable(tx, channel, actor, row=None):
     if not content().contractors:
-        return "contract_off"
-    if row and (str(actor) == row["owner"] or audience.is_gm(tx, row["campaign_id"], actor)):
-        if not results.active(tx, row["campaign_id"]):
-            return "contract_ended"
-        if not audience.role(tx, row["campaign_id"], actor):
-            return "contract_left"
+        return Msg("contract_off")
+    if row:
+        cid = row["campaign_id"]
+        if not results.active(tx, cid):
+            return ended(tx, cid, actor, row)
+        if row["owner"] == str(actor) and not audience.role(tx, cid, actor):
+            return Msg("contract_left")
     link = linked_channel(tx, channel)
-    if not link and lifecycle.ended_here(tx, channel):
-        return "contract_ended"
+    if not link and (cid := lifecycle.ended_here(tx, channel)):
+        return ended(tx, cid, actor)
     if link and tx.execute("SELECT 1 FROM campaign_people WHERE campaign_id=? AND user_id=? "
                            "AND status IN ('left','removed')", (link[0], str(actor))).fetchone():
-        return "contract_left"
-    return "contract_place"
+        return Msg("contract_left")
+    return Msg("contract_place")
 
 
 def status(row):
     if row["wounds"] >= row["max_wounds"]:
         return "dead"
     return row["status"]
+
+
+def inactive(row, gm):
+    if status(row) == "dead":
+        return Msg("contract_dead" if gm else "contract_dead_player")
+    return Msg("contract_finished", card=row["character_id"])
+
+
+def redirect(tx, n, user, channel, *, copy=False):
+    """A character command targeting a card gets only a route this person can follow."""
+    if not n or not (row := card(tx, n)):
+        return
+    cid = row["campaign_id"]
+    if membership(tx, channel, user) != cid or not content().contractors:
+        return unavailable(tx, channel, user, row)
+    if status(row) != "serving":
+        return inactive(row, audience.is_gm(tx, cid, user))
+    if str(user) not in (row["owner"], row["controller"]) and not audience.is_gm(tx, cid, user):
+        return Msg("contract_pilot")
+    return Msg("contract_copy" if copy else "contract_character")
 
 
 def title(row):
@@ -85,13 +112,17 @@ def scope(tx, request):
         campaigns.deny("contract_off")
     if (not cid or request.in_place or action.test or action.contest or not row or row["campaign_id"] != cid
             or membership(tx, request.channel, actor) != cid):
-        campaigns.deny(unavailable(tx, request.channel, actor, row))
+        why = unavailable(tx, request.channel, actor, row)
+        campaigns.deny(why.code, **why.params)
     gm = audience.is_gm(tx, cid, actor)
     maker = actor == row["owner"]
     pilot = actor == row["controller"]
     roll = action.kind == "start_test"
     data = action.data["options" if roll else "data"]
     move = "roll" if roll else data["move"]
+    if status(row) != "serving" and move not in ("adjust", "override", "clear"):
+        why = inactive(row, gm)
+        campaigns.deny(why.code, **why.params)
     if not gm:
         if (move in ("adjust", "motivation", "override", "clear") or data.get("covered") or data.get("secret")
                 or data.get("reason") == "extreme"):
@@ -103,9 +134,9 @@ def scope(tx, request):
             if not maker or not row["hirer"]:
                 campaigns.deny("contract_payer")
         elif not maker and not (move == "control" and pilot and data["player"] is None):
+            if pilot:
+                campaigns.deny("contract_return", route=render("contract_handback", card=n))
             campaigns.deny("contract_maker")
-    if status(row) != "serving" and move not in ("adjust", "override", "clear"):
-        campaigns.deny("contract_" + status(row))
     if roll:
         return c.EventScope("anyone", (), (c.EventPermit("contract_save", n),), may=audience.MEMBER,
                             versions=(c.TestPermit(),), record_campaign=True)
@@ -148,7 +179,7 @@ def hire(call, data):
     else:
         item = next((r for r in book["hire"] if r["name"].casefold() == job.strip().casefold()), None)
         if not item:
-            return refuse("contract_occupation")
+            return refuse("contract_custom_hint" if gm else "contract_occupation")
         method = render("contract_chosen")
     payer = render("contract_employer") if gm else render("contract_hiring", sheet=hirer)
     if not call.confirmed:
@@ -187,8 +218,6 @@ def start(call, name):
                      item["combat"], item["instinct"], loyalty, item["wounds"], data["beneficiary"]))
     call.tx.execute("INSERT INTO mosh_contract_terms(character_id,supplied) VALUES(?,?)", (n, data["hirer"] is None))
     text += "\n" + render("contract_start", dice=dice, loyalty=loyalty)
-    if data["hirer"] is None:
-        text += "\n" + render("contract_coverage", card=n)
     call.journal.event("contract_hire", n, lines=(Line("contract", None, text),))
     return sheet_done(n)
 
@@ -239,7 +268,7 @@ def adjust(call, row, data):
     if not low <= old+delta <= high:
         return refuse("contract_bound", field=render("contract_" + key), low=low, high=high)
     if key == "salary" and (quote := wages.pending(call.tx, call.character)):
-        return refuse("contract_open", terms=wages.terms(quote))
+        return refuse("contract_open", terms=wages.terms(quote), card=call.character)
     text = render("roll_change", field=render("contract_" + key), old=old, new=old+delta)
     after = dict(row, **{key: old+delta})
     if status(after) == "dead" and status(row) != "dead":
@@ -253,12 +282,12 @@ def adjust(call, row, data):
 
 
 def hit(call, row, data):
-    lines = [summary(row)]
+    lines = [render("contract_before", card=summary(row))]
     result = cards.hit(dict(row), data, lines)
     if isinstance(result, Outcome):
         return result
     after, gained = result
-    lines.append(summary(after))
+    lines.append(render("contract_after", card=summary(after)))
     if gained:
         lines.append(render("contract_injury"))
     if status(after) == "dead":
@@ -350,14 +379,22 @@ def rename(call, row, data):
     return render("contract_renamed", **labels)
 
 
+def warden(tx, cid):
+    return tx.execute("SELECT user_id FROM campaign_people WHERE campaign_id=? AND role='warden' "
+                      "AND status='active'", (cid,)).fetchone()[0]
+
+
 def control(call, row, data):
     player = data["player"]
-    if player and audience.role(call.tx, call.campaign, player) != "player":
+    if player is not None and audience.role(call.tx, call.campaign, player) != "player":
         return refuse("contract_player")
     if player == row["owner"]:
         player = None
+    fallback = player is None and not audience.role(call.tx, call.campaign, row["owner"])
+    if fallback:
+        player = warden(call.tx, call.campaign)
     call.tx.execute("UPDATE mosh_contractors SET controller=? WHERE character_id=?", (player, call.character))
-    return render("contract_control", player=player or row["owner"])
+    return render("contract_fallback" if fallback else "contract_control", player=player or row["owner"])
 
 
 def dismiss(call, row, data):
@@ -376,18 +413,26 @@ def remember_publication(tx, test, message):
 
 
 def ruled(tx, test):
-    return tx.execute("SELECT actor FROM events WHERE character_id=? AND kind='contract_override' "
+    return tx.execute("SELECT actor,json_extract(lines,'$[0].asked') FROM events "
+                      "WHERE character_id=? AND kind='contract_override' "
                       "AND json_extract(lines,'$[0].old')=?", (test.character, test.id)).fetchone()
+
+
+def already_ruled(test, prior):
+    route = render("contract_history_rule", roll=test.id) if prior[1] == "history" else render("contract_override")
+    return Msg("contract_already_ruled", roll=test.id, actor=prior[0], route=route)
 
 
 def override(call, data):
     test = results.recorded_test(call.tx, data["roll"])
     if (not test or test.character != call.character or test.channel != call.channel or test.campaign != call.campaign
-            or test.history[0].record.get("subject") != "loyalty" or not test.history[0].record["passed"]
-            or ruled(call.tx, test)):
+            or test.history[0].record.get("subject") != "loyalty" or not test.history[0].record["passed"]):
         return refuse("contract_ruled")
+    if prior := ruled(call.tx, test):
+        return Outcome("refused", already_ruled(test, prior))
     text = render("contract_ruling", roll=test.id, actor=call.actor)
-    call.journal.event("contract_override", call.character, lines=(Line("contract", test.id, text),),
+    call.journal.event("contract_override", call.character,
+                       lines=(Line("contract", test.id, text, asked=data.get("source")),),
                        reads=(Version("test", test.id, test.version),))
     return Outcome("done", detail=Msg("contract_ruling", roll=test.id, actor=call.actor))
 
@@ -457,68 +502,11 @@ def display(tx, test, result, size):
         lines.append(render("contract_crew" if result.passed else "contract_self"))
         if actor := ruled(tx, test):
             lines.append(render("contract_ruling", roll=test.id, actor=actor[0]))
-        elif result.passed:
-            lines.append(render("contract_judge", roll=test.id))
+        elif result.passed and results.active(tx, test.campaign):
+            lines.append(render("contract_judge"))
+            if test.visibility == "concealed" and results.reveal_address(tx, test.id):
+                lines.append(render("contract_revealed_judge", roll=test.id))
     return cards.display(test, result.word, True, lines, size=size)
-
-
-def notice(event, body=None):
-    lines = json.loads(event["lines"])
-    key = "contract_signed" if event["authority"] in audience.gm_roles() else "contract_notice"
-    return render(key, card=event["character_id"], actor=event["actor"],
-                  when=event["created_at"], body=body or lines[0]["new"])
-
-
-def legacy_use(tx, event):
-    # In 107 a concealed use also produced an event. Its reading owns visibility now.
-    return event["kind"] == "contract_save" and tx.execute(
-        "SELECT 1 FROM tests WHERE request=? AND visibility='concealed'", (event["request"],)).fetchone()
-
-
-def receipts(tx, events, place):
-    for key in events:
-        event = tx.execute("SELECT * FROM events WHERE event_id=? AND kind GLOB 'contract_*'", (key,)).fetchone()
-        if event:
-            kind = event["kind"]
-            if kind in ("contract_motivation", "contract_override") or legacy_use(tx, event):
-                return ()
-            if place == "channel" and kind in ("contract_weapon", "contract_gear"):
-                return ()
-            return (notice(event),)
-
-
-def seconds(at):
-    # Campaign lifecycle events use ISO timestamps. Sheet events use Unix seconds.
-    return int(utc_epoch(at) or 0) if isinstance(at, str) and not at.isdigit() else int(at)
-
-
-def history(tx, n):
-    # The reveal address is committed atomically with publication, including on recovery.
-    # The test is the durable source for concealed uses. Never project an unreleased one.
-    entries = []
-    for test, actor, when in tx.execute(
-            "SELECT t.test_id,t.roller,t.created_at FROM mosh_loyalty l JOIN tests t USING(test_id) "
-            "JOIN posts p ON p.about_kind='reveal' AND p.about_id=t.test_id AND p.side=0 AND p.part=0 "
-            "AND p.private=0 WHERE l.character_id=? AND l.used=1 ORDER BY t.test_id DESC", (n,)):
-        body = render("contract_revealed", roll=test)
-        entries.append((seconds(when), render("contract_signed", card=n, actor=actor, when=seconds(when), body=body)))
-    for event in tx.execute("SELECT * FROM events WHERE character_id=? AND kind GLOB 'contract_*' "
-                            "AND kind NOT IN ('contract_motivation','contract_override') ORDER BY event_id DESC", (n,)):
-        if legacy_use(tx, event):
-            continue
-        body = None
-        if event["kind"] == "contract_pay":
-            quote = tx.execute("SELECT q.*,e.kind AS closing,e.created_at AS ended FROM mosh_wages q "
-                               "LEFT JOIN events e ON e.event_id=q.closed_by WHERE q.event_id=? AND q.stage='quote'",
-                               (event["event_id"],)).fetchone()
-            if quote and quote["closed_by"]:
-                prefix = json.loads(event["lines"])[0]["new"].rpartition("\n")[0]
-                body = "\n".join(filter(None, (prefix, render("contract_closed_terms", terms=wages.terms(quote)))))
-                if quote["closing"] == "campaign_ended":
-                    entries.append((seconds(quote["ended"]), render("contract_end_quote", amount=quote["due"])))
-        entries.append((seconds(event["created_at"]), notice(event, body)))
-    for _, text in sorted(entries, key=lambda pair: pair[0], reverse=True):
-        yield text
 
 
 def motive(tx, row, user):
@@ -540,27 +528,42 @@ def section(key, label, entries):
     return c.Section(key, label, tuple(c.Row(i, text[:70], text) for i, text in enumerate(entries, 1)), heading=label)
 
 
-def page(tx, row, user, place):
+def page(tx, row, user, place, *, listing=False):
     n = row["character_id"]
     state = state_label(row)
-    active = results.active(tx, row["campaign_id"])
+    cid, user = row["campaign_id"], str(user)
+    active = results.active(tx, cid)
+    member = active and audience.role(tx, cid, user)
+    gm = member in audience.gm_roles()
     serving = active and status(row) == "serving"
+    manager = serving and member and (gm or user == row["owner"]) and bool(content().contractors)
+    payer_active = wages.can_charge(tx, row)
+    can_pay = manager and payer_active
+    quote = wages.pending(tx, n) if serving else None
     if not active and status(row) != "serving":
         state += " · " + render("contract_archived")
     lines = [state, render("contract_stats", combat=row["combat"], instinct=row["instinct"], loyalty=row["loyalty"],
                            wounds=row["wounds"], maximum=row["max_wounds"]),
-             render("contract_monthly" if serving and row["hirer"] else "contract_final",
-                    salary=row["salary"], record=wages.record(tx, n))]
-    if serving and (quote := wages.pending(tx, n)):
-        lines.append(wages.summary(quote))
+             render("contract_monthly" if can_pay and not quote else "contract_final",
+                    card=n, salary=row["salary"], record=wages.record(tx, n))]
+    if quote:
+        lines.append(wages.summary(quote, actions=not listing and manager and (gm or payer_active)))
+        if listing and can_pay:
+            lines.append(render("contract_quote", card=n))
     if serving and wages.visible_owed(tx, row):
         lines.append(render("contract_owed"))
     payer = render("contract_hiring", sheet=row["hirer"]) if row["hirer"] else render(
         "contract_employer" if row["supplied"] else "contract_lost" if row["supplied"] == 0 else "contract_legacy")
-    if serving and row["supplied"]:
-        payer += " " + render("contract_coverage", card=n)
+    if serving and not payer_active:
+        if row["hirer"]:
+            payer += " " + render("contract_no_payer")
+        if gm and manager:
+            payer += " " + render("contract_coverage", card=n)
+    pilot = row["controller"] or row["owner"]
+    if serving and not audience.role(tx, cid, pilot):
+        pilot = row["owner"] if audience.role(tx, cid, row["owner"]) else warden(tx, cid)
     lines.extend((payer,
-                  render("contract_control", player=row["controller"] or row["owner"]),
+                  render("contract_control", player=pilot),
                   render("contract_to", beneficiary=beneficiary(row)), escape(row["notes"])))
     if place == "private":
         lines.append(motive(tx, row, user))
@@ -571,8 +574,22 @@ def page(tx, row, user, place):
         lines.append(render("contract_no_kit"))
     arsenal = tuple(cards.weapon_line(item) for item in cards.weapons(tx, n, True))
     parts = (section("arsenal", render("contract_arsenal"), arsenal),) if arsenal else ()
-    parts += (section("history", render("contract_history"), history(tx, n)),)
-    footer = render("contract_route" if serving else "contract_inactive")
+    parts += (section("history", render("contract_history"), contract_log.history(tx, n)),)
+    if not content().contractors and active:
+        footer = render("contract_off")
+    elif not active:
+        footer = ended(tx, cid, user, row)
+    elif not member:
+        footer = render("contract_left")
+    elif not serving:
+        footer = render("contract_inactive")
+    elif manager:
+        handover = render("contract_handover", card=n) if contract_log.players(tx, cid) else ""
+        footer = render("contract_route", card=n, handover=handover)
+    elif user == row["controller"]:
+        footer = render("contract_handback", card=n)
+    else:
+        footer = ""
     return c.Page(title(row), (), tuple(filter(None, lines)), footer, (), parts)
 
 
@@ -581,7 +598,7 @@ def waiting(tx, cid):
         if row["owed"]:
             yield title(row) + " · " + render("contract_owed")
         if item := wages.pending(tx, row["character_id"]):
-            yield title(row) + " · " + wages.summary(item)
+            yield title(row) + " · " + wages.summary(item, actions=True)
 
 
 def warning(tx, cid, leaving):

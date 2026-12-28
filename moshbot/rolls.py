@@ -35,8 +35,8 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
                  if text.casefold() in f"{name} {k}".casefold())
 
 def resolve_subject(call, text, character, number, purpose):
-    if character and contractors.card(call.tx, character):
-        return refuse("contract_character")
+    if why := contractors.redirect(call.tx, character, call.actor, call.channel):
+        return refuse(why.code, **why.params)
     if not character or number is not None or horrors.card(call.tx, character):
         return refuse("roll_sheet")
     row = sheet.sheet(call.tx, character)
@@ -664,7 +664,7 @@ def show_result(tx, position, viewer, place, size):
             lines.append(render("roll_undo_closed"))
         if warning := oxygen.reminder(tx, test.campaign):
             lines.append(warning)
-        lines.extend(cards.targets(test))
+        lines.extend(cards.targets(tx, test))
         lines.extend(chain_lines(test.history))
         lines.extend(notes)
         if test.visibility == "concealed":

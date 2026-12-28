@@ -198,7 +198,8 @@ def display(tx, test, size):
     if row:
         if saved["effect"] == "dead":
             hires = [contractors.title(k) for k in contractors.hired(tx, test.character)
-                     if k["campaign_id"] == test.campaign and contractors.status(k) == "serving"]
+                     if k["campaign_id"] == test.campaign and k["campaign_state"] == "active"
+                     and contractors.status(k) == "serving"]
             if hires:
                 lines.append(render("contract_orphan", roster=", ".join(hires)))
         for event in (row["duration_event"], row["loss_event"]):
