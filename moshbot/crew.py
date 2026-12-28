@@ -5,6 +5,7 @@ from engine.storage import questions
 from engine.table import audience, journal, results
 from engine.table.journal import Line
 from engine.text.i18n import render
+from engine.text.post_text import escape_markdown
 
 from moshbot import campaigns
 from moshbot.content import content
@@ -33,13 +34,16 @@ def spend(call, row):
     call.journal.event("session_edge", call.character, lines=(Line("session_edge", 1, 0),))
 
 
-def ask(call, event, subject):
-    owner = campaigns.player(call.tx, call.campaign, call.character)
+def ask(call, event, subject, *, character=None, note=None):
+    character = character or call.character
+    owner = campaigns.player(call.tx, call.campaign, character)
     terms = dict(subject=subject, label=content().saves.get(subject, render("roll_panic")))
-    career, = call.tx.execute("SELECT career FROM mosh_sheets WHERE character_id=?", (call.character,)).fetchone()
+    if note:
+        terms["note"] = note
+    career, = call.tx.execute("SELECT career FROM mosh_sheets WHERE character_id=?", (character,)).fetchone()
     terms["class_use"] = bool(content().classes[career].get("session_edge"))
     return questions.ask(call.tx, "crew_check", json.dumps(terms), audience.ACTOR, campaign=call.campaign,
-                         user=owner, character=call.character, channel=call.channel, event=event)
+                         user=owner, character=character, channel=call.channel, event=event)
 
 
 def outstanding(tx, cid, key):
@@ -99,6 +103,17 @@ def effects(test):
     return [effect for v in test.history for effect in v.record.get("crew", ())]
 
 
+def add(tx, test, roll, cast, scope, label, amount=0, save=None, holders=None, echo=None):
+    count = journal.version_of(tx, test)
+    slot = count * 1000 + len(roll.setdefault("crew", []))
+    roll["crew"].append(dict(slot=slot, scope=scope, label=label, amount=amount, save=save))
+    if echo:
+        roll["crew"][-1]["echo"] = echo
+    tx.executemany("INSERT INTO mosh_offers(test_id,slot,character_id,condition_id) VALUES (?,?,?,?)",
+                   [(test, slot, n, holders.get(n) if holders else None)
+                    for n in cast if holders is None or n in holders])
+
+
 def offer(call, test, row, roll):
     """Freeze effect, audience and, for a reactive condition, the last eligible instance."""
     cid, tx = call.campaign, call.tx
@@ -117,23 +132,12 @@ def offer(call, test, row, roll):
             roll["manual_crew"] = True
         return
     cast = [p.character_id for p in campaigns.Roster(tx).active_participants(cid) if p.character_id != call.character]
-    count = journal.version_of(tx, test)
-
-    def add(scope, label, amount=0, save=None, holders=None, echo=None):
-        slot = count * 1000 + len(roll.setdefault("crew", []))
-        roll["crew"].append(dict(slot=slot, scope=scope, label=label, amount=amount, save=save))
-        if echo:
-            roll["crew"][-1]["echo"] = echo
-        tx.executemany("INSERT INTO mosh_offers(test_id,slot,character_id,condition_id) VALUES (?,?,?,?)",
-                       [(test, slot, n, holders.get(n) if holders else None)
-                        for n in cast if holders is None or n in holders])
-
     if class_save:
         code = career["crew_save"]
-        add("ally", render("crew_save", save=content().saves[code]), save=code)
+        add(tx, test, roll, cast, "ally", render("crew_save", save=content().saves[code]), save=code)
     if roll["kind"] in ("save", "rest") and not roll["passed"]:
         if class_stress:
-            add("ally", career["name"], career["crew_stress"])
+            add(tx, test, roll, cast, "ally", career["name"], career["crew_stress"])
         for effect in content().panic:
             if "echo" in effect:
                 code = "echo:" + str(effect["face"])
@@ -141,12 +145,12 @@ def offer(call, test, row, roll):
                 holders = dict(tx.execute("SELECT character_id,max(condition_id) FROM mosh_conditions "
                                           "WHERE code=? GROUP BY character_id", (code,)))
                 if any(n in holders for n in cast):
-                    add("holder", effect["name"], effect["echo"], holders=holders, echo=code)
+                    add(tx, test, roll, cast, "holder", effect["name"], effect["echo"], holders=holders, echo=code)
     for item in roll.get("rows", ()):
         if not item.get("deferred"):
             for scope in ("close", "all"):
                 if amount := item.get(scope + "_stress"):
-                    add(scope, item["name"], amount)
+                    add(tx, test, roll, cast, scope, item["name"], amount)
 
 
 def description(effect):
@@ -213,3 +217,63 @@ def lookup(tx, cid, channel, number, slot):
     if (test and test.campaign == cid and test.channel == str(channel) and test.visibility == "public"
             and results.active(tx, cid) and campaigns.here(tx, channel, cid)):
         return next((item for item in effects(test) if item["slot"] == slot), None)
+
+
+def ship_offer(call, test, reading, players, amount):
+    """SBT 6–7. Frozen audience, acceptance before any Panic call."""
+    add(call.tx, test, reading, players, "aboard", escape_markdown(reading["name"]), amount)
+    reading["crew"][0]["panic"] = reading["critical"]
+
+
+def status_lines(tx, test, effect, *, history=False):
+    states = dict(tx.execute("SELECT character_id,status FROM mosh_offers WHERE test_id=? AND slot=?",
+                             (test.id, effect["slot"])))
+    active = results.active(tx, test.campaign)
+    if not history:
+        yield description(effect)
+    for n, name in test.history[0].record["passengers"]:
+        status = states.get(n)
+        if status == "taken":
+            result = tx.execute("SELECT lines FROM events WHERE character_id=? AND kind='crew' "
+                                "AND json_extract(lines,'$[0].asked')=? AND json_extract(lines,'$[0].row')=?",
+                                (n, test.id, effect["slot"])).fetchone()
+            note = render("ship_taken")
+            for change in json.loads(result[0]) if result else ():
+                key = change["key"]
+                if key.startswith("score:"):
+                    note += " · " + content().scores.get(key[6:], key[6:])
+                elif key != "stress":
+                    continue
+                note += f' · {change["old"]} → {change["new"]}'
+            if effect["panic"]:
+                note += render("ship_called")
+        elif active and status == "open":
+            current = tx.execute("SELECT stress FROM mosh_sheets WHERE character_id=?", (n,)).fetchone()
+            excess = current[0] + effect["amount"] - content().rules["cap"] if current else 0
+            note = render("ship_pending", amount=effect["amount"]) if effect["amount"] else render("ship_ready")
+            if excess > 0:
+                note += render("ship_excess", n=excess)
+            if effect["panic"]:
+                note += render("ship_next")
+        else:
+            note = render("ship_expired")
+        yield f"#{n} {name} · {note}"
+    if active and not history and effect["panic"] and campaigns.here(tx, test.channel, test.campaign):
+        yield render("ship_calls")
+
+
+def collective(effect):
+    # PSG 21. A Close row needs an individual decision about proximity.
+    return effect["scope"] in ("all", "aboard")
+
+
+def group_targets(tx, cid, channel, test, slot):
+    effect = lookup(tx, cid, channel, test, slot)
+    if not effect or not collective(effect):
+        return (), ()
+    ready, excess = [], []
+    for n in open_for(tx, test, effect):
+        if campaigns.player(tx, cid, n):
+            stress, = tx.execute("SELECT stress FROM mosh_sheets WHERE character_id=?", (n,)).fetchone()
+            (excess if stress + effect["amount"] > content().rules["cap"] else ready).append(n)
+    return ready, excess

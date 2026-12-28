@@ -112,7 +112,7 @@ CONTRACTORS = {
     "contract_quote": "Hirer or Warden · confirm with Pay or choose Not paid. For less use /contractor pay card:{card} amount:<credits>.",
     "contract_review": "Use /contractor list card:{card} to resolve it.",
     "contract_no_pay": "No payment recorded",
-    "contract_group": "{count} × {stage} total · {due} cr due",
+    "contract_group": "{count} × {stage} · combined bill {due} cr",
     "contract_open": "Resolve this quote first · {terms}. Recover its buttons with /contractor list card:{card}.",
     "contract_absent": "No active payer. Warden · /contractor pay card:{card} covered:True for employer payment "
                        "or /contractor pay card:{card} amount:0 for nonpayment.{route}",
@@ -159,6 +159,9 @@ CONTRACTORS = {
                          "Review the record with /contractor list card:{card}.",
     "contract_before": "Before · {card}",
     "contract_after": "After · {card}",
+    "contract_ending": "Contractors · {roster}. Settle pay with /contractor pay and control with /contractor control "
+                       "before ending. Review quotes in /contractor list.",
+    "contract_archive": "Earlier cards · /contractor list campaign:{campaign}.",
     "contract_leaving": "Contractors remain with the campaign · {roster}. Check pay and control with the Warden first.",
     "contract_orphan": "Contractors still in the campaign · {roster}. The maker or Warden can use /contractor control. "
                        "For a replacement use /sheet name:<name> guided:True then ask the maker or Warden to use /contractor dismiss.",

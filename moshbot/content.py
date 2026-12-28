@@ -6,7 +6,7 @@ import re
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
 
-from moshbot import care_content, combat_content, creation_content, downtime_content, contractor_content
+from moshbot import care_content, combat_content, creation_content, downtime_content, contractor_content, ship_content
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,7 @@ class Content:
     care: dict | None = None
     creation: dict | None = None
     death: tuple[str, ...] = ()
+    ships: dict | None = None
     contractors: dict | None = None
     downtime: dict | None = None
 
@@ -56,7 +57,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death", "downtime", "contractors"))
+    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death", "downtime", "contractors", "ships"))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -171,6 +172,8 @@ def validate(data):
         book = replace(book, creation=creation_content.validate(data["creation"], book))
     if "downtime" in data:
         book = replace(book, downtime=downtime_content.validate(data["downtime"], book))
+    if "ships" in data:
+        book = replace(book, ships=ship_content.validate(data["ships"], book))
     if "contractors" in data:
         book = replace(book, contractors=contractor_content.validate(data["contractors"]))
     return book
@@ -179,8 +182,8 @@ def validate(data):
 def read_file(path):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
-        **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS, **downtime_content.KEYS, **contractor_content.KEYS,
-        "root": "stats saves classes skills panic rules combat care creation death downtime contractors",
+        **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS, **downtime_content.KEYS, **contractor_content.KEYS, **ship_content.KEYS,
+        "root": "stats saves classes skills panic rules combat care creation death downtime contractors ships",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
         "root.classes[]": "name trigger response crew_save crew_stress session_edge training",

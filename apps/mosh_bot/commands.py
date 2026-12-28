@@ -38,7 +38,8 @@ def guide():
                                                       Page("help_survival"))),
                  Topic("creation", "build_help", (Page("build_intro"),), when="creation"),
                  Topic("dock", "dock_help", (Page("dock_guide"), Page("dock_guide_leave"))),
-                 Topic("contractors", "contract_title", (Page("contract_help"),))))
+                 Topic("contractors", "contract_title", (Page("contract_help"),)),
+                 Topic("ship", "ship_title", (Page("ship_help"), Page("ship_manual")))))
 
 
 async def sheets(it, current: str):

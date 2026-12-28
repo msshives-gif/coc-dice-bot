@@ -14,6 +14,7 @@ from engine.table.contracts import Change
 from engine.text.i18n import render
 from moshbot import contractors
 from moshbot import care, combat, gear, oxygen, sheet, wounds
+from moshbot import ships
 from moshbot.content import content
 
 
@@ -31,7 +32,7 @@ def entries(group):
 async def start(it, sheet, group, item=None, subject=None, skill=None, advantage=False, disadvantage=False, **kwargs):
     with get_conn(it.client.db_path) as tx:
         for n in (sheet, kwargs.get("patient")):
-            if why := contractors.redirect(tx, n, it.user.id, it.channel_id):
+            if why := ships.redirect(tx, n, it.user.id, it.channel_id) or contractors.redirect(tx, n, it.user.id, it.channel_id):
                 return await replies.private(it, why)
     n = await sheet_command.owned_sheet(it, sheet, missing="roll_sheet", denied="roll_sheet")
     if not n:

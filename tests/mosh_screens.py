@@ -167,6 +167,12 @@ async def make(bot):
         card, = query("SELECT character_id FROM mosh_contractors")[0]
         quote, = (await command(bot, "contractor pay", card=card, hazard=True)).sent
         (folder / "wage.json").write_text(json.dumps([quote.id, key(quote.data, "Not paid")]), encoding="utf-8")
+    if bot.tree.get_command("ship"):
+        new = reply(await command(bot, "ship new", C, name="Foam", model="Bell Barge"))
+        await press(bot, new, "Confirm", C)
+        ship, = query("SELECT character_id FROM mosh_ships")[0]
+        hit = reply(await command(bot, "ship damage", C, ship=ship, amount=3))
+        (folder / "ship.json").write_text(json.dumps([ship, key(hit, "Confirm")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -191,6 +197,11 @@ async def resume_draft(bot):
 
 
 async def resume(bot):
+    if (folder / "ship.json").exists():
+        ship, custom = json.loads((folder / "ship.json").read_text(encoding="utf-8"))
+        await click(bot, custom, user=C)
+        expected = (0, 2) if bot.tree.get_command("ship") else (1, 0)
+        assert query(f"SELECT hull,mdmg FROM mosh_ships WHERE character_id={ship}") == [expected]
     mid, loss, other, row = json.loads(transfer.read_text(encoding="utf-8"))
     failed, pick = Message({}, "channel"), Message({}, "channel")
     assert (failed.id, pick.id) == (mid, other)

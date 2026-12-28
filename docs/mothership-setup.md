@@ -323,8 +323,8 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
   including the fixed success. Apply panic_minus and rest_minus on the matching rolls
   before cancelling signs. A skill selected for mute contributes zero until removal.
   Other conditions and timers prompt action by name. Remove entries as they expire.
-  Check positions and roll extra dice by hand. A ship incident may call for individual
-  Panic Checks. Resolve injuries, retirement and death at the table. The bot keeps
+  Check positions and roll extra dice by hand. For a critical ship failure, accept
+  the crew offer before answering Panic. Resolve injuries, retirement and death at the table. The bot keeps
   the entered wound count even if a consequence lowers its maximum.
 
 ## Campaigns and Warden controls
@@ -388,8 +388,8 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
 - PSG pp. 18–21 and WOM pp. 23, 32–34, 38. The Warden judges risk, calls Saves for
   threats and decides extra Stress or relief. Use ordinary public rolls and signed
   adjustments. There is no assumed rate of discretionary relief. Failed critical
-  checks already require Panic. A separate call adds a check, including for a witness
-  or ship incident. A player may initiate a separate check too.
+  checks already require Panic. Critical ship failures call Panic as each share is
+  accepted. A separate call adds another check, for example for a witness. A player may initiate a separate check too.
 - WOM pp. 25, 31 and PSG p. 29. Prefer open rolls and keep the result. A concealed
   check is a table option. No sheet change or follow-up can disclose its outcome.
   Settle Stress, loss, class and crew effects and critical Panic manually even after
@@ -989,8 +989,8 @@ Solo players keep contractors in Notes.
   roll fresh character stats including Combat, choose skills and dismiss the
   original card (PSG 41). Nothing converts automatically.
 
-The table handles collection, job offers and character pay (WOM 48), ship crew,
-ship finances, Morale and optional difficulty rules separately.
+Use `/ship crew` for contractors aboard. The table handles collection, job offers,
+character pay (WOM 48), ship finances, Morale and optional difficulty rules.
 
 ### Optional contractor data
 
@@ -1004,3 +1004,134 @@ addend that keeps results in 0–99, for `hazard` and for up to two `extreme`
 pools. The hazard maximum cannot exceed 999 and exceptional pools must
 be distinct. Supply `raise` as an integer from 1 to 99. Loadout rolls require
 both creation and combat data.
+
+## Ships
+
+### Installation and data
+
+Back up the database and private file together. Migration `109_mosh_ships.sql`
+adds ship cards, installed items and current berths. A previous release can open
+the migrated database with its own file. It cannot run ship actions. Resume play
+with the matching release and data. Without the optional `ships` object, keep
+the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
+
+- `list` accepts 1–30 profiles. Supply a unique name, make and model,
+  jump, class, thrusters, battle, battle_base, systems, hull, crew, cryopods,
+  escape_pods, fuel capacity in fuel, hardpoints and upgrades (slot counts).
+  Supply weapons as name and bonus pairs, installed as upgrade names,
+  output as an integer or a dice and sides object, needs_weapon as a boolean,
+  cost in credits, page and a short original note. Use the individual SBT
+  profiles on pp. 10, 12, 14, 17, 19, 20, 23, 25 and 26. Preserve the printed
+  total. It must include every installed weapon bonus. Verify all nine
+  profiles separately, counting fighters as well (SBT p. 29).
+- `megadamage` runs in total order starting at zero. Each row needs total,
+  name and a short effect in your own words. Supply each code once. Use
+  fuel_leak, weapons_offline, navigation_offline, hull_breach, life_support
+  and finally destroyed. The last row covers higher totals too. Navigation
+  needs chance (percent), and destruction needs dice (count in dice,
+  sides and a unit word). These fields are optional on other rows.
+  Percentile dice run from 00 through 99. A chance triggers below the
+  given percentage (our convention, PSG p. 17 and SBT p. 35).
+  For fire, put spread and local corrosion damage in the effect. Set the
+  row's optional `smoke` to the code of a toxic hazard from care. Its die
+  and Save supply the smoke reminder.
+- `rules` needs crew_stress, jump (dice and sides) and `breach_save`.
+  Set `ships.rules.breach_save` to the Body Save code. The recovery rule
+  is independent. Use the fire Wound column for explosions or give its code in
+  `ships.rules.explosion`. Keep these bindings consistent across installs.
+  Install care for the shared oxygen roll. Pending rolls keep their recorded
+  results. Live restrictions follow the installed tracker.
+
+### Running a ship
+
+1. In a linked campaign a Warden previews `/ship new`. Pick a model or give
+   three Stats for a custom ship. Unspecified custom numbers start at zero.
+   Typed Battle uses your score. The table checks for working weapons
+   before rolling. Without them Battle fails automatically (SBT p. 35).
+   For custom fuel the starting amount also sets capacity. Use `/ship adjust`
+   to change a maximum before raising its current value. Wardens can rename
+   with `/ship set` and retire with `/ship retire`. Retirement clears the crew.
+2. Members read `/ship list` privately. Select a ship for history. Its maker
+   can also use `/sheet`. Use `/ship crew ship:N move:board` or
+   `/ship crew ship:N move:leave` for your seated character. Boarding
+   another ship moves the character. Wardens can specify sheet, contractor
+   card or the new total of others. A contractor’s maker or controller may
+   place that contractor. Dismissing a contractor clears its berth.
+   Check the roster before rolling. Record station assignments in Notes.
+3. Aboard players and Wardens may update the manifest, change the transponder,
+   move fuel and make public checks. On `/ship check` use one learned skill
+   if relevant. A Warden specifies its helper aboard. Pending skill loss
+   must be settled first. A suspended bonus contributes zero (PSG p. 21).
+   Record the reading with `helper_effects` and set the signs separately.
+   The ship history keeps the full list of helper reminders.
+4. On failure use **Take my Stress**. A Warden may accept all outstanding
+   ship shares together. The same control applies to crew-wide Panic effects.
+   Decide proximity individually for Close effects (PSG p. 21). Excess
+   waits for an individual Stat or Save selection.
+   The recipients are fixed at the roll. Leaving the campaign closes a share.
+   On a critical failure each acceptance calls Panic for that character.
+   Reopen calls with `/campaign required`, also after restarting. Wardens
+   use `/warden waiting` to find calls and offers and `/warden withdraw` to
+   cancel a mistaken call. Use `/rolls` in the original channel to reopen the
+   post. No ship Undo. Correct accepted Stress through `/warden adjust`.
+5. Wardens preview one hit with `/ship damage`. Confirm rolls any dice.
+   Use `/ship fuel` for spend, add and jump. Record cores with signed
+   adjustments. Correct ship numbers with `/ship adjust`. This records a
+   new entry without rolling effects or undoing calls. Track repairs and
+   deck details in Notes. Use cargo for the freight list. For temporary
+   restoration keep the total unchanged (SBT p. 37). Resolve affected
+   checks by hand, including Stress for everyone aboard on failure and
+   Panic on critical failure. The tracker still enforces the current row.
+6. Leaving removes your berth. When play ends, the maker and campaign
+   Wardens can use `/ship list campaign:N`, including after a relink.
+
+### Readings and manual steps
+
+- SBT pp. 4–7 and PSG pp. 18, 21. The same three scores serve for checks
+  and Saves. Roll below the target with the installed failure cutoff.
+  A normal critical success stands. Failure costs everyone aboard Stress.
+  Critical failure adds Panic. Our delivery uses individual acceptance so the
+  roller never changes a different player’s sheet. Contractors have neither
+  track (PSG p. 40). The Warden handles people without eligible sheets.
+  SBT p. 7 allows ship-wide signs but its example uses a helper’s condition.
+  Choose either reading at the table. True includes helper conditions,
+  false considers ship-wide effects only. Omit the option to record just
+  the sign. The bot does not infer signs from reminders (PSG p. 19).
+- SBT pp. 4–6, 8–9, 10–26, 28–29 and 33. Use combined jump and class
+  notation. Class-0 craft without ship scores require custom numbers.
+  Turning off identification can attract enforcement. Crew capacity is for
+  humans. The displayed total includes all recorded passengers. Exceeding
+  capacity warns only. Check breathers yourself. The profiles state tank
+  size. Our defaults of a full tank and zero cores are editable.
+- SBT pp. 4, 35, 37, 42 and PSG p. 28. Our armour reading subtracts Hull.
+  Smaller hits leave Hull intact. Equality breaks it with no excess.
+  Add only the remainder and use just the resulting row. A zero increase
+  never repeats a consequence. At destruction roll the evacuation interval
+  once and track time manually. Pods stay visible. A leak adds one unit
+  per fuel spend. Lost navigation blocks Thrusters and the hit checks
+  for data loss. Battle automatically fails without operational weapons.
+  The table decides whether this costs Stress. Use signed sheet adjustments.
+- SBT pp. 4, 35 and PSG pp. 29, 33. A breach calls Body per eligible sheet.
+  On failure the Warden issues one explosive Wound with `/warden damage`
+  using direct and the matching kind. Resolve critical ejection manually.
+  For life support use the proposed `/warden oxygen` roll after correcting
+  the breathing count. One supply serves the campaign. Track radiation
+  increases after the first interval and judge emergency power yourself.
+- SBT pp. 4, 35 and PSG p. 32. Each round, track the rapid spread of fire.
+  In burning areas apply 10 corrosion damage via `/warden damage`. Check
+  smoke throughout the ship separately. A rebreather or armour supplying
+  oxygen protects against smoke. Each exposed player uses `/hazard` for
+  1d10 damage each round, halved on a successful Body Save. Resolve
+  exposure for people without sheets by hand.
+- SBT pp. 2, 30–31. Spend one fuel per travel month up front and one to
+  change course. A jump requires a drive and consumes one core. Roll its
+  duration at confirmation. Allow about two weeks to approach a jump point.
+  Pay approach fuel separately. Time dilation and travel estimates stay
+  with the Warden. No clock advances automatically.
+- SBT pp. 29–35, 38–41. Resolve combat, detection, pursuit, fuel bids,
+  fighters, boarding, weapon specials, Morale and post-battle checks by hand
+  pending S2. No secret ship checks. Roll initial repairs by hand (p. 38).
+  For yearly maintenance use `/ship check ship:N subject:systems` and roll
+  issues by hand on failure. S3 covers issues, repairs, costs, employer bills,
+  refuelling, resupply, siphoning, travel tickets, upgrades including Medbay
+  Rest effects, distress and bankruptcy. Decide scanning results at the table.

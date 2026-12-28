@@ -52,7 +52,7 @@ def offline_world():
 async def check_views():
     # Share one isolated game and fixed clock. Each scenario gets a fresh database.
     game, world = offline_world()
-    from cases.mosh_table import carry, covered
+    from cases.mosh_table import carry, covered, install_death
     from cases.mosh_contractors import confidence, SECRET, WARDEN
 
     spec = game.spec("mosh_table.ceiling", False, False)
@@ -64,12 +64,20 @@ async def check_views():
             if "messages" in step:
                 seen.append(step["messages"])
 
-        await world.scenario(spec, capture, lambda g: covered(g, face))
+        async def concealed(g):
+            install_death(g)
+            await covered(g, face)
+
+        await world.scenario(spec, capture, concealed)
         assert seen
         return seen
 
     assert await views(10) == await views(1)
-    await world.scenario(game.spec("mosh_table.carry", False, False), lambda _: None, carry)
+    async def armour(g):
+        install_death(g)
+        await carry(g)
+
+    await world.scenario(game.spec("mosh_table.carry", False, False), lambda _: None, armour)
 
     def private_only(step):
         action = step.get("input", {})
@@ -81,6 +89,28 @@ async def check_views():
                 assert message.get("private") and message["to"] == WARDEN
 
     await world.scenario(game.spec("mosh_contractors.confidence", False, False), private_only, confidence)
+
+    from cases.mosh_ships import board, make, shares
+    from cases.mosh_table import cast
+
+    async def suspended(g):
+        install_death(g)
+        n = await cast(g, stress="6")
+        ship = await make(g)
+        await board(g, ship)
+        page = await g.press(await g.cmd("sheet", sheet=n), "Skills")
+        picker = await g.press(page, "Choose skill")
+        filtered = await g.fill(await g.press(picker, "Search"), "Cloud")
+        await g.press(await g.option(filtered, g.r.MENU), "Take")
+        await g.cmd("panic", feed=[6])
+        listing = await g.press(await g.cmd("sheet", sheet=n), "Skills")
+        await g.press(await g.option(listing, g.r.MENU), "Suspend bonus")
+        for actor in ({}, dict(who=WARDEN, helper=n)):
+            await g.cmd("ship check", ship=ship, subject="thrusters", skill="cloud_pleating", feed=[46], **actor)
+            assert "target 43" in str(g.line["messages"]) and "Take my Stress" in str(g.line["messages"])
+
+    await world.scenario(game.spec("mosh_ships.suspended", False, False), lambda _: None, suspended)
+    await world.scenario(game.spec("mosh_ships.shares", False, False), lambda _: None, shares)
 
 
 async def check_lists():

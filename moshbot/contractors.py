@@ -147,6 +147,10 @@ def scope(tx, request):
             optional = (c.EventPermit("wage_charge", row["hirer"]),)
     else:
         event = event_kind(data)
+        if move == "dismiss":
+            from moshbot import ships
+            if (ship := ships.berth(tx, n)) and ship["campaign_id"] == cid:
+                optional = (c.EventPermit("ship_crew", ship["character_id"]),)
     return c.EventScope("anyone", (c.EventPermit("contract_" + event, n),), optional,
                         may=audience.MEMBER, record_campaign=True)
 
@@ -392,14 +396,22 @@ def control(call, row, data):
         player = None
     fallback = player is None and not audience.role(call.tx, call.campaign, row["owner"])
     if fallback:
-        player = warden(call.tx, call.campaign)
+        player = call.actor if audience.is_gm(call.tx, call.campaign, call.actor) else warden(call.tx, call.campaign)
     call.tx.execute("UPDATE mosh_contractors SET controller=? WHERE character_id=?", (player, call.character))
     return render("contract_fallback" if fallback else "contract_control", player=player or row["owner"])
 
 
 def dismiss(call, row, data):
+    from moshbot import ships
     text = render("contract_release", record=wages.record(call.tx, call.character, all_steps=True))
     text += wages.dropping(call.tx, call.character)
+    ship = ships.berth(call.tx, call.character)
+    if ship and ship["campaign_id"] == row["campaign_id"]:
+        note = render("ship_dismissed", card=title(row), ship=ships.title(ship))
+        text += "\n" + note
+        if call.confirmed:
+            ships.departure(call, ship, call.character, note)
+            call.tx.execute("DELETE FROM mosh_ship_crew WHERE character_id=?", (call.character,))
     if not call.confirmed:
         return wages.preview(row, title(row) + "\n" + text)
     call.tx.execute("UPDATE mosh_contractors SET status='dismissed' WHERE character_id=?", (call.character,))
@@ -419,6 +431,8 @@ def ruled(tx, test):
 
 
 def already_ruled(test, prior):
+    if prior[1] is None:
+        return Msg("contract_ruling", roll=test.id, actor=prior[0])
     route = render("contract_history_rule", roll=test.id) if prior[1] == "history" else render("contract_override")
     return Msg("contract_already_ruled", roll=test.id, actor=prior[0], route=route)
 
@@ -547,7 +561,7 @@ def page(tx, row, user, place, *, listing=False):
              render("contract_monthly" if can_pay and not quote else "contract_final",
                     card=n, salary=row["salary"], record=wages.record(tx, n))]
     if quote:
-        lines.append(wages.summary(quote, actions=not listing and manager and (gm or payer_active)))
+        lines.append(wages.summary(quote, actions=not listing and manager and (gm or bool(row["hirer"]))))
         if listing and can_pay:
             lines.append(render("contract_quote", card=n))
     if serving and wages.visible_owed(tx, row):
@@ -556,7 +570,7 @@ def page(tx, row, user, place, *, listing=False):
         "contract_employer" if row["supplied"] else "contract_lost" if row["supplied"] == 0 else "contract_legacy")
     if serving and not payer_active:
         if row["hirer"]:
-            payer += " " + render("contract_no_payer")
+            payer += " · " + render("contract_no_payer")
         if gm and manager:
             payer += " " + render("contract_coverage", card=n)
     pilot = row["controller"] or row["owner"]
@@ -584,7 +598,7 @@ def page(tx, row, user, place, *, listing=False):
     elif not serving:
         footer = render("contract_inactive")
     elif manager:
-        handover = render("contract_handover", card=n) if contract_log.players(tx, cid) else ""
+        handover = render("contract_handover", card=n) if contract_log.players(tx, cid, exclude=row["owner"]) else ""
         footer = render("contract_route", card=n, handover=handover)
     elif user == row["controller"]:
         footer = render("contract_handback", card=n)
@@ -605,4 +619,4 @@ def warning(tx, cid, leaving):
     names = [title(row) for row in tx.execute(READ + "WHERE campaign_id=? AND status='serving' AND wounds<max_wounds "
                                              "ORDER BY character_id", (cid,))
              if leaving is None or str(leaving) in (row["owner"], row["controller"])]
-    return render("contract_leaving", roster=", ".join(names)) if names else ""
+    return render("contract_ending" if leaving is None else "contract_leaving", roster=", ".join(names)) if names else ""

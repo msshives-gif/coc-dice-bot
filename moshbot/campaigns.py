@@ -38,6 +38,8 @@ class Roster(CampaignRoster):
             "ORDER BY name, character_id", (str(user),))]
 
     def _before_leave(self, campaign_id, character_id, actor_id):
+        self.conn.execute("DELETE FROM mosh_ship_crew WHERE character_id=? AND ship_id IN "
+                          "(SELECT character_id FROM mosh_ships WHERE campaign_id=?)", (character_id, campaign_id))
         self.conn.execute("DELETE FROM mosh_survivors WHERE character_id=? AND event_id IN "
                           "(SELECT event_id FROM events WHERE campaign_id=?)", (character_id, campaign_id))
         self.conn.execute("UPDATE mosh_offers SET status='left' WHERE status='open' AND "
@@ -57,6 +59,12 @@ def pending(tx, campaign, character=None):
 
 
 def delete_refusal(tx, character):
+    from moshbot import ships
+    if row := ships.card(tx, character):
+        if results.active(tx, row["campaign_id"]) and not ships.state(row):
+            if not content().ships:
+                return Msg("ship_off")
+            return Msg("ship_keep", ship=character)
     row = tx.execute("SELECT campaign_id,owner FROM mosh_contractors k JOIN campaign_records r USING(campaign_id) "
                      "JOIN characters USING(character_id) WHERE character_id=? AND r.status='active' "
                      "AND k.status='serving' AND wounds<max_wounds", (character,)).fetchone()
@@ -76,6 +84,10 @@ def here(tx, channel, campaign):
     return bool(link and link[0] == campaign)
 
 
+def seat_for(tx, cid, user):
+    return next((p for p in Roster(tx).active_participants(cid) if p.user_id == str(user)), None)
+
+
 def player(tx, cid, character):
     seat = tx.execute("SELECT user_id FROM campaign_cast JOIN characters USING(character_id) "
                       "JOIN mosh_sheets USING(character_id) WHERE campaign_id=? AND character_id=? "
@@ -89,6 +101,10 @@ def deny(key, **params):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
+    if action.kind == "ship" or action.kind == "start_test" and tx.execute(
+            "SELECT 1 FROM mosh_ships WHERE character_id=?", (action.character,)).fetchone():
+        from moshbot import ships
+        return ships.scope(tx, request)
     attack = action.kind == "start_test" and "attack_id" in action.data.get("options", {})
     if action.kind == "contractor" or attack and tx.execute(
             "SELECT 1 FROM mosh_contractors WHERE character_id=?", (action.character,)).fetchone():
@@ -123,6 +139,15 @@ def event_scope(tx, request):
             deny("cast_target")
         if linked != data.get("linked") or (not linked and event in ("call", "crew", "ruling")):
             deny("cast_place")
+    if event == "crew" and data.get("everyone"):
+        from moshbot import crew
+        if not gm or action.character is not None:
+            deny("refuse_gm")
+        targets, excess = crew.group_targets(tx, cid, request.channel, data["test"], data["slot"])
+        if not targets:
+            deny("ship_choices" if excess else "crew_closed")
+        return contracts.EventScope("anyone", tuple(contracts.EventPermit(event, n) for n in targets),
+                                    may=audience.GM, record_campaign=True)
     if event == "pay" and action.character is None:
         from moshbot import accounts
         targets = accounts.cast(tx, cid)

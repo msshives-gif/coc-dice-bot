@@ -24,17 +24,17 @@ from engine.table.records import Subject
 from engine.text.i18n import render
 
 from apps.mosh_bot import combat
-from moshbot import cards, contractors as service, wages
+from moshbot import cards, contractors as service, ships, wages
 from moshbot.content import content
 
 # Only Discord's live controls retain editable hosts. A recovered press checks the journal.
 _opening = ContextVar("opening_loyalty", default=None)
-_originals = WeakValueDictionary()
-_first_months = WeakValueDictionary()
 
 
-def host_key(it, number):
-    return id(it.client), str(it.client.db_path), number
+def hosts(it):
+    if not hasattr(it.client, "mosh_contract_hosts"):
+        it.client.mosh_contract_hosts = WeakValueDictionary()
+    return it.client.mosh_contract_hosts
 
 
 Number = combat.Number
@@ -55,7 +55,7 @@ async def names(it, current: str):
 
 @at_channel(0)
 async def attacks(it, current: str):
-    n = getattr(it.namespace, "card", None)
+    n = getattr(getattr(it, "namespace", None), "card", None)
     with get_conn(it.client.db_path) as tx:
         row = n and service.card(tx, n)
         if not row or row["campaign_id"] != available(tx, it):
@@ -93,8 +93,8 @@ async def pools(it, current: str):
     return combat.choices(((k, k) for k in labels), current)
 
 
-def missing(tx, it, row=None):
-    return service.unavailable(tx, it.channel_id, it.user.id, row)
+def missing(tx, it, row=None, n=None):
+    return ships.redirect(tx, n, it.user.id, it.channel_id) or service.unavailable(tx, it.channel_id, it.user.id, row)
 
 
 def roster(tx, it, campaign=None):
@@ -117,7 +117,7 @@ async def change(it, card, move, **values):
         cid = available(tx, it)
         row = service.card(tx, card)
         if not cid or not row or cid != row["campaign_id"]:
-            await replies.private(it, missing(tx, it, row))
+            await replies.private(it, missing(tx, it, row, card))
             return
         if move == "pay" and values.get("amount") is not None and (quote := wages.pending(tx, card)):
             values["request_event"] = quote["event_id"]
@@ -131,7 +131,7 @@ async def roll(it, card, key, secret, advantage, disadvantage, attack=None, dama
         cid = available(tx, it)
         row = service.card(tx, card)
         if not cid or not row or cid != row["campaign_id"]:
-            return await replies.private(it, missing(tx, it, row))
+            return await replies.private(it, missing(tx, it, row, card))
     subject = Subject("contractor", key, render("contract_" + key), 0, {})
     options = dict(attack_id=attack, secret=secret, advantage=advantage, disadvantage=disadvantage,
                    damage_plus=damage_plus, damage_minus=damage_minus, distance=distance, cover=cover)
@@ -165,7 +165,7 @@ async def disable_first(message, event, salary):
 
 def on_event(tx, event, it):
     salary = tx.execute("SELECT character_id FROM mosh_wages WHERE event_id=? AND kind='salary'", (event,)).fetchone()
-    if salary and (host := _first_months.pop(host_key(it, salary[0]), None)):
+    if salary and (host := hosts(it).pop((str(it.client.db_path), "salary", salary[0]), None)):
         if getattr(host, "message", None) and getattr(getattr(it, "message", None), "id", None) != host.message.id:
             tasks.schedule(disable_first(host.message, *host.first))
     item = tx.execute("SELECT * FROM mosh_wages WHERE event_id=? AND " + wages.OPEN, (event,)).fetchone()
@@ -178,7 +178,7 @@ def on_event(tx, event, it):
         if row:
             view.add_item(button("first", f"{event}:{row[0]}", render("contract_first")))
             view.first = event, row[0]
-            _first_months[host_key(it, row[1])] = view
+            hosts(it)[str(it.client.db_path), "salary", row[1]] = view
     return view if view.children else None
 
 
@@ -206,7 +206,7 @@ def secret_controls(tx, test, viewer, buttons):
     if item := override(tx, test, "override" if opening else "history"):
         if opening and not item.disabled:
             item.original_roll = opening
-            _originals[host_key(opening, test.id)] = item
+            hosts(opening)[str(opening.client.db_path), "roll", test.id] = item
         buttons.append(item)
     if results.active(tx, test.campaign) and not results.reveal_address(tx, test.id) and tx.execute(
             "SELECT 1 FROM mosh_loyalty WHERE test_id=? AND used=1 AND cleared=0", (test.id,)).fetchone():
@@ -266,20 +266,26 @@ async def listing(it, card=None, campaign=None, index=None):
     with get_conn(it.client.db_path) as tx:
         if not card:
             rows = roster(tx, it, campaign)
-            if not rows and not available(tx, it):
-                return await replies.private(it, missing(tx, it))
             lines = []
+            if not rows and not available(tx, it):
+                lines.append(str(missing(tx, it)))
+            if not campaign and content().contractors and linked_channel(tx, it.channel_id):
+                previous = lifecycle.ended_here(tx, it.channel_id)
+                if previous and service.ended(tx, previous, user).code == "contract_ended":
+                    if not rows and not lines:
+                        lines.append(render("contract_none"))
+                    lines.append(render("contract_archive", campaign=previous))
             for row in rows:
                 lines.extend((service.summary(row), service.motive(tx, row, user)))
         else:
             row = service.card(tx, card)
             if not row or not content().contractors or campaign and campaign != row["campaign_id"]:
-                return await replies.private(it, missing(tx, it))
+                return await replies.private(it, missing(tx, it, n=card))
             cid = row["campaign_id"]
             manager = user == row["owner"] or audience.is_gm(tx, cid, user)
             active = results.active(tx, cid)
             if (active and available(tx, it) != cid) or (not active and not manager):
-                return await replies.private(it, missing(tx, it, row))
+                return await replies.private(it, missing(tx, it, row, card))
             page = service.page(tx, row, user, "private", listing=True)
             if index:
                 history = next(part for part in page.sections if part.key == "history")
@@ -301,7 +307,7 @@ async def listing(it, card=None, campaign=None, index=None):
                 if active and manager:
                     if item := wages.pending(tx, card):
                         payable = wages.can_charge(tx, row)
-                        if payable or audience.is_gm(tx, cid, user):
+                        if row["hirer"] or audience.is_gm(tx, cid, user):
                             quote_buttons(view, item, payable=payable)
                     if content().creation and content().combat:
                         for i, career in enumerate(content().creation["classes"]):
@@ -371,7 +377,7 @@ async def press(it, custom):
                     await posts.redraw(key, saved=True)
                 elif released:
                     await publish(it, key, test.campaign, again=True, correction=True)
-                if original := _originals.pop(host_key(it, key), None):
+                if original := hosts(it).pop((str(it.client.db_path), "roll", key), None):
                     if source == "history" or not it.message.flags.ephemeral:
                         await refresh_original(original.original_roll, key)
             if getattr(getattr(it.message, "flags", None), "ephemeral", False):

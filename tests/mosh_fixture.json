@@ -1833,5 +1833,157 @@
         "sides": 6
       }
     ]
+  },
+  "ships": {
+    "list": [
+      {
+        "name": "Bell Barge",
+        "make": "Willow",
+        "model": "Chorus",
+        "jump": 2,
+        "thrusters": 43,
+        "battle": 47,
+        "battle_base": 41,
+        "systems": 59,
+        "hull": 1,
+        "crew": 4,
+        "cryopods": 7,
+        "fuel": 8,
+        "escape_pods": 2,
+        "hardpoints": 3,
+        "upgrades": 2,
+        "weapons": [
+          {
+            "name": "Wind chime",
+            "bonus": 6
+          }
+        ],
+        "installed": [
+          "Tea room"
+        ],
+        "output": {
+          "dice": 1,
+          "sides": 6
+        },
+        "needs_weapon": false,
+        "cost": 980,
+        "page": 61,
+        "note": "A brass bell on each deck.",
+        "class": 3
+      },
+      {
+        "name": "Moss Sled",
+        "make": "Orchard",
+        "model": "Pip",
+        "jump": 0,
+        "thrusters": 60,
+        "battle": 12,
+        "battle_base": 12,
+        "systems": 33,
+        "hull": 0,
+        "crew": 2,
+        "cryopods": 3,
+        "fuel": 7,
+        "escape_pods": 3,
+        "hardpoints": 1,
+        "upgrades": 3,
+        "weapons": [],
+        "installed": [],
+        "output": 2,
+        "needs_weapon": true,
+        "cost": 110,
+        "page": 62,
+        "note": "Painted green.",
+        "class": 1
+      },
+      {
+        "name": "Tin Kite",
+        "make": "Alder",
+        "model": "Loop",
+        "jump": 3,
+        "thrusters": 62,
+        "battle": 44,
+        "battle_base": 41,
+        "systems": 39,
+        "hull": 2,
+        "crew": 3,
+        "cryopods": 3,
+        "fuel": 2,
+        "escape_pods": 3,
+        "hardpoints": 2,
+        "upgrades": 3,
+        "weapons": [
+          {
+            "name": "Spool",
+            "bonus": 3
+          }
+        ],
+        "installed": [],
+        "output": 3,
+        "needs_weapon": false,
+        "cost": 450,
+        "page": 63,
+        "note": "Small tank.",
+        "class": 2
+      }
+    ],
+    "megadamage": [
+      {
+        "total": 0,
+        "name": "Clear",
+        "effect": "Smooth sailing."
+      },
+      {
+        "total": 1,
+        "name": "Lost north",
+        "effect": "Check the map archive.",
+        "code": "navigation_offline",
+        "chance": 25
+      },
+      {
+        "total": 2,
+        "name": "Drip",
+        "effect": "Add one fuel per spend.",
+        "code": "fuel_leak"
+      },
+      {
+        "total": 3,
+        "name": "Tangled",
+        "effect": "Battle unavailable.",
+        "code": "weapons_offline"
+      },
+      {
+        "total": 4,
+        "name": "Split seam",
+        "effect": "Call for Hush.",
+        "code": "hull_breach"
+      },
+      {
+        "total": 5,
+        "name": "Still air",
+        "effect": "Check air reserves.",
+        "code": "life_support"
+      },
+      {
+        "total": 6,
+        "name": "Folded",
+        "effect": "Time to leave.",
+        "code": "destroyed",
+        "dice": {
+          "dice": 1,
+          "sides": 8,
+          "unit": "beats"
+        }
+      }
+    ],
+    "rules": {
+      "breach_save": "hush",
+      "explosion": "mist",
+      "crew_stress": 2,
+      "jump": {
+        "dice": 1,
+        "sides": 6
+      }
+    }
   }
 }

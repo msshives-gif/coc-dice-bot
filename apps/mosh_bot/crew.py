@@ -39,7 +39,10 @@ def draw(ask, viewer, lang):
                decision_types.Choice("minus", label + " [−]", form=form)]
     if ask.snapshot["subject"] == "panic" and ask.snapshot.get("class_use"):
         choices.extend(decision_types.Choice(key, render("crew_" + key)) for key in ("class", "class_minus"))
-    return decision_types.Drawn(render("crew_prompt", label=label, sheet=ask.character), tuple(choices))
+    text = render("crew_prompt", label=label, sheet=ask.character)
+    if ask.snapshot.get("note"):
+        text += "\n" + ask.snapshot["note"]
+    return decision_types.Drawn(text, tuple(choices))
 
 
 def validate(tx, ask, channel):
@@ -136,6 +139,22 @@ def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
         for event in outcome.events:
+            source = tx.execute("SELECT json_extract(lines,'$[0].asked') FROM events "
+                                "WHERE event_id=? AND kind='crew'", (event,)).fetchone()
+            if source and source[0]:
+                channel = str(it.channel_id)
+                if message := results.post_id(tx, source[0], channel):
+                    recovery._schedule(refresh_post(it, channel, message, roll=source[0]))
+                break
+        # With several owners, a single named set of dice buttons would
+        # answer only the first call. Open the presser's own required check.
+        if len(outcome.events) > 1 and sum(bool(tx.execute(
+                "SELECT 1 FROM question_records WHERE event_id=? AND kind='crew_check'", (event,)).fetchone())
+                for event in outcome.events) > 1:
+            view = announcer.View(timeout=900)
+            view.add_item(button(render("ship_required"), "crew:required"))
+            return view
+        for event in outcome.events:
             retire(tx, it, event)
             if view := contractors.on_event(tx, event, it):
                 return view
@@ -221,7 +240,12 @@ def controls(tx, test, viewer=None):
     for i, effect in enumerate(crew.effects(test), 1):
         slot = effect["slot"]
         active = crew.offer_available(tx, test, effect, viewer)
-        label = render("crew_take_all" if effect["scope"] == "all" else "crew_take", i=i)
+        if effect["scope"] == "aboard":
+            label = render("ship_accept" if effect["amount"] else "ship_call")
+            if not viewer or audience.is_gm(tx, test.campaign, viewer.user):
+                yield button(render("ship_everyone"), f"crew:{test.id}:{slot}:all", disabled=not active)
+        else:
+            label = render("crew_take_all" if effect["scope"] == "all" else "crew_take", i=i)
         yield button(label, f"crew:{test.id}:{slot}", disabled=not active)
 
 
@@ -234,6 +258,9 @@ def private_controls(tx, state, viewer, place, buttons):
 
 def dead_press(bot, it):
     custom = it.data.get("custom_id", "")
+    if custom.startswith("ship:"):
+        from apps.mosh_bot import ships
+        return recovery.recover(it, ships.press, custom)
     if custom.startswith("hire:"):
         return recovery.recover(it, contractors.press, custom)
     if custom.startswith("dock:"):
@@ -248,6 +275,10 @@ def dead_press(bot, it):
 
 
 async def take(it, custom):
+    if custom == "crew:required":
+        return await reopen_call(it)
+    everyone = custom.endswith(":all")
+    custom = custom.removesuffix(":all")
     match = re.fullmatch(r"crew:(\d{1,19}):(\d{1,9})(?::(\d{1,19})(?::([0-9]{1,9})(?::([a-z0-9_]{1,30}))?)?)?", custom)
     if (not match or it.type != discord.InteractionType.component
             or int(match[1]) >= 2**63 or int(match[3] or 0) >= 2**63):
@@ -259,17 +290,31 @@ async def take(it, custom):
         cid = link and link[0]
         effect = cid and crew.lookup(tx, cid, it.channel_id, test, slot)
         if not effect:
+            from moshbot import ships
+            ship = tx.execute("SELECT character_id FROM tests WHERE test_id=? AND subject='ship'", (test,)).fetchone()
+            if ship and (row := ships.card(tx, ship[0])) and not results.active(tx, row["campaign_id"]):
+                return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, row))
             return await replies.private(it, render("crew_closed"))
         svc = campaigns.Roster(tx)
         choices = crew.open_for(tx, test, effect)
         gm = audience.is_gm(tx, cid, it.user.id)
+        if everyone:
+            if not gm or target:
+                return await replies.private(it, render("refuse_gm"))
+            action = Change("crew", None, (), "", dict(operation="crew", test=test, slot=slot, linked=True,
+                                                       excess=0, everyone=True))
+            return await sheets.change(it, action, command=True, campaign=cid)
         if gm and not target:
             view = announcer.View(timeout=900)
             offset = expected
-            for n in choices[offset:offset+24]:
+            limit = 24
+            if choices and crew.collective(effect):
+                view.add_item(button(render("ship_everyone"), f"crew:{test}:{slot}:all"))
+                limit -= 1
+            for n in choices[offset:offset+limit]:
                 view.add_item(button(f"#{n} {svc.sheet_name(n)}", f"crew:{test}:{slot}:{n}"))
-            if offset + 24 < len(choices):
-                view.add_item(button(render("crew_next"), f"crew:{test}:{slot}:0:{offset+24}"))
+            if offset + limit < len(choices):
+                view.add_item(button(render("crew_next"), f"crew:{test}:{slot}:0:{offset+limit}"))
             if not view.children:
                 return await replies.private(it, render("crew_closed"))
             return await replies.private(it, crew.description(effect), view)

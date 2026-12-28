@@ -15,6 +15,7 @@ from apps.mosh_bot import death
 from apps.mosh_bot.commands import sheets as choices, skills as learned
 from engine.text.i18n import render
 from moshbot import campaigns, contractors, crew, downtime, sheet as records
+from moshbot import ships
 from moshbot.content import content
 
 
@@ -132,7 +133,7 @@ async def submit(it, sheet, move, **data):
     if not n:
         return
     with get_conn(it.client.db_path) as tx:
-        if why := contractors.redirect(tx, n, it.user.id, it.channel_id):
+        if why := ships.redirect(tx, n, it.user.id, it.channel_id) or contractors.redirect(tx, n, it.user.id, it.channel_id):
             return await replies.private(it, why)
     if move == "grants":
         with get_conn(it.client.db_path) as tx:
@@ -227,7 +228,7 @@ class Downtime(GroupCog, group_name="downtime", group_description="Shore leave, 
         view = announcer.View(timeout=900)
         lines = []
         with get_conn(interaction.client.db_path) as tx:
-            if why := contractors.redirect(tx, n, interaction.user.id, interaction.channel_id):
+            if why := ships.redirect(tx, n, interaction.user.id, interaction.channel_id) or contractors.redirect(tx, n, interaction.user.id, interaction.channel_id):
                 return await replies.private(interaction, why)
             code = downtime.skill_code(skill) if skill is not None else None
             if skill is not None and (not code or code not in records.learned(tx, n).values()):

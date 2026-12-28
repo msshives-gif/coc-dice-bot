@@ -1,9 +1,10 @@
 """A typed sheet. The engine owns the editor, sections, picker and restart addresses."""
 from engine.table import contracts as c
+from engine.table.outcomes import refuse
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import accounts, campaigns, contractors, creation, crew, death, gear, horrors
+from moshbot import accounts, campaigns, contractors, creation, crew, death, gear, horrors, ships
 from moshbot.content import content
 
 
@@ -15,6 +16,9 @@ COLUMNS = ("finished", "career", *COUNTERS, "notes")
 def sheet_storage():
     return (
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
+        c.Storage("mosh_ships", "character_id", tuple("campaign_id model make source jump class thrusters battle battle_base systems hull max_hull mdmg output needs_weapon fuel max_fuel cores crew_capacity cryopods escape_pods hardpoints upgrade_slots others transponder captain cargo notes status retired_reason".split()), False, False),
+        c.Storage("mosh_ship_items", "character_id", ("kind", "name", "bonus"), False, True),
+        c.Storage("mosh_ship_crew", "character_id", ("ship_id", "event_id"), False, False),
         c.Storage("mosh_contractors", "character_id", tuple("campaign_id hirer occupation face salary combat instinct loyalty wounds max_wounds armour ap dr controller beneficiary notes owed status".split()), False, False),
         c.Storage("mosh_contractor_attacks", "character_id", tuple("name damage special".split()), False, True),
         c.Storage("mosh_contract_terms", "character_id", ("supplied", "armour_note"), False, False),
@@ -78,6 +82,20 @@ def active(tx, character):
         yield code, note
 
 
+def roll_skill(tx, character, selected):
+    """PSG 19, 21 and SBT 7. A learned skill may have lost its bonus."""
+    effects = list(active(tx, character))
+    codes = {code for code, _ in effects}
+    if "mute" in codes and not any(k and k.startswith("mute:") for k in codes):
+        return refuse("sheet_bind")
+    if isinstance(selected, str):
+        known = set(learned(tx, character).values())
+        for key, skill in content().skills.items():
+            if key in known and selected.casefold() in (key, skill["name"].casefold()):
+                return skill, "mute:" + key in codes, effects
+    return refuse("roll_skill")
+
+
 def repair(row, numbers):
     if row["finished"]:
         for group, label in ((content().stats, "form_stats"), (content().saves, "form_saves")):
@@ -124,7 +142,7 @@ def edit_ops(key):
 
 
 def read_values(tx, character, keys, viewer, place, purpose):
-    if card := contractors.card(tx, character) or horrors.card(tx, character):
+    if card := ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character):
         return c.Values(card["revision"], ())
     row = sheet(tx, character)
     numbers = scores(tx, character)
@@ -153,7 +171,7 @@ def missing(row, numbers):
 
 
 def creation_state(tx, character):
-    if contractors.card(tx, character) or horrors.card(tx, character):
+    if ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character):
         return c.Creation((), None, forms=())
     if order := creation.creation_steps(tx, character):
         return c.Creation(tuple(s.key for s in order if not s.missing),
@@ -177,6 +195,8 @@ def skill_hint(code=None, known=None):
 
 
 def sheet_view(tx, character, page, viewer, place):
+    if card := ships.card(tx, character):
+        return ships.page(tx, card, viewer.user, place)
     if card := contractors.card(tx, character):
         return contractors.page(tx, card, viewer.user, place)
     if card := horrors.card(tx, character):
@@ -236,6 +256,9 @@ def sheet_view(tx, character, page, viewer, place):
         channel = getattr(viewer, "channel", None)
         if content().death and place == "private" and death.outside_play(tx, death.character(tx, character), channel):
             lines.append(render("death_place", sheet=character))
+        if (ship := ships.berth(tx, character)) and campaigns.player(tx, ship["campaign_id"], character):
+            lines.append(render("ship_aboard", ship=ship["character_id"], name=escape_markdown(ship["name"]))
+                         if content().ships else render("ship_off"))
         fields.extend(downtime.fields(tx, character))
         if hires := contractors.hired(tx, character):
             sections += (contractors.section("hires", render("contract_title"), map(contractors.summary, hires)),)

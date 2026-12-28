@@ -20,9 +20,9 @@ def legacy_use(tx, event):
         "SELECT 1 FROM tests WHERE request=? AND visibility='concealed'", (event["request"],)).fetchone()
 
 
-def players(tx, cid):
+def players(tx, cid, *, exclude=""):
     return tx.execute("SELECT 1 FROM campaign_people WHERE campaign_id=? AND status='active' "
-                      "AND role='player' LIMIT 1", (cid,)).fetchone() is not None
+                      "AND role='player' AND user_id!=? LIMIT 1", (cid, exclude)).fetchone() is not None
 
 
 def receipts(tx, events, place):
@@ -42,7 +42,7 @@ def receipts(tx, events, place):
                     lines.append(render("contract_coverage", card=n))
             elif kind == "contract_control" and tx.execute(
                     "SELECT 1 FROM mosh_contractors k JOIN campaign_people p ON p.campaign_id=k.campaign_id "
-                    "AND p.user_id=k.controller WHERE k.character_id=? AND p.role='warden'", (n,)).fetchone():
+                    "AND p.user_id=k.controller WHERE k.character_id=? AND p.role IN ('warden','assistant')", (n,)).fetchone():
                 lines.append(render("contract_assign" if players(tx, event["campaign_id"]) else "contract_no_players", card=n))
             elif kind == "contract_pay":
                 wage = tx.execute("SELECT * FROM mosh_wages WHERE event_id=?", (key,)).fetchone()

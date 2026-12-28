@@ -5,7 +5,7 @@ from engine.storage import questions
 from engine.table import audience, contracts, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
-from engine.table.records import Need, Outcome
+from engine.table.records import Need, Outcome, Version
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
@@ -78,7 +78,21 @@ def summary(lines):
 
 
 def change(call, change):
-    data, tx, cid, n = change.data, call.tx, call.campaign, call.character
+    if change.kind == "crew" and change.data.get("everyone"):
+        data = change.data
+        ready, excess = crew.group_targets(call.tx, call.campaign, call.channel, data["test"], data["slot"])
+        if not ready:
+            return refuse("ship_choices" if excess else "crew_closed")
+        for target in ready:
+            result = individual(call, change, target, excess if target == ready[-1] else ())
+            if result.status != "done":
+                return result
+        return Outcome("done")
+    return individual(call, change, call.character)
+
+
+def individual(call, change, n, pending=()):
+    data, tx, cid = change.data, call.tx, call.campaign
     op = data["operation"]
     if op in ("pay", "debt", "score"):
         return accounts.change(call, data)
@@ -112,11 +126,15 @@ def change(call, change):
         effect = crew.lookup(tx, cid, call.channel, test, slot)
         if not effect or n not in crew.open_for(tx, test, effect):
             return refuse("crew_closed")
-        lines.append(Line("crew", None, render("crew_from", number=test, effect=crew.description(effect))))
+        aboard = effect["scope"] == "aboard"
+        text = render("crew_from", number=test, effect=crew.description(effect))
+        lines.append(Line("crew", None, text, asked=test if aboard else None, row=slot if aboard else None))
+        if pending:
+            lines.append(Line("crew", None, render("ship_remaining", sheets=", ".join(f"#{k}" for k in pending))))
         save = effect["save"]
         if save and save not in content().saves:
             return refuse("crew_closed")
-        if not save:
+        if not save and effect["amount"]:
             excess = max(0, row["stress"] + effect["amount"] - content().rules["cap"])
             if excess != data["excess"]:
                 return refuse("crew_recheck")
@@ -159,12 +177,14 @@ def change(call, change):
         lines.append(Line("dock", None, render("dock_override", old=points, new=row["minimum"])))
         if call.confirmed:
             accounts.protect(tx, n, accounts.account(tx, n)["debtors"], row["minimum"])
-    if save:
-        prompt = "crew_due" if save == "panic" else "crew_save_due"
+    panic = op == "crew" and effect.get("panic")
+    if save or panic:
+        prompt = "crew_due" if panic or save == "panic" else "crew_save_due"
         lines.append(Line("call", None, render(prompt, owner=campaigns.player(tx, cid, n))))
     if row["health"] == 0 or row["wounds"] >= row["max_wounds"]:
         lines.append(Line("call", None, render("sheet_danger")))
-    if call.authority in audience.gm_roles() and not call.confirmed:
+    if (call.authority in audience.gm_roles() and not call.confirmed
+            and not (op == "crew" and (aboard or data.get("everyone")))):
         preview = render("warden_preview", name=escape_markdown(row["name"]), sheet=n, campaign=cid,
                          body=summary(lines), delivery=render("warden_public" if data["linked"] else "camp_change_unlinked"))
         seat = campaigns.Roster(tx).membership_revision(cid, campaigns.player(tx, cid, n))
@@ -183,7 +203,7 @@ def change(call, change):
             key = changes.add_condition(tx, n, note.strip())
             lines[0] = Line("condition", None, note.strip(), row=key)
         contracts.revise(tx, n)
-    elif op == "adjust" or op == "crew" and not save:
+    elif op == "adjust" or op == "crew" and not save and effect["amount"]:
         from moshbot import changes  # changes dispatches here
         changes.save(tx, n, row, numbers)
         if op == "adjust":
@@ -195,9 +215,10 @@ def change(call, change):
         source, = tx.execute("SELECT event_id FROM question_records WHERE question_id=?", (data["question"],)).fetchone()
     else:
         source = None
-    event = call.journal.event(op, n, lines=tuple(lines), follows=source)
-    if save:
-        crew.ask(call, event, save)
+    reads = (Version("test", test, 1),) if op == "crew" and aboard else ()
+    event = call.journal.event(op, n, lines=tuple(lines), follows=source, reads=reads)
+    if save or panic:
+        crew.ask(call, event, "panic" if panic else save, character=n)
     return Outcome("done")
 
 

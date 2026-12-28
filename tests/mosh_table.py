@@ -3,7 +3,6 @@ from contextlib import closing
 from dataclasses import replace
 import json
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 
@@ -20,7 +19,10 @@ def run(folder):
     config.write_text("DISCORD_TOKEN=offline\nMOSH_APPLICATION_ID=1234\n", encoding="utf-8")
     path = folder / "mosh-content.json"
     fixture = ROOT / "tests/mosh_fixture.json"
-    shutil.copyfile(fixture, path)
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    data["death"] = json.loads((ROOT / "tests/mosh_death_fixture.json").read_text(encoding="utf-8"))
+    raw = json.dumps(data, ensure_ascii=False, indent=2)
+    path.write_text(raw, encoding="utf-8")
     game = replace(GAME, env_file=str(config), data_dir=str(folder), db_default=str(folder / "local.db"))
     choose(game)
     from engine.bootstrap import bootstrap
@@ -33,7 +35,6 @@ def run(folder):
         assert not bootstrap(db)
 
     # Even a repeated, unexpected member must not leak into decoder diagnostics.
-    raw = fixture.read_text(encoding="utf-8")
     path.write_text(raw.replace('"dice": 2', '"private label": 1, "private label": 2'), encoding="utf-8")
     try:
         read_file(path)

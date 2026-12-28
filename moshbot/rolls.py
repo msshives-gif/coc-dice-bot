@@ -8,7 +8,7 @@ from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, 
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import accounts, attacks, cards, care, changes, contractors, crew, death, downtime, horrors, oxygen, rules, sheet
+from moshbot import accounts, attacks, cards, care, changes, contractors, crew, death, downtime, horrors, oxygen, rules, sheet, ships
 from moshbot.content import content
 from moshbot.roll_display import duration_text, describe, chain_lines
 
@@ -34,6 +34,8 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
                  if text.casefold() in f"{name} {k}".casefold())
 
 def resolve_subject(call, text, character, number, purpose):
+    if why := ships.redirect(call.tx, character, call.actor, call.channel):
+        return refuse(why.code, **why.params)
     if why := contractors.redirect(call.tx, character, call.actor, call.channel):
         return refuse(why.code, **why.params)
     if not character or number is not None or horrors.card(call.tx, character):
@@ -57,6 +59,8 @@ def resolve_subject(call, text, character, number, purpose):
     return refuse("roll_unknown")
 
 def start_test(call, subject, options, contest, replaces):
+    if subject.kind == "ship":
+        return ships.roll(call, subject, options)
     if subject.kind == "contractor":
         return contractors.roll(call, subject, options)
     if subject.kind == "horror":
@@ -115,23 +119,19 @@ def start_test(call, subject, options, contest, replaces):
         if any(not (ch.isalnum() or ch in " '-’") for ch in reason):
             return refuse("roll_plain_reason")
         options["reason"] = reason
-    skill = None
+    skill, muted, effects = None, False, None
     if selected := options.get("skill"):
-        effects = {k for k, _ in sheet.active(call.tx, call.character)}
-        if "mute" in effects and not any(k and k.startswith("mute:") for k in effects):
-            return refuse("sheet_bind")
-        if not specs["skill"].accepts(selected):
+        choice = sheet.roll_skill(call.tx, call.character, selected)
+        if isinstance(choice, Outcome):
+            return choice
+        if subject.kind == "panic":
             return refuse("roll_skill")
-        known = set(sheet.learned(call.tx, call.character).values())
-        skill = next((s for k, s in content().skills.items() if k in known
-                      and selected.casefold() in (k, s["name"].casefold())), None)
-        if not skill or subject.kind == "panic":
-            return refuse("roll_skill")
+        skill, muted, effects = choice
     if spend and (subject.kind != "panic" or spend is not True):
         return refuse("crew_spent")
     label = render("hit_label", name=escape_markdown(attack["profile"]["name"])) if attack else subject.label
     test = call.journal.reserve(subject.key, label, visibility="concealed" if secret else "public")
-    return throw(call, test, subject, options, skill, secret=secret, spend=spend,
+    return throw(call, test, subject, options, skill, muted=muted, effects=effects, secret=secret, spend=spend,
                  attack=attack, procedure=procedure, project=project)
 
 
@@ -168,7 +168,8 @@ def consequence(row, roll):
     return pending, notes
 
 
-def throw(call, test, subject, options, skill=None, *, secret=False, spend=False, attack=None, procedure=None, project=None):
+def throw(call, test, subject, options, skill=None, *, muted=False, effects=None, secret=False,
+          spend=False, attack=None, procedure=None, project=None):
     row = sheet.sheet(call.tx, call.character)
     panic = subject.kind == "panic"
     plus, minus = options.get("advantage", False), options.get("disadvantage", False)
@@ -180,8 +181,9 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
         crew.spend(call, row)
         plus = True
         applied.append(render("crew_used"))
-    reverse, muted = [], False
-    effects = list(sheet.active(call.tx, call.character))
+    reverse = []
+    if effects is None:
+        effects = list(sheet.active(call.tx, call.character))
     if any(code == "mute" for code, _ in effects):
         manual.append(render("sheet_bind"))
     for code, note in effects:
@@ -191,8 +193,7 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
             minus = True
         elif code == "reverse" and not panic:
             reverse.append(name)
-        elif skill and code == "mute:" + skill["code"]:
-            muted = True
+        elif muted and code == "mute:" + skill["code"]:
             applied.append(render("effect_mute", name=name))
         elif code in (None, "timer"):
             manual.append(escape_markdown(note))
@@ -342,7 +343,7 @@ DRAWS = {"draw": 0, "draw_plus": 1, "draw_minus": -1}
 
 def offers_for(tx, position, viewer, place, now):
     test = position.test
-    if not test or test.visibility != "public" or test.history[0].record["kind"] in ("horror", "contractor") or not test.character or not tx.execute(
+    if not test or test.visibility != "public" or test.history[0].record["kind"] in ("horror", "contractor", "ship") or not test.character or not tx.execute(
             "SELECT 1 FROM characters WHERE character_id=?", (test.character,)).fetchone():
         return ()
     panic, loss, choices, waiting = required(test)
@@ -462,6 +463,8 @@ def show_result(tx, position, viewer, place, size):
     if test.visibility == "sealed":
         return death.display(tx, test, size)
     first = test.history[0].record
+    if first["kind"] == "ship":
+        return ships.display(tx, test, position.result, size)
     if first["kind"] == "contractor":
         return contractors.display(tx, test, position.result, size)
     if first["kind"] == "horror":

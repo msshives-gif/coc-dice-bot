@@ -1,5 +1,6 @@
 """English interface. The installation supplies game lists and individual effects."""
 
+from moshbot.catalogue_ships import SHIPS
 from moshbot.catalogue_contractors import CONTRACTORS
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.catalogue_combat import COMBAT
@@ -10,6 +11,7 @@ from moshbot.catalogue_downtime import DOWNTIME
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
+    **SHIPS,
     **CONTRACTORS,
     **CAMPAIGNS,
     **COMBAT,

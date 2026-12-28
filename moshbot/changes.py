@@ -6,11 +6,13 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import accounts, campaigns, care, combat, contract_log, contractors, creation, creation_changes, death, downtime, gear, horrors, sheet, warden
+from moshbot import accounts, campaigns, care, combat, contract_log, contractors, creation, creation_changes, death, downtime, gear, horrors, sheet, ships, warden
 from moshbot.content import content
 
 
 def start_sheet(call, name, variant):
+    if variant == "ship":
+        return ships.start(call, name)
     if variant == "contractor":
         return contractors.start(call, name)
     if variant == "horror":
@@ -48,7 +50,7 @@ def finish_sheet(call):
 
 
 def copy_sheet(call, source, target):
-    if why := contractors.redirect(call.tx, source, call.actor, call.channel, copy=True):
+    if why := ships.redirect(call.tx, source, call.actor, call.channel) or contractors.redirect(call.tx, source, call.actor, call.channel, copy=True):
         return refuse(why.code, **why.params)
     if horrors.card(call.tx, source):
         return refuse("horror_copy")
@@ -85,7 +87,7 @@ def copy_sheet(call, source, target):
 def forget_sheet(call, character):
     if why := campaigns.delete_refusal(call.tx, character):
         return Outcome("refused", why)
-    name = (contractors.card(call.tx, character) or horrors.card(call.tx, character) or sheet.sheet(call.tx, character))["name"]
+    name = (ships.card(call.tx, character) or contractors.card(call.tx, character) or horrors.card(call.tx, character) or sheet.sheet(call.tx, character))["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
     return sheet_deleted(name, "sheet_deleted")
 
@@ -164,6 +166,12 @@ def edit(call, change):
 
 
 def make_change(call, change):
+    if change.kind == "ship_new":
+        return ships.new(call, change.data)
+    if change.kind == "ship":
+        return ships.change(call, change.data)
+    if why := ships.redirect(call.tx, change.target, call.actor, call.channel):
+        return refuse(why.code, **why.params)
     if change.kind == "hire":
         return contractors.hire(call, change.data)
     if change.kind == "contractor":
@@ -238,6 +246,8 @@ def tell(tx, result, viewer, place):
         return lines
     events = result.events if isinstance(result, Outcome) else result
     if (notice := contract_log.receipts(tx, events, place)) is not None:
+        return notice
+    if notice := ships.receipts(tx, events, place):
         return notice
     if rolls := tuple(creation_changes.receipts(tx, events)):
         return rolls
