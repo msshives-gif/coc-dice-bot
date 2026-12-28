@@ -49,16 +49,16 @@ def summary(row):
     return f'#{row["character_id"]} {escape(row["name"])} · {profile(row)}'
 
 
-def page(tx, row, user, place):
+def page(tx, row, user, place, *, reading=False):
     cid = row["campaign_id"]
-    if place == "private" and not results.active(tx, cid):
+    if place == "private" and not reading and not results.active(tx, cid):
         return contracts.Page(render("horror_archived"), (), (), "", ())
     if place != "private" or not audience.is_gm(tx, cid, user):
         return contracts.Page(render("horror_only"), (), (), "", ())
     lines = [escape(row["notes"]), *(cards.weapon_line(item) for item in cards.weapons(tx, row["character_id"]))]
     if row["wounds"] >= row["max_wounds"]:
         lines.append(render("horror_dead"))
-    return contracts.Page(summary(row), (), tuple(filter(None, lines)), render("horror_hint"), ())
+    return contracts.Page(summary(row), (), tuple(filter(None, lines)), "" if reading else render("horror_hint"), ())
 
 
 def start(call, name):

@@ -31,8 +31,8 @@ def record_place(tx, character, actor, channel, *, copied=False):
         history.append_change(tx, link[0], character, actor, "card_place", "channel", None, link[1], None)
 
 
-def campaign(tx, character):
-    """The campaign at creation, including older originals. A later link never adopts an existing card."""
+def _origin(tx, character):
+    """Where the card was made, including older originals. A later link never adopts an existing card."""
     row = tx.execute("SELECT channel FROM im_combatants WHERE character_id=?", (character,)).fetchone()
     if not row:
         return None
@@ -57,6 +57,21 @@ def campaign(tx, character):
         if not last or last[1] != campaign_events.CHANNEL_LINK:
             return None
         cid, parent = last[0], None
+    return cid, channel, parent
+
+
+def made_campaign(tx, character):
+    """A sheet read keeps its campaign even after unlinking or archiving."""
+    if origin := _origin(tx, character):
+        return origin[0]
+
+
+def campaign(tx, character):
+    """Managing the card still requires its original place to be linked."""
+    origin = _origin(tx, character)
+    if not origin:
+        return None
+    cid, channel, parent = origin
     link = linked_channel(tx, channel, parent)
     return cid if link and link[0] == cid else None
 

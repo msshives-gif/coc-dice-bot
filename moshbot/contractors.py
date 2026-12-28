@@ -542,7 +542,7 @@ def section(key, label, entries):
     return c.Section(key, label, tuple(c.Row(i, text[:70], text) for i, text in enumerate(entries, 1)), heading=label)
 
 
-def page(tx, row, user, place, *, listing=False):
+def page(tx, row, user, place, *, listing=False, reading=False):
     n = row["character_id"]
     state = state_label(row)
     cid, user = row["campaign_id"], str(user)
@@ -550,7 +550,7 @@ def page(tx, row, user, place, *, listing=False):
     member = active and audience.role(tx, cid, user)
     gm = member in audience.gm_roles()
     serving = active and status(row) == "serving"
-    manager = serving and member and (gm or user == row["owner"]) and bool(content().contractors)
+    manager = not reading and serving and member and (gm or user == row["owner"]) and bool(content().contractors)
     payer_active = wages.can_charge(tx, row)
     can_pay = manager and payer_active
     quote = wages.pending(tx, n) if serving else None
@@ -600,7 +600,7 @@ def page(tx, row, user, place, *, listing=False):
     elif manager:
         handover = render("contract_handover", card=n) if contract_log.players(tx, cid, exclude=row["owner"]) else ""
         footer = render("contract_route", card=n, handover=handover)
-    elif user == row["controller"]:
+    elif not reading and user == row["controller"]:
         footer = render("contract_handback", card=n)
     else:
         footer = ""

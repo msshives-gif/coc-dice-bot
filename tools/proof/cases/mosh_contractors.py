@@ -1,4 +1,5 @@
 """Campaign contractors in the complete invented installation, including Death Saves."""
+from cases._made import check_restore, private, read_card
 from cases.mosh_downtime import confirmed
 from cases.mosh_table import WARDEN, cast, enter, final_wound, install_death, person, scalar, take
 
@@ -7,6 +8,8 @@ SECRET = "Thistledown"
 
 
 def register(add):
+    add("gm_read", gm_read)
+    add("gm_restore", gm_restore)
     for case in (confidence, disclosure, payroll, equipment, replacement, boundaries, missing_payer, corrections, departure):
         add(case.__name__, case)
 
@@ -27,6 +30,41 @@ async def hire(g, who="hero", **values):
     assert not g.line["dice"]
     post = await g.restart(preview, "Confirm", who=who, feed=[*dice, 3, 4])
     return scalar(g, "SELECT max(character_id) FROM mosh_contractors"), post
+
+
+async def gm_restore(g):
+    await table(g)
+    k, _ = await hire(g, occupation="Kite mender")
+    cid = scalar(g, "SELECT campaign_id FROM mosh_contractors")
+    await check_restore(g, cid, k, WARDEN, ("", "history"))
+    await confirmed(g, "warden end", WARDEN)
+    await check_restore(g, cid, k, WARDEN, ("", "history"))
+
+
+async def gm_read(g):
+    await table(g, crew=True)
+    k, _ = await hire(g, occupation="Kite mender")
+    cid = scalar(g, "SELECT campaign_id FROM mosh_contractors")
+    await g.cmd("contractor motivation", who=WARDEN, card=k, text=SECRET)
+    assistant = "976"
+    await g.cmd("warden assistant", player=person(g, assistant), enabled=True, who=WARDEN)
+    for archived in (False, True):
+        if archived:
+            await confirmed(g, "warden end", WARDEN)
+        await g.cmd("sheet", sheet=k)
+        assert SECRET not in private(g)
+        for who in (WARDEN, assistant, OTHER):
+            preview = None if archived else ("contractor rename", dict(card=k, name="Reed"))
+            page = await read_card(g, "warden sheet", cid, k, "hero", who, "Willow",
+                                   denied=who == OTHER, preview=preview)
+            assert (SECRET in private(g)) == (who != OTHER)
+            if who != OTHER:
+                if not archived:
+                    assert "/contractor" not in private(g)
+                history = await g.restart(page, "Contractor history", who=who)
+                assert "cannot be changed from here" in private(g) and history.has("View sheet")
+                await g.press(history, "View sheet", who=who)
+                assert SECRET in private(g)
 
 
 async def player_views(g, k, n):

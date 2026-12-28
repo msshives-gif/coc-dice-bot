@@ -140,23 +140,37 @@ class Access(NamedTuple):
     campaign: int | None = None  # for VIEW, the campaign whose GM the viewer is
 
 
-def sheet_access(db, user, character, campaign=None) -> Access | None:
-    """The viewer policy for a sheet, to read again at every press: EDIT for its owner; VIEW for a GM of ``campaign``
-    (the one the screen was opened for) while that campaign is active and the character actively plays in it; None
-    for anyone else, for a GM with no campaign named, or for a sheet that is gone. Never another campaign than the
-    one named: a copy opened for one campaign does not follow the character into the next."""
+def _made_here(tx, character, campaign, variant):
+    game = launch.current()
+    if variant not in game.made_variants or not game.made_campaign:
+        return False
+    lookup = game.resolve_target("made_campaign", game.made_campaign)
+    return lookup(tx, character) == int(campaign)
+
+
+def sheet_access(db, user, character, campaign=None, *, gm_page=False) -> Access | None:
+    """The owner edits. A GM may read the named campaign's active cast and the records made there.
+    Only a GM page can use the made-record grant, including in an archive. It stays read-only
+    even for a GM who made the record."""
+    from engine.table.roster import roster  # the roster uses this module for role checks
+
     with _conn(db) as tx:
-        row = tx.execute("SELECT owner FROM characters WHERE character_id=?", (character,)).fetchone()
+        row = tx.execute("SELECT owner, variant FROM characters WHERE character_id=?", (character,)).fetchone()
         if row is None:
             return None
-        if may(tx, OWNER, About(owner=row[0]), user):
+        own = may(tx, OWNER, About(owner=row[0]), user)
+        if own and not gm_page:
             return Access(EDIT)
-        if campaign is None:
+        if campaign is None or not is_gm(tx, campaign, user):
             return None
-        playing = tx.execute("SELECT 1 FROM campaign_cast c JOIN campaign_records r USING(campaign_id) "
-                             "WHERE c.campaign_id=? AND c.character_id=? AND c.status='active' "
-                             "AND r.status='active'", (int(campaign), character)).fetchone()
-        if playing and may(tx, GM, About(campaign=campaign), user):
+        if row[1] in launch.current().made_variants:
+            if gm_page and _made_here(tx, character, campaign, row[1]):
+                return Access(VIEW, int(campaign))
+            return None
+        seat = tx.execute("SELECT c.user_id FROM campaign_cast c JOIN campaign_records r USING(campaign_id) "
+                          "WHERE c.campaign_id=? AND c.character_id=? AND c.status='active' "
+                          "AND r.status='active'", (int(campaign), character)).fetchone()
+        if not own and seat and (not gm_page or seat[0] == row[0] and roster(tx).available_to_play(character)):
             return Access(VIEW, int(campaign))
         return None
 
@@ -164,12 +178,15 @@ def sheet_access(db, user, character, campaign=None) -> Access | None:
 def sheet_lost(db, user, character, campaign, *, held=False) -> tuple[str, dict] | None:
     """Why a GM who had a sheet's page for ``campaign`` may no longer see it: ("ended", {"campaign": its name}),
     ("no_longer_gm", {}) or ("not_playing", {}), told only to someone who held a GM role there while the character
-    played there. None for anyone else (an address they have no claim on), so that nothing tells a sheet from a
+    played there or to the opener of a record made there. None for anyone else, so nothing tells a sheet from a
     number that names none."""
     if campaign is None:
         return None
     with _conn(db) as tx:
-        person = campaigns.person(tx, campaign, user)
+        if held:
+            row = tx.execute("SELECT variant FROM characters WHERE character_id=?", (character,)).fetchone()
+            if row and _made_here(tx, character, campaign, row[0]):
+                return None if is_gm(tx, campaign, user) else ("no_longer_gm", {})
         cast = tx.execute("SELECT status FROM campaign_cast WHERE campaign_id=? AND character_id=?",
                           (int(campaign), character)).fetchone()
         if cast is None:
@@ -183,7 +200,7 @@ def sheet_lost(db, user, character, campaign, *, held=False) -> tuple[str, dict]
         record = campaigns.record(tx, campaign)
         if record[2] != "active":
             return "ended", {"campaign": record[1]}
-        if person is None or person[2] not in gm_roles() or person[3] != "active":
+        if not is_gm(tx, campaign, user):
             return "no_longer_gm", {}
         if cast[0] != "active":
             return "not_playing", {}

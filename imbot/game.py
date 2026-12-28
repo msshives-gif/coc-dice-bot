@@ -11,6 +11,7 @@ GAME = Game(
     campaign_roster="imbot.campaigns:Roster", campaign_answering="engine.table.campaign_actions:answering",
     unanswered_by="imbot.campaigns:unanswered_by",
     named_campaign="imbot.campaigns:named_campaign",
+    made_campaign="imbot.combatants:made_campaign",
     event_scope="imbot.campaigns:event_scope",
     schema=Schema(("imbot/schema", "engine/schema")), first_install=False,
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",

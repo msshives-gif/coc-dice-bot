@@ -136,6 +136,8 @@ def _page(tx, character, view, start):
 
 
 def sheet_links(tx, it, viewer, key, view):
+    if viewer.access == audience.VIEW and combatants.card(tx, viewer.character):
+        return  # A card's GM copy never offers the maker's care actions.
     patron_link.sheet_links(tx, it, viewer, key, view)
     if key != sheet.WOUNDS_PAGE or viewer.place != "private":
         return

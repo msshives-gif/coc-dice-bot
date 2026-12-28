@@ -343,6 +343,9 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
   `/campaign leave` and `/warden remove` release the sheet unchanged. Ending archives
   the campaign, releases the cast, closes requests and unlinks its places.
 - Inspect the cast with `/warden sheet`. It omits personal notes and private reminders.
+  Wardens and assistants can also enter a contractor, horror or ship number for a
+  private, read-only copy. After the campaign ends, use `/warden sheet sheet:N campaign:C`
+  with the record and campaign numbers. This archive excludes released cast sheets.
   Use `/warden adjust` for a signed amount on a score, Stress or its floor, Health,
   Wounds or their maxima. For excess Stress select the relevant score in loss.
   `/warden condition` adds a public reminder or removes a non-private entry by number.
@@ -640,8 +643,9 @@ number to replace it. No bestiary file is needed.
 - Agree on the Wound type and cover. Pass the raw damage to `/damage` or
   `/warden damage` and confirm on the character. There is no automatic target.
   For a hit on the card a Warden previews `/horror damage` and presses **Confirm**.
-- A card belongs to one campaign. Ending it closes access and play. The maker can
-  delete an archived card. Past public rolls remain part of channel history.
+- A card belongs to one campaign. Ending it closes play and the linked list.
+  Wardens can still read it with `/warden sheet`. The maker can delete an archived
+  card. Past public rolls remain part of channel history.
 
 ### How we read horror cards
 

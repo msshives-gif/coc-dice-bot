@@ -141,8 +141,17 @@ def edit_ops(key):
     return {"set": bounds, "clear": bounds}
 
 
+def _card(tx, character):
+    return ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character)
+
+
+def made_campaign(tx, character):
+    if card := _card(tx, character):
+        return card["campaign_id"]
+
+
 def read_values(tx, character, keys, viewer, place, purpose):
-    if card := ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character):
+    if card := _card(tx, character):
         return c.Values(card["revision"], ())
     row = sheet(tx, character)
     numbers = scores(tx, character)
@@ -171,7 +180,7 @@ def missing(row, numbers):
 
 
 def creation_state(tx, character):
-    if ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character):
+    if _card(tx, character):
         return c.Creation((), None, forms=())
     if order := creation.creation_steps(tx, character):
         return c.Creation(tuple(s.key for s in order if not s.missing),
@@ -195,12 +204,13 @@ def skill_hint(code=None, known=None):
 
 
 def sheet_view(tx, character, page, viewer, place):
+    reading = getattr(viewer, "access", None) == c.VIEW
     if card := ships.card(tx, character):
         return ships.page(tx, card, viewer.user, place)
     if card := contractors.card(tx, character):
-        return contractors.page(tx, card, viewer.user, place)
+        return contractors.page(tx, card, viewer.user, place, reading=reading)
     if card := horrors.card(tx, character):
-        return horrors.page(tx, card, viewer.user, place)
+        return horrors.page(tx, card, viewer.user, place, reading=reading)
     row = sheet(tx, character)
     owner = getattr(viewer, "campaign", None) is None and place != "channel"
     fields = []

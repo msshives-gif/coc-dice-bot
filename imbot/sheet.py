@@ -379,7 +379,7 @@ def sheet_view(tx, character, page, viewer, place):
     reading = getattr(viewer, "access", None) == audience.VIEW
     found = combatants.card(tx, character)
     if found:
-        return card_view(tx, character, page, found)
+        return card_view(tx, character, page, found, reading=reading)
     items = read_values(tx, character, None, viewer, place, "show").items
     fields = {v.key: v.now for v in items if v.row is None}
     scores, skills, special = [], [], []
@@ -445,22 +445,22 @@ def sheet_view(tx, character, page, viewer, place):
     return c.Page(title, tuple(sections[page]), (), footer, pages)
 
 
-def card_view(tx, character, page, found):
+def card_view(tx, character, page, found, *, reading=False):
     """A combatant card: its typed values, then the Wounds page it shares with sheets."""
     name, = tx.execute("SELECT name FROM characters WHERE character_id=?", (character,)).fetchone()
     title = render("card_title", name=escape_markdown(name), id=character)
     pages = ("", WOUNDS_PAGE)
     footer = f"{pages.index(page)+1}/{len(pages)}"
     if page == WOUNDS_PAGE:
-        return wounds_page(tx, character, title, footer, pages)
+        return wounds_page(tx, character, title, footer, pages, reading=reading)
     wounds, = tx.execute("SELECT wounds FROM im_sheets WHERE character_id=?", (character,)).fetchone()
-    hints = (render("card_edit_hint", id=character),)
+    hints = () if reading else (render("card_edit_hint", id=character),)
     if found["melee"] and found["damage"] is None:
         hints += (render("card_no_weapon"),)
-    if tx.execute("SELECT 1 FROM im_card_scores WHERE character_id=? UNION ALL "
-                  "SELECT 1 FROM im_card_weapons WHERE character_id=?", (character, character)).fetchone():
+    if not reading and tx.execute("SELECT 1 FROM im_card_scores WHERE character_id=? UNION ALL "
+                                  "SELECT 1 FROM im_card_weapons WHERE character_id=?", (character, character)).fetchone():
         hints += (render("npc_list", id=character),)
-    latest, log = cast.log(tx, character, title)
+    latest, log = ((), ()) if reading else cast.log(tx, character, title)
     return c.Page(title, combatants.fields(found, wounds), hints + latest, footer, pages, log)
 
 

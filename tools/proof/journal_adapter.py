@@ -132,6 +132,28 @@ class Setup:
 
 
 class Mixin:
+    async def legacy_prompt(self, it, kind, sheet, campaign, section=None):
+        """Rebuild a stale sheet interaction with no live view, using this run's numbers."""
+        import discord
+        from engine.discord import recovery, sheet_navigation, sheet_viewer
+
+        self.typed(it, "press" if kind == "edit" else "submit")
+        if kind == "edit":
+            item = discord.ui.Button(label="Edit")
+            view = discord.ui.View().add_item(item)
+            it.data = {"component_type": 2}
+        else:
+            view = item = discord.ui.Modal(title="Change")
+            it.data = {"components": [{"type": 1, "components": [
+                {"type": 4, "custom_id": "name", "value": "Bramble"}]}]}
+        place = sheet_viewer.Place(*section) if section else None
+        ids = self.reader.ids.raw
+        sheet_navigation.tag(view, it, kind, ids[sheet], 0, place, campaign=ids[campaign])
+        it.data["custom_id"] = item.custom_id
+        route = recovery.route(item.custom_id)
+        assert it.type in route.takes
+        await route.answer(it, item.custom_id)
+
     def typed(self, i, mode):
         """A press is a component interaction and a form a modal submission, as Discord delivers them: the shared
         screens answer a press on a private screen in place of that screen only then (replies.on_private_screen)."""

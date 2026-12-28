@@ -215,6 +215,11 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   `applicant`, `application` and `panel_more`; its menu is `add_menu`) and route expired panel and
   review controls to that module’s `reopen`.
   Enable `Commands.recent_cast_rolls` with cast actions to list other members’ public rolls.
+  For records made in a campaign outside its cast, declare `Game.made_variants` and
+  `Game.made_campaign`. The latter takes the transaction and character number and returns
+  the original campaign number or None, even after the channel is unlinked. Use
+  `engine/discord/campaign_commands.py::view_sheet` for private GM reads. Keep the game's
+  private fields and any extra sheet controls appropriate for a read-only viewer.
 - **Writes.** Sheet changes go through the journal's runner (`engine/table/actions.py::run`) and
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
   come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason

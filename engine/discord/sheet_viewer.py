@@ -29,10 +29,7 @@ class Place(NamedTuple):
 
 
 def _access(tx, user, character, campaign=None):
-    access = audience.sheet_access(tx, user, character, campaign)
-    if campaign is not None and access != audience.Access(audience.VIEW, campaign):
-        return None
-    return access
+    return audience.sheet_access(tx, user, character, campaign, gm_page=campaign is not None)
 
 
 def _viewing(tx, it, character, lang=None, *, campaign=None, public=False):

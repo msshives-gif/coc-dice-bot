@@ -175,6 +175,11 @@ class CampaignRoster(Membership):
         """The sheet eligible to play. The game can explain a refusal privately to its owner."""
         return character
 
+    def available_to_play(self, character_id):
+        """Recheck the game's sheet requirements even when a seat already exists."""
+        character = self._character(character_id)
+        return character is not None and self._available(character) is not None
+
     def _touch(self, character_id, expect_rev):
         character = self._character(character_id)
         if character is None:

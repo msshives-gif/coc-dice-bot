@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from engine import launch
-from engine.discord import campaign_requests, replies
+from engine.discord import campaign_requests, replies, sheet_open
 from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
 from engine.discord.channels import LINKABLE, THREADS, gm_mention
@@ -85,6 +85,20 @@ class CampaignCogBase(commands.GroupCog):
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
                 for c in choices if not cur or cur in c.name.lower()][:25]
+
+
+async def view_sheet(cog, interaction, sheet, campaign, *, missing):
+    """Open the GM's private copy. Explicit campaign numbers also resolve archived campaigns."""
+    try:
+        cid = cog.resolve(interaction, campaign).id
+        with get_conn(cog.db_path) as tx:
+            if not audience.sheet_access(tx, interaction.user.id, sheet, cid, gm_page=True):
+                # Keep the campaign's own role and archive refusals before the missing-sheet reply.
+                roster(tx).require_gm(interaction.user.id, cid)
+                raise InvalidState(Msg(missing))
+    except CharacterError as exc:
+        return await replies.reply_error(interaction, exc, cog.db_path)
+    return await sheet_open.open_page(interaction, sheet, campaign=cid)
 
 
 def campaign_to_leave(svc, user_id, channel_id, ref):

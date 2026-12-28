@@ -129,7 +129,7 @@ async def restore(it, custom):
                        or kind not in ((2, 3) if screen == "rows" else (2,)) or (kind == 3 and not picked))
             or max(channel, user) >= 2**64 or character >= 2**63 or (screen == "list") != (character == 0)
             or (screen == "rows") != bool(match[6]) or (screen == "rows" and index >= 10**4)
-            or (screen not in ("tab", "page", "rows") and campaign is not None) or (campaign or 0) >= 2**63
+            or (campaign or 0) >= 2**63
             or (modal and screen not in ("form", "rows")) or (not modal and screen == "form")
             or max(window, row, int(values[0]) if picked else 0) >= 2**63):
         return await replies.private(it, render("action_gone", lang))
@@ -139,6 +139,12 @@ async def restore(it, custom):
     elif screen == "rows" and not campaign and screen_tags.marked(custom, ""):
         hint = (*hint, False, custom.rsplit(":", 1)[1][:4])
     if await sheet_viewer.allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
+        # A GM can navigate a section, but cannot submit its form or reopen an editor.
+        # Reject these before looking for a saved answer to any submission.
+        if campaign is not None and (modal or screen not in ("tab", "page", "rows")):
+            if await sheet_viewer._may_see(it, character, campaign):
+                await replies.refuse(it, audience.NOT_YOURS, it.client.db_path, audience=audience.OWNER)
+            return
         if modal:
             if screen == "rows":
                 with get_conn(it.client.db_path) as tx:

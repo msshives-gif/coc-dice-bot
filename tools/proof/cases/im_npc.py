@@ -2,6 +2,7 @@
 from functools import partial
 import re
 
+from cases._made import check_restore, private, read_card
 from cases.im_attacks import attack, settled
 from cases.im_campaign import GM, player
 from cases.im_conditions import LIMIT, MAX, join, slippery
@@ -128,6 +129,61 @@ async def access(g):
     assert g.shows("maker") and g.last("tests", "test_id") == before
 
 
+async def gm_restore(g):
+    await table(g)
+    cid = g.last("campaign_records", "campaign_id")
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    await g.cmd("combatant new", name="Wisp", role="Rook", wounds=23)
+    n = g.number("Wisp")
+    await g.cmd("condition add", sheet=n, name="Breezy")
+    await check_restore(g, cid, n, "peer", ("wounds", "conditions"))
+    await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+    await check_restore(g, cid, n, "peer", ("wounds", "conditions"))
+
+
+async def gm_read(g):
+    await table(g)
+    cid = g.last("campaign_records", "campaign_id")
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    await g.cmd("combatant new", name="Loom", role="Rook", wounds=17, who=GM)
+    await g.cmd("gm channel", target=g.channel(930, "forum"), who=GM)
+    g.at(931, "public_thread", 930)
+    await g.cmd("sheet", sheet=g.number("Loom"), name="Spindle", who=GM)
+    copy = g.number("Spindle")
+    g.at(965)
+    held = await read_card(g, "gm sheet", cid, copy, GM, "peer", "Spindle")
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+    await g.press(held, "Next", who="peer")
+    assert "no longer one" in private(g) and "Spindle" not in private(g)
+    await g.restart(held, "Next", who="peer")
+    assert "Spindle" not in private(g)
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    await g.cmd("combatant new", name="Wisp", role="Rook", wounds=23, toughness=4)
+    n = g.number("Wisp")
+    await g.cmd("condition add", sheet=n, name="Breezy")
+    for archived in (False, True):
+        if archived:
+            await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+            await read_card(g, "gm sheet", cid, copy, GM, "peer", "Spindle")
+        for who in (GM, "peer", "975"):
+            page = await read_card(g, "gm sheet", cid, n, "hero", who, "Wisp", denied=who == "975")
+            if who != "975":
+                wounds = await g.press(page, "Next", who=who)
+                assert "Breezy" in private(g)
+                assert not any(wounds.has(key) for key in ("Edit", "Delete", "Rest", "Full day"))
+                rows = await g.press(wounds, "Conditions", who=who)
+                assert not rows.has("Add a condition")
+                assert "Breezy" in private(g)
+                await g.restart(rows, "View sheet", who=who)
+                assert "cannot be changed from here" in private(g)
+    await g.cmd("campaign create", name="Harbor", who=GM)
+    other = g.last("campaign_records", "campaign_id")
+    await read_card(g, "gm sheet", other, n, "hero", GM, "Wisp", denied=True)
+    await read_card(g, "gm sheet", cid, n, "hero", GM, "Wisp")
+    await g.cmd("combatant edit", card=n, wounds=38, who=GM)
+    assert g.has("im_combatants", character_id=n, maximum=23)
+
+
 async def plain(g):
     n, blade, gun = await card(g)
     await g.cmd("condition add", sheet=n, name="Breezy", who=GM)
@@ -166,6 +222,8 @@ async def reread(g):
 
 
 def register(add):
+    add("gm_read", gm_read)
+    add("gm_restore", gm_restore)
     for case in (plain, opponents, access):
         add(case.__name__, partial(checked, play=case))
     for ranged in (False, True):

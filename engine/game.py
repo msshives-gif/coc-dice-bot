@@ -258,6 +258,7 @@ class Game:
     # Variants of a record its maker answers for rather than a player (a combatant card): never anyone's "only
     # sheet", outside the sheet limit, marked where records are listed, and refusals name its maker.
     made_variants: tuple[str, ...] = ()
+    made_campaign: str | None = None  # (connection, character) -> original campaign ID, including archives, or None
     held_sheet: str | None = None  # (connection, user, character, campaign) -> past GM access shown by game records
     sheet_lines: str | None = None  # (connection, rows, *, late, asked, standalone) -> (text, ids) pairs
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
@@ -363,7 +364,7 @@ class Game:
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
             ("commands.posted", commands.posted),
             ("commands.has_open_question", commands.has_open_question),
-            ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),
+            ("made_campaign", self.made_campaign), ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),
             ("mark_changes", self.mark_changes), ("loggers", self.loggers),
         ):
             if isinstance(value, str) and path in ("schema.functions", "commands.groups", "commands.free",

@@ -1,4 +1,5 @@
 """Ship play with invented profiles and every optional table installed."""
+from cases._made import private, read_card
 from cases.mosh_contractors import OTHER, hire
 from cases.mosh_downtime import confirmed
 from cases.mosh_table import WARDEN, cast, enter, install_death, person, scalar
@@ -8,6 +9,7 @@ TAKE = "Take my Stress"
 
 
 def register(add):
+    add("gm_read", gm_read)
     for case in (shares, voyage, manifest, boundaries, summons, panic_groups, endings):
         add(case.__name__, case)
 
@@ -15,6 +17,34 @@ def register(add):
 async def make(g, model="Bell Barge", **values):
     await confirmed(g, "ship new", WARDEN, name="Rain", model=model, **values)
     return scalar(g, "SELECT max(character_id) FROM mosh_ships")
+
+
+async def gm_read(g):
+    install_death(g)
+    await cast(g)
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    ship = await make(g)
+    await board(g, ship)
+    cid = scalar(g, "SELECT campaign_id FROM mosh_ships")
+    await g.cmd("horror new", name="Vane", instinct=42, wounds=2, notes="Copper rivet", who="peer")
+    horror = scalar(g, "SELECT character_id FROM mosh_horrors")
+    for archived in (False, True):
+        if archived:
+            await confirmed(g, "warden end", WARDEN)
+        for n, maker, reader, name in ((ship, WARDEN, "peer", "Rain"), (horror, "peer", WARDEN, "Vane")):
+            preview = None
+            if not archived:
+                preview = (("ship damage", dict(ship=n, amount=1)) if n == ship
+                           else ("horror damage", dict(card=n, amount=1)))
+            await read_card(g, "warden sheet", cid, n, maker, "hero", name, denied=True, preview=preview)
+            page = await read_card(g, "warden sheet", cid, n, maker, reader, name, preview=preview)
+            if n == ship:
+                assert "Elm" in private(g) and page.has("Ship history")
+                assert not page.has("Switch transponder on") and not page.has("Switch transponder off")
+            else:
+                assert "Copper rivet" in private(g)
+            own = await g.cmd("warden sheet", sheet=n, campaign=str(cid), who=maker)
+            assert name in private(g) and not own.has("Delete")
 
 
 async def board(g, ship, who="hero", **options):

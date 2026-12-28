@@ -13,11 +13,11 @@ EDITOR_ORIGIN = "ed15"
 
 def tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):
     """A section screen carries its place's code instead of an index, its window and the selected row; a GM's page
-    the campaign it was opened for, when it fits."""
+    the campaign it was opened for. An oversized hint expires instead of reopening as the owner."""
     if not 0 <= index < 10**8:
         raise ValueError("Sheet position exceeds the screen hint")
     detail = f"{builds.owner(it.user.id)}.{index}"
-    if campaign is not None and screen_tags.fits("j" + key, it.channel_id, character, f"{detail}.{campaign}"):
+    if campaign is not None:
         detail = f"{detail}.{campaign}"
     if place:
         if not (0 <= place.window < 2**63 and 0 <= place.row < 2**63):
@@ -48,6 +48,7 @@ def _tabs(view, it, page, index, character, campaign=None):
                                     pressed=view), disabled=here, emoji=tab.emoji,
                  style=discord.ButtonStyle.primary if here else discord.ButtonStyle.secondary)
         detail = f"{builds.owner(it.user.id)}.{number}"
-        if campaign is not None and screen_tags.fits("jtab", it.channel_id, character, f"{detail}.{campaign}"):
-            detail = f"{detail}.{campaign}"     # without it (an ID too long), a restart cannot name the campaign
+        if campaign is not None:
+            scoped = f"{detail}.{campaign}"
+            detail = scoped if screen_tags.fits("jtab", it.channel_id, character, scoped) else ""
         screen_tags.tag_item(view.children[-1], "jtab", character, detail, ctx=it)

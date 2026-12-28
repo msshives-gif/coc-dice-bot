@@ -934,6 +934,11 @@ The maker can roll and edit a card. In linked places the campaign's GMs, includi
 can also do this for cards belonging to that campaign. A card needs no player or cast seat.
 Existing cards can keep their original defence values and leave the profile and weapons empty.
 
+Use `/gm sheet sheet:N campaign:C` with the card and campaign numbers for a private,
+read-only copy. The GM and assistants of the campaign where the card was made can
+read it even after unlinking or ending the campaign. A copy belongs to the campaign
+where it was copied. Linking a channel later does not bring old cards into the campaign.
+
 - Use `/combatant profile` to replace the optional totals in one private form. Put one name and
   total on each line, separated by a space. Use the short or full characteristic name, a
   skill, or `Skill (Specialisation)`. Remove a line to clear it. An unlisted skill or

@@ -172,6 +172,12 @@ async def check_lists():
             page = contracts.sheet_view(g.db, n, "", viewer, place)
             assert (notice in page.lines) == outside, (viewer, place)
 
+        # A stale active seat must never expose a draft to the Warden.
+        assert audience.sheet_access(g.db, warden, n, cid, gm_page=True) == audience.Access(audience.VIEW, cid)
+        g.db.execute("UPDATE mosh_sheets SET finished=0 WHERE character_id=?", (n,))
+        assert audience.sheet_access(g.db, warden, n, cid, gm_page=True) is None
+        assert audience.sheet_access(g.db, owner, n) == audience.Access(audience.EDIT)
+
     await world.scenario(game.spec("mosh_table.ceiling", False, False), lambda _: None, lists)
 
 

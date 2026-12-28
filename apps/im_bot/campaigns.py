@@ -5,14 +5,13 @@ import discord
 from discord import app_commands
 
 from engine.discord import (
-    announcer, campaign_commands, campaign_requests, decisions, decision_types, recovery, replies, sheet_open,
-    sheets,
+    announcer, campaign_commands, campaign_requests, decisions, decision_types, recovery, replies, sheets,
 )
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import NumberedSheetScreen, campaign_words
 from engine.discord.channels import LinkTarget, at_channel
 from engine.discord import rolls
-from engine.errors import CharacterError, InvalidState
+from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.one_tx import one_tx
@@ -23,7 +22,7 @@ from engine.table.contracts import Change
 from engine.table.records import Post, Viewer
 from engine.table.roster import roster
 from engine.text import limits
-from engine.text.i18n import Msg, render
+from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 from apps.im_bot import corruption, extended, influence, patrons, standing
 from apps.im_bot.combatants import Profile
@@ -123,13 +122,8 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
             with get_conn(self.db_path) as tx:
                 roster(tx).require_gm(it.user.id, cid)
                 linked = linked_to_campaign(tx, it.channel_id, cid)
-                if operation == "view" and audience.sheet_access(tx, it.user.id, sheet, cid) != audience.Access(
-                        audience.VIEW, cid):
-                    raise InvalidState(Msg("cast_target"))
         except CharacterError as exc:
             return await replies.reply_error(it, exc, self.db_path)
-        if operation == "view":
-            return await sheet_open.open_page(it, sheet, campaign=cid)
         if operation == "corruption":
             return await corruption.post(it, sheet, campaign=cid, explicit=campaign is not None, **data)
         change = Change("gm", sheet, (), reason, dict(data, operation=operation, linked=linked,
@@ -148,7 +142,7 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     @announcer.command(name="sheet", description="Read a cast member’s sheet privately.")
     @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
-        await self._act(interaction, campaign, "view", sheet)
+        await campaign_commands.view_sheet(self, interaction, sheet, campaign, missing="cast_target")
 
     @announcer.command(name="award", description="Award XP. The reason goes on the sheet and is public here only if linked to this campaign.")
     @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="XP earned.", reason="What they earned it for.")

@@ -5,7 +5,7 @@ import discord
 from discord import app_commands
 
 from engine.discord import (
-    announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheet_open, sheets,
+    announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheets,
 )
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import NumberedSheetScreen, campaign_words
@@ -136,12 +136,8 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                     if not pending:
                         raise InvalidState(Msg("crew_gone"))
                     sheet = pending[0]
-                if operation == "view" and not campaigns.player(tx, cid, sheet):
-                    raise InvalidState(Msg("cast_target"))
         except CharacterError as exc:
             return await replies.reply_error(it, exc, self.db_path)
-        if operation == "view":
-            return await sheet_open.open_page(it, sheet, campaign=cid)
         change = Change("gm", sheet, (), "", dict(values, operation=operation, linked=linked))
         return await sheets.change(it, change, command=True, campaign=cid)
 
@@ -174,7 +170,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
 
     @announcer.command(name="sheet", description="Read a crew sheet without private notes.")
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
-        await self._act(interaction, campaign, "view", sheet)
+        await campaign_commands.view_sheet(self, interaction, sheet, campaign, missing="cast_target")
 
     @announcer.command(name="adjust", description="Preview a signed change to a counter or score.")
     @app_commands.describe(amount="Signed change, e.g. −2 to take away two points.",
