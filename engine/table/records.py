@@ -183,7 +183,7 @@ class Subject:
     kind: str
     key: str
     label: str
-    value: int
+    value: int | None
     parts: dict[str, Scalar]
     rollable: Literal["yes", "ask"] = "yes"
     restriction: str | None = None

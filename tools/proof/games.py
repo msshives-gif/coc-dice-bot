@@ -2,8 +2,8 @@
 
 An adapter module supplies
 
-* ID_START: the first synthetic Discord interaction or message ID. The next 30,000 five-digit
-  values belong to that adapter alone. Each scenario gets a fresh bounded iterator.
+* ID_START: the first synthetic Discord interaction or message ID in a block of 30,000
+  five- or six-digit values. Each scenario gets a fresh bounded iterator for its adapter.
 * NAME, LABEL, CASE_PREFIX: its name, a title, and the prefix of its case modules under cases/ ("" takes every
   module no other game claims).
 * open_tree(root, install): load the game's offline harness, hand it to install(harness) before running it (the
@@ -68,11 +68,12 @@ WIDTH = 30000
 def load(name):
     adapter = _adapter(name)
     starts = [_adapter(k).ID_START for k in NAMES]
-    if any(type(n) is not int or n < 10**4 or n + WIDTH > 10**5 for n in starts):
-        raise ValueError("Proof adapters need five-digit Discord ID ranges")
+    # The driver uses 999999 as an unrelated message in a bulk deletion.
+    if any(type(n) is not int or n < 10**4 or n + WIDTH > 999999 for n in starts):
+        raise ValueError("Proof adapters need Discord IDs between 10000 and 999998")
     starts.sort()
     if any(b - a < WIDTH for a, b in zip(starts, starts[1:])):
-        raise ValueError("Proof adapters need disjoint five-digit Discord ID ranges")
+        raise ValueError("Proof adapters need disjoint Discord ID ranges")
     return adapter
 
 

@@ -1,0 +1,192 @@
+"""Offline registration, stored facts and balance checks for invented symbol dice."""
+import json
+import re
+from functools import partial
+from pathlib import Path
+
+if __package__:
+    from . import games, inventory as scan, journal_adapter as adapter, journal_facts as journal
+else:
+    import games
+    import inventory as scan
+    import journal_adapter as adapter
+    import journal_facts as journal
+
+
+NAME, LABEL, CASE_PREFIX = "eote", "Edge of the Empire", "eote_"
+ID_START = 100000
+PACK = games.GAMES[NAME]
+UI = (PACK.discord + ".", "engine.discord.")
+PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
+HANDLES = {"sheet": "sheet", "roll": "roll", "number": "roll"}
+ACTIONS = True
+FOUR_WAYS = False
+QUESTIONS = ("sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
+             "roll/start_test//pool/False/channel")
+links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
+actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
+randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
+shift = partial(adapter.shift, sections_with_ids=("eote_skills",))
+header = adapter.header
+cases = partial(adapter.cases, CASE_PREFIX)
+absent = partial(adapter.absent, adapter.TABLES)
+
+
+class Hooks:
+    @staticmethod
+    def populate(r):
+        r.CONTENT = r.folder / "eote-content.json"
+        r.fixture = (r.source / "tests/eote_fixture.json").read_text(encoding="utf-8")
+        r.CONTENT.write_text(r.fixture, encoding="utf-8")
+
+    @staticmethod
+    def load(r):
+        r.seed = lambda db: {}
+
+
+def open_tree(root, install):
+    return adapter.open_table(NAME, Hooks, install)
+
+
+def suggestion(ids, option, choice):
+    value = ids.get("sheet", choice.value) if option == "sheet" else choice.value
+    return dict(label=ids.text(choice.name), value=value)
+
+
+def prepare(g, instructions):
+    # Only the selected offline installation may import the game's loader.
+    from engine.config import settings
+    from eotebot.content import load_content
+    for op, in instructions:
+        data = json.loads(g.r.fixture)
+        if op == "broken":
+            data["skills"][2]["characteristic"] = "missing"
+            g.r.CONTENT.write_text(json.dumps(data), encoding="utf-8")
+            try:
+                load_content(g.db, settings, None)
+            except SystemExit as exc:
+                if "skills[2].characteristic" not in str(exc):
+                    raise
+            else:
+                raise AssertionError("Invalid skill was accepted")
+            finally:
+                g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
+        elif op in ("rename", "restore"):
+            if op == "rename":
+                die = next(row for row in data["dice"] if row["key"] == "mint")
+                die["label"] = "Sprig"
+                die["faces"][0] = {"failure": 2}
+            g.r.CONTENT.write_text(json.dumps(data) if op == "rename" else g.r.fixture, encoding="utf-8")
+            load_content(g.db, settings, None)
+        else:
+            raise ValueError(op)
+
+
+SCHEMA = journal.SCHEMA | {
+    "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
+                    "strain_threshold strain soak_extra ranged melee notes"),
+    "eote_scores": ("score", "character_id code score"),
+    "eote_skills": ("skill", "skill_id character_id code rank career_skill"),
+}
+LINKS = journal.LINKS | {"skill_id": "skill"}
+KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
+         ("question_records", "question_id", "question"),
+         ("eote_skills", "skill_id", "skill"))
+
+
+class Handles(journal.Handles):
+    ROW_GROUPS = {"eote_skills": "skill"}
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question"}
+
+    def text(self, value):
+        if isinstance(value, str):
+            def label(match):
+                for _, _, group in KNOWN:
+                    if handle := self.numbers.get(group, {}).get(int(match[2])):
+                        return f"{match[1]}⟨{handle}⟩"
+                return match[0]
+            return re.sub(r"(#|roll:|number:|sheet:)(\d{4,})", label, value)
+        return super().text(value)
+
+    def nested(self, obj, key="", table=""):
+        if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
+            obj = dict(obj, row=self.get("skill", obj["row"]))
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test)::\S+", obj):
+            return "⟨confirmation⟩"
+        return super().nested(obj, key, table)
+
+
+class Reader(journal.Reader):
+    KNOWN = KNOWN
+
+    def __init__(self, db, r, game, layout):
+        super().__init__(db, r, game, layout, Handles(), LINKS, SCHEMA)
+
+
+class facts:
+    readonly = staticmethod(journal.readonly)
+    schema = staticmethod(lambda db: journal.schema(db, SCHEMA))
+    describe = staticmethod(partial(journal.describe, folders=("eotebot/schema", "engine/schema")))
+    Reader = Reader
+
+
+def check_reference(row, counts):
+    """No retired facts."""
+
+
+class Inventory(scan.Inventory):
+    FOLDERS = (PACK.app, PACK.rules, "engine")
+    UI_PATHS = (PACK.app + "/", "engine/discord/")
+    FORM_MODULES = UI
+    SQL_WRITERS = scan.JOURNAL_WRITERS
+    CALLS = ("event",)
+
+    def game_finish(self):
+        # This writer translates the parser exception into a field-specific refusal.
+        _, location = self.classes["engine.table.changes", "InvalidEdit"]
+        self.add("refusal", "changes.InvalidEdit", location)
+        # GameBot inherits indirectly from Bot. A cold restart calls its ready listener.
+        self.add("listener", "engine.discord.bot.on_ready", "engine/discord/bot.py")
+
+    def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
+        if fn == "event" and target.endswith(".journal.event"):
+            for kind in scan.literals(n.args[0]):
+                self.add("event", "history." + kind, loc)
+
+
+def inventory(root, tree, r):
+    inv = adapter.build_inventory(root, tree, r, Inventory, facts)
+    inv.finish()
+    for name in QUESTIONS:
+        inv.add("question", name, "tools/proof/game_eote.py")
+        inv.items["question"][name]["uses"] = 1
+    return inv
+
+
+class Balances(journal.Balances):
+    groups = ("sheet/", "score/")
+
+    def __init__(self, seed, report=None):
+        super().__init__(seed, report)
+        path = Path(__file__).resolve().parents[2] / "tests/eote_fixture.json"
+        stats = json.loads(path.read_text(encoding="utf-8"))["characteristics"]
+        self.scores = {s["label"]: s["key"] for s in stats}
+        self.base = next(s["key"] for s in stats if s["soak"])
+
+    def page(self, handle, text):
+        row = self.state[f'sheet/["{handle}"]']
+        for label, code in self.scores.items():
+            if match := re.search(rf"^{re.escape(label)} · (\d+)$", text, re.M):
+                self.count[code] += 1
+                if self.state[f'score/["{handle}","{code}"]']["score"] != int(match[1]):
+                    raise ValueError(f"{label} disagrees with sheet")
+        for label, key in (("Wounds", "wounds"), ("Strain", "strain"), ("Wound threshold", "wound_threshold"),
+                           ("Strain threshold", "strain_threshold"), ("Extra soak", "soak_extra"),
+                           ("Ranged defence", "ranged"), ("Melee defence", "melee")):
+            if match := re.search(rf"^{label} · (\d+)$", text, re.M):
+                self.match(key, int(match[1]), row[journal.field_name(key, "eote_sheets")])
+        if match := re.search(r"^Soak · .* = (\d+)$", text, re.M):
+            self.count["soak"] += 1
+            base = self.state[f'score/["{handle}","{self.base}"]']["score"]
+            if int(match[1]) != base + row["soakExtra"]:
+                raise ValueError("Soak disagrees with sheet")

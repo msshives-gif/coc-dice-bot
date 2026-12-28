@@ -39,7 +39,8 @@ def _problems(cmd, path, out, tree=None):
 
 
 GUIDES = {"coc": ("README.md", "docs/GUIDE.md", "docs/PLAYER_GUIDE.md", "docs/KEEPER_GUIDE.md"),
-          "im": ("docs/im-setup.md",), "mosh": ("docs/mothership-setup.md",)}
+          "im": ("docs/im-setup.md",), "mosh": ("docs/mothership-setup.md",),
+          "eote": ("docs/eote-setup.md",)}
 ROUTE = re.compile(r"(?<![a-zA-Z0-9_./}])/(?P<name>[a-zA-Z][a-zA-Z0-9_-]*)")
 OPTION = re.compile(r"(?<![\w{<:：])([a-zA-Z][a-zA-Z0-9_-]*)[:：]")
 

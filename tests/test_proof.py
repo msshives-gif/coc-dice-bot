@@ -97,8 +97,8 @@ async def _restart_proof(folder, operation):
         data = root / key
         data.mkdir()
         lines.extend([f"{key.upper()}_DB_PATH={data / 'proof.db'}", f"{key.upper()}_SHEETS_DIR={data / 'sheets'}"])
-    for key in ("im", "mosh"):
-        lines.append(f"{key.upper()}_CONTENT_FILE={Path('tests', key + '_fixture.json').resolve()}")
+        if f"{key}-content.json" in GAMES[key].data_files:
+            lines.append(f"{key.upper()}_CONTENT_FILE={Path('tests', key + '_fixture.json').resolve()}")
     neighbour = root / "coc" / "neighbour"
     neighbour.write_bytes(b"not a database")
     path.write_text("\n".join(lines), encoding="utf8")
@@ -141,7 +141,8 @@ class ProofTests(unittest.TestCase):
 
     def test_offline_proof_can_restart_all_games(self):
         code = "import sys, asyncio\n" + inspect.getsource(_restart_proof) + "\nasyncio.run(_restart_proof(*sys.argv[1:]))"
-        env = {k: v for k, v in early.environ().items() if not k.startswith(("COC_", "IM_", "MOSH_", "DISCORD_"))}
+        prefixes = tuple(key.upper() + "_" for key in GAMES) + ("DISCORD_",)
+        env = {k: v for k, v in early.environ().items() if not k.startswith(prefixes)}
         for operation in ("connect", "login"):
             with self.subTest(operation=operation):
                 args = [sys.executable, "-I", "-B", "-c", code, str(early.folder()), operation]

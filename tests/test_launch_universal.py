@@ -23,7 +23,7 @@ def test_game_markers():
     from tools.packages import GAMES
 
     markers = {key: item.marker for key, item in GAMES.items()}
-    assert (markers["coc"], markers["im"], markers["mosh"]) == ("%", "^", "~")
+    assert (markers["coc"], markers["im"], markers["mosh"], markers["eote"]) == ("%", "^", "~", "=")
     assert len(set(markers.values())) == len(markers)
     assert all(map(valid_marker, markers.values()))
     assert not any(map(valid_marker, ("", "ab", "!", ":", "x", "1", " ", "€", "§", "★")))
@@ -271,9 +271,10 @@ async def _fatal(client, game, root):
 
 async def _failed_games(first, second, root):
     from engine import bootstrap, config, launch
-    from engine.discord import controls, universal
+    from engine.discord import command_sets, controls, universal
     from engine.discord.universal import UniversalBot
     from engine.storage import migrate
+    from eotebot.game import GAME as fourth
     from moshbot.game import GAME as third
     from tools.packages import GAMES
 
@@ -282,6 +283,9 @@ async def _failed_games(first, second, root):
     third = replace(third, data_dir=str(root / "third"), db_default=str(root / "third/table.db"))
     (root / "third").mkdir()
     (root / "third/mosh-content.json").write_bytes(Path("tests/mosh_fixture.json").read_bytes())
+    fourth = replace(fourth, data_dir=str(root / "fourth"), db_default=str(root / "fourth/table.db"))
+    (root / "fourth").mkdir()
+    (root / "fourth/eote-content.json").write_bytes(Path("tests/eote_fixture.json").read_bytes())
     with closing(sqlite3.connect(root / "old.backup")) as db, db:
         db.execute("CREATE TABLE schema_migrations(version, name)")
         db.execute("INSERT INTO schema_migrations VALUES(1, '001_core_schema.sql')")
@@ -305,15 +309,22 @@ async def _failed_games(first, second, root):
     client.store.initialize()
     _enable(client, "mosh", "im")
     with closing(sqlite3.connect(client.store.path)) as db, db:
+        db.execute("INSERT INTO server_games VALUES ('91', 'eote', 'owner', 'then')")
         db.execute("INSERT INTO legacy VALUES ('432', 'im', 'unavailable', 'then')")
-    enabled = {g.key: lambda g=g: g for g in (bad, missing, partial, cogs, first, second, third)}
+    enabled = {g.key: lambda g=g: g for g in (bad, missing, partial, cogs, first, second, third, fourth)}
     with TestCase().assertLogs("engine.discord.universal", "ERROR") as errors:
         passed = client.prepare(enabled, bot_settings=root / "installation", inventory=inventory)
-        assert passed == ("partial", "cogs", "coc", "im", "mosh"), client.failed
+        assert passed == ("partial", "cogs", "coc", "im", "mosh", "eote"), client.failed
         await _fatal(client, third, root)
         with patch.object(bootstrap, "migrate", fail_batch):
             client.open_games()
-    assert tuple(client.started) == ("mosh",), client.failed
+    assert tuple(client.started) == ("mosh", "eote"), client.failed
+    with launch.using(fourth):
+        address = controls.stamped("screen:jhelp:s")
+    assert address.startswith("=")
+    assert await _press(client, address, fourth, guild=91) == fourth.title
+    with TestCase().assertRaises(command_sets.MergeNeeded):
+        client.projection(["eote", "mosh"])
     assert len(errors.records) == 6
     assert client.is_started("mosh") and not client.is_started("cogs")
     with launch.using(cogs):

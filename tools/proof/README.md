@@ -430,9 +430,9 @@ was recorded with.
 
 Each scenario draws its interactions and messages from one sequence. The
 adapter's `ID_START` gives Call of Cthulhu 10000–39999, Imperium Maledictum
-40000–69999 and Mothership 70000–99999. The loader rejects overlapping
-ranges. The first game's compound adjustment keeps its separate eight-digit
-sequence for the extra command and its posts.
+40000–69999, Mothership 70000–99999 and Edge of the Empire 100000–129999.
+The loader rejects overlapping ranges. The first game's compound adjustment
+keeps its separate eight-digit sequence for the extra command and its posts.
 
 Use the same ranges for recording, playback and renumbering. A confirmation
 can store its interaction ID as the answer, and an Imperium patron can store

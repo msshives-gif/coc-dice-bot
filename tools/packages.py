@@ -61,6 +61,11 @@ GAMES = {
                      "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",),
                      ("mosh.sqlite3", "mosh-content.json"), (), "~",
                      ("warden", "contractor", "mothership")),
+    "eote": Packages("eotebot", "apps.eote_bot", "apps.eote_bot.main", "eotebot.game",
+                     "eote-data", "eote.settings", "game_eote", ("eotebot.content:content_path",),
+                     ("eote.sqlite3", "eote-content.json"), (), "=",
+                     ("eote", "destiny", "obligation", "triumph", "despair", "proficiency",
+                      "setback", "strain", "soak")),
 }
 DEFAULT = "coc"
 FIRST = GAMES[DEFAULT]

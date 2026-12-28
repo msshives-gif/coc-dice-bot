@@ -343,10 +343,10 @@ def test_content_rejects_duplicate_member_before_validation(key, tmp_path):
         assert "private label" not in str(error.value)
 
 
-@pytest.mark.parametrize("key", GAMES)
-def test_bootstrap_refuses_foreign_database(key, tmp_path, monkeypatch):
+@pytest.mark.parametrize("key, other", [(a, b) for a in GAMES for b in GAMES if a != b])
+def test_bootstrap_refuses_foreign_database(key, other, tmp_path, monkeypatch):
     game = import_module(GAMES[key].description).GAME
-    foreign = next(import_module(p.description).GAME for k, p in GAMES.items() if k != key)
+    foreign = import_module(GAMES[other].description).GAME
     db = tmp_path / "book.db"
     with closing(connect(db)) as conn, conn:
         runner._ensure_table(conn)

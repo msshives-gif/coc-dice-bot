@@ -1,0 +1,63 @@
+{
+  "dice": [
+    {"key": "mint", "role": "boost", "label": "Mint", "sides": 6, "faces": [{"advantage": 1}, {"success": 1}, {}, {"advantage": 2}, {"success": 1}, {"success": 1, "advantage": 1}]},
+    {"key": "sun", "role": "proficiency", "label": "Sun", "sides": 12, "faces": [{"triumph": 1}, {"success": 1}, {}, {"advantage": 1}, {"success": 2}, {"success": 1, "advantage": 1}, {"advantage": 2}, {"advantage": 1}, {"success": 1}, {"advantage": 1}, {"success": 1}, {"advantage": 1}]},
+    {"key": "reed", "role": "ability", "label": "Reed", "sides": 8, "faces": [{"success": 1}, {"advantage": 1}, {}, {"success": 1, "advantage": 1}, {"success": 1}, {"advantage": 2}, {"advantage": 1}, {"success": 1}]},
+    {"key": "soot", "role": "setback", "label": "Soot", "sides": 6, "faces": [{"threat": 1}, {"failure": 1}, {}, {"threat": 2}, {"failure": 1}, {"failure": 1, "threat": 1}]},
+    {"key": "moon", "role": "challenge", "label": "Moon", "sides": 12, "faces": [{"despair": 1}, {"failure": 1}, {}, {"threat": 1}, {"failure": 2}, {"failure": 1, "threat": 1}, {"threat": 2}, {"threat": 1}, {"failure": 1}, {"threat": 1}, {"failure": 1}, {"threat": 1}]},
+    {"key": "stone", "role": "difficulty", "label": "Stone", "sides": 8, "faces": [{"failure": 1}, {"threat": 1}, {}, {"failure": 1, "threat": 1}, {"failure": 1}, {"threat": 2}, {"threat": 1}, {"failure": 1}]},
+    {"key": "tide", "role": "force", "label": "Tide", "sides": 12, "faces": [{"light": 1}, {"dark": 2}, {"dark": 1}, {"light": 2}, {"dark": 1}, {"light": 1}, {"dark": 2}, {"light": 1}, {"dark": 1}, {"light": 2}, {"light": 1}, {"dark": 1}]}
+  ],
+  "characteristics": [
+    {"key": "root", "label": "Root", "soak": true},
+    {"key": "drift", "label": "Drift", "soak": false},
+    {"key": "glimmer", "label": "Glimmer", "soak": false},
+    {"key": "echo", "label": "Echo", "soak": false},
+    {"key": "mist", "label": "Mist", "soak": false},
+    {"key": "bloom", "label": "Bloom", "soak": false}
+  ],
+  "skills": [
+    {"key": "kite_mending", "label": "Kite Mending", "characteristic": "root", "type": "Craft"},
+    {"key": "star_sewing", "label": "Star Sewing", "characteristic": "drift", "type": "Travel"},
+    {"key": "wind_riding", "label": "Wind Riding", "characteristic": "glimmer", "type": "Play"},
+    {"key": "cloud_painting", "label": "Cloud Painting", "characteristic": "echo", "type": "Craft"},
+    {"key": "dew_tasting", "label": "Dew Tasting", "characteristic": "mist", "type": "Travel"},
+    {"key": "frost_calling", "label": "Frost Calling", "characteristic": "bloom", "type": "Play"},
+    {"key": "river_tuning", "label": "River Tuning", "characteristic": "root", "type": "Craft"},
+    {"key": "hill_folding", "label": "Hill Folding", "characteristic": "drift", "type": "Travel"},
+    {"key": "ice_weaving", "label": "Ice Weaving", "characteristic": "glimmer", "type": "Play"},
+    {"key": "pearl_sorting", "label": "Pearl Sorting", "characteristic": "echo", "type": "Craft"},
+    {"key": "marsh_mapping", "label": "Marsh Mapping", "characteristic": "mist", "type": "Travel"},
+    {"key": "pebble_polishing", "label": "Pebble Polishing", "characteristic": "bloom", "type": "Play"},
+    {"key": "root_binding", "label": "Root Binding", "characteristic": "root", "type": "Craft"},
+    {"key": "lake_singing", "label": "Lake Singing", "characteristic": "drift", "type": "Travel"},
+    {"key": "moth_dancing", "label": "Moth Dancing", "characteristic": "glimmer", "type": "Play"},
+    {"key": "light_bending", "label": "Light Bending", "characteristic": "echo", "type": "Craft"},
+    {"key": "crane_whispering", "label": "Crane Whispering", "characteristic": "mist", "type": "Travel"},
+    {"key": "tide_reading", "label": "Tide Reading", "characteristic": "bloom", "type": "Play"},
+    {"key": "rain_chasing", "label": "Rain Chasing", "characteristic": "root", "type": "Craft"},
+    {"key": "coral_growing", "label": "Coral Growing", "characteristic": "drift", "type": "Travel"},
+    {"key": "sky_stitching", "label": "Sky Stitching", "characteristic": "glimmer", "type": "Play"},
+    {"key": "song_storing", "label": "Song Storing", "characteristic": "echo", "type": "Craft"},
+    {"key": "thread_spinning", "label": "Thread Spinning", "characteristic": "mist", "type": "Travel"},
+    {"key": "tree_listening", "label": "Tree Listening", "characteristic": "bloom", "type": "Play"},
+    {"key": "pond_walking", "label": "Pond Walking", "characteristic": "root", "type": "Craft"},
+    {"key": "bell_forging", "label": "Bell Forging", "characteristic": "drift", "type": "Travel"},
+    {"key": "candle_dipping", "label": "Candle Dipping", "characteristic": "glimmer", "type": "Play"},
+    {"key": "dream_keeping", "label": "Dream Keeping", "characteristic": "echo", "type": "Craft"},
+    {"key": "feather_writing", "label": "Feather Writing", "characteristic": "mist", "type": "Travel"},
+    {"key": "petal_racing", "label": "Petal Racing", "characteristic": "bloom", "type": "Play"},
+    {"key": "pollen_trading", "label": "Pollen Trading", "characteristic": "root", "type": "Craft"},
+    {"key": "night_watching", "label": "Night Watching", "characteristic": "drift", "type": "Travel"},
+    {"key": "spark_tending", "label": "Spark Tending", "characteristic": "glimmer", "type": "Play"}
+  ],
+  "difficulties": [
+    {"key": "wave", "label": "Wave", "count": 2, "impossible": false},
+    {"key": "squall", "label": "Squall", "count": 4, "impossible": false},
+    {"key": "still", "label": "Still", "count": 0, "impossible": false},
+    {"key": "eclipse", "label": "Eclipse", "count": 5, "impossible": true},
+    {"key": "ripple", "label": "Ripple", "count": 1, "impossible": false},
+    {"key": "tempest", "label": "Tempest", "count": 5, "impossible": false},
+    {"key": "surge", "label": "Surge", "count": 3, "impossible": false}
+  ]
+}

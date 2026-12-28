@@ -125,6 +125,10 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   `engine/table/contracts.py::indexed_screen` for standard
   page restoration and `engine/table/contracts.py::revise` after sheet writes.
   Opt into `pick_screens` for a section picker. Give help both the operation and callback.
+  Help can be checked before content loads. Use a callable for `Page.params` when a page
+  needs installed labels. For review before Finish, give `Creation.need` the same terms
+  that the Finish writer checks under lock. Use a section form with stable row IDs for
+  repeated values. A modal holds at most five inputs.
   Register history with `engine/discord/rolls.py::register_history`.
 - **Roll visibility.** Choose `public` for an open test, `private` for its roller,
   `concealed` for a campaign secret that current GMs can see, or `sealed` for
@@ -215,6 +219,8 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
   come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason
   (as `imbot/game.py` does; [docs/code/writes.md](code/writes.md)).
+  An override applies before the engine chooses between private and named refusals.
+  Keep `not_yours` shared. For a game-specific denial, return its key at the decision.
   Use `engine/table/outcomes.py::refuse` for a catalogue refusal. Start the receipt with
   `engine/table/outcomes.py::direct_message` and keep the game's event descriptions in its writer.
   The same module supplies `sheet_done`, `finish_refusal` and `sheet_deleted`. Supply your own
@@ -228,9 +234,26 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   `engine/table/records.py::option_values` to reject unknown inputs and invalid switches and fill
   defaults. Check each remaining option with its `accepts` and `conflict` methods in the order the
   game's refusals should appear. Keep subject eligibility and costs in the game.
+  Cap subject autocomplete at 25 in the game callback after filtering. The shared
+  `roll_options.suggestions` returns the entire list. For a typed pool, handle the
+  text option before applying the one-sheet default. Pass the label and options to
+  `engine/discord/rolls.py::start` without a character or number. A subject can have
+  `value=None`. The numbered input on a contest form is a separate path.
+- **Symbol dice.** Use `engine/rolling/pool.py::Build` for the trace. The game sets
+  the order, excess policies and combination rules. Bind the rules to every kind with
+  `Rules(kinds, steps)` before calling `combine`. Each `throw` draws only the new slots.
+  Use `keep`, `set_aside`, `reroll` or `extra` with drawn IDs, then throw again for
+  any new slots. Save the complete dice history, including retired dice.
+  Throw through `call.dice`, save the
+  reading with its kinds and labels in the test version, and call `check_draws` on
+  the restored reading and that version's throws. History needs no installed faces.
 - **Add one entry in `tools/packages.py`** to `GAMES`. Give the key, top-level rules package,
   dotted Discord package under `apps`, launcher module, module exporting `GAME`, data folder,
   settings filename and proof adapter module under `tools/proof/`. Match the paths in `GAME`.
+  Supply `content_paths` (readers taking settings), `data_files` (reserved names under
+  the data directory) and `external_paths` (additional path settings). Choose a permanent,
+  unique marker accepted by `engine/storage/generation.py::valid_marker`. Freeze it
+  in `tests/test_launch_universal.py::test_game_markers`.
   Supply a nonempty `words` tuple of game terms that must stay out of engine names and strings.
   This list belongs to the tools. The engine reads the request's game through `engine/launch.py::current`.
   The import, writer, patch, unanswered-control, documentation and cold-import checks follow
@@ -245,15 +268,24 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   - Add the game's rows to the table of moments in [CONTRIBUTING.md](../CONTRIBUTING.md).
     `tests/test_layers.py` checks that it names every Discord Python file, including initializers.
   - Supply the game's own tests and, where needed, invented content. Pytest offers the first
-    game in `tests/__init__.py`. Run other games' database and screen tests in fresh processes
+    game in `tests/__init__.py`. The foreign-database check in `tests/test_game_startup.py`
+    covers every ordered pair of registered games.
+    Run other games' database and screen tests in fresh processes
     as in `tests/test_im.py::test_installations`. For a cross-version press supply
     `tests/<key>_screens.py` with the `mixed TREE FOLDER make|press` interface of `tests/im_screens.py`.
   - Write the adapter, offline harness, facts, inventory, balances and cases with a distinct
     `CASE_PREFIX` ([Game adapters](../tools/proof/README.md#game-adapters)). Inventory and Discord
     upload limits use the adapter's offline registration. Add the entry and adapter together
     because recording cases for any game loads every adapter to match case prefixes to games.
-  - Document setup and limits in the game's own guide. Only add to `tools/owners.py` if new
+    Check coverage for parser exceptions translated into refusals and listeners on indirect
+    bot subclasses. The inventory can miss both. Declare any missing sites in the adapter.
+  - Document setup and limits in the game's own guide and add its path to `GUIDES`
+    in `tests/test_command_limits.py`. Only add to `tools/owners.py` if new
     tables need designated writers. The scanner cannot infer those decisions.
+  - Check an offline installation with two games enabled on different servers. Running
+    `python -m apps.universal.main` only checks configuration. Exercise `UniversalBot.open_games`,
+    command projection and a stamped press as in `tests/test_launch_universal.py`.
+    Overlapping commands on the same server need a merge before both can be projected.
 - **Reuse.** Follow the second game's interfaces. Move shared mechanics into the
   engine and keep game decisions in their own packages. Import nothing across games.
   A follow-up through an ordinary offer can append a thrown reading on that same
@@ -325,6 +357,13 @@ one screen, end to end, offline before a connected test. Each later slice takes 
    (`tools/proof/record_all.py --game <key>`, [record_all.md](../tools/proof/record_all.md)). Push
    and deploy as the Pushing bullet in [AGENTS.md](../AGENTS.md) says
    ([docs/code/release.md](code/release.md)).
+
+**Recording ranges.** The full driver chooses its own part size. For smaller ranges,
+pass `--skip` and `--limit` to `tape.py` or `play.py`. Join consecutive recordings with
+`tools/proof/join.py`, then check completeness with
+`tools/proof/record_all.py . --check <tape> --game <key>`. Completeness only checks coverage
+of scenarios. Also run the inventory, coverage, balances and renumber checks when making
+a reference. Declare event names the inventory cannot see through indirect calls.
 
 **The first recording.** Playback and renumbering need an existing tape. Before the first slice
 lands, record a candidate with `tools/proof/record_all.py . <new folder> --game <key>`, which plays
