@@ -13,6 +13,12 @@ An adapter module supplies
   offline_bot(uri), connect, epoch, instant, encode, roots, sqlite3, i18n, neutral, preferences, announcer,
   game_dice, SeqRandom, Missing, Attachment, play (GUILD, choice, it), dead_buttons (with _TASKS), timed_db and
   formatter, restart_case.
+  For mixed playback the install callback injects host and key before module execution.
+  Share its clock and client, seed the configured file, expose strftime and formatter for the
+  connection watch, and route room and partial-message lookups through the current scenario.
+  Expose any client_registries to clear when the shared client is replaced. Journal harnesses
+  also expose check_tables and number_ranges. Registration is the client's
+  detached command set. A restart requests a new installation client at the round barrier.
 * registration(): the command tree, built offline. header(r): the game's own header fields (a field that differs
   stops playback before the first case).
 * cases(r, exclusions): (name, description, script, args, standard, zh) tuples. spec(name, standard, zh): a

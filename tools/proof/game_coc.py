@@ -83,6 +83,17 @@ def open_tree(root, install):
     r.conscious = importlib.import_module("cocbot.pulp.conscious")
     r.help = importlib.import_module("cocbot.campaigns.self_help")
     r.therapy = importlib.import_module("cocbot.pulp.psychoanalysis")
+    if getattr(r, "host", None):
+        # The next round reuses the file path, player IDs and event numbers.
+        # These screen preferences live only until a process restart.
+        points = r.bot_module("point_forms")
+        r.client_registries = [points._MODE, points._SHOW_ALL]
+        for stem, name in (("combat_views", "damage_posts"), ("wound_followups", "wound_posts"),
+                           ("roll_views", "public_rolls"), ("sanity_day_views", "int_posts")):
+            module = r.bot_module(stem)
+            registry = getattr(module, r.bot_attribute(module, name), None)
+            if registry is not None:
+                r.client_registries.append(registry)
     return r
 
 
@@ -104,8 +115,9 @@ async def registration():
 
 
 def header(r):
+    folder = r.host.paths[NAME].parent / "sheets" if getattr(r, "host", None) else r.source / "data/sheets"
     sheets = sorted(name for name in r.sheet_pdf.SHEET_FILES.values()
-                    if (r.source / "data/sheets" / name).is_file())
+                    if (folder / name).is_file())
     return dict(blank_sheets=sheets)
 
 
@@ -155,6 +167,8 @@ async def restart(g):
         # determines whether ready runs alone or with a press.
         with patch.object(g, "act", interrupted):
             await g.restart()
+    elif getattr(r, "host", None):
+        await r.host.restart(g)
     else:
         previous = g.bot
         g.bot = await r.offline_bot(previous.db_path)
@@ -380,6 +394,8 @@ class Mixin:
 
         def channel(cid):
             async def send(*args, **kw):
+                if getattr(self.r, "host", None):
+                    self.r.host.sending()
                 return self.r.Message(self, channel=cid).record("channel", args, kw)
             target = self.channels.get(cid, SimpleNamespace(id=cid))
             async def history(**kwargs):
@@ -392,8 +408,11 @@ class Mixin:
             target.history = history
             target.permissions_for = lambda member: SimpleNamespace(read_message_history=True)
             return target
-        self.bot.get_channel = channel
-        self.bot.get_partial_messageable = self._partial_channel
+        if getattr(self.r, "host", None):
+            self.room = channel
+        else:
+            self.bot.get_channel = channel
+            self.bot.get_partial_messageable = self._partial_channel
 
     def talent(self, key):
         self.setup.append(["talent", key])
@@ -421,7 +440,8 @@ class Mixin:
         panels = importlib.import_module("apps.discord_bot.posts.panels")
         recovery = importlib.import_module("apps.discord_bot.recovery.question_recovery")
         cid = self.cid
-        ctx = panels.Ctx(self.bot.db_path, it.user.id, it.guild_id, self.lang, self.ch)
+        path = self.r.host.path(self) if getattr(self.r, "host", None) else self.bot.db_path
+        ctx = panels.Ctx(path, it.user.id, it.guild_id, self.lang, self.ch)
         data = dict(guild=it.guild_id)
         render = self.r.i18n.render
         if kind.startswith("sheet."):
@@ -482,7 +502,8 @@ class Mixin:
         """A press is a component interaction and a form a modal submission, as Discord delivers them: the shared
         screens answer a press on a private screen in place of that screen only then (replies.on_private_screen)."""
         import discord
-        self.bot.get_partial_messageable = self._partial_channel
+        if not getattr(self.r, "host", None):
+            self.bot.get_partial_messageable = self._partial_channel
         i.type = discord.InteractionType.modal_submit if mode == "submit" else discord.InteractionType.component
 
     def compound(self, command_name, kw, action):
@@ -495,7 +516,10 @@ class Mixin:
         ids, original = self.ids, i.id
         self.ids, i.id = compound_ids(original)
         try:
-            await cmd.callback(*bound, i, **options)
+            if host := getattr(r, "host", None):
+                await host.slash(self, i, cmd, options)
+            else:
+                await cmd.callback(*bound, i, **options)
         finally:
             self.ids = ids
         if self.recording:
@@ -504,6 +528,8 @@ class Mixin:
         self.identify(button, "pressed")
         click = r.play.it(i.user.id, self.ch, original, post)
         click.response, click.followup = r.Response(self, click), r.Followup(self)
+        if host:
+            return await host.control(self, click, self.action["confirm"], view, button, {}, ())
         if await view.interaction_check(click):
             await r.as_discord(button.callback, click)
 

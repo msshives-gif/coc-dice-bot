@@ -53,15 +53,18 @@ _LINES = {
 }
 
 
-async def reply(it, reason="unrouted", title=None, *, _retry=True, **fields):
+async def reply(it, reason="unrouted", title=None, *, text=None, view=None, _retry=True, **fields):
     try:
         if it.type is discord.InteractionType.autocomplete:
             send, content, options = it.response.autocomplete, [], {}
         else:
             chinese = str(getattr(it, "locale", "")).startswith("zh")
-            content = _LINES[reason][int(chinese)].format(title=title or ("此游戏" if chinese else "This game"), **fields)
+            content = text or _LINES[reason][int(chinese)].format(
+                title=title or ("此游戏" if chinese else "This game"), **fields)
             send = it.followup.send if it.response.is_done() else it.response.send_message
             options = dict(ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            if view is not None:
+                options["view"] = view
         await send(content, **options)
     except (Exception, SystemExit) as exc:
         if tasks.critical(it, exc):

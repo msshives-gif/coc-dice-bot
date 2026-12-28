@@ -356,8 +356,11 @@ async def _failed_games(first, second, root):
     empty = client.projection([])
     assert not (empty.roots or empty.owners or empty.included or empty.left_out or empty.payload)
     await _unavailable(client, second)
-    assert second.title + " is off on this bot: its start-up failed" in await _press(
+    assert "Commands here are being updated" in await _press(
         client, None, None, 2, name="patron")
+    with patch.dict(client.known_roots, im=[{"name": "patron"}]):
+        assert second.title + " is off on this bot: its start-up failed" in await _press(
+            client, None, None, 2, name="patron")
     await _press(client, None, None, 4, name="patron")
     assert "Mothership" in await _press(client, None, third, 2, name="help")
     await client.close()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import sqlite3
 import traceback
@@ -12,7 +13,7 @@ from typing import Protocol
 import discord
 
 from engine import config, launch
-from engine.discord import bot, command_sets, controls, game_free, response_watch, routing
+from engine.discord import bot, bot_admin, command_sets, controls, game_free, publication, response_watch, routing
 from engine.game import Game, TargetError
 from engine.storage import connection, migrate
 from engine.storage.bot_store import BotStore
@@ -26,6 +27,22 @@ _attempted = False
 def _reset_attempt():
     global _attempted
     _attempted = False
+
+
+def _transport_log(record):
+    """discord.py logs URLs, webhook tokens and request bodies, even on retries."""
+    if launch._universal:
+        # HTTP and webhook warnings both put the numeric delay last. Never
+        # interpolate the original message, which can include an ID or URL.
+        fmt, args = str(record.msg), record.args
+        record.msg = "Discord HTTP transport event."
+        if (record.levelno == logging.WARNING and "rate limit" in fmt.lower() and "%.2f" in fmt
+                and isinstance(args, tuple) and len(args) == fmt.count("%s") + 1
+                and type(args[-1]) in (int, float)):
+            record.msg = f"Discord HTTP rate limit (429) for {args[-1]:.2f} seconds."
+        record.args = ()
+        record.exc_info = record.exc_text = record.stack_info = None
+    return True
 
 
 class Installation(Protocol):
@@ -134,11 +151,19 @@ class UniversalBot(bot.DiscordBot):
 
     def __init__(self, *, store: Path | None = None):
         super().__init__()
+        for name in ("discord.http", "discord.webhook.async_", "discord.webhook.sync"):
+            logging.getLogger(name).addFilter(_transport_log)
+        # Long per-guild waits belong in the publication queue.
+        self.http.max_ratelimit_timeout = 30.0
         self.store = BotStore(store) if store is not None else None
         self.markers: dict[str, str] = {}
         self.server_games: dict[str, frozenset[str]] = {}
         self.channel_games: dict[str, str] = {}
         self.server_default: dict[str, str] = {}
+        self.published = {}
+        self.known_roots = {}
+        self.previews = {}
+        self.publisher = publication.Publisher(self)
         self.titles: dict[str, str] = {}
         self.database_paths: dict[str, str] = {}
         self.started: dict[str, Game] = {}
@@ -161,6 +186,9 @@ class UniversalBot(bot.DiscordBot):
             return super().dispatch(event_name, *args, **kwargs)
         it = args[0]
         try:
+            if bot_admin.is_button(it):
+                response_watch.watch_response(it)
+                return bot_admin.schedule(it)
             selected = routing.control(self, it)
             if not isinstance(selected, routing.Refusal):
                 it.extras["routed_game"] = selected.key
@@ -200,7 +228,7 @@ class UniversalBot(bot.DiscordBot):
         # A command name or digit sequence can coincide with a setting. Keep
         # only this typed diagnostic separate from the paths and ledger below.
         public = ""
-        if isinstance(exc, command_sets.CommandTooLarge):
+        if isinstance(exc, (command_sets.CommandTooLarge, command_sets.ReservedName)):
             public, reason = reason, ""
         if path is not None:
             # A parser exception during bootstrap may carry no file name.
@@ -263,6 +291,7 @@ class UniversalBot(bot.DiscordBot):
         except SystemExit as exc:
             launch.raise_if_fatal(exc)
             raise SystemExit(config.startup_message(str(exc))) from None
+        self.admin_root = bot_admin.declaration(self, enabled)
         self._checked = True
         return tuple(self._prepared)
 
@@ -284,12 +313,29 @@ class UniversalBot(bot.DiscordBot):
 
     def _load_store(self):
         application = (config._universal_values or {}).get("BOT_APPLICATION_ID")
+        self.publisher.application = application
         try:
             self.store.initialize()
-            self.server_games, self.channel_games, self.server_default, legacy = self.store.load(application)
+            (self.server_games, self.channel_games, self.server_default, legacy,
+             self.published, self.known_roots) = self.store.load(application)
             return legacy
-        except (OSError, sqlite3.Error, ValueError) as exc:
+        except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+            launch.raise_if_fatal(exc)
             raise RuntimeError(f"Cannot open the bot store ({type(exc).__name__}).") from None
+
+    def refresh_choices(self, change):
+        guild, after = change.guild, change.after
+        if after.games:
+            self.server_games[guild] = after.games
+        else:
+            self.server_games.pop(guild, None)
+        for channel in change.before.channels:
+            self.channel_games.pop(channel, None)
+        self.channel_games.update(after.channels)
+        if after.default:
+            self.server_default[guild] = after.default
+        else:
+            self.server_default.pop(guild, None)
 
     def _map_legacy(self, key, lineage):
         if self.is_started(key):
@@ -311,6 +357,8 @@ class UniversalBot(bot.DiscordBot):
                     if not path.exists():
                         log.warning("%s", config.startup_message(f"Missing content file: {path}"))
                 commands = bot.open_game(self, item.path, universal=progress, marker=item.marker)
+                if "bot" in commands.roots:
+                    raise command_sets.ReservedName("/bot is reserved for server settings")
                 routing.guard_autocomplete(commands)
                 self.game_commands[game.key] = commands
                 # Settings.DB_PATH is already folded and resolved during preparation.
@@ -329,6 +377,8 @@ class UniversalBot(bot.DiscordBot):
 
     async def on_ready(self) -> None:
         self.keep_gateway()
+        if self.store:
+            await self.publisher.ready()
         for key, game in self.started.items():
             with launch.using(game):
                 previous = self.ready_tasks.get(key)
@@ -336,5 +386,18 @@ class UniversalBot(bot.DiscordBot):
                     log.info("Skipping READY for %s while previous ready work is running", key)
                     continue
                 self.ready_tasks[key] = asyncio.create_task(self._game_ready(key))
-        log.info("Logged in as %s (id=%s)", config.startup_message(str(self.user)),
-                 config.startup_message(str(self.user.id)) if self.user else "?")
+        log.info("Logged in as the universal client.")
+
+    async def on_guild_join(self, guild):
+        self.publisher.join(str(guild.id))
+
+    async def on_guild_available(self, guild):
+        await self.publisher.available(guild)
+
+    async def on_guild_remove(self, guild):
+        bot_admin.forget(self, str(guild.id))
+        await self.publisher.remove(str(guild.id))
+
+    async def close(self):
+        await self.publisher.stop()
+        await super().close()

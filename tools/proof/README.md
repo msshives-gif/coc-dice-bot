@@ -440,6 +440,106 @@ the message ID in its published address. A tape recorded at a different
 start will therefore fail the ordinary fact comparison. Renumbering shifts
 database rows only.
 
+Run the landing check from the checkout root, with the project environment
+active. Supply three reference paths and a fresh private output directory.
+For example, in PowerShell, with the recordings under a local proof folder,
+
+```powershell
+python tools/proof/mixed.py . --coc .replay/coc/reference.gz --im .replay/im/reference.gz --mosh .replay/mosh/reference.gz --out _scratch/mixed --jobs 12 --budget 9000 --timeout 5400
+```
+
+This long offline run stays outside the test suite. The parent validates the
+recordings and schedules one first-game scenario per round. It distributes
+the others across those rounds, reserving space for restarts first. Steps
+alternate until a restart needs the client to itself. Each worker uses one
+interpreter with temporary files, invented installation data,
+the installed fixtures and network access refused. It starts a fresh
+client for each round or restart, retaining the retired client identities
+until exit. The proof reset is unavailable after a connection attempt.
+The worker deadline includes indexing and queue time from parent start.
+`--budget` sets this in wall seconds. For a full run it defaults to 9000
+at twelve or more jobs and scales by 12/jobs below twelve. The independent
+`--timeout` caps each process at 1650 seconds by default. Allow extra time
+for the join after the workers exit. The example gives the failed-start
+shard extra time. A 12-job diagnostic sample with the
+access audit took about 21 minutes on a busy machine. The largest worker
+alone needed almost 19 minutes for that sample.
+
+Both sides play the recorded inputs through the gateway parser. Each separate
+worker imports its game's launcher, runs GameBot setup with uploads stubbed
+and keeps that game selected. Mixed workers run the universal client.
+The tapes share a guild and two share a channel. The mixed worker selects the
+stepping game in the guild's enablement map for tape requests. Separate
+probes exercise shared names in linked rooms with several games enabled.
+Commands, autocomplete, controls and forms enter through the gateway
+parser from an empty context. Deletions are raw events. Restart runs the
+ready work. Only `inspect`, `join_posts` and `legacy_prompt` are local
+fixture operations. Sends and edits register views at publication. A press
+carries the saved edition into the parser and uses the client's current
+bindings. Each request gets ten seconds to drain, including child tasks.
+Database access after the dispatch tasks drain fails the worker.
+
+Keep the output private. The round manifests give the schedule. Worker logs
+identify changed fields without printing the reply bodies. The compressed
+`requests-*` files give route, channel delivery contexts, opens and writes.
+What the access audit covers:
+
+- Every SQLite open, by any route, including a `connect` imported earlier.
+  An attached database or a statement on any schema other than the
+  connection's own `main` or `temp` fails the worker.
+- Opens and write authorizations per request, file, table and operation,
+  including triggers and rolled-back work. These are not rows or commits.
+- Work a request starts: its tasks and their descendants are drained with it,
+  and their later access fails at the request's scenario and step.
+- Background work between requests: outside start-up, seeding, restore and
+  ready, a game file opened without its own game's context fails the worker,
+  naming the last dispatched request.
+
+What it cannot see: reads through a handle opened before the request (only
+lateness is checked on reads), and work that holds no SQLite connection.
+
+The store opens for initialization and read-only loading at startup. The `wire-*` files
+locate each published control by scenario, step, post, edition and position.
+The `draws-*` files track random byte requests, seeded per scenario inside
+steps in both modes. The `different-*` logs show unmatched addresses,
+IDs and draw sequences. Call of Cthulhu retains the legacy marker. Only
+the first byte of an Imperium or Mothership ID may differ, and it must
+be the assigned marker. To run just one separate baseline, supply the
+matching tape option, `--out`, `--separate im` (for example), `--skip`
+and `--limit`.
+
+Each worker requires the recorded starting facts at step zero.
+The join checks the delivery count and digest of every projected step in
+`results-*` against the separate gateway run. The failed-game replay uses
+the same baseline. A worker's `difference` lines describe departures from
+the direct recording. The parent reports `residual` steps between gateway
+runs. Keep using `play.py` for the separate bots' direct recording check.
+Missing deliveries, failed balances, isolation errors, mismatched controls
+or results and incomplete constructed cases still prevent a pass.
+Only delivered steps can count as equal. The join lists local steps
+(including restart-only work) and failed deliveries separately.
+
+The `cases` log covers matching controls and switched markers (M4),
+successful ready callbacks and recovery (M5), linked channels (M7),
+concurrent commands (M8), projected payloads (M9) and routing reads (M11).
+`failure` covers failed startup and the other games' replays (M6).
+`lineage` checks rejection of an earlier application's controls (M10).
+M4(a) remains blocked with the existing tapes. To close it, record an
+Imperium flow and a Mothership flow that each publish and press a
+generation-zero control with byte-identical IDs after the marker. They
+must play in the same mixed round and both receive answers. The constructed
+collision in M4(b) cannot satisfy this recording check.
+
+For a diagnostic sample, add `--sample PATH --extra 300 --shards 16`.
+PATH is the earlier tab-separated ledger of first differences, with game,
+scenario, step, field, cause and count, without a heading. The sample keeps
+those scenarios except for the blocked cross-guild channel fixtures and
+draws the extras without replacement with seed 89. The failed-start probe
+uses the intersection with its usual slice. An empty ledger draws only the
+extras. Omit `--budget` for the sample's default twelve-minute wall deadline
+or use `--budget 1800` to reproduce the longer diagnostic run.
+A sample cannot establish full coverage.
+
 ## Game adapters
 
 `games.py` loads the adapters named in `tools/packages.py` and documents what an

@@ -79,20 +79,20 @@ def location(it):
     return str(here), str(parent) if parent else None
 
 
-async def resolve(client, it, owners) -> Game | Refusal:
-    place = location(it)
-    if place is None:
-        return Refusal("unrouted")
-    here, parent = place
+def read(client, game, query, *args):
+    with launch.using(game), closing(connection.connect_read_only(Path(client.db_path))) as conn:
+        # Waiting even briefly here queues every game's replies behind each keystroke.
+        conn.execute("PRAGMA busy_timeout=0")
+        return query(conn, *args)
+
+
+def active_links(client, it, here, parent):
     links = {}
     for key, game in client.started.items():
         if not game.campaign_gm_role:
             continue
         try:
-            with launch.using(game), closing(connection.connect_read_only(Path(client.db_path))) as conn:
-                # Waiting even briefly here queues every game's replies behind each keystroke.
-                conn.execute("PRAGMA busy_timeout=0")
-                rows = campaigns.active_links(conn, here, parent)
+            rows = read(client, game, campaigns.active_links, here, parent)
         except Exception as exc:
             if tasks.critical(it, exc, key=key):
                 return Refusal("unrouted")
@@ -102,6 +102,17 @@ async def resolve(client, it, owners) -> Game | Refusal:
             return Refusal("unreadable", game.title)
         for place, campaign_id, name in rows:
             links.setdefault(place, []).append(Link(key, campaign_id, name))
+    return links
+
+
+async def resolve(client, it, owners) -> Game | Refusal:
+    place = location(it)
+    if place is None:
+        return Refusal("unrouted")
+    here, parent = place
+    links = active_links(client, it, here, parent)
+    if isinstance(links, Refusal):
+        return links
 
     guild = str(it.guild_id)
     key, reason, matches = decide(

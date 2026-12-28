@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 
 from engine import launch
-from engine.discord import announcer, game_free, replies, resolver, tasks
+from engine.discord import announcer, bot_admin, game_free, replies, resolver, tasks
 from engine.discord.resolver import Refusal
 from engine.game import Game
 from engine.storage.generation import MARKER
@@ -50,17 +50,28 @@ def command(client, it) -> Game | Refusal | tuple[str, ...]:
         data = it.data if isinstance(it.data, dict) else {}
         name = data.get("name")
         if data.get("type") == 1 and isinstance(name, str):
-            enabled = client.server_games.get(str(it.guild_id), ())
+            guild = str(it.guild_id)
+            enabled = client.server_games.get(guild, ())
             known = tuple(key for key in client.started if name in client.game_commands[key].roots)
             owners = tuple(key for key in known if key in enabled)
+            # A shared spelling can carry a different game's options. Check the
+            # last confirmed declaration before even scheduling a resolver read.
+            row = client.published.get(guild)
+            if row:
+                owner = row.owners.get(name)
+                if row.uncertain or owner not in enabled or (owners and owners != (owner,)):
+                    return Refusal("stale")
+            elif client.is_ready() or client.get_guild(it.guild_id) or guild in client.publisher.removed:
+                return Refusal("stale")
             if len(owners) == 1:
                 return gate(client, it, owners[0])
             if owners:
                 return owners
             for key in client.failed:
-                if key in enabled:
+                if (key in enabled and (not row or owner == key)
+                        and any(root["name"] == name for root in client.known_roots.get(key, ()))):
                     return gate(client, it, key)
-            if known:
+            if known and not row and not any(key in enabled for key in client.failed):
                 return gate(client, it, known[0])
         reason = "stale"
     log.info("Refused interaction %s for unknown game (%s)", it.id, reason)
@@ -80,6 +91,7 @@ def _autocomplete(command):
     async def checked(it, name, namespace):
         try:
             if not any(p.display_name == name and p.autocomplete for p in command.parameters):
+                it.client.publisher.stale(it.guild_id)
                 return await game_free.reply(it, "stale")
             await invoke(it, name, namespace)
         except (Exception, SystemExit) as exc:
@@ -128,8 +140,12 @@ class UniversalTree(announcer.Tree):
 
     def _from_interaction(self, interaction):
         try:
+            if isinstance(interaction.data, dict) and interaction.data.get("name") == "bot":
+                return bot_admin.schedule(interaction)
             selected = command(self.client, interaction)
             if isinstance(selected, Refusal):
+                if selected.reason == "stale":
+                    self.client.publisher.stale(interaction.guild_id)
                 game_free.schedule(interaction, *selected)
             elif isinstance(selected, tuple):
                 tasks.schedule(self._route(interaction, selected))
@@ -173,6 +189,7 @@ class UniversalTree(announcer.Tree):
             if tasks.critical(interaction, error):
                 return await game_free.reply(interaction)
             if isinstance(error, (app_commands.CommandNotFound, app_commands.CommandSignatureMismatch)):
+                self.client.publisher.stale(interaction.guild_id)
                 return await game_free.reply(interaction, "stale")
             original = getattr(error, "original", error)
             if launch.peek() is None or isinstance(original, launch.NoGame):

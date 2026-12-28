@@ -130,6 +130,38 @@ async def _restart_proof(folder, operation):
 
 
 class ProofTests(unittest.TestCase):
+    @unittest.skipIf(discord is None, "Discord not installed")
+    def test_mixed_wire(self):
+        from tools.proof import wire
+
+        for key in ("im", "mosh"):
+            marker = GAMES[key].marker
+            self.assertTrue(wire.equal_id("!00draw", marker + "00draw", marker))
+            self.assertFalse(wire.equal_id("!00draw", "!00draw", marker))
+            for changed in ("01draw", "00dRaw", "00draw0"):
+                self.assertFalse(wire.equal_id("!00draw", marker + changed, marker))
+        self.assertTrue(wire.equal_id("!00a", "!00a", "!"))
+        self.assertFalse(wire.equal_id("!00a", "%00a", "!"))
+        self.assertFalse(wire.equal_id("!00a", "!00b", "!"))
+        step, restart = {"input": {}}, {"input": {"restart": True}}
+        turns = wire.interleave({"a": [step, restart], "b": [step, step, step]})
+        self.assertEqual(list(turns), [("a", 0), ("b", 0), ("b", 1), ("b", 2), ("a", 1)])
+
+        state = discord.Client(intents=discord.Intents.none())._connection
+        state.user = discord.ClientUser(state=state, data=wire.user(wire.APPLICATION))
+        inputs = {2: wire.command("group leaf", [dict(name="arg", type=3, value="text")]),
+                  3: dict(custom_id="!00button", component_type=2),
+                  5: dict(custom_id="!00form", components=[])}
+        for kind, data in inputs.items():
+            msg = (123, [], True) if kind == 3 else None
+            packet = wire.payload(55, kind, data, wire.place(82, 11, 80), message=msg)
+            it = discord.Interaction(data=packet, state=state)
+            self.assertEqual((it.type.value, it.data), (kind, data))
+            self.assertEqual((it.channel_id, it.channel.parent_id, it.channel.type),
+                             (82, 80, discord.ChannelType.public_thread))
+            if msg:
+                self.assertTrue(it.message.flags.ephemeral)
+
     def test_reset_is_exclusive_to_offline_proofs(self):
         from engine import launch
         with self.assertRaises(RuntimeError):

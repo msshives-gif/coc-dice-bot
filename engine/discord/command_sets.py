@@ -90,6 +90,10 @@ class TooManyCommands(RuntimeError):
     """The combined set cannot be uploaded to one server."""
 
 
+class ReservedName(ConfigurationError):
+    """A game cannot replace the administration command."""
+
+
 @dataclass(frozen=True)
 class Projection:
     roots: tuple[Root, ...]
@@ -124,3 +128,38 @@ def project(client, keys: Iterable[str]) -> Projection:
     roots = tuple(client.game_commands[key].roots[name] for name, key in unique.items())
     return Projection(roots, MappingProxyType(unique), tuple(included), tuple(left_out),
                       [root.to_dict(client.tree) for root in roots])
+
+
+def admin_payload(client, keys):
+    """A removed game is still a valid disable target on servers that used it."""
+    root = client.admin_root.to_dict(client.tree)
+    disable = next(sub for sub in root["options"] if sub["name"] == "disable")
+    choices = disable["options"][0]["choices"]
+    for key in sorted(set(keys) - client.started.keys() - client.failed.keys()):
+        choices.insert(0, {"name": key, "value": key})
+        # Leave a way to clear even an installation at the choice or size cap.
+        while len(choices) > 25 or command_size(root) > MAX_CHARACTERS:
+            choices.pop()
+    return root, {choice["value"] for choice in choices}
+
+
+def guild_set(client, keys):
+    """The same projection checks a proposed enablement and supplies the upload."""
+    admin, _ = admin_payload(client, keys)
+    current = project(client, (k for k in keys if k in client.started or k in client.failed))
+    payload = [admin, *current.payload]
+    owners = dict(current.owners, bot="bot")
+    conflicts = {}
+    for key in current.left_out:
+        for root in client.known_roots.get(key, ()):
+            name = root["name"]
+            if name in owners:
+                conflicts[name] = (*conflicts.get(name, (owners[name],)), key)
+                continue
+            owners[name] = key
+            payload.append(root)
+    if conflicts:
+        raise MergeNeeded(conflicts)
+    if len(payload) > MAX_ROOTS:
+        raise TooManyCommands(f"Server has {len(payload)} commands (limit {MAX_ROOTS}).")
+    return sorted(payload, key=lambda root: root["name"]), owners, current.included

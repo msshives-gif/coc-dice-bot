@@ -33,6 +33,12 @@ def active_links(tx, here, parent):
         (here, parent)).fetchall()
 
 
+def active_on_server(tx, guild):
+    return tx.execute(
+        "SELECT COUNT(DISTINCT campaign_id) FROM campaign_links JOIN campaign_records USING(campaign_id) "
+        "WHERE guild_id=? AND status='active'", (str(guild),)).fetchone()[0]
+
+
 def may_inherit(tx, guild):
     """An unknown parent can only matter where an active link could be on this server."""
     return tx.execute(

@@ -55,6 +55,9 @@ EXCEPTIONS = {
     "allocation_views": "InterestSpecView ArchetypeSpecView InterestPickerView InterestPointsModal InterestScreenView",
     "ammo_views": "ReloadView SizeModal TargetView",
     "arrange_views": "ArrangeView",
+    # /bot disable has no game question row. UniversalBot.dispatch routes every press to bot_admin._request.
+    # tests/test_universal_servers.py::_admin checks the asker, single use, cancellation and restart expiry.
+    "bot_admin": "_PreviewView",
     "campaign_choice_views": "CampaignChoiceView",
     "characteristic_methods": "MethodModal",
     "choices_form": "ChoicesFormView ChoicesModal",

@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 source = Path.cwd()
+host = globals().get("host")
 roots = (str(source), source.as_posix())
 installation = packages[key]
 for module in (installation.description, installation.launcher):
@@ -26,7 +27,7 @@ for module in (installation.description, installation.launcher):
 sys.dont_write_bytecode = True
 sys.path[:] = [str(source)] + [p for p in sys.path if Path(p).resolve() != source] + [str(source / "tests")]
 for other, entry in packages.items():
-    if other != key:
+    if not host and other != key:
         sys.modules[entry.rules] = sys.modules[entry.discord] = None
 for name in tuple(os.environ):
     if name.startswith(tuple(k.upper() + "_" for k in packages) + ("DISCORD_",)):
@@ -76,20 +77,23 @@ def borrow(path, *names):
     return [namespace[n] for n in names]
 
 
-folder = Path(tempfile.mkdtemp(prefix=key + "-proof-"))
-atexit.register(shutil.rmtree, folder, ignore_errors=True)
+folder = host.folder / key if host else Path(tempfile.mkdtemp(prefix=key + "-proof-"))
+if not host:
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
 settings = folder / "settings"
 APPLICATION = 432
 description = importlib.import_module(packages[key].description)
-settings.write_text(f"DISCORD_TOKEN=offline\n{description.GAME.env_prefix}APPLICATION_ID={APPLICATION}\n", encoding="utf8")
+if not host:
+    settings.write_text(f"DISCORD_TOKEN=offline\n{description.GAME.env_prefix}APPLICATION_ID={APPLICATION}\n", encoding="utf8")
 hooks.populate(harness)
 
-dt.datetime = Clock
-from engine.launch import choose
+if not host:
+    dt.datetime = Clock
+    from engine.launch import choose
 
-description.GAME = replace(description.GAME, env_file=str(settings), data_dir=str(folder), db_default=str(folder / (key + ".db")))
-choose(description.GAME)
-description.GAME.resolve_startup()
+    description.GAME = replace(description.GAME, env_file=str(settings), data_dir=str(folder), db_default=str(folder / (key + ".db")))
+    choose(description.GAME)
+    description.GAME.resolve_startup()
 
 import discord
 from engine.bootstrap import bootstrap
@@ -168,7 +172,7 @@ def _template():
         return db.serialize()
 
 
-TEMPLATE = _template()
+TEMPLATE = None if host else _template()
 
 
 FIRST = 1001     # the lowest stored number of an allocated table; below it a number names no row in any renumbering
@@ -197,6 +201,9 @@ def number_ranges(db):
 @contextmanager
 def prepared_db(seed=lambda db: None, *, in_memory=True):
     """A private named in-memory copy of the bootstrapped database, shared by the scenario's connections."""
+    if host:
+        yield host.fixture(key)
+        return
     with closing(sqlite3.connect(":memory:")) as work:
         work.deserialize(TEMPLATE)
         work.execute("PRAGMA foreign_keys = ON")
@@ -373,6 +380,8 @@ class Queue(SeqRandom):
 
 
 async def offline_bot(uri):
+    if host:
+        return host.client
     bot = GameBot(uri)
     bot._connection.user = SimpleNamespace(id=APPLICATION)
     bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
@@ -404,6 +413,8 @@ class Game:
     def room(self, cid):
         """A channel the bot can post in and whose posts it can edit later, as Discord's channel object does."""
         async def send(*args, **kw):
+            if host:
+                host.sending()
             return self.r.Message(self, channel=cid).record("channel", args, kw)
 
         def partial(message_id):
@@ -463,8 +474,11 @@ class Game:
         return await self.click(button, key, who, value, feed)
 
     async def restart(self, old=None, key="form", who=P, **kw):
-        uri = self.bot.db_path
-        await self.bot.close()
+        if host:
+            uri = await host.restart(self)
+        else:
+            uri = self.bot.db_path
+            await self.bot.close()
         # Scripts keep the dead posts for presses. The new client must not reach their old views.
         self.live.clear()
         self.bot = await offline_bot(uri)

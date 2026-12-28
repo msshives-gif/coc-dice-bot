@@ -85,7 +85,10 @@ Ordinary restarts and schema upgrades preserve the row.
 
 The default store is `bot-data/bot.sqlite3`, separate from every game database.
 Only upgrade the store while the bot is stopped. `engine/storage/bot_store.py`
-uses SQLite `PRAGMA user_version` 1. All columns are non-null text.
+uses SQLite `PRAGMA user_version` 2. Back up the stopped store first. Startup adds
+the two publication tables to version 1 in one transaction. To return to a
+version 1 reader, restore the backup. All columns are non-null text except
+`created`, a non-null integer.
 
 | Table | Primary key | Other columns |
 |---|---|---|
@@ -93,6 +96,27 @@ uses SQLite `PRAGMA user_version` 1. All columns are non-null text.
 | `server_default` | `guild_id` | `game`, `set_by`, `set_at` |
 | `channel_games` | `channel_id` | `guild_id`, `game`, `set_by`, `set_at` |
 | `legacy` | `application_id` | `game`, `lineage`, `recorded_at` |
+| `published` | `application_id`, `guild_id` | `digest`, `owners`, `published_at`, `day`, `created` |
+| `known_roots` | `application_id`, `game` | `payload`, `digest`, `recorded_at` |
+
+After a successful guild upload, `owners` maps each command name to a game key
+or `bot` in JSON. The count of new names for the UTC `day` is `created`.
+Each started game in that upload keeps its JSON list of roots in `payload`
+for use if startup fails. Both digests use SHA-256 of the corresponding list
+sorted by name, encoded as compact UTF-8 JSON with sorted object keys.
+
+Before sending a replacement the bot reserves its possible creates and writes
+an empty `published.digest`. While the outcome is uncertain, `owners` holds
+the proposed names. An empty owner marks a possible create already reserved
+for that UTC day, so retries reuse its reservation. A confirmed upload sets
+the actual owners. A definite rejection restores the prior receipt, including
+any earlier uncertainty. On departure the digest becomes `removed` and the bot clears the
+owners and timestamp. Only the day's usage carries over to a rejoin.
+
+Switching off a game clears that server's default and channel choices naming
+it in the same transaction. The private Confirm and Cancel buttons use the
+`bot:disable:` prefix outside the game marker alphabet. Their previews expire
+on restart and write no game data.
 
 The universal bot loads server enablement into memory at startup. The immutable
 `legacy` row records the former game and its database lineage for one application.

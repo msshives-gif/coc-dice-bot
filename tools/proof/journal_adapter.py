@@ -104,6 +104,10 @@ def actor(r, label):
 
 async def restart(g):
     """The tape decides whether the ready event runs alone or with a press on an old post."""
+    if getattr(g.r, "host", None):
+        await g.r.host.restart(g)
+        g.live.clear()
+        return
     uri = g.bot.db_path
     await g.bot.close()
     g.live.clear()
@@ -136,8 +140,9 @@ class Mixin:
 
     def furnish(self, channel):
         """A located channel can still post and edit, as Discord's channel object can."""
-        self.bot.get_channel = self.channels.get
-        self.bot.get_partial_messageable = self.room
+        if not getattr(self.r, "host", None):
+            self.bot.get_channel = self.channels.get
+            self.bot.get_partial_messageable = self.room
         room = self.room(channel.id)
         channel.send, channel.get_partial_message = room.send, room.get_partial_message
         return channel

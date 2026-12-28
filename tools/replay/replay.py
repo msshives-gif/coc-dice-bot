@@ -30,9 +30,11 @@ sys.dont_write_bytecode = True
 sys.path[:] = [str(source)] + [p for p in sys.path if Path(p).resolve() not in
                                 (Path(__file__).parent.resolve(), Path.cwd().resolve(), source)]
 os.chdir(source)
-sys.modules["dotenv"] = None  # config's optional import must fail before it can read a file
-os.environ["COC_DEFAULT_RULESET"] = ""
-os.environ["COC_SHEETS_DIR"] = str(source / "data" / "sheets")
+host = globals().get("host")
+if not host:
+    sys.modules["dotenv"] = None  # config's optional import must fail before it can read a file
+    os.environ["COC_DEFAULT_RULESET"] = ""
+    os.environ["COC_SHEETS_DIR"] = str(source / "data" / "sheets")
 import discord
 
 # The tools checkout owns the adapter, even when replay loads an older game checkout.
@@ -77,7 +79,8 @@ def timed_db(*args, **kw):
 
 
 # Install the clock before any test fixture can transitively bind datetime in the roll service.
-dt.datetime = Clock
+if not host:
+    dt.datetime = Clock
 from tests import test_pulp_discord_play as play
 try:
     from tests import test_keeper_adjust as rs
@@ -94,6 +97,8 @@ try:
 except ImportError:      # trees from before the test files were renamed
     from tests.test_lane_nb import Message as FakeMessage
 from tests.helpers import prepared_db, SeqRandom
+if host:
+    prepared_db = host.prepared_db
 try:
     from tests.test_character_sheet_import import _pdf, as_fields
 except ImportError:      # trees from before the test files were renamed
@@ -1374,6 +1379,8 @@ async def dispatch_dead(bot, interaction):
 
 
 async def offline_bot(uri):
+    if host:
+        return host.client
     bot = GameBot(db_path=uri)
     if wire:
         with closing(connect(uri)) as db:
@@ -1597,6 +1604,8 @@ for std, label in enumerate(("pulp","7e")):
 # D–G use the same clock, handlers, messages and database, with the character cog installed.
 class SheetGame(Game):
     async def characters(self):
+        if host:
+            return
         await self.bot.add_cog(CharacterCog(self.bot, self.bot.db_path))
         # The fake guild's other channels also deliver locally.
         def channel(cid):
@@ -1606,8 +1615,11 @@ class SheetGame(Game):
         self.bot.get_channel = channel
 
     async def restart(self, old=None, key="form", who=P):
-        uri = self.bot.db_path
-        await self.bot.close()
+        if host:
+            uri = await host.restart(self)
+        else:
+            uri = self.bot.db_path
+            await self.bot.close()
         if restart_case:
             # Scripts retain the dead messages for clicks. The new client must not
             # find their old views through the process-wide weak dictionaries.

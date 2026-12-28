@@ -172,6 +172,8 @@ def unpack(g, arg):
 
 
 def command(g, name):
+    if host := getattr(g.r, "host", None):
+        return host.command(g, name)
     cmd = g.bot.tree
     for part in name.split():
         cmd = cmd.get_command(part)
@@ -360,6 +362,7 @@ class Actions(screens.Screens):
 
     async def perform(self, who, action, feed=()):
         r = self.r
+        host = getattr(r, "host", None)
         self.actor = self.uid(who)
         if self.added and self.recording:
             action["permissions"] = self.grants.get(self.actor, 0)
@@ -382,7 +385,9 @@ class Actions(screens.Screens):
                            else SimpleNamespace(message_id=post.id))
                 if view.is_finished():
                     raise ValueError("receiver already stopped")
-                for callback in self.bot.extra_events[event]:
+                if host:
+                    await host.delete(self, i, post, action["bulk"])
+                for callback in () if host else self.bot.extra_events[event]:
                     await callback(payload)
                     self.hits.add(("called", "listener:" + callback.__module__ + "." + callback.__name__ + "." + event))
                 if not view.is_finished():
@@ -411,12 +416,15 @@ class Actions(screens.Screens):
                         self.game.suggestion(self.reader.ids, option, c) for c in self.suggestions[self.n]]))
 
                 i.type = discord.InteractionType.autocomplete
-                i.command = cmd
+                if not host:
+                    i.command = cmd
                 i.response.autocomplete = respond
                 values = {k: unpack(self, v) for k, v in action["options"].items()}
                 values[option] = unpack(self, action["current"])
                 if values.keys() - {p.display_name for p in cmd.parameters}:
                     raise LookupError(f"unknown option on {cmd.qualified_name}")
+                if host:
+                    return await host.slash(self, i, cmd, values, option)
                 i.namespace = Options(**values)
                 await cmd._invoke_autocomplete(i, option, i.namespace)
                 self.hits.add(("queried", self.last_target))
@@ -432,6 +440,10 @@ class Actions(screens.Screens):
 
             async def invoke(i):
                 bound = [cmd.binding] if cmd.binding else []
+                if host:
+                    if "confirm" in action:
+                        return await self.confirm_inside(i, cmd, bound, options, action, normalize)
+                    return await host.slash(self, i, cmd, options)
                 i.command = cmd
                 try:
                     allowed = await self.bot.tree.interaction_check(i) and await cmd._check_can_run(i)
@@ -446,6 +458,8 @@ class Actions(screens.Screens):
                 await self.confirm_inside(i, cmd, bound, options, action, normalize)
         elif action.get("restart"):
             async def invoke(i):
+                if host:
+                    return await host.ready()
                 await self.bot.on_ready()
                 self.hits.add(("called", "listener:" + self.bot.on_ready.__module__ + ".on_ready"))
         else:
@@ -476,14 +490,17 @@ class Actions(screens.Screens):
             async def invoke(i):
                 if r.wire:
                     custom = self.posted_ids[address["post"], address["edition"], address.get("index")]
-                    if custom != item.custom_id and mode != "dead":
+                    if not host and custom != item.custom_id and mode != "dead":
                         raise ValueError("live dispatch key changed since publication")
                     i.data = {"custom_id": custom}
-                    if mode != "dead" and not r.recovery.admit(i, gateway=False):
+                    if not host and mode != "dead" and not r.recovery.admit(i, gateway=False):
                         raise ValueError("published control refused by admission")
                 if mode == "dead":
                     if action["ready"]:
-                        await self.bot.on_ready()
+                        if host:
+                            await host.ready()
+                        else:
+                            await self.bot.on_ready()
                     modal = isinstance(item, discord.ui.Modal)
                     i.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
                     i.data = {"custom_id": custom if r.wire else item.custom_id,
@@ -513,6 +530,8 @@ class Actions(screens.Screens):
                                     elif getattr(child, "custom_id", None) == custom:
                                         child.custom_id = i.data["custom_id"]
                     try:
+                        if host:
+                            return await host.control(self, i, address, view, item, action, choices, dead=True)
                         if r.wire:
                             self.bot.dispatch("interaction", i)
                             await asyncio.gather(*r.dead_buttons._TASKS, *r.recovery._TASKS)
@@ -526,6 +545,8 @@ class Actions(screens.Screens):
                             else:
                                 msg.components = previous
                     return
+                if host:
+                    return await host.control(self, i, address, view, item, action, choices)
                 if action.get("gateway"):
                     if mode != "press" or not r.wire:
                         raise ValueError("a gateway press is a press of a stamped control")
@@ -575,6 +596,8 @@ class Actions(screens.Screens):
                 i.response.edit_message = lost_card
             if action.get("fail_edit"):
                 async def fail(**kw):
+                    if host:
+                        host.sending()
                     if action["fail_edit"] == "forbidden":
                         raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Edit refused")
                     raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Post gone")
@@ -601,6 +624,8 @@ class Actions(screens.Screens):
                     if failure == "lost_reply":
                         await original_send(*args, **kw)
                         raise TimeoutError("Reply lost after posting")
+                    if host:
+                        host.sending()
                     raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
 
                 i.channel.send = failed_send
@@ -632,7 +657,10 @@ class Actions(screens.Screens):
                         screens.fill(view, other["fields"], normalize)
                     self.interactions[str(click.id)] = "i" + str(len(self.interactions) + 1)
                     with patch.dict(self.line, actor=who):
-                        if await view.interaction_check(click):
+                        if host:
+                            await host.control(self, click, other["submit" if form else "press"], view,
+                                               item, other, other.get("choose", ()))
+                        elif await view.interaction_check(click):
                             await r.as_discord(view.on_submit if form else item.callback, click)
                     return await pending(*args, **kw)
 
@@ -646,6 +674,8 @@ class Actions(screens.Screens):
 
                         tasks.append(asyncio.create_task(overlapping(delivered)))
                         await asyncio.sleep(0)
+                        if host:
+                            await asyncio.sleep(0)  # The parser schedules the other view's callback.
                         return await edit(**kw)
 
                     edit = i.message.edit
@@ -663,7 +693,7 @@ class Actions(screens.Screens):
                 if not sent:
                     raise ValueError("no public response to overlap")
                 return
-            if "stop_before_post" in action:
+            if "stop_before_post" in action and not host:
                 # Simulate shutdown at the boundary before Discord delivery. No normal press
                 # is excused from answering, and this step must actually reach the boundary.
                 class Stopped(BaseException):
@@ -681,13 +711,13 @@ class Actions(screens.Screens):
             if action.get("busy"):
                 # Acquire the write lock without changing any row. Closing
                 # this connection releases it before the step is projected.
-                with closing(r.connect(self.bot.db_path)) as writer:
+                with closing(r.connect(host.path(self) if host else self.bot.db_path)) as writer:
                     writer.execute("BEGIN IMMEDIATE")
                     await invoke(i)
             else:
                 await invoke(i)
 
-        with patch.object(r.announcer, "deliver", interrupted) if action.get("interrupt") else nullcontext():
+        with patch.object(r.announcer, "deliver", interrupted) if not host and action.get("interrupt") else nullcontext():
             return await r.Game.act(self, who, "interaction", dispatch, feed, msg)
 
     async def gateway_press(self, i, view, msg, item, custom, choices, normalize, address):
@@ -798,6 +828,8 @@ class World:
             r.recovery = importlib.import_module("engine.discord.recovery")
             generation = importlib.import_module("engine.storage.generation")
             r.wire_count = r.wire_longest = 0
+            if getattr(r, "host", None):
+                return
             original = r.offline_bot
 
             async def stamped_bot(uri):
@@ -864,7 +896,11 @@ class World:
                     reader.history = initial.history.copy()
                     reader.ids.numbers = {k: v.copy() for k, v in initial.ids.numbers.items()}
                     reader.ids.raw = initial.ids.raw.copy()
+                    if getattr(r, "host", None):
+                        r.dirty.update(initial.rows)
                     if reader.read():
+                        if getattr(r, "host", None):
+                            print("starting facts differ", self.game.NAME, g.scenario, 0)
                         raise ValueError("inconsistent seed " + key)
                 else:
                     seed = reader.read()
@@ -893,4 +929,5 @@ class World:
             finally:
                 self.current = None
                 g.live.clear()
-                await g.bot.close()
+                if not getattr(r, "host", None):
+                    await g.bot.close()
