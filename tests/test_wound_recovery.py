@@ -243,6 +243,35 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertEqual((self.marks(self.bob_id), self.values(self.bob_id)[3]), (["major_wound"], 49))
         self.assertTrue(paid.followup.calls)
 
+    def test_recovery_notifies_the_part_with_the_owner_row(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from apps.discord_bot.play.wounds import rest_recovery_views as weekly
+        from cocbot.campaigns import wounds
+
+        base = 850000000000000000
+        rows = [wounds.Wounded(i, f"<@{base+70}>" if i == 1 else f"Birch {i}", str(base+i), 4, 10)
+                for i in range(1, 106)]
+        sent = []
+
+        async def send(body, **opts):
+            sent.append((body, opts["allowed_mentions"].to_dict().get("users", [])))
+
+        post = wounds.RecoveryPost(1, rows, False)
+        with patch.object(weekly, "WD", wraps=wounds, post_recovery=Mock(return_value=post)):
+            for initial in (True, False):
+                sent.clear()
+                self.arun(weekly._post_recovery(self.db, send, send, KEEPER, "en",
+                                                SimpleNamespace(id=self.lamp, name="Harbour"), initial=initial))
+                self.assertIn(f"<@{base+70}>", sent[0][0])
+                self.assertNotIn(base+70, sent[0][1])
+                allowed = [uid for _, users in sent for uid in users]
+                self.assertEqual(allowed, list(range(base+1, base+101)) if initial else [])
+                for body, users in sent:
+                    for uid in users:
+                        if uid != base+1:
+                            self.assertIn(f"**Birch {uid-base}**", body)
+
     def _week(self, *, fail=False):
         from tests.helpers import store_rules
         with self.conn() as c:

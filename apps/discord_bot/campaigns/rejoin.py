@@ -18,9 +18,9 @@ from engine.text.i18n import Msg, label, localize, render
 log = logging.getLogger(__name__)
 
 
-async def announce_join(it, ctx, cid, post, offers):
+async def announce_join(it, ctx, cid, post, offers, *, notify=()):
     if not offers:
-        return await announce(it, ctx.db_path, cid, post, ctx.lang)
+        return await announce(it, ctx.db_path, cid, post, ctx.lang, notify=notify)
     heading, offers = offers[0], offers[1:]
     asks = [o for o in offers if not isinstance(o, str)]
     notes = [o for o in offers if isinstance(o, str)]
@@ -39,7 +39,8 @@ async def announce_join(it, ctx, cid, post, offers):
                 lines.append("• " + render("rejoin_" + data["action"], ctx.lang) + _number(data, ctx.lang))
         if view.children:
             lines.append(render("rejoin_buttons" if len(view.children) > 1 else "rejoin_button", ctx.lang))
-        await announce(it, ctx.db_path, cid, "\n".join(lines), ctx.lang, view if view.children else None)
+        await announce(it, ctx.db_path, cid, "\n".join(lines), ctx.lang, view if view.children else None,
+                       notify=notify if not index else ())
 
 
 def _number(data, lang):

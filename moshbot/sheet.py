@@ -2,7 +2,7 @@
 from engine.table import contracts as c
 from engine.table.outcomes import refuse
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_typed
 
 from moshbot import accounts, campaigns, contractors, creation, crew, death, gear, horrors, ships
 from moshbot.content import content
@@ -217,7 +217,7 @@ def sheet_view(tx, character, page, viewer, place):
     for item in read_values(tx, character, None, viewer, place, "show").items:
         if item.key != "name" and (owner or item.key != "notes"):
             fields.append((name_of(tx, "value", item.key, character, viewer, place),
-                           escape_markdown(str(item.now)) if item.now not in ("", None) else "—"))
+                           escape_typed(str(item.now)) if item.now not in ("", None) else "—"))
     effects = {code for code, _ in active(tx, character)}
     actions = (("suspend", render("sheet_suspend")),) if "mute" in effects else ()
     taken = learned(tx, character)
@@ -226,7 +226,7 @@ def sheet_view(tx, character, page, viewer, place):
                          " · ".join(filter(None, (skill_line(content().skills[k]), skill_hint(k, known)))), actions=actions)
                    for n, k in taken.items())
     # The standard list shows stable IDs for /warden condition. Owner cards use display order.
-    notes = tuple(c.Row(n, note[:70], (f"#{n} " if code != "private" else "") + escape_markdown(note)) if owner else c.Row(n, escape_markdown(note))
+    notes = tuple(c.Row(n, note[:70], (f"#{n} " if code != "private" else "") + escape_typed(note)) if owner else c.Row(n, escape_typed(note))
                   for (n, note), (code, _) in zip(conditions(tx, character), active(tx, character))
                   if owner or code != "private")
     sections = (
@@ -241,7 +241,7 @@ def sheet_view(tx, character, page, viewer, place):
     repair_note = repair(row, scores(tx, character))
     if repair_note:
         status = render("sheet_incomplete")
-    title = f'#{character} · {escape_markdown(row["name"])} · {status}'
+    title = f'#{character} · {escape_typed(row["name"])} · {status}'
     origin = render("sheet_guided" if row["method"] == "guided" else "sheet_typed")
     if row["class_changed"]:
         origin += " " + render("sheet_reconcile")
@@ -267,7 +267,7 @@ def sheet_view(tx, character, page, viewer, place):
         if content().death and place == "private" and death.outside_play(tx, death.character(tx, character), channel):
             lines.append(render("death_place", sheet=character))
         if (ship := ships.berth(tx, character)) and campaigns.player(tx, ship["campaign_id"], character):
-            lines.append(render("ship_aboard", ship=ship["character_id"], name=escape_markdown(ship["name"]))
+            lines.append(render("ship_aboard", ship=ship["character_id"], name=escape_typed(ship["name"]))
                          if content().ships else render("ship_off"))
         fields.extend(downtime.fields(tx, character))
         if hires := contractors.hired(tx, character):

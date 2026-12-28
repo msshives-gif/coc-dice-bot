@@ -431,7 +431,7 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
 
 
 async def send_parts(first, rest, text: str | None, view: discord.ui.View | None, *, parts=None, track=True,
-                     log_failure=True, notify=(), **options):
+                     log_failure=True, notify=(), notify_parts=None, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
@@ -440,13 +440,15 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
         parts = [None if text is None else ""]    # a card with nothing above it
     if not parts:
         return None
+    if notify_parts is not None:
+        notify = [uid for group in notify_parts for uid in group]
     recipients = notifications.Recipients(notify) if notify else None
     earlier = []
     for n, part in enumerate(parts):
         last = n == len(parts) - 1
         extra = dict(options)
         if recipients:
-            extra["allowed_mentions"] = recipients.part(part)
+            extra["allowed_mentions"] = recipients.part(part, owners=None if notify_parts is None else notify_parts[n])
         quote = extra.pop("quote", None)
         if last and quote:
             extra["file"] = quote_file(quote)

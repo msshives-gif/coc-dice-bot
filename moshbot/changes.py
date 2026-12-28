@@ -258,6 +258,6 @@ def tell(tx, result, viewer, place):
         return signed
     if lines := tuple(downtime.receipts(tx, events, place)):
         return lines
-    if lines := tuple(combat.receipts(tx, events)):
+    if lines := tuple(combat.receipts(tx, events, notify)):
         return lines
     return (Msg("sheet_saved"),) if place == "private" else ()

@@ -9,8 +9,9 @@ from discord.ext.commands import GroupCog
 
 from engine.discord import announcer, replies, rolls, sheets
 from engine.discord.channels import at_channel
+from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.table import audience, results
+from engine.table import audience, lifecycle, results
 from engine.table.contracts import Change
 from engine.table.records import Subject
 from engine.text import limits
@@ -40,7 +41,7 @@ def roster(tx, it, campaign=None):
 async def names(it, current: str):
     with get_conn(it.client.db_path) as tx:
         rows = roster(tx, it, getattr(it.namespace, "campaign", None))
-        return combat.choices(((ships.title(row), row["character_id"]) for row in rows), current)
+        return combat.choices(((ships.title(row, plain=True), row["character_id"]) for row in rows), current)
 
 
 async def models(it, current: str):
@@ -140,15 +141,15 @@ async def press(it, custom):
 async def listing(it, ship=None, campaign=None, index=None):
     view = announcer.View(timeout=900)
     with get_conn(it.client.db_path) as tx:
+        if not campaign and not ship and not linked_channel(tx, it.channel_id):
+            campaign = lifecycle.ended_here(tx, it.channel_id)
         rows = roster(tx, it, campaign)
         if not rows:
             if content().ships and (active := ships.membership(tx, it.channel_id, it.user.id)) and not ship and (
                     campaign is None or campaign == active):
                 return await replies.private(it, render("ship_none"))
-            # An archive asked for by campaign answers as its own ships would, not with a channel to use.
-            row = ships.card(tx, ship) or campaign and tx.execute(
-                ships.READ + "WHERE campaign_id=? ORDER BY character_id LIMIT 1", (campaign,)).fetchone()
-            return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, row))
+            return await replies.private(it, ships.unavailable(
+                tx, it.channel_id, it.user.id, ships.card(tx, ship), campaign=campaign))
         if not ship:
             lines = [ships.summary(row) for row in rows]
         else:

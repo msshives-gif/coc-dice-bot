@@ -54,7 +54,7 @@ class JoinOfferView(Question, OwnedView):
     def _joiner(self, campaign_id: int, question):
         async def join(interaction: discord.Interaction) -> None:
             try:
-                text, post, offers = press(self.ctx, interaction, campaign_id, "join",
+                text, post, offers, notify = press(self.ctx, interaction, campaign_id, "join",
                                    lambda tx: join_action(tx, self.ctx.owner_id, campaign_id, self.investigator_id,
                                                           self.ctx.lang),
                                    character=self.investigator_id, question=question, answer=campaign_id)
@@ -63,7 +63,7 @@ class JoinOfferView(Question, OwnedView):
                 return
             await replies.edit_private(interaction, text, fallback=True)   # joined: say so, even anew
             self.stop()
-            await announce_join(interaction, self.ctx, campaign_id, post, offers)
+            await announce_join(interaction, self.ctx, campaign_id, post, offers, notify=notify)
         return join
 
 

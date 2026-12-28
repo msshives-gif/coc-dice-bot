@@ -7,7 +7,7 @@ from engine.table import audience, journal, results
 from engine.table.journal import Line
 from engine.text import limits
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_mentions, escape_typed
 
 from moshbot import campaigns
 from moshbot.content import content
@@ -156,7 +156,8 @@ def offer(call, test, row, roll):
 
 
 def description(effect):
-    line = render("crew_" + effect["scope"], label=effect["label"])
+    show = escape_typed if effect.get("raw_label") else escape_mentions
+    line = render("crew_" + effect["scope"], label=show(effect["label"]))
     if effect["amount"]:
         line += render("crew_gain", n=effect["amount"])
     if effect["scope"] == "holder" and not effect.get("echo"):
@@ -237,8 +238,17 @@ def lookup(tx, cid, channel, number, slot):
 
 def ship_offer(call, test, reading, players, amount):
     """SBT 6–7. Frozen audience, acceptance before any Panic call."""
-    add(call.tx, test, reading, players, "aboard", escape_markdown(reading["name"]), amount)
+    add(call.tx, test, reading, players, "aboard", reading["name"], amount)
+    if escape_typed(reading["name"]) != reading["name"]:
+        reading["crew"][-1]["raw_label"] = True
     reading["crew"][0]["panic"] = reading["critical"]
+
+
+def passenger_names(saved):
+    """Older records already escaped Markdown, but could still contain Discord tags."""
+    show = escape_typed if saved.get("raw_passengers") else escape_mentions
+    for n, name in saved["passengers"]:
+        yield n, show(name)
 
 
 def status_lines(tx, test, effect, *, history=False):
@@ -247,7 +257,7 @@ def status_lines(tx, test, effect, *, history=False):
     active = results.active(tx, test.campaign)
     if not history:
         yield description(effect)
-    for n, name in test.history[0].record["passengers"]:
+    for n, name in passenger_names(test.history[0].record):
         status = states.get(n)
         if status == "taken":
             result = tx.execute("SELECT lines FROM events WHERE character_id=? AND kind='crew' "

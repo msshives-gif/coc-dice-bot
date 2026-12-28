@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional, Sequence
 
+from engine import launch
 from engine.text.i18n import render
 from engine.text.limits import MESSAGE, timestamp_boundary
 
@@ -87,8 +88,22 @@ _MARKDOWN = re.compile(r"([\\*_~`|])")
 
 
 def escape_mentions(text: str) -> str:
-    """Keep typed text from supplying a user tag on an addressed post."""
-    return text.replace("<@", "<@\u200b")
+    """Break Discord tags, including roles, channels and broadcast mentions."""
+    text = re.sub(r"<([@#])(?!\u200b)", lambda m: m[0] + "\u200b", text)
+    return re.sub(r"@(everyone|here)\b", lambda m: "@\u200b" + m[1], text)
+
+
+def escape_typed(text: str) -> str:
+    """Display typed text without letting it supply formatting or a user tag."""
+    text = escape_markdown(escape_mentions(text))
+    return re.sub(r"\[(?=[^\]\n]*\]\()", r"\\[", text)
+
+
+def display_name(name: str, *, markdown=False) -> str:
+    """Render a raw name once. Preserve each existing screen's formatting until a game opts in."""
+    if launch.current().texts.escape_names:
+        return escape_typed(name)
+    return escape_markdown(name) if markdown else name
 
 
 def escape_markdown(text: str) -> str:

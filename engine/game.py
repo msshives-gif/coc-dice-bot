@@ -202,6 +202,7 @@ class Texts:
     defaults: str | None = None
     replaces: dict[str, tuple[str, ...]] = field(default_factory=dict)
     singular: dict[str, str] = field(default_factory=dict)
+    escape_names: bool = False  # Keep typed names literal in shared messages.
     campaign_end_reason: str | None = None  # History reason for players released when their campaign ends
     # Text keys for engine/discord/replies.py::refuse, by reason; the engine's own wording otherwise.
     refusals: dict[str, str] = field(default_factory=dict)

@@ -11,6 +11,7 @@ from engine.storage.one_tx import one_tx
 from engine.table import audience, campaign_events as ek, contracts
 from engine.table.campaigns import Campaign, Member, Membership
 from engine.text import refusals
+from engine.text.post_text import display_name
 from engine.text.i18n import Msg
 
 REASON_MAX_LEN = 200
@@ -48,7 +49,7 @@ class CampaignRoster(Membership):
                   ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
         campaign = self.campaign(campaign_id)
         if campaign is not None and campaign.status != "active":
-            raise InvalidState(Msg(refusals.key("ended"), campaign=campaign.name))
+            raise InvalidState(Msg(refusals.key("ended"), campaign=display_name(campaign.name)))
         return history.append_change(self.conn, campaign_id, character_id, actor_id, kind, field, old, new,
                                      reason, ref_id, reverts)
 
@@ -227,8 +228,8 @@ class CampaignRoster(Membership):
         other = self.playing_elsewhere(character.id, campaign_id)
         if other is not None:
             if not named:
-                raise InvalidState(Msg(refusals.key("campaign_elsewhere_private"), name=character.name))
-            raise InvalidState(Msg(refusals.key("campaign_elsewhere"), name=character.name, campaign=other.name,
+                raise InvalidState(Msg(refusals.key("campaign_elsewhere_private"), name=display_name(character.name)))
+            raise InvalidState(Msg(refusals.key("campaign_elsewhere"), name=display_name(character.name), campaign=display_name(other.name),
                                    sheet=character.id))
         self._join_gate(campaign_id, character)
 

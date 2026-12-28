@@ -20,6 +20,7 @@ PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"ship": "sheet", "helper": "sheet", "card": "sheet", "attack": "armament", "patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
+LEGACY = {"required": lambda custom, view: custom.rsplit(":", 1)[0]}
 ACTIONS = True
 FOUR_WAYS = False
 QUESTIONS = ("sheet/delete//delete/False/delete:",)

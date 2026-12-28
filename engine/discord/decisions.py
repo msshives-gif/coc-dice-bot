@@ -293,7 +293,7 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
     if legacy_id and kind.old and kind.old.language:
         lang = kind.old.language(it, ask, lang)
     open_now = ask.status == "open"
-    if kind.revisited:
+    if kind.revisited or kind.check_archive and not open_now:
         with get_conn(path) as tx:
             # Archiving only closes open rows. Undo can leave an answered row actionable.
             campaign = campaigns.record(tx, ask.campaign) if ask.campaign else None
@@ -471,6 +471,8 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
         # a second press, a competing copy, or the same press delivered again: what became of it
         return await _closed(it, path, read(path, ask.key) or ask, chosen.key, lang)
     done = said["done"]
+    if done.after_commit:
+        done.after_commit(it)
     if kind.present:
         from engine.discord.decision_posts import present
         return await present(it, path, ask, view, kind, done, lang)

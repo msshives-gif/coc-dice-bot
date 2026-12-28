@@ -9,7 +9,7 @@ from engine import launch
 from engine.discord import campaign_requests, replies, sheet_open
 from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
-from engine.discord.channels import LINKABLE, THREADS, gm_mention
+from engine.discord.channels import LINKABLE, THREADS, gm_mention, primary_gm_id
 from engine.discord.post_views import announce
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
@@ -142,13 +142,17 @@ def join_action(conn, user_id, campaign_id, character_id, lang):
         reply += "\n" + text("replaces", lang, old=replaced, name=character.name)
     if notes.private:
         reply += "\n" + notes.private
+    gm = primary_gm_id(conn, campaign_id)
+    repeated = before and before.status == "requested" and before.pending_character_id == character.id
+    new_request = status == "requested" and not repeated
+    notify = (gm,) if new_request and gm is not None else ()
     post = text("post_joined" if status == "active" else "post_requested", lang, name=character.name,
-                user=mention(user_id), campaign=camp.name, gm=gm_mention(conn, campaign_id))
+                user=mention(user_id), campaign=camp.name, gm=mention(gm) if gm is not None else "")
     if replaced is not None:
         post += " " + text("post_replaces", lang, old=replaced)
     if notes.public:
         post += "\n" + notes.public
-    return reply, post, notes.offers
+    return reply, post, notes.offers, notify
 
 
 async def create(cog, interaction, name, link_channel=True, **settings):
@@ -215,13 +219,13 @@ async def join(cog, interaction, character, campaign=None):
                     raise NotFound(Msg(key("info_none")))
                 cid = here.id
             chosen = screen().find(svc, interaction.user.id, character)
-        reply, post, offers = press(ctx, interaction, cid, "join",
+        reply, post, offers, notify = press(ctx, interaction, cid, "join",
                                     lambda tx: join_action(tx, interaction.user.id, cid, chosen.id, ctx.lang),
                                     character=chosen.id)
     except CharacterError as e:
         return await replies.reply_error(interaction, e, ctx.db_path)
     await replies.private(interaction, reply)
-    await screen().announce_join(interaction, ctx, cid, post, offers)
+    await screen().announce_join(interaction, ctx, cid, post, offers, notify=notify)
 
 
 async def panel(cog, interaction, player=None, campaign=None):
@@ -246,13 +250,15 @@ async def invite(cog, interaction, user, campaign=None):
         def invite_player(conn):
             svc = roster(conn)
             pending = {m.user_id: c for m, c in svc.pending(interaction.user.id, camp.id)}
+            before = svc.member(camp.id, user.id)
             status = svc.invite(interaction.user.id, camp.id, user.id)
             character = pending.get(str(user.id))
             notes = (screen().notes(svc, camp.id, character, ctx.lang)
                      if status == "active" and character is not None else Notes())
-            return status, character, notes
+            notify = (user.id,) if status == "invited" and (not before or before.status != "invited") else ()
+            return status, character, notes, notify
 
-        status, character, notes = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
+        status, character, notes, notify = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
     except CharacterError as e:
         return await replies.reply_error(interaction, e, ctx.db_path)
     if status == "invited":
@@ -269,7 +275,7 @@ async def invite(cog, interaction, user, campaign=None):
     if notes.private:
         reply += "\n" + notes.private
     await replies.private(interaction, reply)
-    await screen().announce_join(interaction, ctx, camp.id, post, notes.offers)
+    await screen().announce_join(interaction, ctx, camp.id, post, notes.offers, notify=notify)
 
 
 async def leave(cog, interaction, campaign=None):

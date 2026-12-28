@@ -25,6 +25,12 @@ def linked(tx, channel):
         "WHERE channel_id=? AND status='active'", (str(channel),)).fetchone()
 
 
+def linked_since(tx, campaign, channel):
+    row = tx.execute("SELECT added_at FROM campaign_links WHERE campaign_id=? AND channel_id=?",
+                     (campaign, str(channel))).fetchone()
+    return row[0] if row else None
+
+
 def active_links(tx, here, parent):
     """Return both ranks in one indexed read, including names for a private conflict reply."""
     return tx.execute(

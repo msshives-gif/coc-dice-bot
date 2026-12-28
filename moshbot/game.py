@@ -37,7 +37,7 @@ GAME = Mothership(
                       decisions=("engine.discord.campaign_confirmations:decision_kinds", "apps.mosh_bot.crew:kinds"),
                       dead_press="apps.mosh_bot.crew:dead_press", event_controls="apps.mosh_bot.crew:called",
                       post_controls="apps.mosh_bot.crew:controls", roll_controls="apps.mosh_bot.crew:private_controls"),
-    texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", refusals={
+    texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", escape_names=True, refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable",
         "campaign_question_closed": "camp_closed", "campaign_request_replaced": "camp_replaced",

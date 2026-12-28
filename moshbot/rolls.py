@@ -6,7 +6,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, Result, Rules, Subject, Version, option_values
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_typed
 
 from moshbot import accounts, attacks, cards, care, changes, contractors, crew, death, downtime, horrors, oxygen, rules, sheet, ships
 from moshbot.content import content
@@ -58,6 +58,14 @@ def resolve_subject(call, text, character, number, purpose):
             return Subject(kind, code, render("roll_" + kind, score=name), values[code], {})
     return refuse("roll_unknown")
 
+def unfinished(tx, character, channel):
+    """A roll and its follow-ups stay in their original channel."""
+    last = tx.execute("SELECT test_id FROM tests WHERE character_id=? AND channel=? AND visibility='public' "
+                      "ORDER BY test_id DESC LIMIT 1", (character, str(channel))).fetchone()
+    if last and any(required(results.recorded_test(tx, last[0]))):
+        return last[0]
+
+
 def start_test(call, subject, options, contest, replaces):
     if subject.kind == "ship":
         return ships.roll(call, subject, options)
@@ -79,11 +87,8 @@ def start_test(call, subject, options, contest, replaces):
         return refuse("roll_unknown")
     if not secret:
         crew.require_answer(call, question, subject.key)
-    # A follow-up belongs to its original channel. Do not strand a sheet if a room disappears.
-    last = call.tx.execute("SELECT test_id FROM tests WHERE character_id=? AND channel=? AND visibility='public' "
-                           "ORDER BY test_id DESC LIMIT 1", (call.character, call.channel)).fetchone()
-    if not secret and last and any(required(results.recorded_test(call.tx, last[0]))):
-        return refuse("roll_unfinished", number=last[0])
+    if not secret and (number := unfinished(call.tx, call.character, call.channel)):
+        return refuse("roll_unfinished", number=number)
     project = None
     if "event" in options:
         if secret or question or spend or set(options) - {"event", "skill", "advantage", "disadvantage"}:
@@ -129,7 +134,7 @@ def start_test(call, subject, options, contest, replaces):
         skill, muted, effects = choice
     if spend and (subject.kind != "panic" or spend is not True):
         return refuse("crew_spent")
-    label = render("hit_label", name=escape_markdown(attack["profile"]["name"])) if attack else subject.label
+    label = render("hit_label", name=escape_typed(attack["profile"]["name"])) if attack else subject.label
     test = call.journal.reserve(subject.key, label, visibility="concealed" if secret else "public")
     return throw(call, test, subject, options, skill, muted=muted, effects=effects, secret=secret, spend=spend,
                  attack=attack, procedure=procedure, project=project)
@@ -196,9 +201,9 @@ def throw(call, test, subject, options, skill=None, *, muted=False, effects=None
         elif muted and code == "mute:" + skill["code"]:
             applied.append(render("effect_mute", name=name))
         elif code in (None, "timer"):
-            manual.append(escape_markdown(note))
+            manual.append(escape_typed(note))
         elif code.startswith("echo:"):
-            applied.append(render("crew_echo", note=escape_markdown(note)))
+            applied.append(render("crew_echo", note=escape_typed(note)))
     edge = int(plus) - int(minus)
     target = subject.value + bonus + (skill["bonus"] if skill and not muted else 0)
     faces = call.dice(1 + abs(edge), len(content().panic) if panic else 100)
@@ -470,7 +475,7 @@ def show_result(tx, position, viewer, place, size):
     if first["kind"] == "horror":
         return horrors.display(tx, test, viewer, place, size, rules.verdict(first))
     if size == "line":
-        prefix = escape_markdown(first["name"]) + " · " if test.campaign else ""
+        prefix = escape_typed(first["name"]) + " · " if test.campaign else ""
         lines = [f'{prefix}{test.label} · {rules.verdict(first)}']
     else:
         lines, notes = [], {}
@@ -513,6 +518,6 @@ def show_result(tx, position, viewer, place, size):
         fields = ((first["activity"], "\n".join(first["downtime"])),)
     if size != "line":
         lines.append(f"<@{test.roller}>")
-    return Display(escape_markdown(first["name"]) + " · " + rules.verdict(first),
+    return Display(escape_typed(first["name"]) + " · " + rules.verdict(first),
                    0x287A59 if first["passed"] else 0xB54841, tuple(lines), fields,
                    Footer(number=test.id))

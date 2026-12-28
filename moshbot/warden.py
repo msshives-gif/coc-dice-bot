@@ -7,7 +7,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome, Version
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown, escape_mentions
+from engine.text.post_text import escape_typed
 
 from moshbot import accounts, campaigns, care, combat, crew, downtime, oxygen, rules, sheet
 from moshbot.content import content
@@ -68,7 +68,7 @@ def summary(lines):
         elif line.key == "credits":
             body.append(accounts.credit_text(line))
         elif line.key == "condition":
-            body.append(render("warden_remove" if line.old else "warden_add", note=escape_markdown(line.old or line.new)))
+            body.append(render("warden_remove" if line.old else "warden_add", note=escape_typed(line.old or line.new)))
         elif line.key in ("call", "session", "crew", "combat", "impact", "care"):
             body.append(line.new)
         else:
@@ -198,7 +198,7 @@ def individual(call, change, n, pending=()):
         lines.append(Line("call", None, render("sheet_danger")))
     if (call.authority in audience.gm_roles() and not call.confirmed
             and not (op == "crew" and (aboard or data.get("everyone")))):
-        preview = render("warden_preview", name=escape_markdown(row["name"]), sheet=n, campaign=cid,
+        preview = render("warden_preview", name=escape_typed(row["name"]), sheet=n, campaign=cid,
                          body=summary(lines), delivery=render("warden_public" if data["linked"] else "camp_change_unlinked"))
         seat = campaigns.Roster(tx).membership_revision(cid, campaigns.player(tx, cid, n))
         return Outcome("needs", need=Need(("cast",), preview, dict(revision=row["revision"], seat=seat)))
@@ -238,10 +238,10 @@ def individual(call, change, n, pending=()):
 SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
-def notice(tx, event, settled=False, *, addressed=False):
+def notice(tx, event, settled=False):
     n, name, actor, when, cid, kind, raw, request, key = event
     if kind == "secret_test":
-        text = render("secret_notice", name=escape_markdown(name))
+        text = render("secret_notice", name=escape_typed(name))
         number, = tx.execute("SELECT test_id FROM tests WHERE request=?", (request,)).fetchone()
         if address := results.reveal_address(tx, number):
             text += " " + render("secret_shared", number=number, channel=address[0])
@@ -271,9 +271,7 @@ def notice(tx, event, settled=False, *, addressed=False):
         text = summary(lines)
     heading = render("warden_by", actor=actor, when=when, campaign=cid)
     if n:
-        if addressed:
-            name = escape_mentions(name)
-        heading += f" · #{n} {escape_markdown(name)}"
+        heading += f" · #{n} {escape_typed(name)}"
     return heading + "\n" + text
 
 
@@ -286,7 +284,8 @@ def receipts(tx, events, notify=()):
     for number in events:
         row = tx.execute(EVENTS + "AND e.event_id=?", (number,)).fetchone()
         if row and row[5] in SIGNED:
-            yield notice(tx, row, addressed=bool(notify))
+            text = notice(tx, row)
+            yield combat.injury_post(text, notify) if row[5] == "fight" else text
     if warning := crew.call_overflow(notify):
         yield warning
 

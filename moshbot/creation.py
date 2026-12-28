@@ -4,7 +4,7 @@ import json
 from engine.table import contracts as c
 from engine.table.steps import Control, Panel, Step, Target
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown as escape
+from engine.text.post_text import escape_typed as escape
 
 from moshbot import gear
 from moshbot.content import content

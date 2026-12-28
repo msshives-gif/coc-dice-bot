@@ -8,7 +8,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
 from engine.table.records import Need, Outcome
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_typed
 
 from moshbot import campaigns, death, gear, sheet, wounds
 from moshbot.content import content
@@ -75,7 +75,7 @@ def change(call, change):
     quick = payment and data.get("quick") and not move.startswith("keep_")
     if not call.confirmed and not quick and (gm or injury or move == "doff" or before["armour"] and
                                (move == "armour" or data.get("group") == "armour")):
-        name = escape_markdown(row["name"])
+        name = escape_typed(row["name"])
         params = dict(name=name, sheet=n, body=warden.summary(details()))
         shown = dict(revision=row["revision"])
         if hit and "prior" in data and hit_count(tx, n) > data["prior"]:
@@ -117,14 +117,22 @@ def change(call, change):
         tx.execute("UPDATE mosh_care SET last_event=? WHERE event_id=?", (event, data["care_event"]))
     if death_due:
         death.offer(call, event)
+        owner = death.character(tx, n)["owner"]
+        return replace(sheet_done(n), notify=(owner,))
     return sheet_done(n)
 
 
-def receipts(tx, events):
+def injury_post(text, notify):
+    # Only a last Wound supplies an owner on a damage or signed fight receipt.
+    return f"<@{notify[0]}> · {text}" if notify else text
+
+
+def receipts(tx, events, notify=()):
     from moshbot import warden  # same line vocabulary for signed and player changes
     for key in events:
         row = tx.execute("SELECT e.character_id, c.name, e.lines FROM events e JOIN characters c USING(character_id) "
                          "WHERE e.event_id=? AND e.kind IN ('damage','reload','care_offer','care')", (key,)).fetchone()
         if row:
-            yield render("hit_receipt", sheet=row[0], name=escape_markdown(row[1]),
-                         body=warden.summary([Line(**item) for item in json.loads(row[2])]))
+            text = render("hit_receipt", sheet=row[0], name=escape_typed(row[1]),
+                          body=warden.summary([Line(**item) for item in json.loads(row[2])]))
+            yield injury_post(text, notify)

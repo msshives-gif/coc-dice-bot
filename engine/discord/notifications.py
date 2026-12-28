@@ -15,14 +15,38 @@ class Recipients:
     def __init__(self, ids):
         self.pending = list(dict.fromkeys(map(int, ids or ())))[:limits.MENTION_USERS]
 
-    def part(self, text):
+    def part(self, text, *, owners=None):
         # Only test the exact tokens supplied by the game. Never discover IDs from text.
-        users = [uid for uid in self.pending if f"<@{uid}>" in (text or "")]
+        users = [uid for uid in self.pending if (owners is None or uid in owners)
+                 and f"<@{uid}>" in (text or "")]
         if not users:
             return discord.AllowedMentions.none()
         self.pending = [uid for uid in self.pending if uid not in users]
         return _Addressed(users=[discord.Object(id=uid) for uid in users],
                           everyone=False, roles=False, replied_user=False)
+
+
+def row_owners(lines, owners, parts):
+    """Map each addressed row to the parts holding its tag. The parts come from
+    split_message on the newline-joined rows. A typed tag in another row cannot count.
+    """
+    text = "\n".join(lines)
+    tags = []
+    offset = 0
+    for line, owner in zip(lines, owners):
+        if owner is not None:
+            token = f"<@{owner}>"
+            start = line.find(token)
+            if start >= 0:
+                tags.append((offset + start, offset + start + len(token), int(owner)))
+        offset += len(line) + 1
+    offset = 0
+    result = []
+    for part in parts:
+        start = text.index(part, offset)  # splits can discard whitespace
+        offset = start + len(part)
+        result.append([uid for left, right, uid in tags if start <= left and right <= offset])
+    return result
 
 
 def address(ids, args, options):

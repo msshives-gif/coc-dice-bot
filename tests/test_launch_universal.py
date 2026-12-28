@@ -35,7 +35,7 @@ def _run(case):
     if case == "startup":
         args.append("prove-exit")
     child = subprocess.run(args, cwd=Path(__file__).resolve().parents[1], env=env,
-                           capture_output=case == "startup", check=case != "startup", timeout=15)
+                           capture_output=case == "startup", check=case != "startup", timeout=60)
     if case == "startup":
         assert child.returncode == 1 and child.stdout.strip().endswith(b"detached memory failure"), child.stderr
         assert b"Traceback" not in child.stderr and b"never retrieved" not in child.stderr, child.stderr

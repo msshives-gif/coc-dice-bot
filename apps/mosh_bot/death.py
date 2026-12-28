@@ -11,7 +11,7 @@ from engine.storage.connection import get_conn
 from engine.table import results
 from engine.table.contracts import Change
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown as escape
+from engine.text.post_text import escape_typed as escape
 
 from moshbot import death
 from moshbot.content import content

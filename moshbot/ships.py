@@ -10,7 +10,7 @@ from engine.table.outcomes import refuse, sheet_done
 from engine.table.records import Need, Outcome, Section
 from engine.text import limits
 from engine.text.i18n import Msg, render
-from engine.text.post_text import escape_markdown as escape
+from engine.text.post_text import escape_mentions, escape_typed as escape
 
 from moshbot import campaigns, cards, contract_log, contractors, crew, death, oxygen, rules
 from moshbot.content import content
@@ -84,9 +84,9 @@ def aboard(tx, row):
     for n, name in passengers:
         if hire := contractors.card(tx, n):
             if contractors.status(hire) == "serving":
-                hires[n] = escape(name)
+                hires[n] = name
         elif not active or living(tx, cid, n):
-            players[n] = escape(name)
+            players[n] = name
     return players, hires
 
 
@@ -101,15 +101,17 @@ def authority(tx, row, user):
         return "crew" if seat and seat.character_id in aboard(tx, row)[0] else "member"
 
 
-def unavailable(tx, channel, actor, row=None):
+def unavailable(tx, channel, actor, row=None, *, campaign=None):
     if not content().ships:
         return Msg("ship_off")
-    if row and not results.active(tx, row["campaign_id"]):
-        if authority(tx, row, actor):
-            return Msg("ship_archive", campaign=row["campaign_id"])
-        if tx.execute("SELECT 1 FROM campaign_cast WHERE campaign_id=? AND user_id=?",
-                      (row["campaign_id"], str(actor))).fetchone():
+    cid = row["campaign_id"] if row else campaign
+    if cid and not results.active(tx, cid):
+        if row and authority(tx, row, actor):
+            return Msg("ship_archive", campaign=cid)
+        if audience.is_gm(tx, cid, actor) or tx.execute(
+                "SELECT 1 FROM campaign_cast WHERE campaign_id=? AND user_id=?", (cid, str(actor))).fetchone():
             return Msg("ship_closed")
+        return Msg("ship_members")
     link = linked_channel(tx, channel) if channel else None
     if link and not audience.role(tx, link[0], actor):
         return Msg("ship_members")
@@ -271,8 +273,17 @@ def berth(tx, n):
     return tx.execute(READ + "JOIN mosh_ship_crew b ON b.ship_id=s.character_id WHERE b.character_id=?", (n,)).fetchone()
 
 
-def names(group):
-    return ", ".join(f"#{n} {name}" for n, name in group.items())
+def names(group, show=escape):
+    return ", ".join(f"#{n} {show(name)}" for n, name in group.items())
+
+
+def hire_list(saved):
+    show = escape if saved.get("raw_passengers") else escape_mentions
+    return show(saved["hires"])
+
+
+def passenger_list(saved):
+    return ", ".join(f"#{n} {name}" for n, name in crew.passenger_names(saved))
 
 
 def board(call, row, data):
@@ -365,7 +376,7 @@ def roll(call, subject, options):
         skill, muted, effects = choice
         bonus = 0 if muted else skill["bonus"]
         target += bonus
-        decision.append(render("ship_helper", sheet=helper, name=players[helper], skill=escape(skill["name"]),
+        decision.append(render("ship_helper", sheet=helper, name=escape(players[helper]), skill=escape(skill["name"]),
                                bonus=bonus))
         if muted:
             decision.append(render("ship_suspended"))
@@ -380,7 +391,10 @@ def roll(call, subject, options):
     reading = rules.check(faces, target, edge)
     reading.update(kind="ship", name=row["name"], target=target, edge=edge, faces=faces, reminders=reminders,
                    decision=decision, helper_effects=personal,
-                   passengers=[[n, name] for n, name in players.items()], hires=names(hires), others=row["others"])
+                   passengers=[[n, name] for n, name in players.items()], hires=names(hires, str), others=row["others"])
+    # Earlier records stored formatted labels. Mark raw text only where the distinction matters.
+    if any(escape(name) != name for name in (*players.values(), *hires.values())):
+        reading["raw_passengers"] = True
     if not reading["passed"]:
         stress = content().ships["rules"]["crew_stress"]
         if row["others"]:
@@ -402,7 +416,7 @@ def display(tx, test, result, size):
     post = cards.display(test, result.word, True, size=size)
     if size == "line":
         return post
-    modifiers = list(saved.get("decision", ()))
+    modifiers = [escape_mentions(line) for line in saved.get("decision", ())]
     reminders = saved["reminders"]
     if sum(len(s)+1 for s in modifiers + reminders) <= limits.FIELD_VALUE:
         modifiers.extend(reminders)
@@ -414,9 +428,9 @@ def display(tx, test, result, size):
     if saved.get("crew"):
         lines.extend(crew.status_lines(tx, test, saved["crew"][0]))
     elif saved["passengers"]:
-        lines.append(names(dict(saved["passengers"])))
+        lines.append(passenger_list(saved))
     if saved["hires"]:
-        lines.append(render("ship_exempt", cards=saved["hires"]))
+        lines.append(render("ship_exempt", cards=hire_list(saved)))
     if saved["others"]:
         lines.append(saved.get("unlisted") or render("ship_other_people", n=saved["others"]))
     if not lines:
@@ -451,9 +465,10 @@ def summon(users):
     return render("ship_summon", users=shown)
 
 
-def title(row):
+def title(row, *, plain=False):
+    show = str if plain else escape
     level = ("0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")[row["class"]]
-    return f'#{row["character_id"]} {escape(row["name"])} · J{row["jump"]}C-{level} {escape(row["model"])}'.strip()
+    return f'#{row["character_id"]} {show(row["name"])} · J{row["jump"]}C-{level} {show(row["model"])}'.strip()
 
 
 def summary(row):
@@ -482,6 +497,8 @@ def history(tx, row):
             body = render("ship_end")
         else:
             body = json.loads(event["lines"])[0]["new"]
+            if event["kind"] in ("ship_crew", "ship_retire"):
+                body = escape_mentions(body)  # old passenger names, never the owner tags in damage reports
             if event["kind"] == "ship_damage":
                 body = "\n".join(line for line in body.splitlines()
                                  if "/campaign required" not in line and "/warden " not in line and "/hazard " not in line)
@@ -499,15 +516,15 @@ def history(tx, row):
         saved = test.history[0].record
         text = f"#{key} {test.label} · {rules.verdict(saved)} · <@{test.roller}>"
         for detail in (*saved.get("decision", ()), *saved["reminders"]):
-            text += "\n" + detail
+            text += "\n" + escape_mentions(detail)
         if saved.get("unlisted"):
             text += "\n" + saved["unlisted"]
         if saved.get("crew"):
             text += "\n" + "\n".join(crew.status_lines(tx, test, saved["crew"][0], history=True))
         elif saved["passengers"]:
-            text += "\n" + names(dict(saved["passengers"]))
+            text += "\n" + passenger_list(saved)
         if saved["hires"]:
-            text += "\n" + render("ship_exempt", cards=saved["hires"])
+            text += "\n" + render("ship_exempt", cards=hire_list(saved))
         entries.append((contract_log.seconds(at), text))
     return [part for _, entry in sorted(entries, key=lambda pair: -pair[0])
             for part in (entry[i:i+1200] for i in range(0, len(entry), 1200))]

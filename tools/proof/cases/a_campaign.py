@@ -179,7 +179,24 @@ async def names(g):
         await g.keep("low_hp", pick, True, cid)
 
 
+async def deleted_request(g):
+    """A different sheet needs a new decision even after the pending one was deleted."""
+    g.at(ROOM)
+    await g.cmd("campaign create", "Lantern", True, g.r.play.choice("pulp"), who=g.r.K)
+    for name in ("Hazel", "Birch"):
+        await g.cmd("character copy", g.name["hero"], name)
+        await g.cmd("campaign join", name)
+        assert [m["mentions"]["users"] for m in g.line["messages"]
+                if (m.get("mentions") or {}).get("users")] == [[g.uid(g.r.K)]], g.line["messages"]
+        if name == "Hazel":
+            await g.cmd("character archive", name)
+            await g.press(await g.cmd("character delete", name), 0)
+    await g.cmd("campaign join", "Birch")
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
+
+
 def register(add):
+    add("deleted_request", deleted_request)
     for zh in (False, True):
         lang = "zh" if zh else "en"
         for case in (create, links, roles, settings, explicit, boundary, names):

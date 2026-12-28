@@ -13,7 +13,7 @@ from engine.table import campaign_actions
 from engine.table.campaigns import campaign_reference
 from engine.table.console_text import mention
 from engine.text.i18n import Msg, render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import display_name
 
 
 def campaign_words(catalogue) -> dict[str, str]:
@@ -43,6 +43,7 @@ class Screen:
     """Supply keys for the shared messages. Override only the details the game adds."""
 
     words: dict[str, str]
+    display_name = staticmethod(display_name)
     gm_param = "gm"
     gm_audience = "actor_if_gm"
     report_ended_channels = False  # by default only explain a lost thread override
@@ -88,9 +89,9 @@ class Screen:
     def notes(self, svc, campaign, character, lang) -> Notes:
         return Notes()
 
-    async def announce_join(self, interaction, ctx, campaign, post, offers):
+    async def announce_join(self, interaction, ctx, campaign, post, offers, *, notify=()):
         from engine.discord import post_views  # the publisher reads this game's screen options
-        await post_views.announce(interaction, ctx.db_path, campaign, post, ctx.lang)
+        await post_views.announce(interaction, ctx.db_path, campaign, post, ctx.lang, notify=notify)
 
     def request_detail(self, character, lang):
         return ""
@@ -124,6 +125,10 @@ class Screen:
 
     def leave_line(self, tx, character, campaign, lang):
         return ""
+
+    def end_cleanup(self, tx, campaign):
+        """Capture any public controls to retire after the archive commits."""
+        return None
 
     def end_lines(self, tx, campaign, lang):
         return ()
@@ -163,8 +168,8 @@ class NumberedSheetScreen(Screen):
 
     def request_context(self, svc, campaign, character, lang):
         """Identify the campaign and requested sheet on a review or its confirmation."""
-        sheet = escape_markdown(character.name) if character else render(self.words["missing_sheet"], lang)
-        return render(self.words["review"], lang, name=escape_markdown(svc.campaign(campaign).name),
+        sheet = self.display_name(character.name, markdown=True) if character else render(self.words["missing_sheet"], lang)
+        return render(self.words["review"], lang, name=self.display_name(svc.campaign(campaign).name, markdown=True),
                       id=campaign, sheet=sheet)
 
     def find(self, svc, user, ref):
@@ -201,10 +206,14 @@ def key(name):
     return screen().words[name]
 
 
-def text(name_key, lang, **params):
+def text(name_key, lang, *, markdown=False, **params):
+    current = screen()
     if "gm" in params:
-        params[screen().gm_param] = params.pop("gm")
-    return render(key(name_key), lang, **params)
+        params[current.gm_param] = params.pop("gm")
+    for field in ("name", "old", "new", "campaign"):
+        if isinstance(params.get(field), str):
+            params[field] = current.display_name(params[field], markdown=markdown)
+    return render(current.words[name_key], lang, **params)
 
 
 def press(ctx, interaction, cid, kind, writer, *, character=None, question=None, **kwargs):

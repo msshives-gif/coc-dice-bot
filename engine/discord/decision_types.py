@@ -93,6 +93,7 @@ class Outcome:
     pending: bool = False           # a second decision must settle this one with its own write
     language: str | None = None
     related: tuple[int, ...] = ()   # earlier posts settled by this answer
+    after_commit: Callable | None = None  # (interaction) queue cleanup using addresses captured under the lock
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,7 @@ class Kind:
     address: Callable | None = None  # (ask, choice, message) an additional public copy
     portable: bool = False  # standalone private decision that can be reopened in another place
     public_post: bool = False  # standalone buttons, acknowledged before the lock, complete edits the post
+    check_archive: bool = False  # departure can settle a question before archival closes the rest
     ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
     close_invalid: Callable | None = None  # async (it, path, ask, lang) -> public expiry reason or None
 

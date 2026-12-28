@@ -7,7 +7,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
 from engine.table.records import Need, Outcome, Version
 from engine.text.i18n import Msg, render
-from engine.text.post_text import escape_markdown as escape
+from engine.text.post_text import escape_typed as escape
 
 from moshbot import campaigns, cards, contract_log, gear, wages
 from moshbot.content import content

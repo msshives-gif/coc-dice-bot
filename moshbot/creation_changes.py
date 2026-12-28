@@ -6,7 +6,7 @@ from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_typed
 
 from moshbot import creation as flow, gear, sheet
 from moshbot.content import content
@@ -141,8 +141,8 @@ def receipts(tx, events):
         row = tx.execute("SELECT character_id,lines FROM events WHERE event_id=? AND kind='creation'", (event,)).fetchone()
         if row:
             lines = json.loads(row[1])
-            rolls = [escape_markdown(line["new"]) for line in lines if line["key"] == "creation_roll"]
+            rolls = [escape_typed(line["new"]) for line in lines if line["key"] == "creation_roll"]
             if rolls:
                 name = next((line["new"] for line in lines if line["key"] == "draft_name"), "")
-                yield render("build_public", sheet=row[0], name=escape_markdown(name))
+                yield render("build_public", sheet=row[0], name=escape_typed(name))
                 yield from rolls

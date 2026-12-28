@@ -22,7 +22,7 @@ from engine.table import audience, contracts, steps
 from engine.table.records import Expect
 from engine.text import limits
 from engine.text.i18n import localize, render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import display_name
 
 
 def starts(it, view, lang, config):
@@ -153,7 +153,7 @@ def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, 
 
 
 def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
-    name = escape_markdown(owner[1])
+    name = display_name(owner[1], markdown=True)
     keys = [s.key for s in order]
     display = sorted(order, key=lambda s: s.position)
     origin = at

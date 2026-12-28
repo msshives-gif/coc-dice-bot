@@ -20,10 +20,10 @@ from engine.table.contracts import Change
 from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_typed
 from apps.mosh_bot import combat, downtime
 from apps.mosh_bot.commands import skill_choices
-from apps.mosh_bot.crew import reopen_call
+from apps.mosh_bot.crew import end_cleanup, reopen_call
 from moshbot import campaigns, combat as hits, contractors, crew, death, gear, oxygen, ships, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
@@ -260,11 +260,12 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                 lines = []
                 for key, in campaigns.pending(tx, cid):
                     ask = decision_types.read_in(tx, key)
-                    lines.append(render("crew_waiting", key=key, user=ask.user, name=escape_markdown(ask.name or "—"),
+                    lines.append(render("crew_waiting", key=key, user=ask.user, name=escape_typed(ask.name or "—"),
                                         label=ask.snapshot["label"], channel=ask.channel))
                     if ask.snapshot.get("note"):
                         lines.append(ask.snapshot["note"])
                 lines.extend(death.waiting(tx, cid))
+                lines.extend(death.waiting_to_roll(tx, cid))
                 lines.extend(ships.waiting(tx, cid))
                 lines.extend(contractors.waiting(tx, cid))
         except CharacterError as exc:
@@ -346,6 +347,7 @@ class CampaignScreen(NumberedSheetScreen):
     standalone_posts = True
     require_request_sheet = True
     words = campaign_words(CAMPAIGNS)
+    end_cleanup = staticmethod(end_cleanup)
 
     def confirmation_warning(self, tx, campaign, kind, target):
         leaving = target if kind != "end" else None
@@ -358,7 +360,7 @@ class CampaignScreen(NumberedSheetScreen):
         return ""
 
     def info(self, svc, campaign, gm, role, lang):
-        players = [f"{mention(p.user_id)} · #{p.character_id} {escape_markdown(svc.sheet_name(p.character_id))}"
+        players = [f"{mention(p.user_id)} · #{p.character_id} {escape_typed(svc.sheet_name(p.character_id))}"
                    for p in svc.active_participants(campaign, roster=True)]
         number, _ = crew.session(svc.conn, campaign)
         body = render("camp_info_body", lang, gm=gm, id=campaign, number=number,

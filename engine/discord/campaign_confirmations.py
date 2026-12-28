@@ -65,9 +65,9 @@ def _prompt(kind, terms, lang):
             pending = member["pending"] or {}
             if not pending.get("name"):
                 return text("close_request_plain", lang, user=user, campaign=camp)
-            return text("close_request", lang, user=user, campaign=camp, who=format_names([pending["name"]]))
+            return text("close_request", lang, user=user, campaign=camp, who=format_names([screen().display_name(pending["name"])]))
         return text("remove_player", lang, user=user, campaign=camp)
-    names = [m["name"] for m in terms["members"]]
+    names = [screen().display_name(m["name"]) for m in terms["members"]]
     prompt = text("end_confirm", lang, campaign=camp, n=len(names), who=format_names(names), id=terms["cid"])
     for state, code in (("requested", "end_requests"), ("invited", "end_invites")):
         users = [mention(m["user"]) for m in terms["pending"] if m["state"] == state]
@@ -113,7 +113,7 @@ def _changes(old, now, lang):
                 code = "invite_changed" if member["state"] == "invited" else "request_changed"
                 lines.append(text(code, lang, user=mention(user)))
             else:
-                affected = [m["name"] for m in (before.get(user), member) if m and m.get("name")]
+                affected = [screen().display_name(m["name"]) for m in (before.get(user), member) if m and m.get("name")]
                 names.extend(dict.fromkeys(affected or [mention(user)]))
         if names:
             lines.append(text("members_changed", lang, who=format_names(names)))
@@ -264,6 +264,7 @@ def _end(call):
     targets.extend(ch for ch in campaigns.channels(tx, cid) if ch not in targets)
     prior_links = campaigns.other_links(tx, cid)
     closed = closing(tx, cid)                                 # said in the end post
+    cleanup = screen().end_cleanup(tx, cid)
     done, freed, _ = end_campaign(tx, presser, cid)
     carries = screen().end_lines(tx, cid, lang)
     post = text("post_ended", lang, gm=mention(presser), campaign=done.name, n=len(freed))
@@ -271,7 +272,8 @@ def _end(call):
     if carries:
         post = "\n".join([post, *carries])
     reply = text("ended", lang, campaign=done.name, n=len(freed), id=done.id)
-    return decision_types.Outcome(reply, (Post(post, cid, tuple(targets), prior_links),), stored="end")
+    return decision_types.Outcome(reply, (Post(post, cid, tuple(targets), prior_links),),
+                                  stored="end", after_commit=cleanup)
 
 
 def ended(ask, lang):

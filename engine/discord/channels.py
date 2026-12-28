@@ -131,8 +131,13 @@ async def destination(interaction, targets):
 
 def gm_mention(conn, campaign_id: int) -> str:
     """The primary GM's mention ('' when the campaign has none)."""
+    user = primary_gm_id(conn, campaign_id)
+    return mention(user) if user is not None else ""
+
+
+def primary_gm_id(conn, campaign_id: int):
     if not GAME.campaign_gm_role:
-        return ""
+        return None
     r = conn.execute("SELECT user_id FROM campaign_people WHERE campaign_id=? AND role=? AND status='active'",
                      (int(campaign_id), GAME.campaign_gm_role)).fetchone()
-    return mention(r[0]) if r else ""
+    return r[0] if r else None

@@ -11,6 +11,7 @@ from engine.storage.channel_links import linked_channel
 from engine.table import audience, campaign_events as ek, contracts
 from engine.table.contracts import Reader
 from engine.text import refusals
+from engine.text.post_text import display_name
 from engine.text.i18n import Msg
 
 
@@ -108,7 +109,7 @@ class Membership:
         if camp is None or member is None:
             raise NotFound(refusals.message("campaign_missing"))
         if camp.status != "active" and not read:
-            raise InvalidState(Msg(refusals.key("ended"), campaign=camp.name))
+            raise InvalidState(Msg(refusals.key("ended"), campaign=display_name(camp.name)))
         if member.status != "active":
             raise NotFound(refusals.message("campaign_missing"))
         if member.role not in roles:
@@ -244,7 +245,7 @@ def resolve_campaign(svc: Membership, user_id: object, channel_id: object | None
 
 
 def _ended(camp: Campaign) -> Msg:
-    return Msg(refusals.key("post_ended"), campaign=camp.name)
+    return Msg(refusals.key("post_ended"), campaign=display_name(camp.name))
 
 
 def refusal(conn: Reader, campaign_id: int | None, character_id: int | None) -> Msg | None:
@@ -261,7 +262,7 @@ def refusal(conn: Reader, campaign_id: int | None, character_id: int | None) -> 
     if playing:
         return None
     row = conn.execute("SELECT name FROM characters WHERE character_id=?", (int(character_id),)).fetchone()
-    return Msg(refusals.key("post_left"), name=row[0] if row else "?", campaign=camp.name)
+    return Msg(refusals.key("post_left"), name=display_name(row[0]) if row else "?", campaign=display_name(camp.name))
 
 
 def require(conn: Reader, campaign_id: int | None, character_id: int | None) -> None:

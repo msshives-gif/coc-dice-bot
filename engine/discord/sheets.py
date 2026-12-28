@@ -21,7 +21,7 @@ from engine.storage.one_tx import one_tx
 from engine.table import action_preview, audience, authority, contracts, receipts
 from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import display_name
 from engine.text.preferences import get_language
 from engine.discord.sheet_navigation import tag, _row_line, _tabs
 from engine.discord.sheet_viewer import (
@@ -349,7 +349,7 @@ def _delete(call, *, it):
         if launch.current().delete_refusal and (why := contracts._read("delete_refusal", call.tx, call.character)):
             raise authority.Cancel(Outcome("refused", why))  # preserve the reason during confirmation preview
         name, = _owned(call.tx, Viewer(call.actor, call.character))
-        prompt = Msg("sheets_delete_ask", name=escape_markdown(name), id=call.character)
+        prompt = Msg("sheets_delete_ask", name=display_name(name, markdown=True), id=call.character)
         return Outcome("needs", need=Need(("delete",), prompt, {"name": name}))
     return contracts.forget_sheet(call)
 

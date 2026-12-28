@@ -17,13 +17,14 @@ from engine.table.campaign_events import (
 from engine.table.campaigns import Campaign
 from engine.table.roster import NAME_MAX_LEN, CampaignRoster, primary_role, roster
 from engine.text import refusals
+from engine.text.post_text import display_name
 from engine.text.i18n import Msg, render
 
 
 def _open(svc: CampaignRoster, actor_id: object, campaign_id: int) -> Campaign:
     camp, _ = svc.require_role(campaign_id, actor_id, (primary_role(),))
     if camp.status != "active":
-        raise InvalidState(Msg(refusals.key("campaign_already_ended"), campaign=camp.name))
+        raise InvalidState(Msg(refusals.key("campaign_already_ended"), campaign=display_name(camp.name)))
     return camp
 
 
@@ -114,9 +115,9 @@ def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: o
     if not clean or len(clean) > NAME_MAX_LEN:
         raise ValidationError(Msg(refusals.key("campaign_name_invalid"), max=NAME_MAX_LEN))
     if clean == camp.name:
-        raise InvalidState(Msg(refusals.key("campaign_same_name"), campaign=camp.name))
+        raise InvalidState(Msg(refusals.key("campaign_same_name"), campaign=display_name(camp.name)))
     if name_taken(conn, campaign_id, clean, guild_id):
-        raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=clean))
+        raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=display_name(clean)))
     with svc.transaction():
         campaigns.rename(conn, campaign_id, clean)
         svc.log_event(campaign_id, actor_id, RENAME_EVENT, field="name", old=camp.name, new=clean)

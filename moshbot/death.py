@@ -7,7 +7,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Need, Outcome
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown as escape
+from engine.text.post_text import escape_typed as escape
 
 from moshbot import campaigns, contractors, rules
 from moshbot.content import content
@@ -34,6 +34,22 @@ def eligible(tx, row, channel, user, *, check=False):
     return audience.may(tx, rule, audience.About(campaign=cid, people=(row["owner"],)), user)
 
 
+def unrolled(tx, campaign):
+    return tx.execute(READ + """
+        WHERE d.campaign_id=? AND d.test_id IS NULL AND EXISTS (
+          SELECT 1 FROM campaign_cast a WHERE a.campaign_id=d.campaign_id
+          AND a.character_id=d.character_id AND a.status='active')
+        ORDER BY d.event_id""", (campaign,)).fetchall()
+
+
+def waiting_to_roll(tx, campaign):
+    for row in unrolled(tx, campaign):
+        number = row["character_id"]
+        # An earlier sealed result must be opened first. Its own line gives the channel.
+        step = render("ship_ready") if existing_save(tx, number, campaign) else f"/vitals sheet:{number}"
+        yield render("death_recover", sheet=number, name=escape(row["name"]), step=f"<@{row['owner']}> · {step}")
+
+
 def waiting(tx, campaign, leaving=None):
     rows = tx.execute(READ + """
         WHERE d.campaign_id=? AND d.test_id IS NOT NULL
@@ -48,9 +64,11 @@ def waiting(tx, campaign, leaving=None):
 
 def warning(tx, campaign, leaving):
     lines = waiting(tx, campaign, leaving)
-    if not lines:
-        return ""
-    return "\n".join([render("death_leave" if leaving is not None else "death_end"), *lines])
+    if lines:
+        lines.insert(0, render("death_leave" if leaving is not None else "death_end"))
+    if leaving is None and (count := len(unrolled(tx, campaign))):
+        lines.append(f"{render('ship_ready')} · {render('death_title')} · {count}")
+    return "\n".join(lines)
 
 
 def may_unseal(tx, test, user):

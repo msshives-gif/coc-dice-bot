@@ -24,7 +24,7 @@ from engine.table.console_text import mention
 from engine.table.roster import roster
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, label, render
-from engine.text.post_text import escape_markdown, split_message
+from engine.text.post_text import split_message
 
 
 def render_request(ctx, campaign_id, user_id):
@@ -233,7 +233,7 @@ def request_list(pending, lang):
     for index, (member, sheet) in enumerate(pending[:limits.OPTIONS], 1):
         name = sheet.name if sheet else "—"
         line = "applicant" if sheet or "applicant_missing" not in words else "applicant_missing"
-        lines.append(text(line, lang, index=index, player=mention(member.user_id), name=escape_markdown(name)))
+        lines.append(text(line, lang, index=index, player=mention(member.user_id), name=name, markdown=True))
         title = text("application", lang, index=index, name=name)
         options.append(discord.SelectOption(label=title[:limits.OPTION_TEXT], value=member.user_id))
     if len(pending) > limits.OPTIONS:

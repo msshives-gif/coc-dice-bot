@@ -7,7 +7,8 @@ from typing import List, Optional
 import discord
 
 from engine.discord.post_views import drop_buttons, hold, join_views
-from engine.discord import announcer, sheet_receipts, delivery, replies
+from engine.text.post_text import split_message
+from engine.discord import announcer, notifications, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts.questions import Decision, QuestionView
@@ -150,7 +151,7 @@ async def rest_command(db_path: str, interaction: discord.Interaction) -> None:
 PER_MESSAGE = 25            # buttons one message holds (5 rows of 5)
 
 
-def recovery_text(campaign_name: str, keeper_id: object, rows, pulp: bool, lang: str, left_out=()) -> str:
+def recovery_lines(campaign_name: str, keeper_id: object, rows, pulp: bool, lang: str, left_out=()):
     """The post: each investigator due the week's roll, the rules, those left out and why, and (past one message's
     buttons) where the rest of the buttons are."""
     lines = [render("s3_rec_head", lang, campaign=campaign_name, keeper=mention(keeper_id))]
@@ -168,7 +169,7 @@ def recovery_text(campaign_name: str, keeper_id: object, rows, pulp: bool, lang:
             lines.append(_left_line(left_out, lang))
     if len(rows) > PER_MESSAGE:
         lines.append(render("s3_rec_more", lang, n=len(rows) - PER_MESSAGE))
-    return "\n".join(lines)
+    return lines
 
 
 def _left_line(left_out, lang: str) -> str:
@@ -361,16 +362,19 @@ class RecoveryView(QuestionView):
                 log.warning("Could not disable a Roll recovery button")
 
 
-async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp) -> None:
+async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp, *, initial=False) -> None:
     """Make the post (WD.post_recovery) and send it: the text split at a line when long, the first 25 buttons on its
     last message, each further 25 on a message of their own."""
     with get_conn(db_path) as conn:
         post = WD.post_recovery(conn, keeper_id, camp.id)
     rows = list(post.rows)
-    text = recovery_text(camp.name, keeper_id, rows, post.pulp, lang, post.left_out)
+    lines = recovery_lines(camp.name, keeper_id, rows, post.pulp, lang, post.left_out)
+    parts = split_message("\n".join(lines))
     view = RecoveryView(db_path, lang, camp.id, post.event, rows) if rows else None
     none = discord.AllowedMentions.none()
-    await replies.send_parts(first, rest, text, view, allowed_mentions=none)
+    owners = [None] + [w.user_id if str(w.user_id) != str(keeper_id) else None for w in rows]
+    notify = notifications.row_owners(lines, owners, parts) if initial else None
+    await replies.send_parts(first, rest, None, view, parts=parts, allowed_mentions=none, notify_parts=notify)
     chunks = [rows[i:i + PER_MESSAGE] for i in range(PER_MESSAGE, len(rows), PER_MESSAGE)]
     for n, chunk in enumerate(chunks, start=2):
         more = RecoveryView(db_path, lang, camp.id, post.event, chunk)
@@ -398,7 +402,7 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
     if last is None:
         try:
             await _post_recovery(db_path, interaction.response.send_message, interaction.followup.send,
-                                 interaction.user.id, ctx.lang, camp)
+                                 interaction.user.id, ctx.lang, camp, initial=True)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
         return
