@@ -138,11 +138,15 @@ def schema(db):
         declared = declared | {"posts": (None, journal_facts.POST_COLUMNS)}
     if "open_builds" in names:
         declared = declared | journal_facts.BUILD_TABLES
+    shown = "roll_counter" in names
+    if shown:
+        declared = declared | {"roll_counter": journal_facts.COUNTER,
+                               "rolls": ("roll", declared["rolls"][1] + " shown_id")}
     logical = declared
     if "event_reversals" in names:
         declared = with_history(logical)
     if "payments" in names:
-        declared = with_tests(declared)
+        declared = with_tests(declared, shown=shown)
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -243,6 +247,8 @@ def project_reference(row, counts):
 
 
 def check_metadata(table, rows, previous):
+    if table == "roll_counter":
+        return journal_facts.check_counter(rows)
     if table in EMPTY and rows:
         raise ValueError(f"unexpected row in unused table {table}")
     if table == "control_generation" and (len(rows) != 1 or rows[0][0] != 1):
@@ -271,6 +277,7 @@ def describe(db, inv, root, r):
                     column = "settings"
                 if "tests" not in layout and table == "rolls":
                     source, column = {
+                        "shown_id": ("tests", "shown_id"),
                         "roll_id": ("tests", "test_id"), "user_id": ("tests", "roller"),
                         "investigator_id": ("tests", "character_id"), "campaign_id": ("tests", "campaign_id"),
                         "channel_id": ("tests", "channel"), "subject_kind": ("tests", "subject"),
@@ -339,7 +346,11 @@ def roll_rows(db, columns, rows):
             if rid not in by_id or value is None or column in by_id[rid]:
                 raise ValueError(f"unmapped {table} row for roll {rid}")
             by_id[rid][column] = value
-    return [tuple(row.get(col) for col in ROLL_COLUMNS) for row in by_id.values()]
+    return [tuple(row.get(col) for col in detail_columns(columns)) for row in by_id.values()]
+
+
+def detail_columns(columns):
+    return ROLL_COLUMNS + (["shown_id"] if "shown_id" in columns else [])
 
 
 class Reader:
@@ -663,6 +674,7 @@ class Reader:
         return {"campaign_events": ledger, "sheet_quiet_events": quiet}
 
     def read(self):
+        journal_facts.identify_shown(self)
         changes = {}
         history, personal = {}, {}
         if "events" not in self.layout and "campaign_records" in self.layout:
@@ -723,7 +735,7 @@ class Reader:
                 data = [r[1:] for r in data]
             if table == "rolls" and ROLL_DETAILS.keys() <= self.layout.keys():
                 data = roll_rows(self.db, columns, data)
-                columns = ROLL_COLUMNS
+                columns = detail_columns(columns)
             if table == "coc_sheets" and {row[0] for row in data} != self.rows["characters"].keys():
                 raise ValueError("unpaired character and sheet")
             if self.rows.get(table) == data:
@@ -748,6 +760,8 @@ class Reader:
                 raw = dict(zip(columns, values))
                 fact = {field_name(c): self.ids.field(group, c, v, raw, self.game.messages)
                         for c, v in raw.items() if c not in STAMP}
+                if table == "rolls" and raw.get("shown_id") is None:
+                    fact.pop("shown", None)
                 if group == "rules":
                     fact.update(asdict(self.r.rules.from_json(raw["rules_json"])))
                 path = group + "/" + json.dumps([fact[field_name(columns[j])] for j in pk],
@@ -758,7 +772,7 @@ class Reader:
                 # Compare original cells separately. A changed source cell must
                 # change its own fact, even if a different cell changed too.
                 for c, a, b in zip(columns, before.get(k, [object()] * len(values)), values):
-                    if c in STAMP or a == b:
+                    if c in STAMP or a == b or (c == "shown_id" and b is None and k not in before):
                         continue
                     f = field_name(c)
                     if f not in fact or old.get(f, object()) == fact[f]:

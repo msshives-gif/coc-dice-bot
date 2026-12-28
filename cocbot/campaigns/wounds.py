@@ -19,6 +19,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from engine.table import shown_ids
 from engine.storage.one_tx import one_tx
 from cocbot.event_kinds import (
     REST_DAY,
@@ -266,7 +267,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         level = result.regular_level
         gained = _recovery_dice(None, level)
         hp, new, states = _heal(svc, actor_id, campaign_id, inv.id, hp, top, gained, result.extreme, lang)
-        mark = f" #{int(roll.id)}" if roll is not None else ""      # the roll Luck may change
+        mark = f" #{roll.shown}" if roll is not None else ""      # the roll Luck may change
         svc.log_event(campaign_id, actor_id, RECOVERY_ROLL, inv.id, "con", con, f"{chosen} ({level.value}){mark}",
                  ref_id=int(post_event))
     return Recovery(inv.name, con, int(bp), chosen, candidates, result, gained, hp, new, top, tuple(states))
@@ -302,7 +303,7 @@ def _heal(svc: CampaignService, actor_id: object, campaign_id: int, investigator
 
 def _recovery_line(conn: sqlite3.Connection, roll_id: int):
     return conn.execute("SELECT event_id, campaign_id, investigator_id, new_value FROM campaign_events WHERE kind=? AND "
-                        "new_value LIKE ? ORDER BY event_id LIMIT 1", (RECOVERY_ROLL, f"% #{int(roll_id)}")).fetchone()
+                        "new_value LIKE ? ORDER BY event_id LIMIT 1", (RECOVERY_ROLL, f"% #{shown_ids.shown(conn, roll_id)}")).fetchone()
 
 
 def luck_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:

@@ -17,6 +17,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.pulp import amnesia, data, rules, table_effects as effects, table_results as results
 from cocbot.pulp.table_changes import PendingBout
 from cocbot.ui.table_text import table_text
+from engine.table import shown_ids
 from engine.discord import (
     announcer, sheet_receipts, decision_posts, decisions, decision_types, delivery, post_views, replies,
 )
@@ -203,7 +204,7 @@ def _answer(call):
                 view = amnesia_view(call.path, lang, held, target.name, actor, tx)
                 reading["question"] = view.crisis_button.question.question_id
             questions.revise(tx, ask.key, reading=reading, lang=lang)
-            return done(results.reading(reading, lang), result=(roll, view))
+            return done(results.reading(reading, lang, roll.shown), result=(roll, view))
         if ask.kind == "table.hit":
             hit = results.answer_hit(tx, target, actor, q, call.choice, call.guild, call.channel,
                                      call.request, lang, result_line)
@@ -349,7 +350,7 @@ async def _replay(it, path, ask, view):
     else:
         # A previous failure is still readable after a later try. Only the current
         # failure promises a button. Never roll again just to read an old result.
-        lines = []
+        past = []
         while key:
             with get_conn(path) as conn, one_tx(conn) as tx:
                 retry = decision_types.read_in(tx, key)
@@ -362,14 +363,17 @@ async def _replay(it, path, ask, view):
                     else:
                         follow = decisions.View(path, [retry], lang, timeout=None)
                         break
-            lines.append(render("nt_past_crisis", lang, roll=result["roll"], rounds=result["rounds"]))
+            past.append(result)
             if not retry or not _read_label(retry):
                 result = None
                 break
             result = retry.snapshot["data"]["reading"]
             key = result.get("question")
+        with get_conn(path) as conn:
+            refs = shown_ids.shown_many(conn, [x["roll"] for x in past] + ([result["roll"]] if result else []))
+        lines = [render("nt_past_crisis", lang, roll=refs[x["roll"]], rounds=x["rounds"]) for x in past]
         if result:
-            lines.append(results.reading(result, lang))
+            lines.append(results.reading(result, lang, refs[result["roll"]]))
         line = "\n".join(lines)
     await replies.private(it, line, follow, allowed_mentions=discord.AllowedMentions.none())
     if retired:
@@ -404,7 +408,11 @@ async def _post_reading(it, path, ask, done, lang, view, check):
         except sheet_receipts.DestinationChanged:
             if controls:
                 saved = decisions.read(path, ask.key).snapshot["data"]["reading"]
-                body = saved.get("text") or render("nt_past_crisis", lang, roll=saved["roll"], rounds=saved["rounds"])
+                body = saved.get("text")
+                if not body:
+                    with get_conn(path) as conn:
+                        shown = shown_ids.shown(conn, saved["roll"])
+                    body = render("nt_past_crisis", lang, roll=shown, rounds=saved["rounds"])
             controls = None
         if await replies.private(it, render("post_private", lang) + "\n" + body, controls,
                                  allowed_mentions=discord.AllowedMentions.none()) is None:

@@ -13,6 +13,7 @@ from cocbot.campaigns.records import RESOURCES, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot.characters.check_target import STAT_LABELS
+from engine.table import shown_ids
 from engine.text.i18n import render, utc_epoch
 from cocbot.pulp import amnesia, roll_talents, states
 from cocbot.rolls.combined import shown_numbers
@@ -72,7 +73,7 @@ def _visible_rolls(conn, channel, user, cid, keeper, catalogue):
         "(SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=r.roll_id AND campaign_id=?)))) "
         "ORDER BY r.roll_id DESC", (channel, keeper, user, cid, keeper, ek.CONCEALED_POST, cid))
     for row in rows:
-        roll = service._get(row[0])
+        roll = service._get(row[0], links=False)
         visibility = _visibility(conn, roll, user, cid, keeper)
         if visibility:
             pick = combat_pick.of_roll(conn, roll.id)
@@ -124,14 +125,17 @@ def collect(conn, channel, campaign, inv, rules, user, open_questions, announcem
     waiting = []
     for q in open_questions:
         if q["roll_id"]:
-            roll = RollService(conn)._get(q["roll_id"])
+            roll = RollService(conn)._get(q["roll_id"], links=False)
             if not roll or roll.channel_id != channel or not _visibility(conn, roll, user, cid, keeper):
                 continue
         waiting.append(q)
         # Bound live checks under the write lock.
         if len(waiting) == READER_LIMIT:
             break
+    links = [e.ref_id for e, *_ in history if e.kind in (ek.CONCEALED_ROLL, ek.CONCEALED_POST, ek.ROLL)]
+    links.extend(q["roll_id"] for q in waiting if q["roll_id"])
     return dict(role=role, roles=roles, history=history, waiting=waiting, catalogue=catalogue,
+                shown=shown_ids.shown_many(conn, links),
                 rolls=list(islice(_visible_rolls(conn, channel, user, cid, keeper, catalogue), 10)),
                 changes=list(islice(_public_changes(conn, channel), 20)),
                 alerts=[row for _, row in announcements],
@@ -166,12 +170,12 @@ def _roll_line(roll, visibility, weapon, talents, history_only, skills):
         if not history_only:
             target += f" (bp {other.bp:+})"
     if history_only:
-        return render("rep_private_roll", id=roll.id, visibility=visibility, target=target,
+        return render("rep_private_roll", id=roll.shown, visibility=visibility, target=target,
                       difficulty=roll.difficulty, result=shown_numbers(roll, True), verdict=roll.natural_level.name)
     result = outcome(roll)
     verdict = "waiting" if result.waiting else result.level.name
     dice = "/".join(str(int(d)) for d in roll.dice["candidates"])
-    line = render("rep_roll_line", id=roll.id, visibility=visibility, attempt=roll.attempt, target=target,
+    line = render("rep_roll_line", id=roll.shown, visibility=visibility, attempt=roll.attempt, target=target,
                   difficulty=roll.difficulty, bp=f"{roll.bonus_penalty:+}", dice=dice, result=shown_numbers(roll),
                   verdict=verdict)
     if roll.luck_spent:
@@ -204,11 +208,11 @@ def _change(row, skills, catalogue):
     return field + _values(row["old_value"], row["new_value"])
 
 
-def _event(event, quiet, talent, skills, person):
+def _event(event, quiet, talent, skills, person, shown):
     kind, field = event.kind, event.field
     text = f"#{event.id} {kind}"
     if kind in (ek.CONCEALED_ROLL, ek.CONCEALED_POST, ek.ROLL) and event.ref_id:
-        text += f" → #{event.ref_id}"
+        text += f" → #{shown[event.ref_id]}"
     elif kind in (ek.INVITE, ek.DENY, ek.ASSISTANT_ADD, ek.JOIN) and event.new_value:
         text += " " + person(event.new_value)
     elif kind in (ek.REMOVE, ek.ASSISTANT_REMOVE) and event.old_value:
@@ -231,7 +235,7 @@ def _event(event, quiet, talent, skills, person):
 
 
 def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts, skills, catalogue,
-               resources, marks, rules):
+               resources, marks, rules, shown):
     """Pure English diagnostic layout. Only visible rows can allocate an alias or affect a byte count."""
     now = utc_epoch(report["created_at"])
     people = {report["reporter_id"]: render("rep_you")}
@@ -310,7 +314,7 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
                 who += " / keeper"
         label = f"#{q['question_id']}" if keeper else render("rep_question_number", n=n)
         keys = ("roll", "event", "damage") if keeper else ("roll",)
-        refs = "".join(f" {k} #{q[k+'_id']}" for k in keys if q[k+"_id"])
+        refs = "".join(f" {k} #{shown[q['roll_id']] if k == 'roll' else q[k+'_id']}" for k in keys if q[k+"_id"])
         live = {True: "yes", False: "no", None: "unknown"}[q["live"]]
         add("questions", q["created_at"], None, q["investigator_id"],
             render("rep_question", id=label, kind=q["kind"], who=who, refs=refs, live=live),
@@ -320,7 +324,7 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
             f"{row['field']} {row['delivery']}" + (" late" if row["late"] else ""))
     for event, quiet, talent in history:
         add("history", event.created_at, event.actor_user_id, event.investigator_id,
-            _event(event, quiet, talent, skills, person))
+            _event(event, quiet, talent, skills, person, shown))
 
     omitted = Counter()
     if marks:

@@ -582,10 +582,10 @@ After someone spends a turn, any current campaign member, including a Warden, ca
 press **Check vitals** in the original channel. On a solo sheet the owner performs
 both steps. The result becomes public there once. A second press points to
 `/rolls`. Recover missing controls with `/vitals sheet:` and the sheet number.
-A numbered `/rolls` lookup in the original channel also gives this route while
-the save is sealed. Only that channel can open it. If the release was saved
-but its announcement was interrupted, recover the result with `/rolls number:N`
-there. Older messages can retain buttons. Each press checks current permission
+Concealed rolls and sealed saves keep their code after reveal. Use `/rolls code:a3f91c` with the code shown. Only public rolls advance the number.
+This lookup offers **Check vitals** while the save is sealed and recovers the result
+if its announcement failed. Only the original channel can open the save.
+Older messages can retain buttons. Each press checks current permission
 and whether the step is still open. Review changed terms before confirming again.
 
 - Ending a campaign makes its pending seals permanently unreadable. Leaving or

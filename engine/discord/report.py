@@ -17,6 +17,7 @@ import discord
 from discord import app_commands
 
 from engine import version
+from engine.table import shown_ids
 from engine.config import GAME, settings
 from engine.launch import logger
 from engine.game import resolve
@@ -101,12 +102,17 @@ def _with_link(reply: str, ticket: Ticket, filed: Filed, filename: str | None = 
     return best
 
 
-def file(conn, user, guild, channel, locale, text: str, number: int | None = None) -> Reply:
+def file(conn, user, guild, channel, locale, text: str, number: int | None = None, *, code: str | None = None) -> Reply:
     """File one ticket on a connection this command owns: even the preference read can meet an exclusive lock."""
     conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
     lang = language_from_locale(locale)
     try:
         lang = get_language(conn, user, locale)
+        number, why = shown_ids.lookup(conn, number, code)
+        if why == "jr_missing":
+            number = 0  # The desk saves the report and notes the unavailable roll.
+        elif why:
+            return Reply(render(why, lang))
         return _file(conn, user, guild, channel, lang, text, number)
     except sqlite3.OperationalError as error:
         if (getattr(error, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
@@ -172,10 +178,11 @@ def register(bot) -> None:
 
     # No sheet edits. Even checking for pending announcements could block again after a busy refusal.
     @bot.tree.command(name="report", description=render("rep_command"), announce=False)
-    @app_commands.describe(text=render("rep_text", limit=TEXT_LIMIT), roll=render("rep_roll"))
+    @app_commands.describe(text=render("rep_text", limit=TEXT_LIMIT), roll=render("rep_roll"),
+                           code=render("roll_code"))
     async def report(interaction: discord.Interaction, text: app_commands.Range[str, 1, TEXT_LIMIT],
-                     roll: Optional[int] = None) -> None:
+                     roll: Optional[int] = None, code: Optional[str] = None) -> None:
         with get_conn(bot.db_path) as conn:
             reply = file(conn, interaction.user.id, interaction.guild_id, interaction.channel_id,
-                         getattr(interaction, "locale", None), text, roll)
+                         getattr(interaction, "locale", None), text, roll, code=code)
         await deliver(interaction, reply)

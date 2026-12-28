@@ -170,7 +170,7 @@ def _not_winner(conn, roll, now=None) -> Msg:
         return Msg("sw_d_not_winner")                   # the tie of two Extremes bought down to 01
     spent = [r for r in (now.first, now.second) if r.luck_spent] if now is not None else []
     if spent:                                           # an ordinary spend judged it again
-        return Msg("fx15l_not_winner_luck", ids=", ".join(f"#{r.id}" for r in spent),
+        return Msg("fx15l_not_winner_luck", ids=", ".join(f"#{r.shown}" for r in spent),
                    who=", ".join(r.investigator_name or "?" for r in spent))
     if now is not None and combat_attacks.attacker_swapped(conn, now.first.id):
         return Msg("fx12c_not_winner")

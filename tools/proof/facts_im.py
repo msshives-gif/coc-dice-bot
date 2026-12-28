@@ -64,7 +64,7 @@ def schema(db):
 SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear", "talent", "standing",
          "campaign", "question", "affliction", "task")
 SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear", "talent", "standing", "affliction")
-NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|campaign:|request:|card:|row:|task:|@)(\d{4,})")
+NUMBER = re.compile(r"(#|code:|number:|contest:|critical:|sheet:|campaign:|request:|card:|row:|task:|@)([0-9a-f]{6}\b|\d{4,})")
 CODE = re.compile(r"c:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*:\S+|(?:test|contest):\d+:\d+:[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{16}")
 # Keys inside an attack's records and lines whose numbers name rows (imbot/attack_changes.py): the target, the tests
 # its settling line names, the record a line is about, and the kind of answer, "m" with the weapon's row.
@@ -104,7 +104,9 @@ class Handles(journal_facts.Handles):
             return self.answer(value)
         if isinstance(value, str):
             def named(m):
-                handle = self.find(int(m[2]))
+                handle = self.numbers.get("shown", {}).get(m[2])
+                if not handle and m[2].isdecimal():
+                    handle = self.find(int(m[2]))
                 return m[1] + "⟨" + handle + "⟩" if handle else m[0]
             return NUMBER.sub(named, value)
         return value

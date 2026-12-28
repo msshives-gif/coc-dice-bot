@@ -357,7 +357,7 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
             if prior.address:
                 results.note_post(p.db_path, out.first.id, out.second.id, out.first.channel_id, prior.address,
                                   context=dict(dict.fromkeys(RULINGS), retired=True, questions=[]))
-            text = render("opposed_saved", p.lang, first=out.first.id, second=out.second.id)
+            text = render("opposed_saved", p.lang, first=out.first.shown, second=out.second.shown)
             # A pressed card we cleared ourselves is no longer held by its old view.
             await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
                                   content=text, allowed_mentions=discord.AllowedMentions.none())
@@ -431,7 +431,7 @@ def after_luck(p, message, *, recovered=False, invitation=False):
             changes = (follow or {}).get("opposed") or {}
             out = replace(current, ticks_back=tuple(changes.get("ticks_back") or ()),
                           hh_back=tuple(changes.get("hh_back") or ()))
-            lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id,
+            lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.shown,
                           cost=roll.luck_spent, natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
                           level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
             await _publish(p, it, out, None, lead,

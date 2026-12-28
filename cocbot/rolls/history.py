@@ -4,6 +4,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Optional
 
+from engine.table import shown_ids
 from engine.config import GAME
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -82,12 +83,12 @@ def cost_line(p, lang: str, *, posted=False) -> str:
     if p.con == PASSED:
         code = "ps_line_passed_zero" if p.hp_old is not None and p.hp_old <= 0 else "ps_line_passed"
         return render(code, lang, cost=p.cost, mp=p.spent, old=p.old, new=p.new, hp=p.hp_part,
-                      hp_old=p.hp_old, hp_new=p.hp_new, con=p.con_roll)
+                      hp_old=p.hp_old, hp_new=p.hp_new, con=p.con_shown)
     if p.con:
         # A later Luck spend or push can replace the failure. Only /rolls reads the live settlement.
         if posted:
-            return render("sfb_cost_result", lang, cost=p.cost, name=p.investigator_name, con=p.con_roll)
-        return render("ps_line_failed", lang, cost=p.cost, con=p.con_roll, name=p.investigator_name, old=p.old,
+            return render("sfb_cost_result", lang, cost=p.cost, name=p.investigator_name, con=p.con_shown)
+        return render("ps_line_failed", lang, cost=p.cost, con=p.con_shown, name=p.investigator_name, old=p.old,
                       new=p.new)
     if p.owed:
         return render("np_line_paid_owed", lang, cost=p.cost, spent=p.spent, owed=p.owed, old=p.old, new=p.new)
@@ -152,8 +153,8 @@ def _display_roll(conn, roll: Roll) -> Roll:
 def recent(db_path: str, user_id: int, lang: str, channel=None) -> Display:
     with get_conn(db_path) as conn:
         svc = RollService(conn)
-        rolls = [svc.get(user_id, n) for n in results.recent(conn, user_id, channel,
-                                                             per_channel=GAME.commands.rolls_per_channel)]
+        numbers = results.recent(conn, user_id, channel, per_channel=GAME.commands.rolls_per_channel)
+        rolls = svc.with_references([svc.get(user_id, n, links=False) for n in numbers])
         names = {}
         outside = {r.id for r in rolls if outsider_line(conn, r, "", lang) is not None}
         for r in rolls:
@@ -181,7 +182,8 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
         if outsider_line(conn, roll, "", lang) is not None:     # shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)
         grade = history_grade(conn, roll, lang)
-        talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)
+        parts = chain_rows(conn, roll.id)
+        talents = roll_talent_field(parts, roll, lang, shown_ids.shown_many(conn, (t.roll_id for t in parts)))
         side = opposed_earns(conn, roll)                                        # the comparison decides
         roll = _display_roll(conn, roll)
         summary = recent_line(roll, lang, {roll.campaign_id: name} if name else None, time_style="f") + grade
@@ -194,7 +196,7 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
     cost = detail_line(db_path, roll.id, lang)
     if cost:
         fields.append((render("ps_detail_field", lang), cost))
-    title = render("rolls_detail_title", lang, id=roll.id, subject=roll.subject_label)
+    title = render("rolls_detail_title", lang, id=roll.shown, subject=roll.subject_label)
     return Display(title, 0x5865F2, (summary,), tuple(fields), "")
 
 
@@ -211,7 +213,7 @@ def projection(path, user, channel, number, lang, *, controls, line, show_luck):
         with get_conn(path) as conn:
             roll = RollService(conn)._get(number)
             keeper = roll and roll.campaign_id and audience.is_gm(conn, roll.campaign_id, user)
-        hint = render("fx16a_rolls_keeper" if keeper else "con1c_on_roll", lang, id=number)
+        hint = render("fx16a_rolls_keeper" if keeper else "con1c_on_roll", lang, id=roll.shown)
         return None, "\n".join(filter(None, (hint, line))), None
 
 
@@ -236,7 +238,7 @@ def hint(conn, user, channel, number, question):
     if roll is None:
         return None, False
     own = str(roll.user_id) == str(user) and str(roll.channel_id) == str(channel)
-    return (number if own else None), True
+    return (roll.shown if own else None), True
 
 
 def options(conn, roll, user, channel, listed):
@@ -268,7 +270,7 @@ def pending_damage(conn, roll, channel, lang):
         return None, None, render("fx15w_old_roll", lang)
     damage_gate(conn, roll)
     if roll.channel_id is None or str(roll.channel_id) != str(channel):
-        return None, None, render("b16b_rolls_damage_elsewhere", lang, id=roll.id)
+        return None, None, render("b16b_rolls_damage_elsewhere", lang, id=roll.shown)
     if opposed:
         out = answered(RollService(conn), roll.opposed_of)
         if out is None or out.winner is None or out.winner.id != roll.id:

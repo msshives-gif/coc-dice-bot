@@ -61,7 +61,8 @@ Keep names and tables from your book local.
   or key, separated by spaces. Repeat for each group. Omit all modifiers and the sheet.
   For session Destiny each player rolls one resource die. Resource-only rolls show separate
   pip counts without a verdict. Mixed checks retain their skill verdict (pp. 14, 23, 27, 278).
-- Use `/rolls` in the same channel for recent rolls, or give a number for the full reading.
+- Use `/rolls` in the same channel for recent rolls. Enter the public number or use
+  `code` for a six-character roll code. A private pool preview creates no roll until you confirm it.
   A saved result keeps the old labels and faces. Open `/help` for check inputs and manual steps.
 
 ## How we read the rules

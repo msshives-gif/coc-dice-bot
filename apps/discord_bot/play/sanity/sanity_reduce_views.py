@@ -159,12 +159,12 @@ class ReduceView(QuestionView):
             else:
                 if not it.response.is_done():
                     await it.response.defer()
-                correction = render("sanity_loss_correction", lang, id=self.roll_id) + "\n" + text
+                correction = render("sanity_loss_correction", lang, id=current.shown) + "\n" + text
                 sent = await replies.send_parts(it.followup.send, it.followup.send, correction, keep,
                                         allowed_mentions=discord.AllowedMentions.none())
                 if keep and getattr(sent, "id", None):
                     self._move_questions(sent, it.user.id)
-                await it.edit_original_response(content=render("sanity_reduction_correction", lang, id=self.roll_id),
+                await it.edit_original_response(content=render("sanity_reduction_correction", lang, id=current.shown),
                                                 embed=None, view=None)
             changes.claim()
 

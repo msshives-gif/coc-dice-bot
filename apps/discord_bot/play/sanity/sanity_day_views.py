@@ -11,6 +11,7 @@ from weakref import WeakValueDictionary
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord.post_views import drop_buttons, join_views, shown_view
 from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent, legacy_award, talent_receipt
 from apps.discord_bot.play.sanity.sanity_news import (
@@ -552,14 +553,16 @@ def _held_insanity(db_path: str, campaign_id: int, investigator_id: int) -> Opti
 
 def int_text(db_path: str, news: SD.News, res: sanity_int.IntResult, lang: str) -> Tuple[str, Optional[discord.ui.View]]:
     """The INT roll's reading, with the Keeper's buttons after a success (the Mythos; the bout in a Pulp campaign)."""
+    with get_conn(db_path) as conn:
+        shown = shown_ids.shown(conn, res.roll_id)
     if not res.success:
         held = _held_insanity(db_path, news.campaign_id, news.investigator_id)
         if held is not None:                    # no temporary insanity, but the one held stands
-            return render("fx13s_int_fail_held", lang, name=news.name, roll=res.roll_id,
+            return render("fx13s_int_fail_held", lang, name=news.name, roll=shown,
                           label=condition_name(None, held[0], held[1], lang)), None
-        return render("s2_int_fail", lang, name=news.name, roll=res.roll_id), None
+        return render("s2_int_fail", lang, name=news.name, roll=shown), None
     hours = {c: displayed_unit("hours", res.hours, c) for c in ("en", "zh")}
-    lines = [render("s2_int_success", lang, name=news.name, hours=hours, roll=res.roll_id)]
+    lines = [render("s2_int_success", lang, name=news.name, hours=hours, roll=shown)]
     # the post that says the insanity begins carries its bout, read from the present state: one bout per
     # loss (whichever post's buttons roll it), so none once the loss's bout was rolled; a standard 7e campaign rolls
     # the 7e tables

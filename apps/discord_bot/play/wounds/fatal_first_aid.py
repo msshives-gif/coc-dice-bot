@@ -142,7 +142,7 @@ class FatalPickView(Question, OwnedView):
             return
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
         code = "fx17c2_medical_choice" if self.kind in HEAL_SKILLS else "fx17c2_pulp_choice"
-        text = render(code, self.lang, name=name, id=self.roll_id)
+        text = render(code, self.lang, name=name, id=roll.shown)
         if changed:
             text = render("fxcb_patient_changed", self.lang, name=name) + "\n" + text
         await post_followup(interaction, text, choice)

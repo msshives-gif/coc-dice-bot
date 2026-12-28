@@ -324,6 +324,11 @@ class Test:
     visibility: Literal["public", "private", "concealed", "sealed"]
     campaign: int | None
     history: tuple[Entry, ...]
+    shown_id: str | None = None
+
+    @property
+    def shown(self) -> str:
+        return self.shown_id or str(self.id)
 
     @property
     def version(self) -> int:
@@ -390,7 +395,7 @@ class Footer:
     The engine adds the roll's number in the shared wording and joins the parts."""
     actor: str = ""
     context: str = ""
-    number: int | None = None
+    number: str | None = None
 
 
 @dataclass(frozen=True)

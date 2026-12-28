@@ -11,6 +11,7 @@ ENGLISH = {
     "cmd_test": "Check a skill or roll a typed pool. Review privately before rolling in this channel.",
     "cmd_history": "Review rolls here.",
     "opt_number": "Open a saved roll by number.",
+    "roll_code": "Enter the six-character code shown on the roll.",
     "opt_name": "New sheet name.",
     "opt_subject": "Skill on your sheet, or a public label for a typed pool.",
     "opt_sheet": "Your sheet number. Optional for a check if you have just one.",

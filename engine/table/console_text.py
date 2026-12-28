@@ -19,7 +19,7 @@ class Waiting:
     guild: str | None = None
     channel: str | None = None
     public_post: str | None = None
-    number: int | None = None
+    number: str | None = None
     reopen: str = ""
     instruction: str = ""
 

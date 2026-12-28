@@ -354,7 +354,8 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
             it = self.hit(targets.same_button, channel=play.LOUNGE, restart=False, dice=self.SHOTS)
         self.assertEqual(len(it.followup.calls), 1)
         self.assertTrue(it.followup.calls[0][1]["ephemeral"])
-        self.assertIn("/rolls roll:1", str(it.followup.calls))
+        code = self.q("SELECT shown_id FROM tests WHERE test_id=1")[0][0]
+        self.assertIn(f"/rolls code:{code}", str(it.followup.calls))
         self.assertEqual(self.q("SELECT roll_id FROM rolls ORDER BY roll_id"), [(1,), (2,)])
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name LIKE '12-gauge%'"), [("3",)])
 

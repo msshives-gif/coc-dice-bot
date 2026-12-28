@@ -424,18 +424,18 @@ async def concealed(g):
     test = scalar(g, "SELECT test_id FROM tests")
     assert scalar(g, "SELECT stress FROM mosh_sheets") == 4
     assert not any(not m["private"] and "55" in str(m["embeds"]) for m in g.line["messages"])
-    await g.cmd("rolls", roll=test)
+    await g.cmd("rolls", **g.shown(test))
     assert "55" not in shown(g)
     await g.cmd("sheet", sheet=n)
     await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
     await g.press(secret, "Reveal", who="peer")
     await g.cmd("rolls", who=WARDEN)
-    copy = await g.cmd("rolls", roll=test, who=WARDEN)
+    copy = await g.cmd("rolls", **g.shown(test), who=WARDEN)
     await g.restart(copy, "Reveal", who=WARDEN)
-    await g.cmd("rolls", roll=test)
+    await g.cmd("rolls", **g.shown(test))
     assert "55" in shown(g)
     await g.cmd("sheet", sheet=n)
-    assert "/rolls number:" in str(g.line["messages"])
+    assert "/rolls code:" in str(g.line["messages"])
     await g.cmd("test", subject="Hush", feed=[13])
     await g.cmd("rolls", who=WARDEN)
 
@@ -1573,12 +1573,12 @@ async def sealed(g):
     await g.press(post, "Death Save")
     assert scalar(g, "SELECT count(*) FROM tests") == 1
     for command, options in (("warden panel", {}), ("warden sheet", dict(sheet=n)),
-                             ("rolls", {}), ("rolls", dict(roll=test)), ("vitals", dict(sheet=n))):
+                             ("rolls", {}), ("rolls", g.shown(test)), ("vitals", dict(sheet=n))):
         await g.cmd(command, who=WARDEN, **options)
         assert not any(part in str(g.line["messages"]) for part in ("d10 ·", "Unconscious", "Lose Max Health"))
         if command == "rolls":
             assert not shown(g) and "Death Save" not in str(g.line["messages"])
-    await g.cmd("rolls", roll=test)
+    await g.cmd("rolls", **g.shown(test))
     assert not shown(g)
     await g.press(held, "Check vitals · one turn", who=987654321)
     assert not g.db.execute("SELECT 1 FROM posts WHERE about_kind='reveal'").fetchone()
@@ -1591,7 +1591,7 @@ async def sealed(g):
     await g.press(follow, "Lose Max Health", who=WARDEN)
     assert scalar(g, f"SELECT max_health FROM mosh_sheets WHERE character_id={n}") == 12
     await g.press(follow, "Roll duration", who=WARDEN, feed=[2, 7])
-    await g.cmd("rolls", roll=test, who=WARDEN)
+    await g.cmd("rolls", **g.shown(test), who=WARDEN)
     assert "9 minutes" in shown(g)
 
 
@@ -1665,7 +1665,7 @@ async def horrors(g):
     assert "target 82" in shown(g) and "total 9" in shown(g)
     assert all(m["private"] for m in g.line["messages"] if m.get("embeds"))
     test = scalar(g, "SELECT max(test_id) FROM tests")
-    await g.cmd("rolls", roll=test)
+    await g.cmd("rolls", **g.shown(test))
     assert not shown(g)
     await g.press(secret, "Reveal", who="peer")
     assert "total 9" in shown(g) and "target" not in shown(g) and "Rings twice" not in shown(g)
@@ -1678,7 +1678,7 @@ async def horrors(g):
     await g.dead(ask, "Confirm", "peer", True)
     assert tuple(g.db.execute("SELECT ap,wounds,health FROM mosh_horrors").fetchone()) == (0, 1, 7)
     await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
-    await g.cmd("rolls", roll=test, who="peer")
+    await g.cmd("rolls", **g.shown(test), who="peer")
     assert "target 82" not in shown(g) and "Tin Kite" not in shown(g)
     await g.cmd("horror damage", card=card, amount=9, who="peer")
     assert "Tin Kite" not in str(g.line["messages"])
@@ -1710,8 +1710,8 @@ async def covered(g, face):
     number = scalar(g, "SELECT test_id FROM tests WHERE visibility='sealed'")
     for who in ("hero", "peer", WARDEN, 987654321):
         await g.cmd("rolls", who=who)
-        await g.cmd("rolls", who=who, roll=number)
-        assert "/vitals sheet:" in str(g.line["messages"])
+        await g.cmd("rolls", who=who, **g.shown(number))
+        assert ("/vitals sheet:" in str(g.line["messages"])) == (who != 987654321)
         await g.cmd("vitals", who=who, sheet=n)
         await g.cmd("sheet", who=who, sheet=n)
         await g.cmd("warden panel", who=who)

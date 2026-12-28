@@ -140,7 +140,7 @@ def settle(conn, roll, actor_id: object):
                  ref_id=int(roll.id))
 
     return quick_adjust(conn, actor_id, resolve, {"san": "-1"},      # the bot's own loss (halvable)
-                        reason=render("b15j_aug_reason", "en", id=int(roll.id))[:200], after=after, rolled=True)
+                        reason=render("b15j_aug_reason", "en", id=roll.shown)[:200], after=after, rolled=True)
 
 
 def san_line(conn, roll) -> Optional[int]:

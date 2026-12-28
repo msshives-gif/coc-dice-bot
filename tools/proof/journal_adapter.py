@@ -61,6 +61,7 @@ def open_table(key, hooks, install):
     path = Path(__file__).with_name("offline_table.py")
     spec = importlib.util.spec_from_file_location("offline_" + key, path)
     r = importlib.util.module_from_spec(spec)
+    r.shift_rolls = offline_game.shift_rolls
     r.key, r.packages, r.hooks, r.harness = key, games.GAMES, hooks, r
     adapter = games.load(key)
     r.discord_ids = lambda: games.ids(adapter)
@@ -204,6 +205,7 @@ def shift(seed, uniform_width, cross_digits=False, *, sections_with_ids):
             else:
                 value = seq + 401 + i
             db.execute("UPDATE sqlite_sequence SET seq=? WHERE name=?", (value, name))
+        offline_game.shift_rolls(db)
         db.commit()
         print(f"Shifted {len(rows)} tables", *(name for name, _ in rows), flush=True)
         return seed(db)

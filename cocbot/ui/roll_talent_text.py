@@ -138,7 +138,7 @@ def roll_talent_lines(display, roll, lang: str, bout_done: bool = False, consequ
             # a row of an earlier roll in the chain (the roll a pushed roll follows) names that roll, not this one
             lines.append(render("pp_rt_applied" if t.roll_id == roll.id else "pp_rt_applied_earlier", dl,
                                 tag=tag("auto"), talent=name, effect=effect, actor=t.actor_user_id,
-                                old=t.replaces_roll_id, new=t.roll_id))
+                                old=roll.related[t.replaces_roll_id], new=roll.related[t.roll_id]))
     buttons = {(c.talent_key, c.part_id): c.effect for c in display.buttons}
     for h in display.manual:
         if h.talent == "psychic_power" and h.part.id == "mp":
@@ -186,7 +186,7 @@ def row_mode(t) -> str:
     return "auto" if t.effect else "manual"
 
 
-def roll_talent_field(rows, roll, lang: str) -> Optional[str]:
+def roll_talent_field(rows, roll, lang: str, shown) -> Optional[str]:
     """/rolls detail: each talent row of the roll's chain (its tag, how, talent and part, effect, Luck
     paid), then the link to the roll it replaces or the roll that replaced it. None when there is nothing to say.
     every row is tagged like every other surface, and a row carries English-only data (the talent's
@@ -197,12 +197,12 @@ def roll_talent_field(rows, roll, lang: str) -> Optional[str]:
         effect = (_both(f"pp_apply_{t.effect}") if t.effect
                   else _both("rt_effect_declared_none" if t.how == "declared" else "rt_effect_none"))
         luck = _both("rt_row_luck", luck=t.luck_cost) if t.luck_cost else ""
-        lines.append(render("rt_row", dl, tag=tag(row_mode(t)), roll=t.roll_id, how=_both(f"rt_how_{t.how}"),
+        lines.append(render("rt_row", dl, tag=tag(row_mode(t)), roll=shown[t.roll_id], how=_both(f"rt_how_{t.how}"),
                             talent=part_name(t.talent_key, t.part), effect=effect, luck=luck))
     if getattr(roll, "replaces", None):
-        lines.append(render("rt_replaces", lang, id=roll.replaces))
+        lines.append(render("rt_replaces", lang, id=roll.related[roll.replaces]))
     if getattr(roll, "replaced_by", None):
-        lines.append(render("rt_replaced_by", lang, id=roll.replaced_by))
+        lines.append(render("rt_replaced_by", lang, id=roll.related[roll.replaced_by]))
     return "\n".join(lines) if lines else None
 
 

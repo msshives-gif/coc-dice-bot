@@ -10,6 +10,7 @@ from cocbot.db import question_records, repo_investigators
 from cocbot.pulp.states import avoid_offered
 from cocbot.pulp.states_std import major_con_owed
 from cocbot.ui import sheet_changes
+from engine.table import shown_ids
 from engine.errors import CharacterError
 from engine.table import audience
 from engine.text.i18n import render
@@ -52,13 +53,14 @@ def summary(tx, ask, lang, *, repeat=True):
     if keys:
         items = {item.question_id: item for item in waiting.keeper_waiting(tx, ask.campaign, keeper=ask.user)}
         open_lines = []
-        for key in keys:
-            q = questions.get(tx, key)
+        questions_by_key = {key: questions.get(tx, key) for key in keys}
+        shown = shown_ids.shown_many(tx, (q["roll_id"] for q in questions_by_key.values() if q and q["roll_id"]))
+        for key, q in questions_by_key.items():
             if not q or q["campaign_id"] != ask.campaign or question_records.expired(tx, key):
                 continue
             try:
                 questions.check_subject(tx, q)
-                routes = _routes(tx, q, items.get(key), lang, data.get("talent"))
+                routes = _routes(tx, q, items.get(key), lang, data.get("talent"), shown)
             except CharacterError:
                 continue  # A later change can supersede just one of the reopened questions.
             if routes:
@@ -70,7 +72,7 @@ def summary(tx, ask, lang, *, repeat=True):
     return "\n".join(lines)
 
 
-def _routes(tx, q, item, lang, talent):
+def _routes(tx, q, item, lang, talent, shown):
     """A waiting entry is a reminder. Only a verified public post can give it a link."""
     kind = q["kind"]
     cid, iid, event = q["campaign_id"], q["investigator_id"], q["event_id"]
@@ -113,10 +115,10 @@ def _routes(tx, q, item, lang, talent):
         routes.append(render("history_bout", lang))
     elif q["roll_id"] and (not item or item.can_reopen):
         if item and item.roll_id == q["roll_id"]:
-            routes.append(render("history_roll", lang, number=q["roll_id"]))
+            routes.append(render("history_roll", lang, number=shown[q["roll_id"]]))
         else:
             # A Keeper can undo a roll's consequence in another channel of the same campaign.
-            routes.append(f"<#{q['channel_id']}> " + render("wl_roll", lang, n=q["roll_id"]))
+            routes.append(f"<#{q['channel_id']}> " + render("wl_roll", lang, n=shown[q["roll_id"]]))
     else:
         routes.append(render("history_manual", lang))
     return routes

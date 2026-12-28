@@ -11,7 +11,7 @@ from uuid import uuid4
 from engine.rolling.dice import listen
 from engine.storage import campaigns, requests
 from engine.storage.one_tx import Shared, one_tx
-from engine.table import authority, contracts, results
+from engine.table import authority, contracts, results, shown_ids
 from engine.table.actions import _receipt
 from engine.table.action_lock import _running
 from engine.table.journal import JournalError, MultipleVersions, UnauthorizedRecord, WrongPayment, version_of
@@ -129,10 +129,11 @@ class TestSet:
         number = self.tx.execute("""
             INSERT INTO tests(request,roller,character_id,typed_name,subject,label,channel,rules_version,
                               replaces,parent_test_id,campaign_id,visibility,last_roll_or_choice_at,
-                              created_at,local_channel,permanent)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
+                              created_at,local_channel,shown_id,permanent)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
         """, (self.request, roller, character, typed_name, subject, label, channel or "", rules_version,
-              replaces, parent, campaign, visibility, self.now, stamp, channel is None)).lastrowid
+              replaces, parent, campaign, visibility, self.now, stamp, channel is None,
+              shown_ids.allocate(self.tx, visibility))).lastrowid
         self.tx.execute("""
             INSERT INTO test_versions(test_id,version,request,kind,record,source,throws,price,paid_by,created_at)
             VALUES (?,1,?,'reading',?,?,?,'[]','[]',?)

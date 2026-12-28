@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 
+from engine.table import shown_ids
 from engine.table import results
 from engine.table.records import Result, Section
 from engine.text.i18n import render
@@ -286,13 +287,13 @@ def _closing(kind, lines, name):
     return render("attack_applied", name=name)
 
 
-def _status(part, name, card, number):
+def _status(part, name, card, shown):
     if part.blocked in attack_apply.WHY_CLOSED:
         return render("attack_pending_card_manual" if card else "attack_pending_by_hand", name=name)
     if part.blocked == "defeated":
         return render("attack_defeated", name=name)
     if part.blocked == "blank":
-        return render("attack_pending_blank_hint", name=name, id=number)
+        return render("attack_pending_blank_hint", name=name, id=shown)
     if part.blocked == "gone":
         return render("attack_closed_gone")
     if not part.applies:
@@ -312,6 +313,7 @@ def _lines(raw):
 def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=None, place="channel"):
     """The card's sections for an attack: what is awaited, or the result (pending, applied, declined). Drawn in full
     on the newest post; the attack's own post, once answered, points there."""
+    numbers = shown_ids.shown_many(tx, (n for n in (attack.first, attack.second) if n))
     title = render("attack_result_title")
     done = attack_records.closings(tx, attack)
     card = combatants.card(tx, attack.target)
@@ -330,17 +332,17 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
             key = "npc_wait_over"
             if match.state == "open":
                 key = "npc_wait"
-            text = render(key, who=render(who, name=name), until=match.until, id=attack.first, rule=assigned[1])
+            text = render(key, who=render(who, name=name), until=match.until, id=numbers[attack.first], rule=assigned[1])
         elif match is not None and match.state == "open":
             key = "attack_waiting_card" if card else "attack_waiting"
             if card and results.named_campaign(tx, attack.target, contest=attack.contest):
                 key = "cast_waiting_card"
-            text = render(key, name=name, until=match.until, id=attack.first)
+            text = render(key, name=name, until=match.until, id=numbers[attack.first])
         else:
-            text = render("attack_unanswered_waiting", id=attack.first)
+            text = render("attack_unanswered_waiting", id=numbers[attack.first])
         return (Section(title, (text,)),)
     if post == attack.first and attack.second is not None and place == "channel":
-        return (Section(title, (render("attack_see_answer", id=attack.second),)),)
+        return (Section(title, (render("attack_see_answer", id=numbers[attack.second]),)),)
     parts = attack_apply.pending(tx, attack, first_test, reading, answer) if not all(done.values()) else {}
     names = {"target": escape_markdown(attack.record["target_name"]),
              "back": escape_markdown(attack.attacker_name or render("attack_attacker"))}
@@ -371,7 +373,7 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
         else:
             number = attack.second or attack.first
             text = _project(tx, _lines(part.lines), owner, name, visible, source_visible, viewer, place)
-            status = _status(part, name, is_card, number)
+            status = _status(part, name, is_card, numbers[number])
             if part.blocked == "gm" and results.named_campaign(tx, owner, attack.first, key="manual"):
                 text = [render("cast_tie") if line == render("attack_tie") else line for line in text]
                 status = render("cast_tie_card" if is_card else "cast_tie_sheet", name=name)
@@ -384,7 +386,7 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
             text.append(status)
             pending_title = part.applies or part.blocked in attack_apply.WHY_CLOSED + ("blank",)
             if pending_title and not visible:
-                text.append(render("attack_card_copy", id=number))
+                text.append(render("attack_card_copy", id=numbers[number]))
         heading = title if which == "target" else render("attack_back_title")
         if pending_title and warn:
             _, outcome = attack_apply.verdict(attack, reading, answer)
@@ -414,13 +416,13 @@ def _split(heading, lines):
     return out
 
 
-def fumble_lines(tx, owner, lines):
+def fumble_lines(tx, owner, lines, shown):
     """A follow-up Fumble roll on an attack's side (pp. 125, 213, 355, W33)."""
     out = []
     for line in lines:
         key = line["key"]
         if key == "fumble_of":
-            out.append(render("attack_fumble_of", id=line["new"], weapon=escape_markdown(line["asked"] or "—")))
+            out.append(render("attack_fumble_of", id=shown[line["new"]], weapon=escape_markdown(line["asked"] or "—")))
         elif key == "reliable":
             out.append(render("attack_reliable_kept" if line["new"] >= 4 else "attack_reliable_failed",
                               roll=line["new"], trait=escape_markdown(content().combat["attack_traits"]["reliable"])))
@@ -476,10 +478,10 @@ def _source_visible(tx, lines, viewer, place):
     return True
 
 
-def tell_event(tx, kind, owner, lines, viewer=None, place="channel"):
+def tell_event(tx, kind, owner, lines, refs, viewer=None, place="channel"):
     """History lines for an attack's events and a combatant card's."""
     if kind == "attack_fumble":
-        return [render("wound_whose", name=sheet_name(tx, owner), line=line) for line in fumble_lines(tx, owner, lines)]
+        return [render("wound_whose", name=sheet_name(tx, owner), line=line) for line in fumble_lines(tx, owner, lines, refs)]
     if kind == "card":
         out = [_card_saved(tx, owner, lines)]
         for line in lines:
@@ -499,7 +501,7 @@ def tell_event(tx, kind, owner, lines, viewer=None, place="channel"):
     if attack is None:
         return [render("attack_unreadable")]
     name = sheet_name(tx, owner)
-    shown = [render("attack_line_short", target=name, id=first),
+    shown = [render("attack_line_short", target=name, id=refs[first]),
              *_project(tx, lines, owner, name, True, _source_visible(tx, lines, viewer, place), viewer, place)]
     if kind == "attack_declined" and combatants.card(tx, owner):
         shown.append(render("attack_card_declined", name=name))
@@ -516,4 +518,4 @@ def fumbles_of(tx, test, reading):
             and not weapon.get("thrown") and not weapon.get("spent_unstable")):
         return [render("attack_fumble_risk", name=escape_markdown(weapon["name"]))]
     return [line for _, lines in rolled
-            for line in fumble_lines(tx, test.character, lines)]
+            for line in fumble_lines(tx, test.character, lines, {test.id: test.shown})]

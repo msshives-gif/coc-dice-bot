@@ -30,6 +30,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
+from engine.table import shown_ids
 from engine.errors import CharacterError, InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, age_seconds, stored_time
 from engine.rolling import dice
@@ -127,6 +128,8 @@ class SanityLoss:
     hardened_set: bool = False
     hardened_withdrawn: bool = False     # read from the correction, including on a replay
 
+    shown: Optional[str] = None
+
     @property
     def lost(self) -> int:
         """The Sanity actually lost (a loss past 0 stops there)."""
@@ -178,7 +181,7 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
             "AND state_source=? ORDER BY condition_id DESC LIMIT 1",
             (d["campaign_id"], d["investigator_id"], HARDENED, d["event_id"])).fetchone()
         d["hardened_withdrawn"] = bool(latest and latest[0])
-    return SanityLoss(**d)
+    return SanityLoss(**d, shown=shown_ids.shown(conn, roll_id))
 
 
 def chain_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
@@ -272,7 +275,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decis
         # request id; the Keeper enters the corrected loss by hand
         raise InvalidState(Msg("rs3_reopen_reduced"))
     if roll.replaced_by is not None:
-        raise InvalidState(Msg("rs3_replaced", id=roll.replaced_by))
+        raise InvalidState(Msg("rs3_replaced", id=roll.related[roll.replaced_by]))
     here = svc.campaign_for_channel(roll.channel_id, parent_id=roll.thread_parent)
     if here is None or here.id != roll.campaign_id:          # the roll's channel was unlinked since
         raise InvalidState(Msg("rs3_unlinked"))
@@ -379,9 +382,10 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
         rec = SanityLoss(roll.id, str(roll.user_id), int(inv.id), inv.name, camp.id, camp.name, str(keeper_id),
                          str(typed).strip()[:MAX_LOSS_TEXT], side.text, rolled, fumble, failed, loss, old, new,
                          int(maximum), _stamp(now), event_id=event_id, creature=tag, cap=cap, had=had, uncut=uncut,
-                         halved_from=halved_from,
+                         halved_from=halved_from, shown=roll.shown,
                          hardened_set=bool(new < old) and H.check(svc, camp.id, inv.id, keeper_id))
         d = dict(rec.__dict__)
+        d.pop("shown")
         d.pop("replayed")
         d.pop("hardened_withdrawn")
         for k in ("creature", "cap", "had", "uncut", "halved_from"):   # a loss with no creature is stored

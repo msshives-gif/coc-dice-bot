@@ -122,7 +122,7 @@ async def refresh_post(it, channel, message, *, roll=None, closed=False, event=N
                 with get_conn(it.client.db_path) as tx:
                     row = tx.execute(warden.EVENTS + "AND e.event_id=?", (event,)).fetchone()
                     if row and row[5] in ("crew", "call"):
-                        text = warden.notice(tx, row, settled=True) + "\n" + render("camp_closed")
+                        text = warden.notice(tx, row, revealed={}, settled=True) + "\n" + render("camp_closed")
                         fields.update(content=text, allowed_mentions=discord.AllowedMentions.none())
             await target.edit(view=None, **fields)
         else:

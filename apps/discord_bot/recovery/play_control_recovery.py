@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView, loss_message_id
+from engine.table import shown_ids
 from engine.discord import replies
 from apps.discord_bot.recovery.talent_recovery import legacy_add, spent_controls
 from cocbot.campaigns import sanity_loss as SL
@@ -32,7 +33,7 @@ async def recover_table_control(db, interaction, parts, lang, *, free_add=False)
             number, event = map(int, parts[1:3])
             view, line = recover_reduction(conn, db, user, channel, lang, number, event)
             if view:
-                line = render("b16b_dead_form", lang) + "\n" + render("sanity_resilient_reopen", lang, id=number)
+                line = render("b16b_dead_form", lang) + "\n" + render("sanity_resilient_reopen", lang, id=shown_ids.shown(conn, number))
         else:
             return False
     if not view and not line:

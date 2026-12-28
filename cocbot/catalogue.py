@@ -509,6 +509,7 @@ CATALOG: Dict[str, tuple] = {
         "• Major Wounds (7e): `/keeper recovery` posts the week's recovery rolls.",
         '• 在战役频道中用 `/keeper day` 开始新的游戏日，重新累计理智损失。按该消息上的 **休息一天（守秘人）** 或用 `/keeper rest` 让队伍在当天休息，每天一次。\n'
         '• 重伤（第七版）：`/keeper recovery` 发布每周的恢复检定。'),
+    "roll_code": ("Enter the six-character code shown on the roll.", "输入检定上显示的六位代码。"),
     "rep_roll": ("A roll number from this channel, yours or one you can act on as Keeper or assistant (/rolls)",
                  "本频道中你自己的检定编号，或你作为守秘人或助理可处理的检定编号（见 /rolls）"),
     "rep_unrecognised": ("Roll number not recognised here. Saved without it.", "此处无法识别该检定编号，已保存报告并略过编号。"),

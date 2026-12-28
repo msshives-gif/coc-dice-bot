@@ -148,3 +148,10 @@ def payload(tree):
             data["options"] = [command(child) for child in c.commands]
         return data
     return [command(c) for c in sorted(tree.get_commands(), key=lambda c: c.name)]
+
+
+def shift_rolls(db):
+    """These shifts run on the template, before the scenario makes any rolls."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='roll_counter'").fetchone():
+        start, = db.execute("SELECT seq FROM sqlite_sequence WHERE name='tests'").fetchone()
+        db.execute("UPDATE roll_counter SET public_number=?, last_test=?", (start, start))

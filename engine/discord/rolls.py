@@ -18,7 +18,7 @@ from engine.errors import CharacterError
 from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts, tasks
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, contracts, prompts, results
+from engine.table import actions, audience, contracts, prompts, results, shown_ids
 from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import TooLate
 from engine.table.records import (
@@ -41,12 +41,20 @@ def options(character=None, *, db=None):
         return contracts.check_options(tx, character)
 
 
-def register_history(bot, description, option, *, project=None, after=None, sealed=None):
+def register_history(bot, description, option, *, project=None, missing=None, after=None, sealed=None):
     """One private command. A game hosting its own follow-ups returns the viewer's card and controls together."""
     @bot.tree.command(name="rolls", description=description)
     @app_commands.rename(roll=GAME.commands.roll_number)
-    @app_commands.describe(roll=option)
-    async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None):
+    @app_commands.describe(roll=option, code=render("roll_code"))
+    async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None,
+                    code: str = None):
+        if roll is not None or code is not None:
+            with get_conn(bot.db_path) as tx:
+                roll, why = shown_ids.lookup(tx, roll, code)
+            if why:
+                if why == "jr_missing" and missing:
+                    return await replies.reply_error(interaction, missing(), bot.db_path)
+                return await replies.private(interaction, render(why, replies.language(bot.db_path, interaction)))
         sent = await history(interaction, roll, bot=bot, project=project, sealed=sealed)
         if after:
             await after(bot.db_path, interaction, roll)
@@ -88,10 +96,11 @@ async def history(it, number=None, *, bot=None, project=None, sealed=None):
         return await posts.recent()
     if sealed:
         with get_conn(path) as tx:
-            row = tx.execute(f"SELECT character_id FROM tests WHERE test_id=? AND channel=? "
+            row = tx.execute(f"SELECT character_id,campaign_id FROM tests WHERE test_id=? AND channel=? "
                              f"AND visibility='sealed' AND NOT {results.PUBLIC_TEST}", (number, posts.channel)).fetchone()
+            allowed = row and results.may_unseal(tx, number, row[1], posts.user)
         if row:
-            return await replies.private(it, sealed(row[0]))
+            return await replies.private(it, sealed(row[0]) if allowed else render("jr_missing", posts.lang))
     return await posts.private(number)
 
 

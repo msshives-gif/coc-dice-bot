@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.table import shown_ids
 from engine.storage.one_tx import one_tx
 from engine.config import private_path, settings
 from cocbot.rolls.outcome import outcome
@@ -481,6 +482,14 @@ class Damage:
     @property
     def hits(self) -> List[dict]:
         return list(self.detail.get("hits") or [])
+
+    def references(self, conn):
+        """Resolve the rolls on the whole post, including its run and receipts."""
+        run = self.detail.get("run") or {}
+        ids = [self.roll_id, self.detail.get("ammo_roll"), run.get("first"), run.get("waiting"),
+               (run.get("end") or {}).get("roll_id")]
+        ids.extend(v.get("roll_id") for v in self.detail.get("volleys") or ())
+        return shown_ids.shown_many(conn, (key for key in ids if key is not None))
 
     def hit_roll(self, n: int) -> Optional[int]:
         """Roll number to add to a receipt. A typed NPC attack already names its roll."""

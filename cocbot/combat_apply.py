@@ -241,9 +241,11 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     since = mark(conn)                                    # every line this Apply writes is the post's
     rows = []
 
+    refs = d.references(conn)
+
     def hit_reason(n):
         if d.detail.get("typed_attack"):
-            return render("fx18x_npc_reason", "en", id=d.roll_id)
+            return render("fx18x_npc_reason", "en", id=refs[d.roll_id])
         weapon = d.weapon_name or "unarmed"
         return (f"{weapon}: hit {n} of {len(hits)}" if len(hits) > 1 else f"{weapon}: damage")[:200]
 
@@ -251,8 +253,10 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     tough = []
     for n, preview in zip(chosen, plans):
         inv = resolve(svc)[1]
+        hit = d.hit_roll(n)
         receipt = pipeline.plan(conn, d.campaign_id, inv, "attack", preview.amount, armour=d.armour,
-                                own=own, tough=left, reduce=reduce, continuation=bool(rows), hit_roll=d.hit_roll(n))
+                                own=own, tough=left, reduce=reduce, continuation=bool(rows),
+                                hit_roll=hit, hit_shown=refs.get(hit))
         off = receipt.after_own - receipt.after_tough
         amount = receipt.damage
         left -= off

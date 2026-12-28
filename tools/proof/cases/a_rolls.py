@@ -1,6 +1,8 @@
 """Expression rolls, extra check options and private bug reports."""
 import re
 
+from cases._roll_lookup import missing
+
 
 async def expressions(g):
     await g.cmd("roll", "2d6 + 1d4 - 2", feed=(3, 6, 4))
@@ -63,7 +65,14 @@ async def outside(g):
     await g.cmd("report", "x" * 1000, who=g.r.K)
 
 
+async def unavailable(g):
+    await missing(g)
+    await g.cmd("report", "Missing check", roll=1)
+    await g.cmd("report", "Missing check", code="ffeeaa", who="peer")
+
+
 def register(add):
+    add("unavailable", unavailable)
     for zh in (False, True):
         lang = "zh" if zh else "en"
         for case in (expressions, checks, reports, outside):

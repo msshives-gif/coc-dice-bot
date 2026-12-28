@@ -9,7 +9,7 @@ from functools import wraps
 
 from engine.storage import history
 from engine.storage.one_tx import Shared
-from engine.table import audience
+from engine.table import audience, shown_ids
 from engine.table.contracts import EventScope, Reader, TestPermit, Values, allocate
 from engine.table.records import Choice, Price, Request, Scalar, Source, Throw, Version, whole
 
@@ -245,10 +245,11 @@ class Journal:
             raise ContestReplacement(replaces)
         return self.tx.execute("""
             INSERT INTO tests(request, roller, character_id, typed_name, subject, label,
-                              channel, rules_version, replaces, created_at, campaign_id, visibility)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              channel, rules_version, replaces, created_at, campaign_id, visibility, shown_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (req.request, req.actor, req.action.character, req.action.typed_name, subject,
-              label, req.channel, self.rules_version, replaces, self.now, req.campaign, visibility)).lastrowid
+              label, req.channel, self.rules_version, replaces, self.now, req.campaign, visibility,
+              shown_ids.allocate(self.tx, visibility))).lastrowid
 
     def _side(self, test: int):
         self._permit(TestPermit())

@@ -135,7 +135,9 @@ def spec(name, standard, zh):
 
 
 def absent(g, group, number):
-    """No first-game case types a number that names no row."""
+    """Keep an intentional miss below every allocated number, including on a shifted replay."""
+    if group == "roll" and 0 < number < ID_START:
+        return not g.db.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone()
     return False
 
 
@@ -375,6 +377,11 @@ LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.di
 
 class Mixin:
     """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
+    async def detail(self, who="hero", number=None):
+        if number and self.db.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone():
+            return await self.cmd("rolls", who=who, **self.shown(number))
+        return await super().detail(who, number)
+
     def _partial_channel(self, cid, **kwargs):
         # Resolve persisted addresses without adding channel capabilities to unrelated screens.
         def partial(mid):
@@ -581,6 +588,7 @@ def shift(seed, uniform_width, cross_digits=False):
                         db.execute(f"UPDATE {child} SET skill_id=skill_id+?", (amount,))
             if not db.execute("UPDATE sqlite_sequence SET seq=seq+? WHERE name=?", (amount, name)).rowcount:
                 db.execute("INSERT INTO sqlite_sequence VALUES(?,?)", (name, amount))
+        offline_game.shift_rolls(db)
         db.commit()
         print(f"Shifted {len(numbered)} tables", *numbered, flush=True)
         return seed(db)

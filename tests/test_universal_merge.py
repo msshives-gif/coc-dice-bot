@@ -83,9 +83,13 @@ def real(client):
                         assert len(required["description"]) <= 100
                     assert counts == expected
                 else:
-                    expected = dict(help=0, rolls=2 if "coc" in sources else 1, sheet=3,
+                    expected = dict(help=0, rolls=3 if "coc" in sources else 2, sheet=3,
                                     attack=22, test=19 if "im" in sources else 17)
                     assert len(layout.root["options"]) == expected[name], name
+                if name == "rolls":
+                    code, = [o for o in layout.root["options"] if o["name"] == "code"]
+                    assert code["type"] == 3 and not code["required"]
+                    assert layout.leaves[name].accepted["code"] == dict.fromkeys(sources, "code")
                 if name == "rolls" and "coc" in sources:
                     assert layout.leaves[name].accepted["number"]["coc"] == "roll"
 

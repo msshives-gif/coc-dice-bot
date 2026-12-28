@@ -39,6 +39,12 @@ on the server back up, pull and restart.
 
 ## On the server
 
+**Rolling back after migration 020.** Stop both writers before switching versions.
+On each migrated database, run `SELECT count(*) FROM tests WHERE shown_id IS NOT NULL`.
+Only a zero count permits running the older build. Once a roll has a stored reference,
+older code can display the wrong number or open the wrong roll. Repair forward or
+restore the pre-upgrade backup. Restoring discards play saved since that backup.
+
 For the first move to the journal, **replace steps 6–9** with
 [the switch procedure](#moving-from-the-original-database).
 

@@ -5,6 +5,8 @@ from cases.mosh_table import WARDEN, cast, enter, final_wound, install_death, pe
 
 
 def register(add):
+    from cases._roll_lookup import missing
+    add("unavailable", missing)
     for case in (wound, archive, shared, priority, names, applications, empty_archive, typed):
         add(case.__name__, case)
 

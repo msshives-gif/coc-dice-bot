@@ -55,7 +55,7 @@ class CheckEmbedInput:
     # Persistent roll records
     level_override: Optional[SuccessLevel] = None   # Luck-adjusted level (the rolled number stays shown)
     extra_lines: Sequence[str] = ()                 # required difficulty, Luck spent
-    roll_id: Optional[int] = None
+    shown: Optional[str] = None
     # fork: the words in the viewer's language (keys of CHECK_WORDS); None: English, as upstream
     words: Optional[Mapping[str, str]] = None
     combined_lines: Sequence[str] = ()    # shared dice and both readings replace the single-target display
@@ -97,5 +97,5 @@ def check_card(inp: CheckEmbedInput) -> Display:
         lines = list(inp.combined_lines)
     lines.extend(inp.extra_lines)
     footer = Footer(actor=w["check_by"].format(actor=inp.actor_name), context=inp.context_note or "",
-                    number=inp.roll_id)
+                    number=inp.shown)
     return Display(title, colour, tuple(lines), (), footer)

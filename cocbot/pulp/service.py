@@ -13,6 +13,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
+from engine.table import shown_ids
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.carried import in_force
 from cocbot.campaigns.membership import Forbidden
@@ -65,6 +66,7 @@ class PulpActionResult:
     medicine_treated_today: bool = False
     applied: Optional[bool] = None            # heal: True when the HP were written (False only on older events)
     talent_key: Optional[str] = None
+    talent_shown: Optional[str] = None
     talent_roll: Optional[int] = None         # Heavy Hitter: the attack roll the payment belongs to
     recovery_roll: Optional[int] = None       # recover_luck: the 1D100
     recovery_beat_luck: Optional[bool] = None
@@ -95,7 +97,7 @@ class SanityBout(InvalidState):
         self.campaign_id, self.investigator_id = hero.ctx.campaign.id, hero.inv.id
         self.name, self.bout, self.loss = hero.inv.name, bout, loss
 _DETAIL_FIELDS = [f.name for f in dataclasses.fields(PulpActionResult)
-                  if f.name not in ("event_id", "replayed", "states")]
+                  if f.name not in ("event_id", "replayed", "states", "talent_shown")]
 
 
 def _result_from_row(row: sqlite3.Row, replayed: bool) -> PulpActionResult:
@@ -312,8 +314,11 @@ class PulpService(LuckPreview):
 
         def plan(hero: _Hero, luck: int) -> Dict[str, object]:
             return self._outcome(self._talent_spend_terms(hero, luck, key), "talent_key", "talent_roll")
-        return self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan, expect, expect_rev,
-                         in_tx=in_tx)
+        result = self._run(actor_id, guild_id, channel_id, "talent_spend", request_id, plan, expect, expect_rev,
+                           in_tx=in_tx)
+        if result.talent_roll is not None:
+            return dataclasses.replace(result, talent_shown=shown_ids.shown(self.conn, result.talent_roll))
+        return result
 
     # --- 2.15 healing --------------------------------------------------------------------------
     def heal(self, actor_id: object, kind: str, rng=None, extreme: bool = False, medicine_success: bool = False,

@@ -41,7 +41,7 @@ def resistance(tx, actor, owner, iid, cid, guild, channel, private, offer, reque
         destination = hidden if roll.private else notes
         if roll.private:
             reduce.private_roll = roll.id
-        destination.append(render("fx18p_result", language, id=roll.id, number=roll.effective,
+        destination.append(render("fx18p_result", language, id=roll.shown, number=roll.effective,
                             target=roll.target, effect=effect))
         return halved(amount) if outcome(roll).passed else amount
 

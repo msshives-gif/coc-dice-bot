@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord.post_views import drop_current
 from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -137,6 +138,10 @@ class PromptView(QuestionView):
         first.children = (self.roll_button,)
         first.tag()
 
+    def _shown(self, number):
+        with get_conn(self.db_path) as tx:
+            return shown_ids.shown(tx, number)
+
     def _sync_answers(self, saved=None):
         """Another copy of the prompt may have recorded rolls since this one was shown."""
         if not self.questions:
@@ -185,7 +190,9 @@ class PromptView(QuestionView):
             lines.append(render("b15r_left_out", lang, people=_names(self.down, lang, marks=True)))
         if self.cannot:
             lines.append(render("b15r_not_prompted_cannot", lang, people=_names(self.cannot, lang)))
-        done = [f"**{self.prompted[u].name}** (#{r})" for u, r in self.rolled.items() if r]
+        with get_conn(self.db_path) as conn:
+            shown = shown_ids.shown_many(conn, (n for n in self.rolled.values() if n))
+        done = [f"**{self.prompted[u].name}** (#{shown[r]})" for u, r in self.rolled.items() if r]
         waiting = [f"**{row.name}**" for u, row in self.prompted.items() if self.rolled.get(u) is None]
         if done:
             lines.append(render("b15r_rolled", lang, list=", ".join(done)))
@@ -207,7 +214,7 @@ class PromptView(QuestionView):
             row = self.prompted[uid]
             if uid in self.rolled:
                 r = self.rolled[uid]
-                return render("b15r_rolling", lang) if r is None else render("b15r_already", lang, roll=r)
+                return render("b15r_rolling", lang) if r is None else render("b15r_already", lang, roll=self._shown(r))
             if self._asking(uid):
                 return render("fx15p_pick_open", lang, name=row.name)
             here = svc.campaign_for_channel(self._channel)
@@ -393,7 +400,7 @@ class PromptView(QuestionView):
         row = self.prompted[uid]
         if uid in self.rolled:                          # rolled (or being rolled) since the Keeper pressed
             r = self.rolled[uid]
-            return render("b15r_rolling", lang) if r is None else render("b15j_k_already", lang, name=row.name, roll=r)
+            return render("b15r_rolling", lang) if r is None else render("b15j_k_already", lang, name=row.name, roll=self._shown(r))
         if self._asking(uid):
             return render("fx15p_pick_open", lang, name=row.name)
         with get_conn(self.db_path) as conn:            # the player's investigator still plays here, as for their press

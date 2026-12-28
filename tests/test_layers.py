@@ -150,6 +150,63 @@ def test_engine_names():
                     assert not game_words.search(node.value.replace("_", " ")), (path, node.lineno, node.value)
 
 
+def test_roll_references_in_text():
+    """A raw row identifier in text can expose a concealed roll or point to another result."""
+    root = Path(__file__).resolve().parents[1]
+    other = {
+        "self.user.id",  # signed-in Discord user
+        "c.id", "camp.id",  # campaigns, or sheet choices
+        "row.id", "character.id",  # sheet navigation and roster
+        "event.id", "ev.id",  # History entries
+        "inv.id", "r.inv.id", "e.investigator.id",  # investigators
+        "task.id",  # extended tasks
+        "mark.id",  # day markers
+    }
+    other_keys = {
+        "card_list_line",  # combatant
+        "tr3_dead_roll",  # roll_hint has already translated the reference
+        "pp_table_head",  # die face
+        "ext_void", "ext_preview", "ext_counted",  # task
+    }
+    renderers = {"render", "label", "Msg", "panel_text", "refuse", "refused", "Footer"}
+    bare = re.compile(r"(?:\.id|(?:\b|_)(?:test|roll)_id|['](?:roll|test)_id[']\])$")
+    problems = []
+    for folder in ("engine", "apps", *RULES):
+        for path in (root / folder).rglob("*.py"):
+            source = path.read_text("utf8")
+            if not re.search(r"\.id|test_id|roll_id|\b(?:rid|number|n)\b", source):
+                continue
+            for node in ast.walk(ast.parse(source)):
+                aliases = []
+                if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) in renderers:
+                    values = [kw.value for kw in node.keywords]
+                    key = getattr(node.args[0], "value", "") if node.args else ""
+                    if isinstance(key, str) and key not in other_keys:
+                        aliases = [kw.value for kw in node.keywords
+                                   if kw.arg in {"id", "test", "roll", "test_id", "roll_id", "rid"}
+                                   or kw.arg in {"number", "n"} and ("roll" in key or "test" in key)]
+                elif isinstance(node, ast.JoinedStr):
+                    if path.name == "roll_talent_service.py" and any(
+                            isinstance(part, ast.Constant) and "reading it back failed" in part.value
+                            for part in node.values):
+                        continue  # RollStored diagnostic, caught before presentation
+                    values = [b.value for a, b in zip(node.values, node.values[1:])
+                              if isinstance(a, ast.Constant) and a.value.endswith("#") and isinstance(b, ast.FormattedValue)]
+                    if any(isinstance(p, ast.Constant) and re.search("roll|test", p.value, re.I) for p in node.values):
+                        aliases = values
+                else:
+                    continue
+                for value in values:
+                    if isinstance(value, ast.Name) and (value.id == "rid" or value in aliases and value.id in {"number", "n"}):
+                        problems.append(f"{path.relative_to(root)}:{node.lineno} {value.id}")
+                    if isinstance(value, (ast.Name, ast.Attribute, ast.Subscript)):
+                        expr = ast.unparse(value)
+                        if bare.search(expr) and expr not in other and not (
+                                expr == "t.id" and path.name == "extended.py"):  # extended task
+                            problems.append(f"{path.relative_to(root)}:{node.lineno} {expr}")
+    assert not problems, "\n".join(problems)
+
+
 def test_package_order():
     """A type-only game import still crosses the boundary. Selfcheck scans the checkout."""
     with tempfile.TemporaryDirectory() as folder:

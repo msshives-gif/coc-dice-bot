@@ -79,6 +79,7 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 - Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on
   you. Recover a preset loss or award from its button. For a roll's available controls, use
   `/rolls roll:22` in its original channel. Keep the original result.
+- Private and concealed checks keep their code after posting. Use `/rolls code:a3f91c` with the code shown. Only public checks advance the number.
 - Something looks wrong: `/report text:...` in that channel. Only you see the reply.
 
 ## What the bot does not do

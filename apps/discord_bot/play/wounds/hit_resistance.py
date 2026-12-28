@@ -227,8 +227,8 @@ def opposed_cost(conn, roll, lang):
                               consequence_line=result_line(conn, roll, lang))
     if roll.campaign_id and not outcome(roll).passed and not F.applied(conn, roll):
         if F.damage_due(conn, roll) or any(t.part and t.part.fail_bout for t in display.rows):
-            lines.append(render("fx18p_opposed_cost", lang, id=roll.id))
-    return [f"#{roll.id} · {roll.investigator_name} · {line}" for line in lines]
+            lines.append(render("fx18p_opposed_cost", lang, id=roll.shown))
+    return [f"#{roll.shown} · {roll.investigator_name} · {line}" for line in lines]
 
 
 def injury_choice(parent, live, actor, request, damage, inv, tx, message):

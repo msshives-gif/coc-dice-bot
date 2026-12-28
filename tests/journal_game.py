@@ -606,7 +606,7 @@ class JournalTests(unittest.TestCase):
 
     def test_game_managed_collection(self):
         from helpers import check_orphan_upgrade
-        check_orphan_upgrade(self, "INSERT INTO folds(id,parent) VALUES({},42)", "folds rowid=998 -> folds")
+        check_orphan_upgrade(self, "INSERT INTO folds(id,parent) VALUES({},42)", "folds rowid=998 -> folds", through=19)
         with get_conn(self.db) as db, one_tx(db) as tx:
             call = sheets.SheetWrite(tx, USER, Action("duplicate", self.person))
             target = sheets.copy_sheet(call, "Poplin", limit=None).made.character

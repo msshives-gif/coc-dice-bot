@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
+from engine.table import shown_ids
 from engine.storage import campaigns
 from engine.table import audience
 from engine.table.campaigns import Membership
@@ -550,14 +551,14 @@ def tell(tx, result, viewer, place):
             "SELECT 1 FROM events WHERE event_id=? AND kind='creation' AND actor=?", (event, viewer.user)).fetchone()]
         if creation_events:
             events = creation_events
+    rows = [row for event in events if (row := tx.execute(
+        "SELECT character_id,kind,lines,pays,authority,campaign_id,created_at FROM events WHERE event_id=? AND actor=?",
+        (event, viewer.user)).fetchone())]
+    refs = shown_ids.shown_many(tx, (line["new"] for row in rows
+                                     if row[1] == "card_answer" or row[1].startswith("attack")
+                                     for line in json.loads(row[2]) if line["key"] in ("attack", "answer", "fumble_of")))
     output = []
-    for event in events:
-        row = tx.execute("SELECT character_id,kind,lines,pays,authority,campaign_id,created_at "
-                         "FROM events WHERE event_id=? AND actor=?",
-                         (event, viewer.user)).fetchone()
-        if not row:
-            continue
-        owner, kind, raw, payment, role, cid, when = row
+    for owner, kind, raw, payment, role, cid, when in rows:
         if public and kind in wound_changes.EVENTS and not combatants.may_see_numbers(tx, owner, viewer, place):
             output.extend(attack_text.public_event(tx, kind, owner, json.loads(raw)))
             continue
@@ -567,7 +568,7 @@ def tell(tx, result, viewer, place):
             name = tx.execute("SELECT name FROM characters WHERE character_id=?", (owner,)).fetchone()
             # A private treatment receipt goes to the GM. Only the owner's history includes earlier sources.
             output.append(cast.notice(tx, (owner, name[0] if name else None, viewer.user, when, kind, raw, cid),
-                                      public=public or kind == "treated"))
+                                      public=public or kind == "treated", shown=refs))
             continue
         if kind == "standing":
             if not public:
@@ -608,7 +609,7 @@ def tell(tx, result, viewer, place):
             output.extend(wound_text.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
             continue
         if kind in ("attack", "attack_back", "attack_declined", "attack_manual", "attack_fired", "attack_fumble", "card"):
-            output.extend(attack_text.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
+            output.extend(attack_text.tell_event(tx, kind, owner, json.loads(raw), refs, viewer, place))
             continue
         if kind in ("talent", "session"):
             output.extend(talent_changes.tell(json.loads(raw), public))

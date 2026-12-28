@@ -66,7 +66,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Sealed roll storage | `engine/schema/019_sealed.py` widens the visibility constraint. | — |
 | Reading tests and contests | `engine/table/results.py` evaluates histories, checks comparisons and selects offers for a viewer. | — |
 | Taking back consequences while a roll stays open | `engine/table/standing.py` finds the outstanding events, checks whether undo is safe and writes reversals. | — |
-| Writing a set of checks | `engine/table/test_sets.py::run_set` groups readings, payments and contests. `cocbot/rolls/service.py` supplies eligibility and result callbacks. | — |
+| Writing a set of checks | `engine/table/test_sets.py::run_set` groups readings, payments and contests. Both insert paths use `engine/table/shown_ids.py` for the reference printed on a roll. `cocbot/rolls/service.py` supplies eligibility and result callbacks. | — |
 | Campaign records, roles and links | `engine/table/campaigns.py` (membership, selection, cast and whether a post can still act), `engine/storage/campaigns.py`, `engine/storage/channel_links.py` | `engine/discord/channels.py` |
 | Shared number visibility | `engine/table/secrecy.py` (last disclosure and live updates) | — |
 | Personal Influence | `imbot/standing.py` (sheet and test choices), `imbot/standing_data.py` (validation and backfill), `imbot/standing_changes.py` (editing and mission review), `imbot/catalogue_standing.py`, `imbot/schema/114_im_standing.sql` | `apps/im_bot/standing.py` (personal and GM suggestions) |

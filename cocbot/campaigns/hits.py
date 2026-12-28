@@ -74,6 +74,7 @@ class Receipt:
     wound: Optional[rules.WoundOutcome] = None
     ignored: bool = False
     hit_roll: Optional[int] = None
+    hit_shown: Optional[str] = None
 
     @property
     def policy(self):
@@ -99,7 +100,7 @@ def dead(conn, cid, iid):
 
 
 def plan(conn, cid, inv, source, amount, *, armour=0, own=0, tough=0, reduce=None,
-         hp=None, continuation=False, hit_roll=None):
+         hp=None, continuation=False, hit_roll=None, hit_shown=None):
     """One hit, including a projected HP for the next hit in a group. No writes
     unless the caller supplies a resistance roll inside its transaction."""
     policy = SOURCES[source]
@@ -128,7 +129,8 @@ def plan(conn, cid, inv, source, amount, *, armour=0, own=0, tough=0, reduce=Non
             if not pulp:
                 question = "zero"
     new = old if ignored or old is None else max(0, old - damage)
-    return Receipt(source, amount, after, full, left, damage, old, new, question, ignored=ignored, hit_roll=hit_roll)
+    return Receipt(source, amount, after, full, left, damage, old, new, question, ignored=ignored,
+                   hit_roll=hit_roll, hit_shown=hit_shown)
 
 
 def attack_plans(conn, cid, inv, totals, armour, own, left):
@@ -233,7 +235,7 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     def receipt_reason():
         if r.hit_roll is None or not reason:
             return reason
-        return (render("roll_footer", "en", id=r.hit_roll) + " · " + reason)[:200]
+        return (render("roll_footer", "en", id=r.hit_shown) + " · " + reason)[:200]
 
     if r.policy.wounds and not r.damage:
         # A spent attack still has a reversible receipt. Keep it out of HP

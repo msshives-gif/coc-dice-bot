@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord import announcer, sheet_receipts, contests, delivery, replies, roll_address
 from engine.discord.decision_types import Field, Form
 from engine.discord.post_views import hold
@@ -94,7 +95,7 @@ class Contest(contests.Invitation):
             from apps.discord_bot.play.sanity.bout_roll import offer_bout
             with get_conn(self.db_path) as conn:
                 if damage_due(conn, roll) or offer_bout(conn, roll):
-                    lines.append(render("fx18p_opposed_cost", self.lang, id=roll.id))
+                    lines.append(render("fx18p_opposed_cost", self.lang, id=roll.shown))
         return roll_embed(self.db_path, roll, self.names[roll.id], self.lang, lines)
 
     def text(self, out: Opposed, lang: str) -> str:
@@ -150,7 +151,9 @@ class Response:
                   Field("dice", label("po_field_dice", lang, limits.FORM_LABEL), False, max_length=3, default="0")]
         if p.allow_declare:
             fields.append(Field("declare", label("b16t_po_field", lang, limits.FORM_LABEL), False))
-        spec = Form(label("po_modal_title", lang, limits.FORM_TITLE, id=p.roll_id), tuple(fields))
+        with get_conn(p.db_path) as conn:
+            shown = shown_ids.shown(conn, p.roll_id)
+        spec = Form(label("po_modal_title", lang, limits.FORM_TITLE, id=shown), tuple(fields))
         modal = contests.AnswerForm(p, user, lang, spec, lambda key: f"against:{p.roll_id}:{user}.{key}",
                                     self.submit, self.roll_message)
         modal.subject.placeholder = label("picker_search_example", "zh" if lang == "zh" else "en", limits.FORM_HINT)

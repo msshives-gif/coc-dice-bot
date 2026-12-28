@@ -17,6 +17,7 @@ from functools import partial
 from types import SimpleNamespace
 from typing import Awaitable, Callable, Optional
 
+from engine.table import shown_ids
 from engine.discord import announcer, sheet_receipts, attacks, contests, delivery, replies
 import discord
 
@@ -466,7 +467,8 @@ class AddView(announcer.View):
                         from cocbot.combat_luck import set_of
                         end_set = set_of(tx, run.end_roll)
                         if (end_set[0].roll_id if end_set else run.end_roll) == self.roll_id:
-                            text += "\n" + render("fx17b_added_empty", self.lang, id=run.end_roll)
+                            text += "\n" + render("fx17b_added_empty", self.lang,
+                                                id=shown_ids.shown(tx, run.end_roll))
         except CharacterError as e:
             self.used = False
             await replies.reply_error(interaction, e, self.db_path)

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from cocbot.db import question_records
+from engine.table import shown_ids
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.sanity_day import (
@@ -70,7 +71,7 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
     with one_tx(conn):
         check_int(conn, user_id, news, keeper)
         svc.log_event(news.campaign_id, user_id, INT_ROLL, news.investigator_id, "int", None,
-                 f"#{int(roll_id)} {'success' if success else 'failure'}", ref_id=news.event_id)
+                 f"#{shown_ids.shown(conn, roll_id)} {'success' if success else 'failure'}", ref_id=news.event_id)
         # A typed check or either linked post answers the whole encounter.
         # The enclosing button transaction finishes its own question.
         question_records.answer_encounter(conn, user_id, news.campaign_id, news.investigator_id,
@@ -93,7 +94,7 @@ def int_record(conn: sqlite3.Connection, roll) -> Optional[Tuple[int, int, int, 
         return None
     rid = chain(conn, roll.id)[0]
     r = conn.execute("SELECT event_id, campaign_id, investigator_id, ref_id, new_value FROM campaign_events WHERE kind=? "
-                     "AND new_value LIKE ? ORDER BY event_id LIMIT 1", (INT_ROLL, f"#{int(rid)} %")).fetchone()
+                     "AND new_value LIKE ? ORDER BY event_id LIMIT 1", (INT_ROLL, f"#{shown_ids.shown(conn, rid)} %")).fetchone()
     if r is None:
         return None
     after = conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (INT_LUCK, int(r[0]))).fetchone()
@@ -125,7 +126,7 @@ def int_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str) ->
         return None
     ev, cid, iid, loss, _ = rec
     svc = CampaignService(conn)
-    svc.log_event(cid, actor_id, INT_LUCK, iid, "int", None, f"#{int(roll.id)} success", ref_id=ev)
+    svc.log_event(cid, actor_id, INT_LUCK, iid, "int", None, f"#{roll.shown} success", ref_id=ev)
     hours = dice.roll_dice(1, 10)[0]
     insanity = _set(svc, actor_id, cid, iid, TEMPORARY, render("s2_cond_temporary", _label_lang(lang), hours=hours),
                     loss, False)

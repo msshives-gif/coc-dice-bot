@@ -345,6 +345,8 @@ class CommandTests(_Helpers):
         self.assertIn("declared before the roll", lines[1])
         self.assertNotIn(on_fail, lines[1])                                     # control: 23 succeeds
         self.assertNotIn("Night Vision", lines[2])
+        with self.conn() as db:
+            old, new = (db.execute("SELECT shown_id FROM tests WHERE test_id=?", (n,)).fetchone()[0] for n in (old, new))
         self.assertIn(f"#{old} Spot Hidden 60 (hard)", lines[2])
         self.assertIn(f"#{new} Spot Hidden 60 (regular)", lines[3])             # the same subject label
         self.assertIn(f"🤖 Auto · Night Vision (spotting in the dark): the roll one difficulty level easier, applied "

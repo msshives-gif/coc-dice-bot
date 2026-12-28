@@ -8,6 +8,7 @@ from functools import partial
 
 import discord
 
+from engine.table import shown_ids
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
@@ -179,7 +180,7 @@ class Posts:
                     warnings.append(self.publication_text(why or note))
             links = {n[:2] for n in card.notes if isinstance(n, tuple)}
             if replacement:
-                warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
+                warnings.append(render("jr_replaced", self.lang, id=shown_ids.shown(tx, replacement[0])))
             elif side:
                 warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now, links=links))
                 if public and side.visibility == "public" and GAME.commands.post_controls:
@@ -229,11 +230,16 @@ class Posts:
             return dict(content=content or None, embed=embed,
                         view=view if view.children else None, allowed_mentions=discord.AllowedMentions.none())
 
+    def _shown(self, number):
+        with get_conn(self.path) as tx:
+            return shown_ids.shown(tx, number)
+
     def _notice(self, number, text):
         """The fixed notice a private copy of roll ``number`` begins with, whole (in two languages it may take two
         lines): the roll's number, why it came privately, or why a press was refused. None when it begins with
         none of them."""
-        for notice in (render("roll_footer", self.lang, id=number), render("jr_private", self.lang, id=number),
+        shown = self._shown(number)
+        for notice in (render("roll_footer", self.lang, id=shown), render("jr_private", self.lang, id=shown),
                        *(interactions.reason(why, self.lang, roll=True) for why in NOTICE_WHYS)):
             if text == notice or text.startswith(notice + "\n"):
                 return notice
@@ -296,16 +302,26 @@ class Posts:
             return sent
 
     def _elsewhere(self, tx, number):
-        row = tx.execute("SELECT visibility FROM tests WHERE test_id=?", (number,)).fetchone()
-        if not row or (not GAME.commands.cast_actions and row[0] != "sealed"):
-            return bool(row)
-        if row[0] == "concealed":
-            return bool(results.reveal_address(tx, number))
-        return results.readable(tx, number, self.user, "private")
+        # A hint confirms existence. Require both the roll audience and access to
+        # the original room. A cache miss cannot establish either permission.
+        row = tx.execute("SELECT channel FROM tests WHERE test_id=?", (number,)).fetchone()
+        if not row or not row[0] or row[0] == self.channel or not results.readable(tx, number, self.user, "private"):
+            return False
+        guild = getattr(self.it, "guild", None)
+        find = getattr(guild, "get_channel_or_thread", None)
+        channel = find(int(row[0])) if find and row[0].isdecimal() else None
+        if not channel or isinstance(channel, discord.Thread) and not channel.parent:
+            return False
+        permissions = channel.permissions_for(self.it.user)
+        if isinstance(channel, discord.Thread) and channel.is_private() and not permissions.manage_threads:
+            if channel.get_member(self.it.user.id) is None:
+                return False
+        return permissions.view_channel and permissions.read_message_history
 
     async def recent(self):
         with get_conn(self.path) as tx, one_tx(tx, dry=True):
             rows = results.recent(tx, self.user, self.channel, per_channel=GAME.commands.rolls_per_channel)
+            shown = shown_ids.shown_many(tx, rows)
             lines = [render("jr_recent", self.lang) if rows else render("jr_empty", self.lang)]
             now = int(time.time())
             for number in rows:
@@ -328,7 +344,7 @@ class Posts:
                 except Exception:
                     log.exception("Could not read roll %s for request %s", number, self.it.id)
                     text = render("jr_unknown", self.lang)
-                lines.append(f"#{number} · {text}")
+                lines.append(f"#{shown[number]} · {text}")
         return await replies.private(self.it, "\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
 
     async def private(self, number, notice="", *, saved=False, follow=False):
@@ -345,7 +361,7 @@ class Posts:
             with get_conn(self.path) as tx:
                 exists = self._elsewhere(tx, number)
             return await replies.private(self.it, render("jr_channel" if exists else "jr_missing", self.lang))
-        text = _private_text(notice or render("roll_footer", self.lang, id=number), data.pop("content"))
+        text = _private_text(notice or render("roll_footer", self.lang, id=self._shown(number)), data.pop("content"))
         try:
             sent = await replies.private(self.it, text, log_failure=not saved, **data)
         except (OSError, discord.HTTPException):
@@ -363,7 +379,7 @@ class Posts:
         data = self.draw(number, follow=follow)
         if data is None:
             return None
-        text = _private_text(notice or render("roll_footer", self.lang, id=number), data.pop("content"))
+        text = _private_text(notice or render("roll_footer", self.lang, id=self._shown(number)), data.pop("content"))
         return text, data.pop("view"), data
 
     async def here(self, number, notice="", *, follow=False, late=False):
@@ -446,7 +462,7 @@ class Posts:
         view = Controls(timeout=900)
         view.add_item(self._publication(number, campaign, again=True, disabled=bool(why)))
         text = (campaign_text("secret_blocked", self.lang) if blocked else
-                campaign_text("secret_failed", self.lang, number=number))
+                campaign_text("secret_failed", self.lang, number=self._shown(number)))
         if why:
             text += "\n" + self.publication_text(why)
         return await replies.private(self.it, text, view)
@@ -473,7 +489,7 @@ class Posts:
         try:
             sent = await interactions.send_public(it, from_private=from_private, notify=notify, **data)
         except (discord.HTTPException, OSError):
-            notice = render("jr_private", self.lang, id=number)
+            notice = render("jr_private", self.lang, id=self._shown(number))
             if await self.private(number, notice, saved=True) is None:
                 raise RuntimeError("Private roll delivery failed")
             return delivery.Status.SAVED
@@ -586,7 +602,7 @@ class Posts:
         if new or previous:
             if confirm:
                 try:
-                    shown = await interactions._dismiss(self.it, interactions._saved(outcome, self.lang))
+                    shown = await interactions._dismiss(self.it, interactions._saved(self.path, outcome, self.lang))
                 except Exception:
                     log.exception("Could not dismiss the question for roll %s", number)
                     shown = None

@@ -13,6 +13,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+COUNTER = (None, "singleton public_number last_test")
+
 # table -> (fact group, columns in order). A None group is metadata: read and held unchanged, never a fact.
 BUILD_TABLES = {
     "open_builds": ("build", "character_id run guild channel message screen presser"),
@@ -137,6 +139,9 @@ def schema(db, declared):
         declared = declared | {"posts": (None, POST_COLUMNS)}
     if "open_builds" in names:
         declared = declared | BUILD_TABLES
+    if "roll_counter" in names:
+        group, columns = declared["tests"]
+        declared = declared | {"tests": (group, columns + " shown_id"), "roll_counter": COUNTER}
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -156,6 +161,8 @@ def schema(db, declared):
 class Handles:
     """Scenario-local names for stored numbers and action identities. A game adds its text contexts (TEXT)."""
     PREFIX = {"sheet": "s", "roll": "r", "contest": "c", "event": "e", "post": "m", "request": "rq", "unknown post": "?m"}
+    NUMBER = None      # pattern for references in games with disjoint row ranges
+    KNOWN = ()
     TEXT = ()          # (group, pattern of (context)(number)) for numbers inside shown text
 
     def __init__(self):
@@ -166,7 +173,7 @@ class Handles:
     def get(self, group, value):
         if not group or value is None or isinstance(value, bool):
             return value
-        if group in ("request", "unknown post"):     # opaque: a stored 'm1' is not the post handle m1
+        if group in ("request", "unknown post", "shown"):     # opaque: a stored 'm1' is not the post handle m1
             key = str(value)
         elif not str(value).isdecimal() or not int(value):
             return value
@@ -181,11 +188,23 @@ class Handles:
             numbers[key] = handle
         return numbers[key]
 
+    def reference(self, match):
+        token = match[2]
+        if handle := self.numbers.get("shown", {}).get(token):
+            return f"{match[1]}⟨{handle}⟩"
+        if token.isdecimal():
+            for _, _, group in self.KNOWN:
+                if handle := self.numbers.get(group, {}).get(int(token)):
+                    return f"{match[1]}⟨{handle}⟩"
+        return match[0]
+
     def text(self, value):
         if isinstance(value, dict):
             return {k: self.text(v) for k, v in value.items()}
         if isinstance(value, (list, tuple)):
             return [self.text(x) for x in value]
+        if isinstance(value, str) and self.NUMBER:
+            return self.NUMBER.sub(self.reference, value)
         if isinstance(value, str) and any(c.isdigit() for c in value):
             for group, pattern in self.TEXT:
                 value = pattern.sub(lambda m: m[1] + "⟨" + self.get(group, m[2]) + "⟩", value)
@@ -231,6 +250,8 @@ class Handles:
     def field(self, table, column, value, raw, messages, links, interactions=None):
         if value is None:
             return None
+        if column == "shown_id":
+            return self.get("shown", value)
         if column in POSTS:
             # A post the scenario made has its message handle. Any other stored number names no post the tape saw:
             # it gets a handle of its own kind, so a wrong id never compares equal to a real one.
@@ -292,6 +313,7 @@ class Reader:
 
     def read(self):
         self.identify()
+        identify_shown(self)
         version = self.db.execute("PRAGMA schema_version").fetchone()[0]
         if version != self.version:
             # The schema changed during play (a table, a column, an index). Classify it again: anything new and
@@ -341,6 +363,9 @@ class Reader:
                             raise ValueError("legacy address disagrees with public delivery")
                     data[i] = tuple(values)
             if group is None:
+                if table == "roll_counter":
+                    check_counter(data)
+                    continue
                 previous = self.rows.get(table)
                 if previous is not None and previous != data:
                     raise ValueError(f"metadata changed during play in {table}")
@@ -369,6 +394,8 @@ class Reader:
                 fact = {field_name(c, table): self.ids.field(table, c, v, raw, self.game.messages, self.links,
                                                                 getattr(self.game, "interactions", None))
                         for c, v in raw.items()}
+                if table == "tests" and raw.get("shown_id") is None:
+                    fact.pop("shown", None)
                 path = group + "/" + json.dumps([fact[field_name(columns[j], table)] for j in pk],
                                                  ensure_ascii=False, separators=(",", ":"))
                 old_path, old = self.output.get((group, k), (path, {}))
@@ -376,7 +403,7 @@ class Reader:
                     changes[old_path] = None
                 # A changed source cell must change its own fact, even if a different cell changed too.
                 for c, a, b in zip(columns, before.get(k, [object()] * len(values)), values):
-                    if a == b:
+                    if a == b or (c == "shown_id" and b is None and k not in before):
                         continue
                     f = field_name(c, table)
                     if old.get(f, object()) == fact[f] and c not in self.STAMPS:
@@ -484,3 +511,15 @@ class Balances:
 
     def receipt(self, row, text, before):
         """A game can also check messages outside the sheet."""
+
+
+def check_counter(rows):
+    if len(rows) != 1 or rows[0][0] != 1 or not 0 <= rows[0][1] <= rows[0][2]:
+        raise ValueError("invalid roll counter")
+
+
+def identify_shown(reader):
+    """Index permanent references before projecting any text from the same action."""
+    if "roll_counter" in reader.layout:
+        for value, in reader.db.execute("SELECT shown_id FROM tests WHERE shown_id IS NOT NULL ORDER BY test_id"):
+            reader.ids.get("shown", value)

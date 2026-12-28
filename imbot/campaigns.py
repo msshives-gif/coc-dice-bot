@@ -3,6 +3,7 @@ from dataclasses import asdict
 import json
 from typing import NamedTuple
 
+from engine.table import shown_ids
 from engine.errors import InvalidState, NotFound
 from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, campaign_actions, results
@@ -82,7 +83,7 @@ def unanswered_by(tx, match):
         roles.append(render("npc_target_maker" if combatants.card(tx, attack.target) else "npc_target_player"))
     message = Msg("npc_close", who=render("npc_or").join(roles)) if roles else Msg("npc_no_closer")
     if not target and roles:
-        message = Msg("npc_target_gone", until=match.until, id=attack.first, rule=message)
+        message = Msg("npc_target_gone", until=match.until, id=shown_ids.shown(tx, attack.first), rule=message)
     return audience.About(match.channel, cid, people=people), message
 
 

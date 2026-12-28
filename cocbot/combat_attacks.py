@@ -132,7 +132,7 @@ def heavy_hitter_target(conn: sqlite3.Connection, inv, campaign_id: Optional[int
         fam = family(conn, roll.subject_key)
         if fam is None:
             continue
-        args = dict(id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}")
+        args = dict(id=roll.shown, subject=roll.subject_label, natural=f"{roll.natural:02d}")
         if fam != MELEE:
             raise InvalidState(Msg("fx13c_hh_not_melee", **args))
         if damage_pick(conn, roll) is None:

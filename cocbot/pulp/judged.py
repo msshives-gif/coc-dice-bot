@@ -26,6 +26,7 @@ from cocbot.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.sanity_int import int_record, typed_as_int
 from cocbot.pulp import con_checks
+from engine.table import shown_ids
 from engine.text.i18n import Msg
 from engine.errors import InvalidState
 
@@ -271,11 +272,12 @@ class MedicineHeal:
     event_id: int               # its line in the campaign history
     roll_id: Optional[int]      # the roll whose Heal gave it (None: `/pulp heal medicine`)
     healer: str
+    shown: Optional[str] = None
 
     @property
     def source(self) -> str:
         """How it is named in a message: the roll and its roller, or the command."""
-        return f"#{self.roll_id}, {self.healer}" if self.roll_id is not None else "`/pulp heal medicine`"
+        return f"#{self.shown}, {self.healer}" if self.roll_id is not None else "`/pulp heal medicine`"
 
 
 def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[MedicineHeal, ...]:
@@ -284,12 +286,14 @@ def medicine_heals(conn, campaign_id: int, investigator_id: int) -> Tuple[Medici
     hit points were reverted does not count."""
     cid, iid = int(campaign_id), int(investigator_id)
     out = []
-    for ev, rid, healer in conn.execute(
+    rows = conn.execute(
             "SELECT e.event_id, e.ref_id, r.investigator_name FROM campaign_events e JOIN rolls r ON r.roll_id = e.ref_id "
             f"WHERE e.kind='{ek.PULP_HEAL}' AND e.campaign_id=? AND e.investigator_id=? AND r.subject_key='medicine'",
-            (cid, iid)):
+            (cid, iid)).fetchall()
+    shown = shown_ids.shown_many(conn, (row[1] for row in rows))
+    for ev, rid, healer in rows:
         if _button_heal_stands(conn, int(ev), iid):
-            out.append(MedicineHeal(int(ev), int(rid), str(healer or "?")))
+            out.append(MedicineHeal(int(ev), int(rid), str(healer or "?"), shown[rid]))
     for ev, detail in conn.execute(
             "SELECT e.event_id, p.detail_json FROM campaign_events e JOIN pulp_events p ON p.event_id = e.ref_id "
             f"WHERE e.kind='{ek.PULP_HP}' AND e.campaign_id=? AND e.investigator_id=? AND p.kind='heal' AND "

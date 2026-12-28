@@ -1,6 +1,7 @@
 """One test per post. A required Panic throw adds a reading, leaving the original verdict intact."""
 import hashlib
 
+from engine.table import shown_ids
 from engine.table import audience, contracts as c, results, standing
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
@@ -88,7 +89,7 @@ def start_test(call, subject, options, contest, replaces):
     if not secret:
         crew.require_answer(call, question, subject.key)
     if not secret and (number := unfinished(call.tx, call.character, call.channel)):
-        return refuse("roll_unfinished", number=number)
+        return refuse("roll_unfinished", number=shown_ids.shown(call.tx, number))
     project = None
     if "event" in options:
         if secret or question or spend or set(options) - {"event", "skill", "advantage", "disadvantage"}:
@@ -520,4 +521,4 @@ def show_result(tx, position, viewer, place, size):
         lines.append(f"<@{test.roller}>")
     return Display(escape_typed(first["name"]) + " · " + rules.verdict(first),
                    0x287A59 if first["passed"] else 0xB54841, tuple(lines), fields,
-                   Footer(number=test.id))
+                   Footer(number=test.shown))

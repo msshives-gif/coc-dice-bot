@@ -456,9 +456,9 @@ class RollTalentService:
         if pulp_changed(self.conn, roll.campaign_id):
             return Msg("fx17c_talent_rules")
         if roll.pushed_by:
-            return Msg("push_already", id=roll.pushed_by)
+            return Msg("push_already", id=roll.related[roll.pushed_by])
         if roll.replaced_by is not None:
-            return Msg("rt_apply_replaced", id=roll.replaced_by)
+            return Msg("rt_apply_replaced", id=roll.related[roll.replaced_by])
         from cocbot.rolls.improvement import developed
         if developed(self.conn, roll.id):
             return Msg("fx17c_developed")

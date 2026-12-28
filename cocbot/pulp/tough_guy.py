@@ -359,6 +359,7 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
     from cocbot.campaigns.hits import plan
     from cocbot.combat import damage_by_id
     post = damage_by_id(tx, damage_id) if damage_id else None
+    refs = post.references(tx) if post else {}
     for h in new:
         reason = (f"{h.reason} (Tough Guy -{h.off})" if h.reason else f"Tough Guy -{h.off}")[:200]
         # Recalculation preserves the original day and the resistance already rolled.
@@ -366,8 +367,9 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
         original = source[0] if source and source[0] else hit_of or h.event
         kind = "redo" if damage_id else "redo_typed"
         inv = resolve(svc)[1]
+        hit = post.hit_roll(h.n) if post else None
         receipt = plan(tx, campaign_id, inv, kind, h.full, tough=h.off, continuation=bool(out),
-                       hit_roll=post.hit_roll(h.n) if post else None)
+                       hit_roll=hit, hit_shown=refs.get(hit))
         res = quick_adjust(tx, actor_id, resolve, {"hp": f"-{receipt.damage}"}, reason=reason, hp_ref=original,
                            source=kind, planned=receipt, expected={"hp": inv.hp})
         last = res.hp_event_id

@@ -30,6 +30,10 @@ class KeeperConcealedChecksTests(unittest.TestCase):
             svc.join(ALICE, self.camp.id, self.ada_id)
             svc.create(BOB, "Other")                       # BOB keeps another campaign
 
+    def shown(self, number):
+        with self.conn() as db:
+            return db.execute("SELECT shown_id FROM tests WHERE test_id=?", (number,)).fetchone()[0]
+
     def keeper(self, name, uid, *args, **kw):
         interaction = it(uid, TABLE)
         interaction.client = self.bot                      # as Discord gives it
@@ -78,7 +82,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         (_, args, kw), = made.response.calls
         self.assertTrue(kw["ephemeral"])
         self.assertIn("private reply", args[0])
-        self.assertIn("/rolls roll:1", args[0])
+        self.assertIn(f"/rolls code:{self.shown(1)}", args[0])
         with self.conn() as c:
             self.assertFalse(c.execute("SELECT 1 FROM posts").fetchone())
 
@@ -103,7 +107,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
             self.assertIsNone(c.execute("SELECT 1 FROM posts").fetchone())
             self.assertFalse(can_push(svc, roll))
             from cocbot.campaigns.service import CampaignService
-            self.assertIn("concealed check: #1 Psychology 60",
+            self.assertIn(f"concealed check: #{roll.shown} Psychology 60",
                           __import__("cocbot.ui.keeper_text", fromlist=["x"]).event_line(
                               CampaignService(c).history(KEEPER, self.camp.id, limit=1)[0], "en"))
         from cocbot.rolls import history as roll_history
@@ -156,7 +160,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
                 CampaignService(db).set_assistant(KEEPER, cid, uid, True)
         d100(95)
         card = self.keeper("check", BOB, "Ada", "SAN")[2]
-        rid = card["view"].roll_id
+        rid = self.shown(card["view"].roll_id)
         for viewer in (KEEPER, BOB, other):
             ctx = Ctx(self.db, viewer, GUILD, "en", TABLE)
             detail = render_detail(ctx, cid, self.ada_id)[0]
@@ -192,6 +196,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         d100(95)
         check = self.keeper("check", KEEPER, "Ada", "SAN")[2]
         rid = check["view"].roll_id
+        code = self.shown(rid)
 
         def verify(posted, linked=False):
             for lang in ("en", "zh"):
@@ -204,7 +209,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
                     ctx = Ctx(self.db, viewer, GUILD, lang, TABLE)
                     card = render_detail(ctx, self.camp.id, self.ada_id)[0]
                     visible = posted or viewer == KEEPER
-                    line = render("ev_concealed_roll", lang, new=f"#{rid}")
+                    line = render("ev_concealed_roll", lang, new=f"#{code}")
                     self.assertEqual(line in " ".join(f.value for f in card.fields), visible)
                     for target in (None, self.ada_id):
                         full, _ = render_history(ctx, self.camp.id, target)
@@ -213,7 +218,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
                         text = panel.description
                         self.assertEqual(render("wl_involuntary", lang) in text, visible)
                         self.assertEqual(render("wl_own_roll", lang) in text, visible and not posted)
-                        self.assertEqual(f"<#{TABLE}> · #{rid}" in text, visible)
+                        self.assertEqual(f"<#{TABLE}> · #{code}" in text, visible)
                         if linked:
                             self.assertIn(f"https://discord.com/channels/{GUILD}/{TABLE}/901", text)
                         else:
@@ -246,22 +251,22 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         d100(95)
         public = self.keeper("check", KEEPER, "Ada", "SAN")[2]["view"]
         self.press(public, sent=SimpleNamespace(id=901, channel_id=TABLE, flags=SimpleNamespace(ephemeral=False)))
-        hidden = [self.concealed()[2]["view"].roll_id for _ in range(5)]
+        hidden = [self.shown(self.concealed()[2]["view"].roll_id) for _ in range(5)]
 
         def recent(viewer):
             card = render_detail(Ctx(self.db, viewer, GUILD, "en", TABLE), self.camp.id, self.ada_id)[0]
             return next(f.value for f in card.fields if f.name == render("kp_recent", "en"))
 
         assistant = recent(BOB)
-        self.assertIn(f"#{own.roll_id} Psychology 60", assistant)
-        self.assertIn(f"#{public.roll_id} SAN 45", assistant)
-        self.assertIn(f"#{older.roll_id} Psychology 60", assistant)
+        self.assertIn(f"#{self.shown(own.roll_id)} Psychology 60", assistant)
+        self.assertIn(f"#{self.shown(public.roll_id)} SAN 45", assistant)
+        self.assertIn(f"#{self.shown(older.roll_id)} Psychology 60", assistant)
         self.assertEqual(len(assistant.splitlines()), 5)
         keeper = recent(KEEPER)
         for rid in hidden:
             self.assertNotIn(f"#{rid} Psychology", assistant)
             self.assertIn(f"#{rid} Psychology", keeper)
-        self.assertNotIn(f"#{public.roll_id} SAN", keeper)
+        self.assertNotIn(f"#{self.shown(public.roll_id)} SAN", keeper)
 
     def test_reveal_in_another_thread_keeps_its_link_from_the_parent(self):
         import discord
@@ -394,9 +399,11 @@ class KeeperConcealedChecksTests(unittest.TestCase):
 
     def test_post_it_from_history_redraws_the_private_detail(self):
         self.concealed()
+        code = self.shown(1)
+
         def detail():
             request = it(KEEPER, TABLE)
-            self.arun(self.bot.tree.get_command("rolls").callback(request, 1))
+            self.arun(self.bot.tree.get_command("rolls").callback(request, code=code))
             return request.response.calls[0][2]
         opened = detail()
         edited = self.press(opened["view"], embeds=[opened["embed"]]).edited[0]

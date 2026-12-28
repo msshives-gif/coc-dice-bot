@@ -35,7 +35,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
 
         def button(key, style, hit=None):
             action = label(key, lang, 80)
-            title = (label("fx17z_control", lang, 80, action=action, id=roll.id, hero=roll.investigator_name)
+            title = (label("fx17z_control", lang, 80, action=action, id=roll.shown, hero=roll.investigator_name)
                      if opposed is not None else action)
             b = discord.ui.Button(label=title, style=style)
 
@@ -74,7 +74,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                         await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
                                                                 allowed_mentions=discord.AllowedMentions.none())
                         return
-                    line = render("fx17b2_ruled", lang, id=now.id, choice=Msg(key)) + "\n" + status
+                    line = render("fx17b2_ruled", lang, id=now.shown, choice=Msg(key)) + "\n" + status
                     if getattr(view, "recovery", False):
                         # /rolls is private. Send the ruling and next steps back to the table.
                         with get_conn(db_path) as c:
@@ -117,7 +117,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                             with get_conn(db_path) as c:
                                 latest = RollService(c)._get(roll.id)
                                 updated = runs.ruling_status(c, latest, lang)
-                            text = render("fx17b2_ruled", lang, id=latest.id, choice=Msg(key)) + "\n" + updated
+                            text = render("fx17b2_ruled", lang, id=latest.shown, choice=Msg(key)) + "\n" + updated
                             if opposed is not None:
                                 fresh = type(opposed)(db_path, latest, opposed.names[latest.id], lang)
                                 embed = opposed.embed(latest, started=not latest.opposed_by)

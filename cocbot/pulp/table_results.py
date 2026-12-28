@@ -120,8 +120,8 @@ def luck(tx, path, target, actor, guild, channel, lang, held=None):
     return roll, dict(code=code, name=target.name, roll=roll.id, rounds=rounds)
 
 
-def reading(result, lang):
-    return render(result["code"], lang, name=result["name"], roll=result["roll"], rounds=result["rounds"])
+def reading(result, lang, shown):
+    return render(result["code"], lang, name=result["name"], roll=shown, rounds=result["rounds"])
 
 
 def changes(saved):

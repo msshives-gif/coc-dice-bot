@@ -7,6 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
+from engine.table import shown_ids
 from engine.discord import (
     announcer, sheet_receipts, confirm, delivery, interactions, replies, roll_posts, roll_address, rolls,
 )
@@ -89,10 +90,11 @@ async def redraw(it, event, *, opening=False, archived=False):
         task, numbers = extended.update(tx, event)
         private = extended.private_counts(tx, event) if (
             task and task.campaign and audience.is_gm(tx, task.campaign, str(it.user.id))) else ()
+        private = extended.references(tx, private)
     if not task:
         return
     if private:
-        await replies.private(it, render("ext_private", rolls=", ".join(f"#{n}" for n in private)))
+        await replies.private(it, render("ext_private", rolls=private))
     try:
         if opening:
             address = roll_address.public_address(it.channel_id, await it.original_response())
@@ -121,7 +123,7 @@ async def redraw(it, event, *, opening=False, archived=False):
             await roll_posts.Posts(it, rolls.press).redraw(number, saved=True)
 
 
-async def manage(it, op, *, sheet=None, **data):
+async def manage(it, op, *, sheet=None, code=None, **data):
     actor = str(it.user.id)
     with get_conn(it.client.db_path) as tx:
         campaign = extended.here(tx, it.channel_id)
@@ -134,6 +136,11 @@ async def manage(it, op, *, sheet=None, **data):
             allowed = extended.available(tx, task, actor, it.channel_id, manage=True, former=op in ("close", "cancel"))
             why = None if allowed else "ext_missing"
             sheet = task.character if not why else None
+            if allowed and "number" in data:
+                pending = (key for key, _ in extended.pending_rolls(tx, task))
+                data["number"], why = shown_ids.lookup(tx, data["number"], code, eligible=pending)
+                if why == "jr_missing":
+                    why = "ext_wrong_roll"
     if why:
         return await replies.private(it, render(why))
     await submit(it, campaign=campaign, character=sheet, data=dict(data, op=op, operation="extended", linked=bool(campaign)))
@@ -164,7 +171,7 @@ def end_terms(tx, campaign):
     tasks = extended.active(tx, campaign)
     if not tasks:
         return {}
-    return dict(tasks=names(tasks), waiting=", ".join(f"#{n}" for n in extended.campaign_waiting(tx, campaign)))
+    return dict(tasks=names(tasks), waiting=extended.references(tx, extended.campaign_waiting(tx, campaign)))
 
 
 async def channel(cog, it, link, campaign, target):
@@ -247,7 +254,7 @@ def commands(bot, db_path):
             actor, channel = str(interaction.user.id), interaction.channel_id
             with get_conn(db_path) as tx:
                 rows = extended.opened(tx, actor, channel, sheet, former=True)
-                text = "\n\n".join("\n".join(extended.listing(tx, task, int(time.time()))) for task in rows)
+                text = extended.listing(tx, rows, int(time.time()))
             await replies.private(interaction, text or render("ext_empty"))
 
         @announcer.command(name="count", description=render("ext_count"))
@@ -256,12 +263,13 @@ def commands(bot, db_path):
             await manage(interaction, "count", task=task)
 
         @announcer.command(name="edit", description=render("ext_edit"))
-        @app_commands.describe(amount=render("ext_adjust"), number=render("ext_number"))
+        @app_commands.describe(amount=render("ext_adjust"), number=render("ext_number"), code=render("roll_code"))
         @app_commands.autocomplete(task=tasks)
         @app_commands.choices(action=[app_commands.Choice(name=render("ext_" + k), value=k)
                                       for k in ("correct", "goal", "limit", "exclude", "close", "cancel")])
         async def edit(self, interaction, task: Number, action: str,
-                       amount: app_commands.Range[int, -999999999, 999999999] = None, number: Number = None):
-            await manage(interaction, action, task=task, amount=amount, number=number)
+                       amount: app_commands.Range[int, -999999999, 999999999] = None, number: Number = None,
+                       code: str = None):
+            await manage(interaction, action, task=task, amount=amount, number=number, code=code)
 
     return Extended()

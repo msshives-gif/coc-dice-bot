@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord import action_groups, sheet_receipts, delivery, replies, roll_address
 from engine.discord.post_views import hold
 from engine.storage.channel_links import in_channel, linked_channel
@@ -39,7 +40,7 @@ def save(tx, host, result, reduce):
     if copy or getattr(p, "private_origin", False):
         steps["copy"] = True
     who = actor_name(child, it.user.display_name)
-    text = render("push_post", p.lang, who=who, id=out.first.id) + " " + " ".join(host.line.split())
+    text = render("push_post", p.lang, who=who, id=out.first.shown) + " " + " ".join(host.line.split())
     for note in getattr(reduce, "notes", ()):
         text += "\n" + note
     steps["child"] = limits.fit(text, limits.MESSAGE)
@@ -201,7 +202,7 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                 address = roll_address.public_address(dest, source)
                 retry = False
                 if original and address and not stored and not data:
-                    retry = roll_number(source) == str(first)
+                    retry = roll_number(source) == shown_ids.shown(tx, first)
                 if retry or (live and source is not None and not getattr(getattr(source, "flags", None), "ephemeral", False)
                              and (address and (not stored or address[1] == stored)
                                   or not stored and not getattr(source, "id", None))):
@@ -284,7 +285,7 @@ async def settled_hit(path, it, key):
         if not roll or not roll.pushed_by or roll.user_id != str(it.user.id):
             return False
     await resume(path, it, roll.id)
-    await replies.reply_error(it, InvalidState(Msg("push_already", id=roll.pushed_by)), path)
+    await replies.reply_error(it, InvalidState(Msg("push_already", id=roll.related[roll.pushed_by])), path)
     return True
 
 

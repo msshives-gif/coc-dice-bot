@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
+from engine.table import shown_ids
 from engine.discord import (
     announcer, sheet_receipts, replies, roll_posts, roll_address, rolls, sheet_command, sheets, tasks,
 )
@@ -238,12 +239,12 @@ async def publish(it, key, cid, *, again=False, correction=False):
                 try:
                     await roll_address.public_message(it, channel, row[0]).edit(**data)
                     if not it.response.is_done():
-                        return await replies.private(it, render("contract_refreshed", roll=key))
+                        return await replies.private(it, render("contract_refreshed", roll=test.shown))
                     return
                 except discord.NotFound:
                     pass  # The original was deleted. Recover with the current reading.
             if correction:
-                data["content"] = render("contract_supersedes", roll=key)
+                data["content"] = render("contract_supersedes", roll=test.shown)
             address = await posts.send_reveal(key, cid, again=again, prepared=True, embed=data["embed"],
                                               content=data["content"], view=data["view"])
             if not address:
@@ -251,7 +252,9 @@ async def publish(it, key, cid, *, again=False, correction=False):
             with get_conn(path) as conn, one_tx(conn) as tx:
                 service.remember_publication(tx, test, address[1])
     except (discord.HTTPException, OSError, LookupError, sheet_receipts.DestinationChanged):
-        await replies.private(it, render("contract_retry", roll=key))
+        with get_conn(path) as tx:
+            shown = shown_ids.shown(tx, key)
+        await replies.private(it, render("contract_retry", roll=shown))
 
 
 async def listing(it, card=None, campaign=None, index=None):

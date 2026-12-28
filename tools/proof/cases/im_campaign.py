@@ -1174,7 +1174,7 @@ async def secret_table(g):
     for who in ("hero", "peer"):
         await g.cmd("rolls", who=who)
         assert not g.shows("Spark")
-        await g.cmd("rolls", who=who, number=number)
+        await g.cmd("rolls", who=who, **g.shown(number))
         assert g.shows("couldn’t find")
     page = await g.cmd("sheet", sheet=amber)
     assert g.shows("GM rolled a test") and not g.shows("Stormy")
@@ -1192,7 +1192,7 @@ async def secret_table(g):
     await g.press(await g.cmd("sheet", sheet=amber), "GM changes")
     assert g.shows("Revealed")
     for who in ("hero", "peer"):
-        shown = await g.cmd("rolls", who=who, number=number)
+        shown = await g.cmd("rolls", who=who, **g.shown(number))
         assert g.shows("Spark") and not shown.has("Reveal")
     await g.cmd("rolls")
     assert g.shows("Spark")
@@ -1228,20 +1228,20 @@ async def secret_change(g, change):
         await g.cmd("gm channel", link=False, who=GM)
         if change == "link":
             await g.cmd("campaign create", name="Harbor", who="peer")
-    await g.cmd("rolls", number=number)
+    await g.cmd("rolls", **g.shown(number))
     assert g.shows("couldn’t find")
     await g.press(post.private(), "Reveal", who="peer")
     if change in ("removed", "link", "unlink", "end"):
         assert g.shows({"removed": "Only a current GM", "end": "campaign has ended"}.get(change, "no longer linked"))
         assert not g.has("posts", about_kind="reveal")
-        await g.cmd("rolls", number=number, who="peer")
+        await g.cmd("rolls", **g.shown(number), who="peer")
         assert g.shows("Spark") == (change in ("link", "unlink"))
         await g.cmd("rolls", who="peer")
         assert g.shows("Spark") == (change in ("link", "unlink"))
         if change == "removed":
             await g.cmd("rolls", who=GM)
             assert g.shows("Spark") and not g.shows("couldn’t find")
-            copy = await g.cmd("rolls", number=number, who=GM)
+            copy = await g.cmd("rolls", **g.shown(number), who=GM)
             assert g.shows("Stormy")
             await g.press(copy, "Reveal", who=GM)
             assert g.has("posts", about_kind="reveal")
@@ -1313,13 +1313,13 @@ async def secret_interrupted(g, failure):
     await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
     original = await secret(g)
     number = g.last("tests", "test_id")
-    copy = await g.cmd("rolls", number=number, who="peer")
+    copy = await g.cmd("rolls", **g.shown(number), who="peer")
     button = g.address(*original.get("Reveal"))
     if failure == "ack":
         await g.perform(GM, dict(press=button, refuse_once="defer"))
         assert not g.has("posts", about_kind="reveal", about_id=number)
         assert g.shows("Nothing changed") and not g.shows("Revealed")
-        await g.cmd("rolls", number=number)
+        await g.cmd("rolls", **g.shown(number))
         assert g.shows("couldn’t find")
         await g.restart(copy, "Reveal", who="peer")
     else:
@@ -1331,14 +1331,14 @@ async def secret_interrupted(g, failure):
         await g.press(retry, "Post again", who="peer")
     public, = [m for m in g.line["messages"] if not m["private"] and m.get("embeds")]
     assert "No Fate" in public["embeds"][0]["description"] and not public["controls"]
-    fresh = await g.cmd("rolls", number=number, who="peer")
+    fresh = await g.cmd("rolls", **g.shown(number), who="peer")
     assert fresh.has("Post again") and not fresh.has("Reveal")
     await g.restart(fresh, "Post again", who="peer")
     assert g.shows("No Fate")
     await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
     late = await g.press(copy, "Reveal", who="peer")
     assert g.shows("already been revealed") and not late.has("Post again")
-    assert not (await g.cmd("rolls", number=number, who="peer")).has("Post again")
+    assert not (await g.cmd("rolls", **g.shown(number), who="peer")).has("Post again")
 
 
 async def secret_delivery(g, failure):
@@ -1347,7 +1347,7 @@ async def secret_delivery(g, failure):
     await by_hand(g, "Lantern Keeper", source="gm")
     original = await secret(g, GM, "Kiting")
     number = g.last("tests", "test_id")
-    copy = await g.cmd("rolls", number=number, who="peer")
+    copy = await g.cmd("rolls", **g.shown(number), who="peer")
     action = dict(press=g.address(*original.get("Reveal")))
     if failure == "race":
         action.update(overlap=dict(actor="peer", press=g.address(*copy.get("Reveal"))),
@@ -1364,10 +1364,10 @@ async def secret_delivery(g, failure):
     if failure == "race":
         assert g.shows("This test has already been revealed.")
     if failure in ("refused", "lost_reply"):
-        assert retry.has("Post again") and g.shows(f"/rolls number:{number}")
+        assert retry.has("Post again") and g.shows(f"/rolls code:{g.shown(number)['code']}")
     await g.restart(copy, "Reveal", who="peer")
     assert g.shows("already been revealed")
-    await g.cmd("rolls", number=number)
+    await g.cmd("rolls", **g.shown(number))
     assert g.shows("No Fate") and g.shows("Stormy") and not g.shows("Lantern Keeper")
     await g.press(await g.cmd("sheet", sheet=g.number("Amber")), "GM changes")
     assert g.shows("Revealed")
@@ -1423,18 +1423,18 @@ async def secret_move(g):
     await g.cmd("campaign join", sheet=str(amber))
     sheet = await g.cmd("gm sheet", who="peer", sheet=amber)
     assert g.shows("Amber") and not sheet.has("GM changes") and not g.shows("Stormy")
-    await g.cmd("rolls", who="peer", number=number)
+    await g.cmd("rolls", who="peer", **g.shown(number))
     assert g.shows("couldn’t find")
-    await g.cmd("rolls", who=GM, number=number)
+    await g.cmd("rolls", who=GM, **g.shown(number))
     assert g.shows("couldn’t find")
     g.at(931, "public_thread", 930)
-    await g.cmd("rolls", who="peer", number=number)
+    await g.cmd("rolls", who="peer", **g.shown(number))
     assert g.shows("couldn’t find")
     await g.press(await g.cmd("sheet", sheet=amber), "GM changes")
     assert g.shows("GM rolled a test") and not g.shows("Stormy")
     await g.restart(post.private(), "Reveal", who=GM)
     assert g.has("posts", about_kind="reveal", destination="931", about_id=number)
-    await g.cmd("rolls", number=number)
+    await g.cmd("rolls", **g.shown(number))
     assert g.shows("Stormy")
 
 

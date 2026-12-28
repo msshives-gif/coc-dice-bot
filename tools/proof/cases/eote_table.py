@@ -212,5 +212,7 @@ async def startup(g):
 
 
 def register(add):
+    from cases._roll_lookup import missing
+    add("unavailable", missing)
     for case in (entry, checks, pools, previews, startup):
         add(case.__name__, case)

@@ -514,7 +514,7 @@ def history(tx, row):
                               "ORDER BY test_id DESC", (n,)):
         test = results.recorded_test(tx, key)
         saved = test.history[0].record
-        text = f"#{key} {test.label} · {rules.verdict(saved)} · <@{test.roller}>"
+        text = f"#{test.shown} {test.label} · {rules.verdict(saved)} · <@{test.roller}>"
         for detail in (*saved.get("decision", ()), *saved["reminders"]):
             text += "\n" + escape_mentions(detail)
         if saved.get("unlisted"):
@@ -583,7 +583,7 @@ def waiting(tx, cid):
                                  "AND o.status='open' ORDER BY o.test_id", (cid,)):
         roll = results.recorded_test(tx, test)
         linked = linked_to_campaign(tx, roll.channel, cid)
-        yield render("ship_wait" if linked else "ship_relink", roll=test, channel=roll.channel)
+        yield render("ship_wait" if linked else "ship_relink", roll=roll.shown, channel=roll.channel)
         yield from crew.status_lines(tx, roll, crew.effects(roll)[0], history=True)
 
 

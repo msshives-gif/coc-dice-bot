@@ -143,21 +143,13 @@ KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "
 
 
 class Handles(journal.Handles):
+    KNOWN = KNOWN
+    NUMBER = re.compile(r"(#|code:|ship:|card:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
     JSON_LINKS = journal.Handles.JSON_LINKS | {"helper": "sheet", "hirer": "sheet", "attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",
                                              "cid": "campaign", "request_event": "event", "seat": "event",
                                              "remove": "condition", "patient": "sheet", "care_event": "event", "condition": "condition"}
-
-    def text(self, value):
-        if isinstance(value, str):
-            def label(match):
-                for _, _, group in KNOWN:
-                    if handle := self.numbers.get(group, {}).get(int(match[2])):
-                        return f"{match[1]}⟨{handle}⟩"
-                return match[0]
-            return re.sub(r"(#|ship:|card:|roll:|number:|sheet:|campaign:)(\d{4,})", label, value)
-        return super().text(value)
 
     def field(self, table, column, value, raw, messages, links, interactions=None):
         if table == "mosh_loyalty" and column == "publication" and value:

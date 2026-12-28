@@ -4,6 +4,7 @@ import re
 import discord
 
 from apps.discord_bot.play.rolls.contest import Response, recover_control
+from engine.table import shown_ids
 from engine.discord import announcer, controls, roll_address
 from apps.discord_bot.posts.questions import Receipt
 from cocbot.campaigns.standing import may_roll_damage, opposed_number
@@ -28,7 +29,9 @@ def search_retry(prefix):
 
 def open_contests(conn, channel, user, lang):
     """A private weapon menu without a contest number can only suggest rolls to reopen."""
-    choices = [render("wl_roll", lang, n=n) for n in open_numbers(conn, channel, user)]
+    numbers = list(open_numbers(conn, channel, user))
+    shown = shown_ids.shown_many(conn, numbers)
+    choices = [render("wl_roll", lang, n=shown[n]) for n in numbers]
     if choices:
         return Receipt(render("opposed_old_weapon", lang, rolls=", ".join(choices)))
 
@@ -49,7 +52,7 @@ def restore(db_path, interaction, custom, lang):
         if action in ("against", "fight_back") and roll.opposed_by:
             other = svc._get(roll.opposed_by)
             if other and other.visibility == "public" and other.channel_id == roll.channel_id:
-                return None, Receipt(render("jr_lookup_failed", lang, option="roll", id=other.id))
+                return None, Receipt(render("jr_lookup_failed", lang, option="roll", id=other.shown))
             return None, closed
         if action in ("against", "fight_back") and roll.user_id == str(user) and not roll.opposed_by:
             return None, refusals.text(audience.STARTER, lang, audience.OTHERS)
@@ -62,13 +65,13 @@ def restore(db_path, interaction, custom, lang):
                     return None, render("fx18x_npc_keeper", lang)
                 return None, render("cb_not_roller", lang)
         if action == "fight_back":
-            return None, Receipt(render("opposed_weapon_resume", lang, id=roll.id)) if can_answer(svc, roll, user) else closed
+            return None, Receipt(render("opposed_weapon_resume", lang, id=roll.shown)) if can_answer(svc, roll, user) else closed
         view = recover_control(conn, db_path, roll, user, channel, lang,
                                action=action, message=interaction.message, bot=getattr(interaction, "client", None))
         # A replacement may have gone out before anyone pressed the stale invitation.
         if (roll.luck_spent and not roll.opposed_by and roll.opposed_of == roll.id
                 and (view or action == "opposed_luck" and roll.user_id == str(user))):
-            return view, Receipt(render("opposed_current_roll", lang, id=roll.id, natural=f"{roll.natural:02d}",
+            return view, Receipt(render("opposed_current_roll", lang, id=roll.shown, natural=f"{roll.natural:02d}",
                                         effective=f"{roll.effective:02d}"))
         return view, None if view else closed
 

@@ -26,6 +26,7 @@ from typing import Callable, List, Optional, Tuple
 
 from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
+from engine.table import shown_ids
 from engine.table.test_sets import run_set
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
@@ -102,6 +103,13 @@ class Roll:
 
     context: Context = Context()
     thread_parent: Optional[str] = None
+    shown_id: Optional[str] = None
+    talent_ids: tuple[int, ...] = dataclasses.field(default=(), repr=False, compare=False)
+    related: dict[int, str] = dataclasses.field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def shown(self) -> str:
+        return self.shown_id or str(self.id)
 
     @property
     def met(self) -> bool:
@@ -188,7 +196,7 @@ def luck_scope(plan: CheckPlan, investigator: Optional[object] = None) -> str:
 _COLUMNS = ("roll_id, user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, luck_scope, "
             "subject_kind, subject_key, subject_label, target, base_value, difficulty, bonus_penalty, dice_json, "
             "natural, natural_level, rules_json, rules_version, visibility, attempt, parent_roll_id, luck_spent, "
-            "effective, effective_level, state_version, created_at, updated_at, opposed_of")
+            "effective, effective_level, state_version, created_at, updated_at, opposed_of, shown_id")
 
 
 def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
@@ -212,7 +220,7 @@ def _roll(r: sqlite3.Row, conn: Optional[sqlite3.Connection] = None) -> Roll:
     return Roll(int(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], int(r[11]), r[12], r[13],
                 int(r[14]), dice, int(r[16]), level_from_name(r[17]), from_json(r[18]), r[19], r[20],
                 r[21], r[22], int(r[23]), int(r[24]), level_from_name(r[25]), int(r[26]), r[27], r[28],
-                opposed_of=None if r[29] is None else int(r[29]), thread_parent=parent)
+                opposed_of=None if r[29] is None else int(r[29]), thread_parent=parent, shown_id=r[30])
 
 
 def _stored_dice(dice, readings, capped=False, raw_bp=None, other_bp=None, *, parent=None):
@@ -356,7 +364,7 @@ class RollService:
                     take_round(self.conn, roll_id, inv.id if inv else None, pick, target.key, dice.chosen)
             if plan.private and plan.context is not None:
                 summary = (CR.history(self._get(roll_id)) if also else
-                           f"#{roll_id} {target.label} {target.value} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
+                           f"#{shown_ids.shown(self.conn, roll_id)} {target.label} {target.value} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
                 self.campaigns.record_roll(plan.context, summary, roll_id=roll_id, commit=False)
         if req := current.get():
             req.roll_id = roll_id
@@ -394,7 +402,7 @@ class RollService:
             # roll it replaces are shown from roll_talents when the Keeper reads the history)
             from cocbot.rolls.combined import history
             summary = (history(self._get(roll_id)) if old.combined else
-                       f"#{roll_id} {self._keeper_label(old)} {old.target} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
+                       f"#{shown_ids.shown(self.conn, roll_id)} {self._keeper_label(old)} {old.target} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
             self.campaigns.log_event(old.campaign_id, old.user_id, ek.ROLL, old.investigator_id, "roll", None,
                                 summary[:200], ref_id=roll_id)
         if req := current.get():
@@ -406,21 +414,35 @@ class RollService:
         e.g. "Stealth", where the roll row says "Stealth (trained)"); the roll row's label when there is no record."""
         r = self.conn.execute(f"SELECT new_value FROM campaign_events WHERE kind='{ek.ROLL}' AND ref_id=? "
                               "ORDER BY event_id LIMIT 1", (int(old.id),)).fetchone()
-        prefix, tail = f"#{old.id} ", f" {old.target} ("
+        prefix, tail = f"#{old.shown} ", f" {old.target} ("
         text = str(r[0]) if r and r[0] else ""
         if text.startswith(prefix) and tail in text:
             return text[len(prefix):text.rindex(tail)]
         return old.subject_label
 
     # --- reading (roller only) -------------------------------------------------------------
-    def _get(self, roll_id: int) -> Optional[Roll]:
-        r = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
-        return _roll(r, self.conn) if r else None
+    def with_references(self, rolls):
+        """Resolve all the push, replacement and contest links on this screen in one read."""
+        related = shown_ids.shown_many(self.conn, (n for r in rolls for n in (
+            r.parent_roll_id, r.pushed_by, r.replaced_by, r.replaces, r.opposed_of, r.opposed_by, *r.talent_ids)
+            if n is not None))
+        return [dataclasses.replace(r, related=related) for r in rolls]
 
-    def get(self, user_id: object, roll_id: int) -> Roll:
-        roll = self._get(roll_id)
+    def _get(self, roll_id: int, *, links=True) -> Optional[Roll]:
+        r = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
+        if not r:
+            return None
+        roll = _roll(r, self.conn)
+        return self.with_references([roll])[0] if links else roll
+
+    @staticmethod
+    def missing():
+        return NotFound(Msg("roll_not_found"))
+
+    def get(self, user_id: object, roll_id: int, *, links=True) -> Roll:
+        roll = self._get(roll_id, links=links)
         if roll is None or roll.user_id != str(user_id):
-            raise NotFound(Msg("roll_not_found"))
+            raise self.missing()
         return roll
 
     def recent(self, user_id: object, limit: int = 10) -> List[Roll]:
@@ -431,7 +453,7 @@ class RollService:
         column = "channel_id" if by_channel else "user_id"
         rows = self.conn.execute(f"SELECT {_COLUMNS} FROM rolls WHERE {column}=? ORDER BY roll_id DESC LIMIT ?",
                                  (str(value), int(limit))).fetchall()
-        return [_roll(r, self.conn) for r in rows]
+        return self.with_references([_roll(r, self.conn) for r in rows])
 
     def events(self, user_id: object, roll_id: int) -> List[RollEvent]:
         self.get(user_id, roll_id)
@@ -577,7 +599,7 @@ class RollService:
             now = dataclasses.replace(roll, luck_spent=option.cost, effective=option.effective,
                                       effective_level=first_level)
             shown = (outcome(roll).rolled.name, outcome(now).rolled.name)
-            reason = render("fx16b_luck_reason", "en", id=roll.id, subject=summary(now),
+            reason = render("fx16b_luck_reason", "en", id=roll.shown, subject=summary(now),
                             level=render(f"lvl_{shown[1]}", "en"))[:200]
         after = self.adjust(batch, roll, user_id, request_id, option.cost, before, stored, first_level.name,
                             option.effective, shown, expect_rev, reason)

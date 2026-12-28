@@ -8,6 +8,8 @@ import functools
 import importlib
 import inspect
 import json
+import random
+import re
 import sys
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -137,6 +139,8 @@ def pack(g, key, arg):
         return dict(pdf=arg.value, data=base64.b64encode(arg.data).decode())
     if isinstance(arg, SimpleNamespace):
         return {"user": arg.id} if hasattr(arg, "id") else {"choice": arg.value}
+    if key in ("roll", "number", "code") and (handle := g.reader.ids.numbers.get("shown", {}).get(str(arg))):
+        return dict(handle=handle, string=isinstance(arg, str))
     group = g.game.HANDLES.get(key)
     if arg is not None and group and str(arg).isdigit():
         # A number the scenario has not seen and that names no row is kept as typed, and checked still absent. A
@@ -168,6 +172,8 @@ def unpack(g, arg):
             raise LookupError(f"{arg['absent']} now names a {arg['group']} row; the case meant a number that names none")
         return str(arg["absent"]) if arg.get("string") else arg["absent"]
     value = g.reader.ids.raw[arg["handle"]]
+    if arg["handle"].startswith("shown-") and not arg["string"]:
+        return int(value)
     return str(value) if arg["string"] else value
 
 
@@ -187,6 +193,13 @@ async def interrupted(*args, **kw):
 
 
 class Actions(screens.Screens):
+    def shown(self, test_id):
+        """Keyword arguments for typing an existing roll into /rolls."""
+        if shown := sys.modules.get("engine.table.shown_ids"):
+            value = shown.shown(self.db, test_id)
+            return {"roll": int(value)} if value.isdecimal() else {"code": value}
+        return {"roll": test_id}
+
     def channel(self, cid, kind="text", parent=None, guild=None):
         return dict(id=cid, channel_type=kind, parent=parent, guild=guild or self.r.play.GUILD)
 
@@ -363,6 +376,10 @@ class Actions(screens.Screens):
     async def perform(self, who, action, feed=()):
         r = self.r
         host = getattr(r, "host", None)
+        # The universal client alternates scenarios in one interpreter. Restore
+        # this scenario's stream before dispatch, including after a restart.
+        if host and (shown := sys.modules.get("engine.table.shown_ids")):
+            shown.set_code_source(self.code_source)
         self.actor = self.uid(who)
         if self.added and self.recording:
             action["permissions"] = self.grants.get(self.actor, 0)
@@ -432,6 +449,12 @@ class Actions(screens.Screens):
             cmd = command(self, action["command"])
             params = {p.display_name: p.name for p in cmd.parameters}
             options = {params[k]: unpack(self, v) for k, v in action["options"].items()}
+            # On an older tape the roll handle identifies the row the player asked for.
+            # Keep that recorded input intact, typing its current reference at the command boundary.
+            if action["command"] == "rolls" and "code" in params:
+                for key, arg in action["options"].items():
+                    if isinstance(arg, dict) and re.fullmatch(r"r[0-9]+", arg.get("handle", "")):
+                        options.update(self.shown(options.pop(params[key])))
             self.last_target = "command:" + action["command"]
             self.hits.add(("invoked", self.last_target))
             for k, val in action["options"].items():
@@ -875,6 +898,10 @@ class World:
             g.input_addresses = {}
             g.option_labels = {}
             g.scenario, g.emit, g.setup = spec["scenario"], emit, []
+            if shown := sys.modules.get("engine.table.shown_ids"):  # old checkouts have no codes
+                codes = random.Random(g.scenario)
+                g.code_source = lambda: f"{codes.getrandbits(24):06x}"
+                shown.set_code_source(g.code_source)
             r.Game.__init__(g, await r.offline_bot(uri), db, fixtures, spec["standard"], spec["language"] == "zh", g.finish)
             g.previous = g.bot
             g.projecting = True

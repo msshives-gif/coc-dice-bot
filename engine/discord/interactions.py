@@ -6,6 +6,7 @@ from functools import partial
 
 import discord
 
+from engine.table import shown_ids
 from engine.storage import builds
 from engine.config import GAME
 from engine.launch import logger
@@ -107,8 +108,11 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
     except (discord.HTTPException, OSError):
         if delivery.record(it).sent != before:
             raise  # don't send an entire second copy after an earlier part succeeded
-    notice = (render("action_private", lang, id=outcome.tests[0]) if outcome.tests
-              else render("post_private", lang))
+    if outcome.tests:
+        with get_conn(it.client.db_path) as tx:
+            notice = render("action_private", lang, id=shown_ids.shown(tx, outcome.tests[0]))
+    else:
+        notice = render("post_private", lang)
     private = (render("action_saved", lang) + " " + notice if receipt_shown
                else notice + "\n" + _lines(it, outcome, viewer, "private", lang))
     # Never track this as a public post.
@@ -183,9 +187,10 @@ def _viewer(path, actor, character):
     return Viewer(actor, character)
 
 
-def _saved(result, lang):
+def _saved(path, result, lang):
     if result.tests:
-        return render("action_test_saved", lang, id=result.tests[0])
+        with get_conn(path) as tx:
+            return render("action_test_saved", lang, id=shown_ids.shown(tx, result.tests[0]))
     return render("action_saved", lang)
 
 
@@ -217,7 +222,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         viewer = _viewer(path, _owner(it, character), result.made.character or character)
         if public and result.status == "done":
             if confirm:
-                await _dismiss(it, _saved(result, lang))
+                await _dismiss(it, _saved(path, result, lang))
             return await _publish(it, result, viewer, lang, confirmed=bool(confirm))
         posted = False
         status = delivery.Status.DELIVERED
@@ -226,13 +231,13 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             return await _confirmed(it, result, viewer, lang, redraw, channel)
         if channel:
             if confirm:
-                await _dismiss(it, _saved(result, lang))
+                await _dismiss(it, _saved(path, result, lang))
             status = await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel,
                                     channel_only=bool(confirm and confirm.kind == "gm"))
             if redraw is None:
                 return status  # a command: the post is its answer
             posted = True
-        text = (_saved(result, lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
+        text = (_saved(path, result, lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
                 else _lines(it, result, viewer, "private", lang))
         if unlinked:
             text += "\n" + campaign_screen.text("change_unlinked", lang)

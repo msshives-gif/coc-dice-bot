@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 import json
 
+from engine.table import shown_ids
 from engine.table import contracts as c
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -65,12 +66,12 @@ def busy(tx, character):
     row = tx.execute("SELECT pending,test_id FROM im_corruption WHERE character_id=? "
                      "AND (pending<>'{}' OR test_id IS NOT NULL)", (character,)).fetchone()
     if row:
-        return Msg("corr_busy", decision=decision(json.loads(row[0]), row[1]))
+        return Msg("corr_busy", decision=decision(json.loads(row[0]), shown_ids.shown(tx, row[1]) if row[1] else None))
 
 
-def decision(pending, test):
-    if test:
-        return render("corr_exposure_test" if pending else "corr_threshold_test", id=test)
+def decision(pending, shown):
+    if shown:
+        return render("corr_exposure_test" if pending else "corr_threshold_test", id=shown)
     if "held" in pending and pending["stage"] == "draw":
         return render("corr_held_draw")
     return render("corr_"+pending["stage"])
@@ -99,6 +100,7 @@ class Track:
     entries: list
     takings: dict = field(default_factory=dict)
     test: int | None = None
+    shown: str | None = None
 
     def originals(self, held=None):
         """Pair results saved before the charts were installed. Never count a hand copy twice."""
@@ -190,7 +192,7 @@ class Track:
         if self.test and not self.can_apply:
             yield render("corr_cleared")
         elif self.test:
-            yield render("corr_wait_roll", id=self.test)
+            yield render("corr_wait_roll", id=self.shown)
         if self.pending.get("stage") == "keep":
             for kind, name, summary, _ in self.pending["entries"]:
                 yield render("corr_written", kind=render("corr_"+kind), name=escape_markdown(name),
@@ -233,6 +235,8 @@ def read(tx, character, *, held=None):
     track = Track(0, False, {}, limits(tx, character), grants, held, rows(tx, character))
     if saved:
         track.total, track.owed, pending, takings, track.test = saved
+        if track.test:
+            track.shown = shown_ids.shown(tx, track.test)
         track.takings = json.loads(takings)
         track.pending = json.loads(pending)
     else:

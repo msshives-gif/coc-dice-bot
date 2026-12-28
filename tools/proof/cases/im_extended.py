@@ -1,4 +1,5 @@
 """Invented tasks. Acceptance fixes the latest readings in one attempt."""
+from cases._roll_lookup import missing, reply
 from cases.im_campaign import GM, player
 from cases.im_conditions import join
 from cases.im_controls import five
@@ -379,7 +380,22 @@ async def confirm_edit(g, who, button):
     assert g.has("im_tasks", task_id=g.last("im_tasks", "task_id"), state="negative" if button == "Confirm" else "open")
 
 
+async def unavailable(g):
+    await missing(g)
+    task = await bell(g, "hero")
+    await missing(g, "extended edit", task=task, action="exclude")
+    await strike(g, task)
+    await g.cmd("extended open", sheet=g.number("Amber"), name="Seal a box", subject="Spark", needed=5)
+    other = g.last("im_tasks", "task_id")
+    assert other != task
+    await g.cmd("extended edit", task=other, action="exclude", number=g.last("tests", "test_id"))
+    wrong = reply(g)
+    await g.cmd("extended edit", task=other, action="exclude", code="ffeeaa")
+    assert reply(g) == wrong
+
+
 def register(add):
+    add("unavailable", unavailable)
     add("campaign", campaign)
     add("solo", solo)
     add("manage", manage)

@@ -45,7 +45,7 @@ def check(display) -> None:
             or any(not isinstance(s, Section) or not isinstance(s.lines, tuple) or not _pairs(s.fields)
                    for s in display.sections)
             or not isinstance(footer, (str, Footer))
-            or isinstance(footer, Footer) and footer.number is not None and type(footer.number) is not int
+            or isinstance(footer, Footer) and footer.number is not None and type(footer.number) is not str
             or type(display.receipt_at) is not int or display.receipt_at < 0):
         raise TypeError("Malformed display")
     parts = (footer.actor, footer.context) if isinstance(footer, Footer) else (footer,)

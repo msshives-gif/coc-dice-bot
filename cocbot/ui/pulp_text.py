@@ -20,7 +20,7 @@ REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", 
 _REF_KEYS = {"firearms": ("b16d_reftopic_firearms", "b16d_ref_firearms", "b16d_ref_title")}  # both rulesets
 
 
-def roll_event_detail(detail: Optional[str], lang: str) -> str:
+def roll_event_detail(detail: Optional[str], lang: str, shown) -> str:
     """What the Keeper's record of a private roll adds (from roll_talents.keeper_record,
     judged when the history is drawn): a roll that was replaced says by which roll and gives no instruction; each part
     declared before it; the consequence the Keeper applies exactly when the player's message for the roll as it now
@@ -35,13 +35,13 @@ def roll_event_detail(detail: Optional[str], lang: str) -> str:
     dl = data_lang(lang)
     out: List[str] = []
     if d.get("replaced_by"):
-        out.append(render("ev_rt_replaced_by", dl, tag=tag("auto"), new=d["replaced_by"]))
+        out.append(render("ev_rt_replaced_by", dl, tag=tag("auto"), new=shown[d["replaced_by"]]))
     for r in d.get("rows", ()):
         part = next((p for p in R.talent_parts(r.get("talent", "")) if p.id == r.get("part")), None)
         name = part_name(r.get("talent", ""), part)
         effect = _both(f"pp_apply_{r['effect']}") if r.get("effect") else _both("rt_effect_declared_none")
         if r.get("how") == "applied":
-            out.append(render("ev_rt_applied", dl, tag=tag("auto"), talent=name, effect=effect, old=r.get("replaces")))
+            out.append(render("ev_rt_applied", dl, tag=tag("auto"), talent=name, effect=effect, old=shown.get(r.get("replaces"))))
             continue
         if r.get("roll", d.get("roll")) == d.get("roll"):
             out.append(render("ev_rt_declared", dl, tag=tag("auto" if r.get("effect") else "manual"), talent=name,

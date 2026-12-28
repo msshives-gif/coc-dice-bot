@@ -15,6 +15,7 @@ from typing import Set
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord import decisions, delivery, menu_reset, recovery, replies
 from apps.discord_bot.creation.creation_display import unsaved_entries
 from apps.discord_bot.creation.places import STEPS
@@ -130,11 +131,16 @@ async def reply(client, interaction, *, at=None) -> None:
         if action in ("same", "two"):
             with get_conn(client.db_path) as tx:
                 saved = damage_by_key(tx, f"shots:{number}")
+                shown = shown_ids.shown(tx, saved.roll_id) if saved else None
             if not saved:
                 return await replies.private(interaction, render("b15a_targets_closed", lang))
-            return await replies.private(interaction, render("tr3_dead_roll", lang, id=saved.roll_id))
+            return await replies.private(interaction, render("tr3_dead_roll", lang, id=shown))
         if action in ("add", "skip") and number.isdecimal():
-            return await replies.private(interaction, render("b15a_add_closed", lang, id=number))
+            with get_conn(client.db_path) as tx:
+                shown = shown_ids.shown_many(tx, (int(number),)).get(int(number))
+            if not shown:
+                return await replies.private(interaction, render("jr_missing", lang))
+            return await replies.private(interaction, render("b15a_add_closed", lang, id=shown))
     question = None
     if len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal() and len(custom[1]) <= 18:
         with get_conn(client.db_path) as conn:
@@ -192,7 +198,8 @@ async def reply(client, interaction, *, at=None) -> None:
                 for code in ("rs3_btn_loss", "tr2_loss_receipt") for loc in ("en", "zh", "both"))
         if number and len(number) <= 18 and (loss_button or (not items and len(custom) == 1)):
             with get_conn(client.db_path) as conn:
-                roll = RollService(conn)._get(int(number))
+                key = shown_ids.resolve(conn, number)
+                roll = RollService(conn)._get(key) if key else None
                 if loss_button:
                     view = loss_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id, lang)
                 if not view and is_sanity_roll(roll) and roll.channel_id == str(interaction.channel_id):
@@ -216,8 +223,9 @@ async def reply(client, interaction, *, at=None) -> None:
             with get_conn(client.db_path) as conn:
                 view = recover_post(conn, client.db_path, interaction.user.id, interaction.channel_id,
                                     int(number), interaction.user.display_name, lang)
+                shown = shown_ids.shown(conn, int(number)) if view else None
             if view:
-                line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=number)
+                line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=shown)
     if view and hasattr(view, "sanity_post_id") and message is not None and not private:
         view.sanity_post = message
     opposed = custom[0] in contest_ids.FAMILY

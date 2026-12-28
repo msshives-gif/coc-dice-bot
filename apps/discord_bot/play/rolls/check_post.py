@@ -111,7 +111,7 @@ def roll_card(db_path: str, roll: Roll, display_name: str, lang: str,
         level_override=result.level,
         extra_lines=([outside] if outside else []) + result_lines(roll, lang, keeper=not away) + talent_lines + steps
         + one_lines + list(extra_lines),
-        roll_id=roll.id,
+        shown=roll.shown,
         words=check_words(lang),
     )
     card = check_card(inp)
@@ -135,7 +135,7 @@ def roll_card(db_path: str, roll: Roll, display_name: str, lang: str,
         text = "\n".join([*combat, text])
         above = len("\n".join(combat).split("\n")) if combat else 0
     if roll.opposed_by:
-        title = label("po_answered_line", lang, limits.TITLE, id=roll.opposed_by, skill=roll.subject_label)
+        title = label("po_answered_line", lang, limits.TITLE, id=roll.related[roll.opposed_by], skill=roll.subject_label)
         colour = LIGHT_GREY
     # The ammunition the attack spent, kept when the post is drawn again (as announcer.Receipt put it the first time).
     return dataclasses.replace(card, title=title, colour=colour, lines=tuple(text.split("\n")), sections=sections,

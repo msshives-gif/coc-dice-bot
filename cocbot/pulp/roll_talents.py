@@ -82,9 +82,11 @@ def talent_facts(conn: sqlite3.Connection, roll_id: int) -> Dict[str, object]:
     """What the talent rows say about a roll, for ``Roll`` (the improvement check reads them): the talent whose
     part, used on this roll or a roll it replaces, earns no improvement check; the roll it replaces; the
     roll that replaced it."""
-    withhold = next((t.talent_key for t in chain_rows(conn, roll_id)
+    chain_parts = chain_rows(conn, roll_id)
+    withhold = next((t.talent_key for t in chain_parts
                      if t.effect and t.part is not None and t.part.no_improvement), None)
-    return {"no_improvement_talent": withhold, "replaces": replaces(conn, roll_id),
+    references = tuple(n for t in chain_parts if t.how == "applied" for n in (t.roll_id, t.replaces_roll_id))
+    return {"talent_ids": references, "no_improvement_talent": withhold, "replaces": replaces(conn, roll_id),
             "replaced_by": replaced_by(conn, roll_id)}
 
 
@@ -117,7 +119,7 @@ def keeper_record(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     if not own and not earlier and later is None:
         return None
     from cocbot.rolls.service import RollService
-    roll = RollService(conn)._get(roll_id)
+    roll = RollService(conn)._get(roll_id, links=False)
     out = []
     for t in earlier + own:
         part = t.part

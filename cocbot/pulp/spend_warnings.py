@@ -33,6 +33,7 @@ from cocbot import event_kinds as ek
 from cocbot.event_kinds import PULP_PSYCHIC_UNTALENTED as PSYCHIC_EVENT
 from cocbot.pulp.roll_actions import heal_done, heal_roll, offer_heal
 from cocbot.rolls.outcome import outcome
+from engine.table import shown_ids
 from engine.text.i18n import Msg, render
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
@@ -118,12 +119,12 @@ def ignore_fumble(conn: sqlite3.Connection, hero, cost: int) -> List[Msg]:
         typed = conn.execute("SELECT 1 FROM pulp_events WHERE kind='ignore_fumble' AND investigator_id=? AND "
                              "campaign_id IS ? AND utc_epoch(created_at) >= utc_epoch(?) LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
         if typed is not None or conn.execute("SELECT 1 FROM pulp_events WHERE request_id=?", (key,)).fetchone():
-            return [Msg("wn_fumble_done", name=inv.name, id=roll.id, subject=fumble[0], cost=cost)]
+            return [Msg("wn_fumble_done", name=inv.name, id=roll.shown, subject=fumble[0], cost=cost)]
         return []
     if _category(conn, roll) == FIREARMS:            # a malfunction the bot cannot see: say nothing
         return []
     from cocbot.rolls.combined import shown_numbers, title
-    return [Msg("wn_fumble_not", name=inv.name, id=roll.id, subject=title(roll) if roll.combined else roll.subject_label,
+    return [Msg("wn_fumble_not", name=inv.name, id=roll.shown, subject=title(roll) if roll.combined else roll.subject_label,
                 natural=shown_numbers(roll, True), level=_level(roll), cost=cost)]
 
 
@@ -137,7 +138,7 @@ def fumble_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
     fumble = _fumbled_subject(roll) if roll else None
     if not fumble or _category(conn, roll) in (MELEE, FIREARMS):
         return None
-    return Msg("b14l_fumble_not_weapon", name=inv.name, id=roll.id, subject=fumble[0], natural=f"{fumble[1]:02d}")
+    return Msg("b14l_fumble_not_weapon", name=inv.name, id=roll.shown, subject=fumble[0], natural=f"{fumble[1]:02d}")
 
 
 def halving_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
@@ -148,7 +149,7 @@ def halving_refusal(conn: sqlite3.Connection, hero) -> Optional[Msg]:
     roll = latest_roll(conn, inv.id, cid, subject="SAN")
     if roll is None or not outcome(roll).passed:
         return None
-    return Msg("b14l_san_passed", name=inv.name, id=roll.id, natural=f"{roll.natural:02d}")
+    return Msg("b14l_san_passed", name=inv.name, id=roll.shown, natural=f"{roll.natural:02d}")
 
 
 # --- 2.6 staying conscious ----------------------------------------------------------------------------------------
@@ -203,8 +204,8 @@ def halve_sanity(conn: sqlite3.Connection, hero, cost: int, halved: bool) -> Lis
         from cocbot.campaigns.sanity_loss import standing_loss
         taken = standing_loss(conn, roll.id)
         if taken is not None:
-            out.append(Msg("wn_san_taken", name=inv.name, id=taken.roll_id, loss=taken.lost) if taken.lost > 0 else
-                       Msg("wn_san_taken_none", name=inv.name, id=taken.roll_id))
+            out.append(Msg("wn_san_taken", name=inv.name, id=shown_ids.shown(conn, taken.roll_id), loss=taken.lost) if taken.lost > 0 else
+                       Msg("wn_san_taken_none", name=inv.name, id=shown_ids.shown(conn, taken.roll_id)))
     if outcome(roll).passed:
         # halving answers a failed roll (after a success it is refused: halving_refusal); Resilient
         # alone cancels any loss, a success's too
@@ -212,7 +213,7 @@ def halve_sanity(conn: sqlite3.Connection, hero, cost: int, halved: bool) -> Lis
     done = conn.execute("SELECT 1 FROM pulp_events WHERE kind='halve_sanity' AND investigator_id=? AND campaign_id IS ? "
                         "AND utc_epoch(created_at) >= utc_epoch(?) LIMIT 1", (inv.id, cid, roll.created_at)).fetchone()
     if done is not None:
-        out.insert(0, Msg("wn_san_done", name=inv.name, id=roll.id, cost=cost))
+        out.insert(0, Msg("wn_san_done", name=inv.name, id=roll.shown, cost=cost))
     return out
 
 
@@ -281,11 +282,11 @@ def heal_notes(conn: sqlite3.Connection, res, user_id: object) -> List[Msg]:
                 continue
             passed = True
             if heal_done(conn, rid):
-                return [Msg("wn_heal_roll_used", skill=skill, id=rid)]
+                return [Msg("wn_heal_roll_used", skill=skill, id=roll.shown)]
             if roll.visibility == "public" and offer_heal(conn, roll):
                 if res.hp_after == res.hp_max:
                     return []
-                return [Msg("wn_heal_roll_open", skill=skill, id=rid)]
+                return [Msg("wn_heal_roll_open", skill=skill, id=roll.shown)]
         if passed and res.hp_after == res.hp_max:
             return []
         return [Msg("wn_heal_no_roll", skill=skill, minutes=MINUTES)]

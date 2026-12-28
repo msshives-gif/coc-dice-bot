@@ -33,6 +33,7 @@ import discord
 from discord import app_commands
 
 from engine import launch
+from engine.table import shown_ids
 from engine.config import GAME
 from engine.game import resolve
 from engine.discord import (
@@ -153,7 +154,7 @@ class Prompt:
         if number or now.status != "open":
             lang = replies.language(self.path, it)
             if number:
-                receipt = render("jr_lookup_failed", lang, option=GAME.commands.roll_number, id=number[0])
+                receipt = render("jr_lookup_failed", lang, option=GAME.commands.roll_number, id=shown_ids.shown(tx, number[0]))
             elif now.answer == "applied":
                 receipt = now.snapshot.get("receipt") or render("action_saved", lang)
             elif now.answer == "selected":

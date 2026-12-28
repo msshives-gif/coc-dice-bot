@@ -2,6 +2,7 @@
 import json
 from typing import NamedTuple
 
+from engine.table import shown_ids
 from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import one_tx
 from engine.table import audience, results
@@ -126,7 +127,7 @@ def attempt(call, options, contest):
         WHERE task_id=? AND event_id IS NULL AND character_id=?
     """, (number, call.character)).fetchone()
     if pending:
-        return refused("ext_wait", test=pending[0])
+        return refused("ext_wait", test=shown_ids.shown(call.tx, pending[0]))
     if options.get("difficulty") is None:
         options["difficulty"] = task.difficulty
     options["modifier"] = options.get("modifier", 0) + task.modifier
@@ -179,10 +180,14 @@ def roll_line(tx, test, version, final):
     return line
 
 
+def pending_rolls(tx, task):
+    return tx.execute("""
+        SELECT test_id,label FROM im_attempts JOIN tests USING(test_id)
+        WHERE task_id=? AND event_id IS NULL ORDER BY test_id""", (task.id,))
+
+
 def waiting(tx, task, now):
-    for test, label in tx.execute("""
-            SELECT test_id,label FROM im_attempts JOIN tests USING(test_id)
-            WHERE task_id=? AND event_id IS NULL ORDER BY test_id""", (task.id,)):
+    for test, label in pending_rolls(tx, task):
         result = results.read_result(tx, About("test", test), now)
         delta = (contribution(task_level(tx, test, result.version, result.detail.final))
                  if result.detail and not result.closed else None)
@@ -219,10 +224,16 @@ def card(tx, task, action=""):
     return "\n".join(lines)
 
 
-def listing(tx, task, now):
+def listing(tx, tasks, now):
+    page = [(task, list(waiting(tx, task, now))) for task in tasks]
+    shown = shown_ids.shown_many(tx, (n for _, pending in page for n, *_ in pending))
+    return "\n\n".join("\n".join(_lines(tx, task, pending, shown)) for task, pending in page)
+
+
+def _lines(tx, task, pending, shown):
     yield card(tx, task)
-    for test, label, _, delta in waiting(tx, task, now):
-        yield (render("ext_pending", test=test, subject=escape_markdown(label), delta=delta)
+    for test, label, _, delta in pending:
+        yield (render("ext_pending", test=shown[test], subject=escape_markdown(label), delta=delta)
                if delta is not None else render("ext_unreadable"))
 
 
@@ -252,16 +263,21 @@ def _outcome(task):
     return "open"
 
 
+def references(tx, numbers, *, shown=None):
+    numbers = tuple(numbers)
+    if shown is None:
+        shown = shown_ids.shown_many(tx, numbers)
+    return ", ".join(f"#{shown[n]}" for n in numbers)
+
+
 def _discard(call, task):
     return tuple((n, label, v, None) for n, label, v, _ in waiting(call.tx, task, call.now))
 
 
 def archive(call, tasks):
-    events = []
-    for task in tasks:
-        task = task._replace(state="closed")
-        events.append(_save(call, task, render("ext_archive"), _discard(call, task)))
-    return events
+    closing = [(task._replace(state="closed"), _discard(call, task)) for task in tasks]
+    shown = shown_ids.shown_many(call.tx, (n for _, pending in closing for n, *_ in pending))
+    return [_save(call, task, render("ext_archive"), pending, shown=shown) for task, pending in closing]
 
 
 def change(call, data):
@@ -290,7 +306,7 @@ def change(call, data):
                             if n == data.get("number"))
             if not pending or amount is not None:
                 return refused("ext_wrong_roll")
-            action = render("ext_excluded", test=data["number"])
+            action = render("ext_excluded", test=shown_ids.shown(tx, data["number"]))
         elif data.get("number") is not None:
             return refused("ext_wrong_roll")
         elif op == "count":
@@ -299,12 +315,13 @@ def change(call, data):
                 return refused("ext_no_rolls")
             if any(delta is None for *_, delta in pending):
                 return refused("ext_unreadable")
+            labels = shown_ids.shown_many(tx, (n for n, *_ in pending))
             for n, _, version, _ in pending:
                 ask = influence.latest(tx, n)
                 if ask and ask.version == version and ask.status == "waiting":
-                    return refused("ext_influence", test=n)
+                    return refused("ext_influence", test=labels[n])
             net = sum(delta for *_, delta in pending)
-            rolls = ", ".join(render("ext_part", test=n, delta=d) for n, _, _, d in pending)
+            rolls = ", ".join(render("ext_part", test=labels[n], delta=d) for n, _, _, d in pending)
             action = render("ext_accepted", rolls=rolls, delta=net)
             task = task._replace(total=task.total + net, attempts=task.attempts + 1)
         elif op in ("correct", "goal", "limit") and type(amount) is int and (
@@ -325,7 +342,7 @@ def change(call, data):
         if task.state != "open" and op != "count":
             pending = _discard(call, task)
             if not call.confirmed:
-                warning = (render("ext_will_discard", rolls=", ".join(f"#{n}" for n, *_ in pending))
+                warning = (render("ext_will_discard", rolls=references(tx, (n for n, *_ in pending)))
                            if pending else render("ext_no_discard"))
                 question = render("ext_confirm_end" if closing else "ext_confirm",
                                   id=task.id, name=escape_markdown(task.name),
@@ -337,10 +354,10 @@ def change(call, data):
     return Outcome("done")
 
 
-def _save(call, task, action, pending):
+def _save(call, task, action, pending, *, shown=None):
     tx = call.tx
     if task.state != "open" and pending and all(delta is None for *_, delta in pending):
-        action += "\n" + render("ext_discarded", rolls=", ".join(f"#{n}" for n, *_ in pending))
+        action += "\n" + render("ext_discarded", rolls=references(tx, (n for n, *_ in pending), shown=shown))
     tx.execute("UPDATE im_tasks SET total=?,needed=?,attempts=?,maximum=?,state=? WHERE task_id=?",
                (task.total, task.needed, task.attempts, task.maximum, task.state, task.id))
     by = cast.stamp(call.actor, call.now) if task.campaign else render("ext_by", actor=call.actor, when=call.now)

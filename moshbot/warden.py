@@ -1,6 +1,7 @@
 """Signed receipts, confirmed adjustments and accepted crew effects."""
 import json
 
+from engine.table import shown_ids
 from engine.storage import questions
 from engine.table import audience, contracts, results
 from engine.table.journal import Line
@@ -136,7 +137,7 @@ def individual(call, change, n, pending=()):
         if not effect or n not in crew.open_for(tx, test, effect):
             return refuse("crew_closed")
         aboard = effect["scope"] == "aboard"
-        text = render("crew_from", number=test, effect=crew.description(effect))
+        text = render("crew_from", number=shown_ids.shown(tx, test), effect=crew.description(effect))
         lines.append(Line("crew", None, text, asked=test if aboard else None, row=slot if aboard else None))
         if pending:
             owners = [(k, campaigns.player(tx, cid, k)) for k in pending]
@@ -238,13 +239,12 @@ def individual(call, change, n, pending=()):
 SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
-def notice(tx, event, settled=False):
+def notice(tx, event, revealed, settled=False):
     n, name, actor, when, cid, kind, raw, request, key = event
     if kind == "secret_test":
         text = render("secret_notice", name=escape_typed(name))
-        number, = tx.execute("SELECT test_id FROM tests WHERE request=?", (request,)).fetchone()
-        if address := results.reveal_address(tx, number):
-            text += " " + render("secret_shared", number=number, channel=address[0])
+        if address := revealed.get(request):
+            text += " " + render("secret_shared", number=address[0], channel=address[1])
     else:
         lines = [Line(**line) for line in json.loads(raw)]
         if settled and kind == "crew":
@@ -281,22 +281,28 @@ EVENTS = ("SELECT e.character_id,coalesce(c.name,'—'),e.actor,e.created_at,e.c
 
 
 def receipts(tx, events, notify=()):
+    rows = []
     for number in events:
         row = tx.execute(EVENTS + "AND e.event_id=?", (number,)).fetchone()
         if row and row[5] in SIGNED:
-            text = notice(tx, row)
-            yield combat.injury_post(text, notify) if row[5] == "fight" else text
+            rows.append(row)
+    revealed = results.revealed_requests(tx, (row[7] for row in rows if row[5] == "secret_test"))
+    for row in rows:
+        text = notice(tx, row, revealed)
+        yield combat.injury_post(text, notify) if row[5] == "fight" else text
     if warning := crew.call_overflow(notify):
         yield warning
 
 
 def log(tx, n, owner):
     groups = {}
-    for event in tx.execute(EVENTS + "AND e.character_id=? ORDER BY e.event_id DESC", (n,)):
+    events = tx.execute(EVENTS + "AND e.character_id=? ORDER BY e.event_id DESC", (n,)).fetchall()
+    revealed = results.revealed_requests(tx, (row[7] for row in events if row[5] == "secret_test"))
+    for event in events:
         if event[5] in SIGNED:
             key = "crew" if event[5] in ("crew", "care") and event[2] == owner else "warden"
             rows = groups.setdefault(key, [])
-            text = notice(tx, event, settled=True)
+            text = notice(tx, event, revealed, settled=True)
             rows.append(contracts.Row(len(rows)+1, text.split("\n")[1][:75], text))
     for key, rows in groups.items():
         heading = render("crew_log" if key == "crew" else "warden_log")

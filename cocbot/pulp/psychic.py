@@ -26,6 +26,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from engine.table import shown_ids
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.hits import dead
@@ -98,6 +99,7 @@ class Payment:
     con: str = ""
     hp_part: int = 0
     con_roll: Optional[int] = None
+    con_shown: Optional[str] = None
     hp_old: Optional[int] = None
     hp_new: Optional[int] = None
     power_failed: bool = False      # the skill roll failed: the power did not work, the cost is still paid
@@ -129,6 +131,8 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[Payment]:
     d = json.loads(r[0])
     d["dice"] = tuple(d.get("dice") or ())
     p = Payment(**d)
+    if p.con_roll:
+        p = dataclasses.replace(p, con_shown=shown_ids.shown(conn, p.con_roll))
     if not p.pending:
         return p
     # Only the rolled cost is fixed. A reopened prompt, the decision to roll
@@ -243,7 +247,7 @@ def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     if done is not None:
         raise AlreadyPaid(dataclasses.replace(done, replayed=True))
     if roll.replaced_by is not None:
-        raise InvalidState(Msg("np_replaced", id=roll.replaced_by))
+        raise InvalidState(Msg("np_replaced", id=roll.related[roll.replaced_by]))
     if _expired(conn, roll):
         raise InvalidState(Msg("np_expired"))
     why = suspended_use(conn, roll.investigator_id, roll.subject_key, roll.rules.ruleset)
@@ -276,6 +280,7 @@ def needs_amount(conn: sqlite3.Connection, user_id: object, roll_id: int) -> boo
 def _store(conn: sqlite3.Connection, p: Payment) -> None:
     d = dict(p.__dict__)
     d.pop("replayed")
+    d.pop("con_shown")
     d["dice"] = list(p.dice)
     if not roll_details.record_cost(conn, p.roll_id, json.dumps(d, ensure_ascii=False, sort_keys=True)):
         raise InvalidState(Msg("np_already"))
@@ -388,6 +393,7 @@ def _replace(conn: sqlite3.Connection, p: Payment, was: str = PENDING) -> None:
     a failure Luck has made a success."""
     d = dict(p.__dict__)
     d.pop("replayed")
+    d.pop("con_shown")
     d["dice"] = list(p.dice)
     if not roll_details.settle_cost(conn, p.roll_id, json.dumps(d, ensure_ascii=False, sort_keys=True), was):
         raise InvalidState(Msg("ps_settled"))
@@ -460,7 +466,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         if not p.hp_part:
             return dataclasses.replace(p, old=old_mp, new=new_mp, con="")
         return dataclasses.replace(p, old=old_mp, new=new_mp, con=PASSED if passed else FAILED,
-                                   con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
+                                   con_roll=int(con_roll.id), con_shown=con_roll.shown, hp_old=hp_old, hp_new=hp_new,
                                    hp_part=receipt.damage if receipt else p.hp_part)
 
     if p.campaign_id is not None:
@@ -578,7 +584,7 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
         raise InvalidState(Msg("pulp_changed"))
 
     def settled(hp_old, hp_new) -> Payment:
-        return dataclasses.replace(p, con=PASSED, hp_part=receipt.damage, con_roll=int(con_roll.id), hp_old=hp_old, hp_new=hp_new,
+        return dataclasses.replace(p, con=PASSED, hp_part=receipt.damage, con_roll=int(con_roll.id), con_shown=con_roll.shown, hp_old=hp_old, hp_new=hp_new,
                                    power_failed=power_failed(conn, p.roll_id, p.power_failed))
 
     if p.campaign_id is not None:

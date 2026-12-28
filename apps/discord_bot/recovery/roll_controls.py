@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import discord
 
+from engine.table import shown_ids
 from engine.discord import action_groups, announcer, decisions, replies
 from engine.table.confirmation import OfferButton
 from engine.table.records import About, Outcome, Version
@@ -39,11 +40,12 @@ def roll_hint(db_path, interaction, custom, question):
     """(the roll number to give the presser, whether a roll is behind the control). The number comes from the post's
     roll footer, a roll: id or the stored question, and is given only for the presser's own roll made in this
     channel: anyone else gets no number (it is only a hint, never authority, and not theirs to see)."""
-    number = _roll_number(interaction.message)
-    if not number and len(custom) == 3 and custom[0] == "roll" and custom[1].isdecimal():
-        number = custom[1]
+    footer = _roll_number(interaction.message)
     with get_conn(db_path) as conn:
-        return history.hint(conn, interaction.user.id, interaction.channel_id, number, question)
+        number = shown_ids.resolve(conn, footer) if footer else None
+        if not footer and len(custom) == 3 and custom[0] == "roll" and custom[1].isdecimal():
+            number = custom[1]
+        return history.hint(conn, interaction.user.id, interaction.channel_id, str(number) if number else None, question)
 
 
 def _join(offers, lang):
@@ -137,7 +139,7 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
             from apps.discord_bot.play.rolls.roll_views import roll_view
             recovered = roll_view(db_path, roll, roll.investigator_name, lang, recovery=True)
             if recovered:
-                return recovered, render("fx17b2_wait", lang, id=roll.id) if outcome(roll).waiting else None
+                return recovered, render("fx17b2_wait", lang, id=roll.shown) if outcome(roll).waiting else None
         try:
             damage, out, line = history.pending_damage(conn, roll, channel_id, lang)
         except CharacterError as error:
@@ -228,7 +230,7 @@ async def restore_price(path, it, question, item, lang):
         else:
             menu = restore(tx, path, question, lang, roll)
     if not menu:
-        return await replies.private(it, render("tr3_dead_roll", lang, id=number))
+        return await replies.private(it, render("tr3_dead_roll", lang, id=roll.shown if roll else "?"))
     if key == "cancel":
         return await menu.cancel_button.callback(it)
     if key in menu.options and question["status"] == "open" and data["version"] == roll.state_version:
@@ -308,16 +310,19 @@ async def old_offer(path, it, raw, item, question, lang):
     key = labels.get(getattr(item, "label", None))
     if not key:
         return False
-    number = _roll_number(it.message)
-    if not number and raw.startswith("roll:"):
+    footer = _roll_number(it.message)
+    if not footer and raw.startswith("roll:"):
         number = raw.split(":")[1]
-    if not number:
-        for embed in it.message.embeds:
-            match = re.match(r"🎲 (?:Roll|检定) #([0-9]{1,18}) — ", embed.title or "")
-            if match:
-                number = match[1]
-                break
-    if not number or len(number) > 18:
+    else:
+        if not footer:
+            for embed in it.message.embeds:
+                match = re.match(r"🎲 (?:Roll|检定) #([0-9a-fA-F]{1,18}) — ", embed.title or "")
+                if match:
+                    footer = match[1]
+                    break
+        with get_conn(path) as tx:
+            number = shown_ids.resolve(tx, footer) if footer else None
+    if not number or len(str(number)) > 18:
         return False
     await announcer.run(it, _press, path, it, int(number), key, lang, control=True)
     return True

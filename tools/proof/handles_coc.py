@@ -65,10 +65,10 @@ class Handles:
         self.raw = {}
 
     def get(self, group, value):
-        if not group or value is None or not str(value).isdecimal() or not int(value):
+        if not group or value is None or (group != "shown" and (not str(value).isdecimal() or not int(value))):
             return value
         numbers = self.numbers.setdefault(group, {})
-        number = int(value)
+        number = str(value) if group == "shown" else int(value)
         if number not in numbers:
             handle = PREFIX.get(group, group + "-") + str(len(numbers) + 1)
             if handle in self.raw:
@@ -77,15 +77,24 @@ class Handles:
             numbers[number] = handle
         return numbers[number]
 
+    def visible(self, group, value):
+        if group == "roll" and (handle := self.numbers.get("shown", {}).get(value)):
+            return handle
+        return self.get(group, value)
+
     def text(self, value):
         if isinstance(value, dict):
             return {k: self.text(v) for k, v in value.items()}
         if isinstance(value, (list, tuple)):
             return [self.text(x) for x in value]
-        if isinstance(value, str) and ("#" in value or "roll:" in value or "campaign:" in value
+        if isinstance(value, str) and ("#" in value or "code:" in value or "roll:" in value or "campaign:" in value
                                       or "号掷骰" in value or "report-" in value or "investigator:" in value):
+            if codes := self.numbers.get("shown"):
+                value = re.sub(r"(#|/rolls code:)([a-f0-9]{6})(?![a-f0-9])",
+                               lambda m: m[1] + "⟨" + codes[m[2]] + "⟩" if m[2] in codes and not m[2].isdecimal()
+                               else m[0], value)
             for group, pattern in PATTERNS:
-                value = pattern.sub(lambda m: m[1] + "⟨" + self.get(group, m[2]) + "⟩", value)
+                value = pattern.sub(lambda m: m[1] + "⟨" + self.visible(group, m[2]) + "⟩", value)
         return value
 
     def report(self, body):
@@ -99,8 +108,8 @@ class Handles:
             elif group:
                 def link(match):
                     kind = {"roll": "roll", "event": "history", "damage": "damage", "→": "roll"}
-                    return match[1] + "⟨" + self.get(kind.get(match[2], group), match[3]) + "⟩"
-                line = re.sub(r"((roll|event|damage|→)? ?#)(\d+)", link, line)
+                    return match[1] + "⟨" + self.visible(kind.get(match[2], group), match[3]) + "⟩"
+                line = re.sub(r"((roll|event|damage|→)? ?#)([0-9a-f]{6}\b|\d+)", link, line)
             result.append(line)
         return self.text("".join(result))
 
@@ -234,7 +243,7 @@ class Handles:
             if obj.get("kind") == "concealed_post" and isinstance(obj.get("new"), str):
                 obj["new"] = self.roll_text(obj["new"])
             if obj.get("msg") == "ks_history":
-                obj["params"]["id"] = self.get("roll", obj["params"]["id"])
+                obj["params"]["id"] = self.visible("roll", str(obj["params"]["id"]))
                 obj["text"] = self.roll_text(obj["text"])
             # An imported sheet's ambiguous occupation note keeps the entry it chose (import_draft, sheet_import).
             if obj.get("msg") in ("fx17a3_lists", "fx17a3_group") and "selected" in obj.get("params", {}):
@@ -263,11 +272,13 @@ class Handles:
         return self.get(JSON_LINKS.get(key), obj)
 
     def roll_text(self, value):
-        return re.sub(r"#(\d+)", lambda m: f"#⟨{self.get('roll', m[1])}⟩", value, count=1)
+        return re.sub(r"#([a-f0-9]{6}\b|\d+)", lambda m: f"#⟨{self.visible('roll', m[1])}⟩", value, count=1)
 
     def field(self, group, column, value, row, messages):
         if value is None:
             return None
+        if column == "shown_id":
+            return self.get("shown", value)
         if group == "reportShare" and column == "body":
             return self.report(value)
         if group == "notice" and column == "detail" and row["field"] == "weapon":

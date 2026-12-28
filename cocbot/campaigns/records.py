@@ -44,6 +44,7 @@ class Event:
     mp_before: Optional[int] = None
     belief_source: Optional[int] = None
     int_attempt: Optional[str] = None
+    roll_references: Optional[dict[int, str]] = None
 
     @property
     def revertible(self) -> bool:

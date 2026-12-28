@@ -24,6 +24,7 @@ CAMPAIGNS = {
     "secret_notice": "The Warden rolled a test for **{name}**.",
     "secret_heading": "Campaign #{campaign} · Sheet #{sheet}",
     "secret_question": "Secret test · Campaign #{campaign} · Sheet #{sheet}",
+    "roll_code": "Enter the six-character code shown on the roll.",
     "secret_shared": "Revealed · Use /rolls number:{number} in <#{channel}>.",
     "secret_blank": "Ask the sheet’s owner to fill in the missing score before you roll.",
     "secret_private": "Secret test · Only campaign Wardens can see this result. Apply any consequences by hand. "

@@ -28,6 +28,7 @@ from typing import List, Optional, Tuple
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.standing import roll_campaign
+from engine.table import shown_ids
 from engine.errors import InvalidState
 from engine.text.i18n import Msg, age_seconds, render, stored_time
 from cocbot.rulesets import PULP
@@ -261,7 +262,7 @@ def _find(conn: sqlite3.Connection, plan, talents_on: bool, opening: Optional[st
         run = current(conn, inv.id, key, campaign_id=_campaign(plan))
         if run and run.end == WAIT:
             if opening:
-                raise InvalidState(Msg("fx17b2_wait", id=run.end_roll))
+                raise InvalidState(Msg("fx17b2_wait", id=shown_ids.shown(conn, run.end_roll)))
             return key, run.run_id, False, False
         if not talents_on and opening is None:
             return None
@@ -399,8 +400,8 @@ def ruling_status(conn, roll, lang: str) -> str:
     if run.end_roll is None:
         return render("fx17b2_ended", lang)
     if run.end == WAIT:
-        return render("fx17b2_wait", lang, id=run.end_roll)
-    return render(f"fx17z_end_{run.end}", lang, id=run.end_roll)
+        return render("fx17b2_wait", lang, id=shown_ids.shown(conn, run.end_roll))
+    return render(f"fx17z_end_{run.end}", lang, id=shown_ids.shown(conn, run.end_roll))
 
 
 def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
@@ -413,12 +414,14 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
         return []
     run = of_roll(conn, roll.id)
     if run is None:                                     # a run it took no part in goes on
-        return [render("fx17b2_skipped", lang, id=r.end_roll) if why == WAIT else
-                render(f"fx16t_{'acc' if r.talent_key == ACCURACY else 'htth'}_left_{why}", lang, id=r.first,
-                       hero=_hero(conn, r.investigator_id)) for r, why in left_out(conn, roll)]
+        skipped = left_out(conn, roll)
+        refs = shown_ids.shown_many(conn, [r.end_roll if why == WAIT else r.first for r, why in skipped])
+        return [render("fx17b2_skipped", lang, id=refs[r.end_roll]) if why == WAIT else
+                render(f"fx16t_{'acc' if r.talent_key == ACCURACY else 'htth'}_left_{why}", lang, id=refs[r.first],
+                       hero=_hero(conn, r.investigator_id)) for r, why in skipped]
     root = _root(conn, roll.id)
     if run.end == WAIT and root > run.end_roll:
-        return [render("fx17z_recorded", lang, id=run.end_roll)]
+        return [render("fx17z_recorded", lang, id=shown_ids.shown(conn, run.end_roll))]
     if root not in [r for r, _ in run.rolls]:          # a roll past the run's end
         return []
     tag = "acc" if run.talent_key == ACCURACY else "htth"
@@ -429,9 +432,10 @@ def lines(conn: sqlite3.Connection, roll, lang: str) -> List[str]:
     if not die and not conn.execute("SELECT 1 FROM roll_talents WHERE roll_id=? AND talent_key=?",
                                     (root, run.talent_key)).fetchone():
         key = "fx17z_no_die"
-    out = [render(key, lang, id=run.first, hero=hero, minutes=QUIET_SECONDS // 60, most=_most())]
+    refs = shown_ids.shown_many(conn, (run.first, root))
+    out = [render(key, lang, id=refs[run.first], hero=hero, minutes=QUIET_SECONDS // 60, most=_most())]
     if run.end == WAIT and run.end_roll == root:
-        out.append(render("fx17b2_wait", lang, id=root))
+        out.append(render("fx17b2_wait", lang, id=refs[root]))
     elif run.end_roll == root:
         key = f"b16t_{tag}_{run.end}"
         if run.end == MISS:
@@ -518,25 +522,25 @@ def set_summary(conn: sqlite3.Connection, d) -> Optional[dict]:
             "dice": [v["n"] for v in rows if got.get(int(v["roll_id"]))], "end": end}
 
 
-def set_text(det: dict, lang: str, *, armed: bool = True) -> List[str]:
+def set_text(det: dict, lang: str, refs, *, armed: bool = True) -> List[str]:
     """The lines a set's post shows for its run (set_summary, as stored in its detail)."""
     run = det.get("run")
     if not run:
         return []
     what = "shots" if det.get("shots") else "volleys"
-    out = [render(f"b16t_set_{what}", lang, id=run.get("first") or "?",
+    out = [render(f"b16t_set_{what}", lang, id=refs.get(run.get("first"), "?"),
                   list=", ".join(str(n) for n in run.get("dice") or ()) or "-", minutes=QUIET_SECONDS // 60)]
     for v in det.get("volleys", ()):
         out.extend(v.get("aug", {}).get(lang, ()))
     end = run.get("end")
     if run.get("waiting"):
-        return [render("fx17b2_skipped", lang, id=run["waiting"])]
+        return [render("fx17b2_skipped", lang, id=refs[run["waiting"]])]
     if run.get("left"):                                 # the set was made with talents:False
-        return [render(f"fx16t_set_left_{what}", lang, id=run.get("first") or "?", hero=run.get("hero") or "?")]
+        return [render(f"fx16t_set_left_{what}", lang, id=refs.get(run.get("first"), "?"), hero=run.get("hero") or "?")]
     if end and end["why"] == WAIT:
         if end["n"] is None:
-            return [render("fx17z_recorded", lang, id=end["roll_id"])]
-        out.append(render("fx17b2_wait", lang, id=end.get("roll_id", det["volleys"][0]["roll_id"])))
+            return [render("fx17z_recorded", lang, id=refs[end["roll_id"]])]
+        out.append(render("fx17b2_wait", lang, id=refs[end.get("roll_id", det["volleys"][0]["roll_id"])]))
     elif end and end.get("n") is not None:
         key = "fx17b_stray_manual" if end["why"] == MISS and not armed else f"b16t_set_{end['why']}"
         out.append(render(key, lang, n=end["n"], what=render(f"b16t_what_{what}", lang), hero=run.get("hero") or "?"))

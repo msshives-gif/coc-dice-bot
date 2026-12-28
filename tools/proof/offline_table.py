@@ -195,6 +195,7 @@ def number_ranges(db):
             raise ValueError(f"unexpected template rows in {name}")
         db.execute("DELETE FROM sqlite_sequence WHERE name=?", (name,))
         db.execute("INSERT INTO sqlite_sequence VALUES (?,?)", (name, FIRST - 1 + RANGE * i))
+    shift_rolls(db)
     db.commit()
 
 

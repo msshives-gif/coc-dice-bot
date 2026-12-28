@@ -46,7 +46,7 @@ def settled_already(db_path: str, roll_id: int, user_id: object, lang: str) -> O
         roll = RollService(conn)._get(int(roll_id)) if ev is not None else None
     if roll is None or not roll.luck_spent:
         return None
-    return render("fx14l_luck_settled", lang, id=roll.id, cost=roll.luck_spent, natural=shown_numbers(roll, True),
+    return render("fx14l_luck_settled", lang, id=roll.shown, cost=roll.luck_spent, natural=shown_numbers(roll, True),
                   effective=shown_numbers(roll), level=render(f"lvl_{outcome(roll).rolled.name}", lang),
                   before=ev[0], after=ev[1])
 
@@ -70,7 +70,7 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
     when that fails too, the player is told the table did not get it."""
     result = outcome(roll)
     code = "luck_extreme_correction" if not result.waiting and result.level.name == "EXTREME" else "nb_luck_correction"
-    text = render(code, lang, who=who, id=roll.id,
+    text = render(code, lang, who=who, id=roll.shown,
                   subject=title(roll) if roll.combined else roll.subject_label,
                   natural=shown_numbers(roll, True), effective=shown_numbers(roll),
                   level=render("fx17b2_pending" if result.waiting else f"lvl_{result.level.name}", lang))
@@ -319,7 +319,7 @@ async def public_target(menu, it, roll):
     if roll_address.public_address(it.channel_id, message) != (str(it.channel_id), str(original)):
         return None
     from apps.discord_bot.play.rolls.roll_actions import roll_number
-    if getattr(getattr(message, "flags", None), "ephemeral", None) is False and roll_number(message) == str(roll.id):
+    if getattr(getattr(message, "flags", None), "ephemeral", None) is False and roll_number(message) == roll.shown:
         return message
 
 
@@ -391,7 +391,7 @@ async def show(self, interaction, written, note, difficulty, *, source=None, res
     if resumed:
         embed, controls = card()
         if not delivery.record(interaction).noted:
-            done += "\n" + render("tr3_dead_roll", self.lang, id=r.id)
+            done += "\n" + render("tr3_dead_roll", self.lang, id=r.shown)
         if await replies.private(interaction, done, controls, embed=embed) is None:
             await replies.delivery_problem(interaction, private_roll or r.id, stage="private", path=self.db_path,
                                            partial=True)

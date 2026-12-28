@@ -133,13 +133,14 @@ def _tough_line(d, hits, name, lang):
     return render("tr1_settled", lang, name=name, total=total, armour=step, off=off, amount=before - off)
 
 
-def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reverted=None) -> str:
+def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path, reverted=None) -> str:
     """The damage post (one weapon's hit, or automatic fire's summary). luck: False when the post
     carries no Spend Luck button (luck_on), so no line sends anyone to one."""
     receipts = d.detail.get("tough") or {}
     names = {}
-    if db_path and (receipts or d.applied_to):
-        with get_conn(db_path) as conn:
+    with get_conn(db_path) as conn:
+        refs = d.references(conn)
+        if receipts or d.applied_to:
             if reverted is None:  # Receipts have no live view to read History for them.
                 d, gone = C.standing_damage(conn, d)
                 reverted = gone.values()
@@ -150,7 +151,7 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
             names = {iid: _name_of_conn(conn, iid) for iid in ids}
 
     def lines(l: str) -> List[str]:
-        out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l)
+        out = (_auto_lines if d.detail.get("auto") else _shots_lines if d.detail.get("shots") else _damage_lines)(d, l, refs)
         if d.detail.get("weapon_skill") and d.weapon_name:
             out[1:1] = WL.conditions(WL.matching(d.detail["weapon_skill"], d.weapon_name), l)
         if d.detail.get("unknown_blast") or WL.unknown_blast(d.detail.get("weapon_skill"), d.weapon_name or ""):
@@ -174,7 +175,7 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
                 out.insert(0, _tough_line(d, hits, name, l))
         return out
     out = per_lang(lang, lines)
-    if db_path and d.detail.get("volleys"):
+    if d.detail.get("volleys"):
         from apps.discord_bot.play.rolls.improvement_views import missed_ticks
         reasons = {}
         with get_conn(db_path) as conn:
@@ -184,7 +185,7 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path=None, reve
                     roll = svc._get(shot["roll_id"])
                     if roll and not (outcome(roll).malfunction or outcome(roll).waiting):
                         for why in missed_ticks(conn, roll, lang):
-                            reasons.setdefault(why, []).append(f"#{roll.id}")
+                            reasons.setdefault(why, []).append(f"#{roll.shown}")
         out.extend(f"{', '.join(ids)} · {why}" for why, ids in reasons.items())
     if d.triggers:
         dl = "en" if lang == "both" else lang
@@ -210,7 +211,7 @@ def blast_lines(d, lang):
     return lines
 
 
-def _damage_lines(d: C.Damage, lang: str) -> List[str]:
+def _damage_lines(d: C.Damage, lang: str, refs) -> List[str]:
     det = d.detail
     weapon = damage_weapon(d, lang)
     hero = render("b15w_npc", lang) if det.get("npc") else (det.get("hero") or "?")
@@ -221,7 +222,7 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("b15w_npc_db", lang, db=det.get("npc_db") or "—"))
     if det.get("unreadable"):
         lines.append(render("cb_unreadable", lang, formula=det.get("formula") or "—"))
-        lines += _ammo_lines(det, d.weapon_name, lang)
+        lines += _ammo_lines(det, d.weapon_name, lang, refs)
         return lines
     hit = d.hits[0]
     if hit["kind"] == C.IMPALE:
@@ -249,15 +250,15 @@ def _damage_lines(d: C.Damage, lang: str) -> List[str]:
         lines.append(render("sw_d_brutal_line", lang, kept=hit["total"], other=det["brutal"]["total"],
                             sum=hit_text(det["brutal"], lang)))
     lines += _notes(det, lang)
-    lines += _ammo_lines(det, d.weapon_name, lang)
+    lines += _ammo_lines(det, d.weapon_name, lang, refs)
     return lines
 
 
-def _ammo_lines(det: dict, weapon: str, lang: str) -> List[str]:
+def _ammo_lines(det: dict, weapon: str, lang: str, refs) -> List[str]:
     """A single shot's round taken off the sheet's count, or the count already at 0."""
     ammo = det.get("ammo")
     if ammo == "taken":                                  # the round went with the roll this one replaced
-        return [render("fx12b_ammo_taken", lang, id=det.get("ammo_roll"), weapon=det.get("ammo_weapon") or weapon)]
+        return [render("fx12b_ammo_taken", lang, id=refs[det["ammo_roll"]], weapon=det.get("ammo_weapon") or weapon)]
     if ammo == "empty":
         return [render("sw_c_ammo_empty", lang, weapon=weapon)]
     if isinstance(ammo, list):
@@ -333,7 +334,7 @@ def _luck_tail(v: dict, lang: str) -> str:
     return " " + render("b15l_row_luck", lang, cost=luck["cost"], effective=f"{luck['effective']:02d}") if luck else ""
 
 
-def _volley_line(v: dict, lang: str) -> str:
+def _volley_line(v: dict, lang: str, refs) -> str:
     dice_ = render("cb_volley_penalty", lang, n=-v["bp"]) if v["bp"] < 0 else \
         render("cb_volley_bonus", lang, n=v["bp"]) if v["bp"] > 0 else ""
     head = render("cb_volley_head", lang, n=v["n"], bullets=v["bullets"], dice=dice_,
@@ -345,7 +346,7 @@ def _volley_line(v: dict, lang: str) -> str:
         return head + " " + render("cb_volley_cannot", lang)
     cands = v.get("candidates") or []
     shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
-    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
+    roll = render("cb_volley_roll", lang, id=refs[v["roll_id"]], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
                   level=render(f"lvl_{v.get('combat_level', v['level'])}", lang) if not v.get("waiting") else "")
     if v.get("malfunction"):
         return f"{head} {roll} {render('cb_volley_malf', lang)}"
@@ -371,7 +372,7 @@ def target_hits(d: C.Damage, numbers: Sequence[int]) -> dict:
     return groups
 
 
-def _looks_lines(det, lang):
+def _looks_lines(det, lang, refs):
     if not det.get("appearance"):
         return []
     lines = [render("fx18w_looks_set", lang)]
@@ -379,11 +380,11 @@ def _looks_lines(det, lang):
         lines.append(render("fx18w_looks", lang))
     for row in det["volleys"]:
         if row.get("roll_id") and not row.get("hits"):
-            lines.append(render("fx18w_looks_cost", lang, id=row["roll_id"]))
+            lines.append(render("fx18w_looks_cost", lang, id=refs[row["roll_id"]]))
     return lines
 
 
-def _auto_lines(d: C.Damage, lang: str) -> List[str]:
+def _auto_lines(d: C.Damage, lang: str, refs) -> List[str]:
     det = d.detail
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
     multi = det.get("targets", 1) > 1
@@ -401,10 +402,10 @@ def _auto_lines(d: C.Damage, lang: str) -> List[str]:
                             own=(det.get("skill_from_names") or {}).get(lang) or det["skill_from"]))
     for v in det["volleys"]:
         prefix = render("fx18a_target", lang, n=v["target"]) + " " if multi else ""
-        lines.append(prefix + _volley_line(v, lang))
-    lines += _looks_lines(det, lang)
+        lines.append(prefix + _volley_line(v, lang, refs))
+    lines += _looks_lines(det, lang, refs)
 
-    lines += set_text(det, lang, armed=bool(d.weapon_name))
+    lines += set_text(det, lang, refs, armed=bool(d.weapon_name))
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
@@ -465,10 +466,10 @@ def _jam_lines(d: C.Damage, lang: str) -> List[str]:
 
 # --- several shots in a round (Keeper Rulebook p. 113) ----------------------------------------------------
 
-def _shot_line(v: dict, lang: str) -> str:
+def _shot_line(v: dict, lang: str, refs) -> str:
     cands = v.get("candidates") or []
     shown = f"[{', '.join(f'{c:02d}' for c in cands)}] " if len(cands) > 1 else ""
-    roll = render("cb_volley_roll", lang, id=v["roll_id"], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
+    roll = render("cb_volley_roll", lang, id=refs[v["roll_id"]], shown=shown, natural=f"{v['natural']:02d}{_luck_tail(v, lang)}",
                   level=render(f"lvl_{v.get('combat_level', v['level'])}", lang) if not v.get("waiting") else "")
     if v.get("malfunction"):
         what = render("fx17z_throw_dud" if v.get("thrown") else "sw_d_shot_malf", lang)
@@ -489,7 +490,7 @@ def _shot_line(v: dict, lang: str) -> str:
     return render("sw_d_shot_line", lang, n=v["n"], roll=roll, what=what)
 
 
-def _shots_lines(d: C.Damage, lang: str) -> List[str]:
+def _shots_lines(d: C.Damage, lang: str, refs) -> List[str]:
     det = d.detail
     skill = (det.get("skill_names") or {}).get(lang) or det.get("skill") or ""
     dice_ = render("b16d_shots_dual" if det.get("dual") else
@@ -517,9 +518,9 @@ def _shots_lines(d: C.Damage, lang: str) -> List[str]:
     if det.get("rapid_off"):                             # Rapid Fire held, left out, and why
         lines.append(render("fx13c_left_out", lang, talent=render("fx13c_rapid_name", lang),
                             why=render(f"fx13c_off_{det['rapid_off']}", lang)))
-    lines += [_shot_line(v, lang) for v in det["volleys"]]
-    lines += _looks_lines(det, lang)
-    lines += set_text(det, lang)                         # Insane accuracy's die and its end
+    lines += [_shot_line(v, lang, refs) for v in det["volleys"]]
+    lines += _looks_lines(det, lang, refs)
+    lines += set_text(det, lang, refs)                         # Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
         lines.append(render("fx17z_not_thrown" if det.get("throw") else "sw_d_shots_stopped", lang, left=det["stopped"]))

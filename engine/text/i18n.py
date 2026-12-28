@@ -210,6 +210,14 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], context: tuple[
             values[k] = name or (fallback_name(v) if _KEY_LIKE.fullmatch(v) else v)
         else:
             values[k] = v
+    # Select the text option on command hints before interpolating any player-supplied text.
+    if "/rolls " in template:
+        def option(match):
+            value = str(values.get(match[1], ""))
+            if re.fullmatch("[0-9a-f]{6}", value) and not value.isdecimal():
+                return "/rolls code:{" + match[1] + "}"
+            return match[0]
+        template = re.sub(r"/rolls (?:roll|number|\{option\}):\{(\w+)\}", option, template)
     return template.format(**values)
 
 

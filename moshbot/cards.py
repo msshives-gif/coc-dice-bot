@@ -190,7 +190,7 @@ def display(test, word, private, extra=(), *, size):
             lines.append(render("hit_miss"))
     lines.extend(extra)
     lines.append(f"<@{test.roller}>")
-    return Display(test.label, 0x753E61, tuple(lines), (), Footer(number=test.id))
+    return Display(test.label, 0x753E61, tuple(lines), (), Footer(number=test.shown))
 
 
 def serving(tx, cid):

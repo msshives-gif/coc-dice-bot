@@ -8,6 +8,7 @@ import discord
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.play.wounds.wound_followups import SanityRollView, dying_view
 from apps.discord_bot.play.wounds.wake_views import wake_view
+from engine.table import shown_ids
 from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from engine.discord.post_views import join_views
@@ -247,6 +248,8 @@ class HealPickView(Question, OwnedView):
                 roll = RollService(conn)._get(self.roll_id)
                 before = (first_aid_before(conn, roll.campaign_id, int(values[0]), self.parent_skill)
                           if roll is not None else None)
+                if before is not None:
+                    shown = shown_ids.shown(conn, before[0])
                 name = next((o.label for o in self.select.options if o.value == values[0]), "?")
                 p = CampaignService(conn).participant(roll.campaign_id, int(values[0])) if roll else None
                 if p is not None:
@@ -255,7 +258,7 @@ class HealPickView(Question, OwnedView):
                 self.used = True
                 await interaction.response.edit_message(
                     content=render("cs_s_medicine_again" if std_med else "sw_w_first_aid_again", self.lang, name=name,
-                                   id=before[0], healer=before[1]),
+                                   id=shown, healer=before[1]),
                     view=HealAgainView(self, int(values[0])))
                 return
         self.used = True

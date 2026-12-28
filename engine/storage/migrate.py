@@ -47,11 +47,11 @@ class Migration:
     @property
     def step(self) -> int:
         """A shared migration can wait for the game migration that fills its tables."""
-        # 019 must follow 016 and its import partner, including when their steps tie.
+        # 019 and 020 must follow 016 and its import partner, including when their steps tie.
         # Fresh installs run later contiguous batch SQL before this tail. Future
         # rebuilds must preserve the widened check and test both upgrade orders.
-        if self.version == 19:
-            return max(19, GAME.schema.apply_with.get(16, 16))
+        if self.version in (19, 20):
+            return max(self.version, GAME.schema.apply_with.get(16, 16))
         return GAME.schema.apply_with.get(self.version, self.version)
 
 
@@ -75,7 +75,7 @@ def discover(directory: Path | None = None) -> List[Migration]:
         if (version >= partner or version not in seen or partner not in seen or partner in GAME.schema.apply_with
                 or not all(_batch_script(seen[n]) for n in (version, partner))):
             raise RuntimeError(f"Invalid migration pair {version} and {partner}")
-    return sorted(found, key=lambda m: (m.step, m.version == 19, m.version))
+    return sorted(found, key=lambda m: (m.step, m.version in (19, 20), m.version))
 
 
 def _batch_script(path: Path) -> bool:

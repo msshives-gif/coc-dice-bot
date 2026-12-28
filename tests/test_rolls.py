@@ -300,7 +300,7 @@ class RecordTests(Base):
             roll = self.check(ALICE, skill, 78)
             self.assertEqual(refusal(self.rolls, roll).code, "cs_c_push_not_combat")
         older = self.check(ALICE, "STR", 80)
-        self.assertEqual(refusal(self.rolls, replace(older, replaced_by=17)).code, "push_replaced")
+        self.assertEqual(refusal(self.rolls, replace(older, replaced_by=17, related={17: "17"})).code, "push_replaced")
         self.assertEqual(refusal(self.rolls, replace(older, opposed_of=older.id)).code, "po_no_push")
 
     def test_scoped_action_cannot_open_an_independent_test_set(self):

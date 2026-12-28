@@ -112,7 +112,7 @@ def test_a_card_draws_sections_a_numbered_footer_and_its_receipt_within_discords
     from engine.discord import cards
     from engine.table.records import Display, Footer, Section
     card = Display("T" * 300, 0xF1C40F, ("Target 60",), (("Note", "kept"),),
-                   Footer("Check by Ada", "Masks", 12), (Section("Sanity", ("lost 3",), (("Now", "57"), ("Max", "99"))),
+                   Footer("Check by Ada", "Masks", "12"), (Section("Sanity", ("lost 3",), (("Now", "57"), ("Max", "99"))),
                                                          Section(lines=("a reminder",))),
                    content="beside the card", receipt="Ammo: 5 left")
     embed = cards.draw(card, "en")
@@ -122,24 +122,24 @@ def test_a_card_draws_sections_a_numbered_footer_and_its_receipt_within_discords
         ("Note", "kept", False), ("Sanity", "lost 3", False), ("Now", "57", True), ("Max", "99", True),
         (cards.UNNAMED, "a reminder", False)]
     assert embed.footer.text == "Check by Ada · Masks · Roll #12"
-    assert cards.footer_text(Footer("检定者 Ada", "", 12), "zh") == "检定者 Ada · 检定 #12"
+    assert cards.footer_text(Footer("检定者 Ada", "", "12"), "zh") == "检定者 Ada · 检定 #12"
     full = cards.draw(Display("t", 0, ("x" * 4090,), (), "Roll #1"), "en")
     assert not cards.with_receipt(full, "Ammo: 5 left") and full.description == "x" * 4090   # no room: sent alone
     under = cards.draw(Display("t", 0, ("  ", "l2"), (), "", receipt="R", receipt_at=1), "en")
     assert under.description == "  \nR\nl2"                       # under the first line, a blank one included
     for wrong in (Display("t", -1, (), (), ""), Display("t", 0, ["x"], (), ""), Display("", 0, (), (), ""),
-                  Display("t", 0, (), (), Footer(number="12")),
+                  Display("t", 0, (), (), Footer(number=12)),
                   Display("t", 0, (), (), "", tuple(Section("H", ("v",)) for _ in range(26)))):   # 26 fields
         with pytest.raises((TypeError, ValueError)):
             cards.draw(wrong, "en")
     # The whole card stays inside Discord's limits: the description gives way to the total, a blank field shows a
     # blank, and the roll's number is never the part of the footer that is cut.
     for card in (Display("T", 0, ("x" * 4096,), (("key", ""),), Footer("y" * 1904)),
-                 Display("T", 0, ("x" * 4000,), (), Footer("Roll #8", "x" * 3000, 42))):
+                 Display("T", 0, ("x" * 4000,), (), Footer("Roll #8", "x" * 3000, "42"))):
         drawn = cards.draw(card, "en")
         preflight({"embeds": [drawn.to_dict()]})
     assert drawn.footer.text.endswith(" · Roll #42") and len(drawn.footer.text) == limits.FOOTER
-    assert cards.footer_text(Footer("Roll #8", "x" * 3000, 42), "zh").endswith(" · 检定 #42")
+    assert cards.footer_text(Footer("Roll #8", "x" * 3000, "42"), "zh").endswith(" · 检定 #42")
     with pytest.raises(TooLarge):
         cards.draw(Display("T", 0, (), tuple((str(n), "v" * 1024) for n in range(6)), ""), "en")
 

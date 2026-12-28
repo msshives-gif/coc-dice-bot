@@ -312,7 +312,7 @@ def summary(roll) -> str:
 
 
 def history(roll) -> str:
-    return render("fx17d_history", "en", id=roll.id, subjects=summary(roll), difficulty=roll.difficulty,
+    return render("fx17d_history", "en", id=roll.shown, subjects=summary(roll), difficulty=roll.difficulty,
                   mode=roll.combined.mode, level=render(f"lvl_{outcome(roll).rolled.name}", "en"))
 
 

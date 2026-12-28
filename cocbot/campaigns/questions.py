@@ -382,7 +382,7 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             from cocbot.rolls.service import RollService
             roll = RollService(tx)._get(q["roll_id"])
             if roll and roll.pushed_by:
-                raise InvalidState(Msg("push_already", id=roll.pushed_by))
+                raise InvalidState(Msg("push_already", id=roll.related[roll.pushed_by]))
         if q and q["status"] == "stale" and q["answer"] == "campaign.end" and q["channel_id"] == str(channel):
             raise InvalidState(Msg("fxcc_ended"))
         if q and q["status"] == "stale" and q["answer"] == "rejoin" and q["kind"] != "rejoin":

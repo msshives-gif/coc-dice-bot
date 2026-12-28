@@ -152,6 +152,12 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   when confirmed. Document immediate actions without prompts.
   Ordinary GM reveal is for `concealed` only. Record the release in proof cases
   so the fixture feed can travel on that step instead of the sealed step.
+- **Roll references and visibility.** A player sees a permanent code for a roll
+  made in secret, even after publication. Buttons still carry internal row numbers
+  in their raw payloads. A gap in the numbers on screen tells you nothing about
+  secret rolls. A roll in another channel or a failed post after a save can also
+  leave a gap. Give the same private answer and controls for a missing roll and
+  one the caller cannot open. Response times can differ.
 - **Migrations.** The game's own folder, listed first, with `001_<game>.sql` as the identifying
   file, then 100 and up; 002 through 099 belong to `engine/schema/` (the migrations bullet in
   [AGENTS.md](../AGENTS.md); [docs/code/stored-names.md](code/stored-names.md)). Add only: a

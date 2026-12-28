@@ -149,7 +149,7 @@ def show_result(tx, position, viewer, place, size):
                  *pool.pool_lines(reading.dice, labels["kinds"], labels["symbols"], labels["blank"]),
                  f"**{net}**", spending, f"<@{test.roller}>")
     colour = 0x254963 if not result.word else (0x23704D if result.passed else 0xA9433C)
-    return Display(title, colour, lines, (), Footer(number=test.id))
+    return Display(title, colour, lines, (), Footer(number=test.shown))
 
 
 def offers_for(tx, position, viewer, place, now):

@@ -67,6 +67,7 @@ class PulpPreview:
     next_round_cost: Optional[int] = None
     talent_key: Optional[str] = None          # talent_spend
     talent_roll: Optional[int] = None         # Heavy Hitter: the attack it goes to, its skill and its roll
+    talent_shown: Optional[str] = None
     talent_roll_subject: Optional[str] = None
     talent_roll_natural: Optional[int] = None
     san_before: Optional[int] = None          # halve_sanity: SAN now and after the remaining loss
@@ -271,7 +272,7 @@ class LuckPreview(HeroTalents):
         if key == HH_KEY:               # the payment belongs to one melee hit, or is refused before any Luck
             roll = heavy_hitter_target(self.conn, hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None,
                                        hero.inv.owner_user_id)
-            out.update(talent_roll=roll.id, talent_roll_subject=roll.subject_label,
+            out.update(talent_roll=roll.id, talent_shown=roll.shown, talent_roll_subject=roll.subject_label,
                        talent_roll_natural=int(roll.natural))
         return out
 

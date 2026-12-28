@@ -157,9 +157,10 @@ def with_history(layout):
             if t not in ("campaign_events", "sheet_quiet_events")} | HISTORY_TABLES
 
 
-def with_tests(layout):
+def with_tests(layout, *, shown=False):
     return {t: fields for t, fields in layout.items() if t not in ("rolls", "roll_events")} | {
-        "tests": ("roll", EMPTY["tests"] + " origin parent_test_id campaign_id visibility was_character local_channel permanent"),
+        "tests": ("roll", EMPTY["tests"] + " origin parent_test_id campaign_id visibility was_character local_channel permanent"
+                  + (" shown_id" if shown else "")),
         "test_versions": ("version", EMPTY["test_versions"] + " origin"),
         "contests": ("contest", EMPTY["contests"] + " origin"),
         "payments": ("spend", "payment_id test_id version actor kind record external_key created_at event_id"),

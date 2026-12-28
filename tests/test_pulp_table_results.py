@@ -426,7 +426,8 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
             self.assertEqual(delivery.record(it).status, delivery.Status.PARTIAL)
             notices = [a for a, kw in it.followup.calls if kw.get("ephemeral") and "/rolls" in str(a)]
             self.assertEqual(len(notices), 1)
-            self.assertIn(f"roll:{n}", str(notices))
+            code = self.reader.execute("SELECT shown_id FROM tests WHERE test_id=?", (n,)).fetchone()[0]
+            self.assertIn(f"code:{code}", str(notices))
             self.assertIn("halves 2 damage", str(detail(self.db, ALICE, n, "en").fields))
         self.assertEqual(self.values()[0], 22)
 

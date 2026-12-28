@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields, replace
 import json
 
+from engine.table import shown_ids
 from engine.table.records import Comparison, Display, Result, Test
 from engine.table.results import UnknownVersion, Unreadable, readable, reveal_address, visible
 from engine.text.i18n import render
@@ -208,14 +209,14 @@ def _side(tx, test, result, full, viewer, place):
     visible = combatants.may_see_numbers(tx, test.character, viewer, place)
     if isinstance(result.detail, attack_text.Answered):
         label = escape_markdown(test.label) if visible else result.word
-        return [render("roll_title_bare", id=test.id, roller=test.roller, character="", name=label, value="—"),
+        return [render("roll_title_bare", id=test.shown, roller=test.roller, character="", name=label, value="—"),
                 attack_text.answer_line(test, visible=visible)]
     d = result.detail
     i = d.inputs
     name = test.history[0].record.get("character")
     owner = escape_markdown(name) if name else f"#{test.character}" if test.character else ""
     if not visible:
-        lines = [render("card_roll", id=test.id, name=escape_markdown(test.label), character=owner, roller=test.roller)]
+        lines = [render("card_roll", id=test.shown, name=escape_markdown(test.label), character=owner, roller=test.roller)]
         record = test.history[0].record
         if "attack" in record:
             lines.extend(attack_text.summary(record["attack"], visible=False))
@@ -243,7 +244,7 @@ def _side(tx, test, result, full, viewer, place):
     forced_failure = d.limits and d.limits.get("fail")
     if forced_failure:
         total = f"**{d.final} SL · {result.word}**"
-    lines = [render("roll_title" if owner else "roll_title_bare", id=test.id, roller=test.roller, character=owner,
+    lines = [render("roll_title" if owner else "roll_title_bare", id=test.shown, roller=test.roller, character=owner,
                     name=escape_markdown(test.label), value=i.value),
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
                     mod=i.difficulty, other=i.modifier, a=i.advantage, b=i.disadvantage, spare=d.spare*10),
@@ -296,8 +297,8 @@ def _side(tx, test, result, full, viewer, place):
 
 def _footer(histories):
     if len(histories) == 2:
-        return render("paired_rolls", first=histories[0].id, second=histories[1].id)
-    return render("roll_footer", id=histories[0].id)
+        return render("paired_rolls", first=histories[0].shown, second=histories[1].shown)
+    return render("roll_footer", id=histories[0].shown)
 
 
 def _unknown(tx, histories, viewer, place, size):
@@ -307,7 +308,7 @@ def _unknown(tx, histories, viewer, place, size):
     for test in histories:
         if test.visibility == "concealed" and reveal_address(tx, test.id):
             lines.append(render("secret_final"))
-        lines.append(f"#{test.id} · {escape_markdown(test.label)}")
+        lines.append(f"#{test.shown} · {escape_markdown(test.label)}")
         full = size == "full" and place == "private" and viewer.user == test.roller
         visible = combatants.may_see_numbers(tx, test.character, viewer, place)
         # A rereading still uses the most recent physical or selected result.
@@ -358,7 +359,10 @@ def show_result(tx, position, viewer, place, size):
             or not visible(histories, viewer.user, place, tx=tx)):
         return Display(render("jr_missing"), 0, (), (), "")
     if not histories:
-        return Display(render("jr_unknown"), 0, (), (), f"#{position.about.id}")
+        number = position.about.id
+        if position.about.kind == "test":
+            number = shown_ids.shown(tx, number)
+        return Display(render("jr_unknown"), 0, (), (), f"#{number}")
     if not position.reads:
         return _unknown(tx, histories, viewer, place, size)
     sides = match.sides if match else (position.result,)
@@ -403,13 +407,13 @@ def show_result(tx, position, viewer, place, size):
             elif match.state == "expired":
                 lines.append(render("contest_expired"))
             for side in match.promised if match.state != "expired" else ():
-                lines.append(render("contest_promised", id=histories[int(side == "second")].id))
+                lines.append(render("contest_promised", id=histories[int(side == "second")].shown))
             if len(match.promised) == 2:
                 lines.append(render("contest_cancel"))
             if match.winner == "gm":
                 lines.append(render("contest_draw"))
             elif match.winner:
-                lines.append(render("contest_winner", id=histories[int(match.winner == "second")].id,
+                lines.append(render("contest_winner", id=histories[int(match.winner == "second")].shown,
                                     why=render("contest_"+match.by), margin=match.margin))
     notice = ""
     if place == "channel" and position.post:

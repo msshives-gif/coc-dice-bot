@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from sqlite3 import Connection
 
+from engine.table import shown_ids
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import PathLike, get_conn
@@ -260,13 +261,18 @@ def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> l
     return [number for number, in rows]
 
 
+def may_unseal(tx, test, campaign, user):
+    """Only a prospective publisher may be told how to open a sealed roll."""
+    return (active(tx, campaign) and contracts.current().may_unseal
+            and contracts._read("may_unseal", tx, test, str(user)))
+
+
 def unseal(path, test, channel, user, *, parent=None):
     """The game grants publication only. There is no private preview, even for the publisher."""
     with get_conn(path) as conn, one_tx(conn) as tx:
         row = tx.execute("SELECT campaign_id FROM tests WHERE test_id=? AND channel=? AND visibility='sealed'",
                          (test, str(channel))).fetchone()
-        if (not row or not active(tx, row[0]) or not contracts.current().may_unseal
-                or not contracts._read("may_unseal", tx, test, str(user))):
+        if not row or not may_unseal(tx, test, row[0], user):
             return "denied"
         if reveal_address(tx, test):
             return "published"
@@ -295,6 +301,21 @@ def reveal_address(tx: Reader, test: int) -> tuple[str, str, str | None] | None:
         AND side=0 AND part=0 AND private=0
     """, (test,)).fetchone()
     return (row[0], row[1], row[2]) if row else None
+
+
+def revealed_requests(tx, requests):
+    """Published roll references and channels for a page of private event history."""
+    keys = tuple(dict.fromkeys(requests))
+    if not keys:
+        return {}
+    marks = ",".join("?" for _ in keys)
+    rows = tx.execute(f"""
+        SELECT t.request, t.test_id, p.destination FROM tests t
+        JOIN posts p ON p.about_kind='reveal' AND p.about_id=t.test_id AND p.side=0 AND p.part=0 AND p.private=0
+        WHERE t.visibility='concealed' AND t.request IN ({marks})
+    """, keys).fetchall()
+    shown = shown_ids.shown_many(tx, (row[1] for row in rows))
+    return {request: (shown[number], channel) for request, number, channel in rows}
 
 
 def unrevealed(tx, campaign):
@@ -398,7 +419,7 @@ def note_post(path: PathLike, number: int | None, test: int, channel: str, post:
 def _test(tx, number, *, imported=False):
     row = tx.execute("""
         SELECT test_id, roller, character_id, typed_name, subject, label, channel, rules_version,
-               replaces, contest_id, last_roll_or_choice_at, created_at, visibility, campaign_id FROM tests WHERE test_id=?
+               replaces, contest_id, last_roll_or_choice_at, created_at, visibility, campaign_id, shown_id FROM tests WHERE test_id=?
     """, (number,)).fetchone()
     if row is None:
         raise Unreadable(number)
@@ -409,7 +430,7 @@ def _test(tx, number, *, imported=False):
             """, (number,)):
         rolls = tuple(Throw(r["sides"], tuple(r["faces"])) for r in json.loads(throws or "[]"))
         history.append(Entry(version, kind, json.loads(record), source, rereads, rolls, at, chosen))
-    test = Test(*row, tuple(history))
+    test = Test(*row[:-1], tuple(history), row[-1])
     if not history or (not imported and test.last_roll_or_choice_at is None):
         raise Unreadable(number)
     return test

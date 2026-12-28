@@ -432,9 +432,9 @@ def ruled(tx, test):
 
 def already_ruled(test, prior):
     if prior[1] is None:
-        return Msg("contract_ruling", roll=test.id, actor=prior[0])
-    route = render("contract_history_rule", roll=test.id) if prior[1] == "history" else render("contract_override")
-    return Msg("contract_already_ruled", roll=test.id, actor=prior[0], route=route)
+        return Msg("contract_ruling", roll=test.shown, actor=prior[0])
+    route = render("contract_history_rule", roll=test.shown) if prior[1] == "history" else render("contract_override")
+    return Msg("contract_already_ruled", roll=test.shown, actor=prior[0], route=route)
 
 
 def override(call, data):
@@ -444,11 +444,11 @@ def override(call, data):
         return refuse("contract_ruled")
     if prior := ruled(call.tx, test):
         return Outcome("refused", already_ruled(test, prior))
-    text = render("contract_ruling", roll=test.id, actor=call.actor)
+    text = render("contract_ruling", roll=test.shown, actor=call.actor)
     call.journal.event("contract_override", call.character,
                        lines=(Line("contract", test.id, text, asked=data.get("source")),),
                        reads=(Version("test", test.id, test.version),))
-    return Outcome("done", detail=Msg("contract_ruling", roll=test.id, actor=call.actor))
+    return Outcome("done", detail=Msg("contract_ruling", roll=test.shown, actor=call.actor))
 
 
 def clear(call, data):
@@ -515,11 +515,11 @@ def display(tx, test, result, size):
     if saved["subject"] == "loyalty":
         lines.append(render("contract_crew" if result.passed else "contract_self"))
         if actor := ruled(tx, test):
-            lines.append(render("contract_ruling", roll=test.id, actor=actor[0]))
+            lines.append(render("contract_ruling", roll=test.shown, actor=actor[0]))
         elif result.passed and results.active(tx, test.campaign):
             lines.append(render("contract_judge"))
             if test.visibility == "concealed" and results.reveal_address(tx, test.id):
-                lines.append(render("contract_revealed_judge", roll=test.id))
+                lines.append(render("contract_revealed_judge", roll=test.shown))
     return cards.display(test, result.word, True, lines, size=size)
 
 

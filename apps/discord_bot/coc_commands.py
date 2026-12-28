@@ -9,6 +9,7 @@ from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa
 from apps.discord_bot.recovery.roll_controls import project
 from engine.discord import rolls
 from cocbot.campaigns.questions import expire
+from cocbot.rolls.service import RollService
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg
 from engine.discord.help import Help, Page, Start, Topic
@@ -23,7 +24,7 @@ def register_check(bot) -> None:
 
 def register_rolls(bot) -> None:
     rolls.register_history(bot, "Your recent checks (private)", "Show one roll in detail (its number, e.g. 12)",
-                           project=project, after=push_delivery.resume)
+                           project=project, missing=RollService.missing, after=push_delivery.resume)
 
 
 async def expire_questions(bot) -> None:

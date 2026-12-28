@@ -1,4 +1,5 @@
 """A person's choice advances one part of the track, under the sheet write lock."""
+from engine.table import shown_ids
 from engine.table import audience, contracts, results
 from engine.table.journal import Line, closed
 from engine.table.outcomes import refuse as refused
@@ -316,7 +317,8 @@ def bonus_notes(track, data):
 
 def started(call, track, test):
     track.test = test
-    return _write(call, track, [render("corr_wait_roll", id=test)])
+    track.shown = shown_ids.shown(call.tx, test)
+    return _write(call, track, [render("corr_wait_roll", id=track.shown)])
 
 
 def _draw(call, track, paired, text):
@@ -461,6 +463,7 @@ def settled(tx, sheet, choice, test):
         if not (track.pending or track.due or track.test):
             return "corr_done"
     elif choice == "apply" and test:
+        shown = shown_ids.shown(tx, test)
         for cause in closed(tx, test):
             if cause.reason == APPLY_REASON:
                 if tx.execute("SELECT 1 FROM events WHERE event_id=? AND character_id=? AND kind='corruption'",
@@ -476,7 +479,7 @@ def settled(tx, sheet, choice, test):
                              (cause.event, sheet)).fetchone()
             if not row or not row[0]:
                 continue
-            prefix, _, suffix = render("corr_final", id=test, sl="{sl}").partition("{sl}")
+            prefix, _, suffix = render("corr_final", id=shown, sl="{sl}").partition("{sl}")
             # The owner's sheet name can contain the prefix. Require the ending too.
             first = row[0].partition("\n")[0]
             if prefix in first and first.endswith(suffix):
@@ -502,7 +505,7 @@ def make(call, data):
                 return refused("corr_late")
             if key == "apply":
                 level = results.position(call.tx, results.About("test", test.id), call.now).result.detail.final
-                text.append(render("corr_final", id=test.id, sl=str(level)))
+                text.append(render("corr_final", id=test.shown, sl=str(level)))
             causes = (Version("test", test.id, test.version),)
             track.test = None
         old = track.total
@@ -532,7 +535,7 @@ def make(call, data):
                 test = results.recorded_test(call.tx, track.test)
                 causes = (Version("test", test.id, test.version),)
             if not call.confirmed:
-                ask = render("corr_cancel_ask", decision=corruption.decision(track.pending, track.test),
+                ask = render("corr_cancel_ask", decision=corruption.decision(track.pending, track.shown),
                              sheet=sheet_name(call.tx, call.character), old=track.total, new=max(0, track.total + amount))
                 return Outcome("needs", need=Need(("cast",), ask, {}))
             track.test, track.pending = None, {}

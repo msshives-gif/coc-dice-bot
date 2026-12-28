@@ -5,6 +5,7 @@ import re
 import discord
 from discord import app_commands
 
+from engine.table import shown_ids
 from engine.discord import announcer, sheet_receipts, replies, roll_posts, rolls, sheet_command, sheets
 from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
@@ -62,8 +63,10 @@ async def press(it, custom):
     answer = results.unseal(path, number, channel, user, parent=thread_parent(channel))
     if answer == "denied":
         return await replies.private(it, render("death_member"))
+    with get_conn(path) as tx:
+        shown = shown_ids.shown(tx, number)
     if answer == "published":
-        return await replies.private(it, render("death_done", number=number))
+        return await replies.private(it, render("death_done", number=shown))
 
     def check():
         with get_conn(path) as tx:
@@ -75,7 +78,7 @@ async def press(it, custom):
             data["view"] = controls(tx, row)
         await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
     except (discord.HTTPException, OSError, sheet_receipts.DestinationChanged):
-        await replies.private(it, render("death_retry", number=number, sheet=row["character_id"]))
+        await replies.private(it, render("death_retry", number=shown, sheet=row["character_id"]))
 
 
 def available(tx, it, sheet=None):

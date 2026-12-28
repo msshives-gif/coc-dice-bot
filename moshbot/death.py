@@ -2,7 +2,7 @@
 import json
 
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, contracts, results
+from engine.table import audience, contracts, results, shown_ids
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Need, Outcome
@@ -57,8 +57,9 @@ def waiting(tx, campaign, leaving=None):
               AND a.character_id=d.character_id AND a.user_id=? AND a.status='active'))
           AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.about_kind='reveal' AND p.about_id=d.test_id
               AND p.side=0 AND p.part=0 AND p.private=0)
-        ORDER BY d.test_id""", (campaign, leaving, leaving))
-    return [render("death_pending", name=escape(row["name"]), number=row["test_id"],
+        ORDER BY d.test_id""", (campaign, leaving, leaving)).fetchall()
+    shown = shown_ids.shown_many(tx, (row["test_id"] for row in rows))
+    return [render("death_pending", name=escape(row["name"]), number=shown[row["test_id"]],
                     sheet=row["character_id"], channel=row["channel"]) for row in rows]
 
 
@@ -161,7 +162,7 @@ def change(call, data):
         face = call.dice(1, 10)[0] % 10
         record = dict(kind="death", name=row["name"], face=face, effect=content().death[face])
         call.journal.reading(test, record, (), (), source="thrown")
-        event = call.journal.event("vitals", n, lines=(Line("combat", None, render("death_wait", number=test, sheet=n)),))
+        event = call.journal.event("vitals", n, lines=(Line("combat", None, render("death_wait", number=shown_ids.shown(tx, test), sheet=n)),))
         if move == "later":
             key = event
             offer(call, event)
@@ -207,7 +208,7 @@ def receipts(tx, events):
 
 def display(tx, test, size):
     if not results.reveal_address(tx, test.id):
-        return Display(render("death_title"), 0, (render("death_wait", number=test.id, sheet=test.character),), (), "")
+        return Display(render("death_title"), 0, (render("death_wait", number=test.shown, sheet=test.character),), (), "")
     saved = test.history[0].record
     face = saved["face"]
     lines = [render("death_result", face=face, result=render("death_" + saved["effect"]))]
@@ -228,4 +229,4 @@ def display(tx, test, size):
             lines.append(render("death_more", sheet=test.character))
     lines.append(f"<@{test.roller}>")
     return Display(render("death_title") + " · " + escape(saved["name"]), 0x875530, tuple(lines), (),
-                   Footer(number=test.id))
+                   Footer(number=test.shown))

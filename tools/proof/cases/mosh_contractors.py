@@ -170,7 +170,7 @@ async def disclosure(g):
     await g.press(private, "Reveal", who=WARDEN)
     public = next(m["post"] for m in g.line["messages"] if m.get("embeds"))
     number = scalar(g, "SELECT max(test_id) FROM tests")
-    read = await g.cmd("rolls", roll=number, who=WARDEN)
+    read = await g.cmd("rolls", **g.shown(number), who=WARDEN)
     await g.restart(read, "Override Loyalty · Warden", who=WARDEN)
     corrected = {m["post"]: m for m in g.line["messages"] if m.get("embeds")}
     assert public in corrected and any(m["private"] for m in corrected.values())

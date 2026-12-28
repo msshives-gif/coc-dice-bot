@@ -7,6 +7,7 @@ import discord
 
 from apps.im_bot import patrons
 from apps.im_bot.patron_delivery import _lock, guarded, post_reveal
+from engine.table import shown_ids
 from engine.discord import announcer, delivery, pick_controls, replies, roll_posts, roll_address, rolls, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -81,9 +82,10 @@ async def listing(it, *, cid, page=0):
     with get_conn(it.client.db_path) as tx:
         requests.check_gm(tx, str(it.user.id), cid)
         queue = requests.queue(tx, cid)
+        batch = queue[page:page+25]
+        shown = shown_ids.shown_many(tx, (a.number for a in batch))
     view = sheets.Controls(it)
-    batch = queue[page:page+25]
-    options = [(f"{a.number}:{a.attempt}", render("infl_item", number=a.number, version=a.version, attempt=a.attempt),
+    options = [(f"{a.number}:{a.attempt}", render("infl_item", number=shown[a.number], version=a.version, attempt=a.attempt),
                 render("infl_pending") if a.status == "waiting" else a.line())
                for a in batch]
     require(options, "expired")

@@ -39,11 +39,11 @@ def comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[
 def _comparison(out: Opposed, names: Dict[int, str], lang: str, answer: Sequence[str] = ()) -> str:
     sides = (out.first, out.second)
     label = {r.id: who(r, names.get(r.id, "?"), lang) for r in sides}
-    lines = [render("po_header", lang, a=out.first.id, b=out.second.id)]
+    lines = [render("po_header", lang, a=out.first.shown, b=out.second.shown)]
     for r in sides:
         lines.append(render("po_side", lang, who=label[r.id], value=r.target,
                             subject=render("po_value", lang) if r.subject_kind == "numeric" else r.subject_label,
-                            dice=_dice(r, lang), level=_level(r, lang), id=r.id))
+                            dice=_dice(r, lang), level=_level(r, lang), id=r.shown))
         if r.dice.get("capped"):
             lines.append(render("fx18w_cap", lang))
         typed = r.subject_kind == "numeric" and out.combat == "dodge" and out.attacker_id != r.id

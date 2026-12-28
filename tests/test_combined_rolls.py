@@ -257,9 +257,12 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         heroes.archive(ALICE, self.ada_id)
         heroes.delete(ALICE, self.ada_id)
 
+        codes = dict(c.execute("SELECT test_id, shown_id FROM tests WHERE shown_id IS NOT NULL"))
+
         def open_roll(user, number=None):
             it = play.it(user, TABLE)
-            self.arun(self.bot.tree.get_command("rolls").callback(it, number))
+            options = {"code": codes[number]} if number in codes else {"roll": 12 if number == 14 else number}
+            self.arun(self.bot.tree.get_command("rolls").callback(it, **options))
             reply = it.response.calls[0][2]
             self.assertTrue(reply["ephemeral"])
             return reply.get("embed")
@@ -274,7 +277,7 @@ class CombinedRollTests(rs.KeeperAdjustBase):
                         self.assertEqual(detail.fields[0].name, field)
             listing = open_roll(ALICE).description
             self.assertIn("Ada", listing)
-            self.assertEqual(re.findall(r"`#(\d+)`", listing), ["14", "13", "10", "9", "8", "7", "6", "5", "4", "3"])
+            self.assertEqual(re.findall(r"`#([\da-f]+)`", listing), ["12", codes[13], "10", "9", "8", "7", "6", "5", "4", "3"])
 
     def test_keen_vision_only_changes_spot_hidden_in_either_order(self):
         play.PulpDiscordTests.give(self, "keen_vision")

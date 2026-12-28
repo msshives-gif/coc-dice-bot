@@ -5,6 +5,7 @@ from typing import Optional
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord import announcer, replies
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.questions import Question
@@ -164,6 +165,7 @@ class PatientPickView(Question, OwnedView):
             with (question or month or self).answering(interaction, (patient_id, over), selected=patient_id) as conn:
                 if self.what == "failure":
                     done = PA.record_failure(conn, interaction.user.id, self.roll_id, patient_id, anyway)
+                    shown = shown_ids.shown(conn, self.roll_id)
                     counted = PA.days_kept(conn, self.campaign_id)
                 elif self.what == "treat":
                     done = PA.treat(conn, interaction.user.id, getattr(interaction, "channel_id", None),
@@ -195,7 +197,7 @@ class PatientPickView(Question, OwnedView):
         self.stop()
         view = None
         if self.what == "failure":
-            text = render("fx17w_recorded", self.lang, name=done, id=self.roll_id)
+            text = render("fx17w_recorded", self.lang, name=done, id=shown)
             if not counted:
                 text += "\n" + render("am_psy_std_month", self.lang)
         elif self.what == "treat":

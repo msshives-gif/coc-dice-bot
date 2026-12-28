@@ -2,11 +2,12 @@
 import json
 from dataclasses import replace
 
+from engine.table import shown_ids
 from engine.storage import campaigns
 from engine.table.records import Post
 from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.table import audience, authority, contracts
-from engine.table.results import reveal_address
+from engine.table.results import revealed_requests
 from engine.table.campaigns import Membership
 from engine.table.console_text import mention
 from engine.table.records import Outcome
@@ -154,11 +155,13 @@ def announced(call, outcome):
     return replace(outcome, announcements=(post,))
 
 
-def notice(tx, event, *, public=False):
+def notice(tx, event, *, public=False, shown=None):
     """The same signed result on the post, the receipt and the owner's sheet."""
     from imbot import wound_text  # wound_text uses the sheet's labels
     character, name, actor, when, kind, raw, cid = event
     lines = json.loads(raw)
+    if shown is None and (kind == "card_answer" or kind.startswith("attack")):
+        shown = shown_ids.shown_many(tx, (lines[0]["new"],))
     if kind == "extended":
         return lines[0]["new"]
     heading = render("cast_notice", by=stamp(actor, when), sheet=character,
@@ -176,7 +179,7 @@ def notice(tx, event, *, public=False):
     elif kind == "corruption":
         body = [lines[0].get("asked") or render("corr_updated")] if public else [lines[0]["new"]]
     elif kind == "card_answer":
-        body = [render("cast_answer", attack=lines[0]["new"], answer=escape_markdown(lines[0]["asked"]))]
+        body = [render("cast_answer", attack=shown[lines[0]["new"]], answer=escape_markdown(lines[0]["asked"]))]
     elif kind == "card":
         from imbot import attack_text, combatants  # use the sheet
         if public:
@@ -189,7 +192,7 @@ def notice(tx, event, *, public=False):
             body = [render("cast_value", field=render(line["key"]), value=combatants.shown(line["key"], line["new"]))
                     for line in lines]
     elif kind.startswith("attack"):
-        body = [render("cast_" + kind, attack=lines[0]["new"])]
+        body = [render("cast_" + kind, attack=shown[lines[0]["new"]])]
     elif kind in ("talent_decision", "talent_cancel"):
         body = [lines[0]["new"]]
     elif kind in ("xp_award", "xp_refund", "xp_spend"):
@@ -241,19 +244,21 @@ def logged(tx, character):
 
 def log(tx, character, title):
     rows = []
-    for event in tx.execute("""
+    events = tx.execute("""
             SELECT e.character_id, c.name, e.actor, e.created_at, e.kind, e.lines, e.campaign_id, e.request
             FROM events e JOIN characters c USING(character_id)
             WHERE e.character_id=? AND e.campaign_id IS NOT NULL AND (e.authority IN (?,?) OR e.kind='talent_cancel')
-            ORDER BY e.event_id""", (character, *audience.gm_roles())):
+            ORDER BY e.event_id""", (character, *audience.gm_roles())).fetchall()
+    shown = shown_ids.shown_many(tx, (json.loads(row[5])[0]["new"] for row in events
+                                      if row[4] == "card_answer" or row[4].startswith("attack")))
+    revealed = revealed_requests(tx, (row[7] for row in events if row[4] == "secret_test"))
+    for event in events:
         if event[4] not in EVENTS.values() and event[4] not in DECISIONS:
             continue
-        text = notice(tx, event[:7])
+        text = notice(tx, event[:7], shown=shown)
         if event[4] == "secret_test":
-            row = tx.execute("SELECT test_id FROM tests WHERE request=? AND visibility='concealed'",
-                             (event[7],)).fetchone()
-            if row and (address := reveal_address(tx, row[0])):
-                text += "\n" + render("secret_shared", number=row[0], channel=address[0])
+            if address := revealed.get(event[7]):
+                text += "\n" + render("secret_shared", number=address[0], channel=address[1])
             else:
                 text = stamp(event[2], event[3]) + "\n" + notice(tx, event[:7], public=True)
         # Assign stable row numbers oldest first, then show newest first with each entry in reading order.

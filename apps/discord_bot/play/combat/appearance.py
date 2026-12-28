@@ -58,7 +58,7 @@ async def _answered(db, interaction, out, lang):
             await edit(content=render("nb_used", lang), view=None)
     except (discord.HTTPException, OSError) as error:
         delivery.refused(interaction, error)
-    await replies.private(interaction, render("jr_lookup_failed", lang, option="roll", id=out.second.id))
+    await replies.private(interaction, render("jr_lookup_failed", lang, option="roll", id=out.second.shown))
 
 
 async def _post_side(db, interaction, lang, content, view=None, **kw):

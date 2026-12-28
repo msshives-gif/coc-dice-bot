@@ -93,9 +93,9 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     if roll.attempt != "original":
         return Msg("push_not_pushed")
     if roll.pushed_by is not None:
-        return Msg("push_already", id=roll.pushed_by)
+        return Msg("push_already", id=roll.related[roll.pushed_by])
     if roll.replaced_by is not None:
-        return Msg("push_replaced", id=roll.replaced_by)
+        return Msg("push_replaced", id=roll.related[roll.replaced_by])
     from cocbot.pulp.insane_failures import applied
     if applied(svc.conn, roll):
         return Msg("fx17d2_gone")

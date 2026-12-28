@@ -506,5 +506,5 @@ def reminders(test, notes=None):
             name += " · " + render("talent_blank")
         if i in used or note["auto"]:
             name += " · " + render("talent_applied")
-        text = f"#{test.id} · {name} · {note['text']}"
+        text = f"#{test.shown} · {name} · {note['text']}"
         yield (test.id, f"talent_{i}", text) if note["sl"] and not note["auto"] else text

@@ -9,6 +9,7 @@ from apps.discord_bot.posts.questions import Decision, QuestionView
 from cocbot.campaigns import questions, rejoin, wounds
 from cocbot.campaigns.service import CampaignService
 from cocbot.rulesets import PULP
+from engine.table import shown_ids
 from engine.discord import announcer, replies
 from engine.discord.post_views import announce, drop_buttons
 from engine.errors import CharacterError, InvalidState
@@ -36,28 +37,35 @@ async def announce_join(it, ctx, cid, post, offers, *, notify=()):
                 lines.append("• " + localize(row, ctx.lang))
             else:
                 data = row["snapshot"]["data"]
-                lines.append("• " + render("rejoin_" + data["action"], ctx.lang) + _number(data, ctx.lang))
+                lines.append("• " + render("rejoin_" + data["action"], ctx.lang) + _number(data, ctx.lang, view.shown))
         if view.children:
             lines.append(render("rejoin_buttons" if len(view.children) > 1 else "rejoin_button", ctx.lang))
         await announce(it, ctx.db_path, cid, "\n".join(lines), ctx.lang, view if view.children else None,
                        notify=notify if not index else ())
 
 
-def _number(data, lang):
+def _number(data, lang, shown):
     if not data.get("number"):
         return ""
-    return render("rejoin_roll" if data["action"] == "fatal" else "rejoin_post", lang, number=data["number"])
+    if data["action"] == "fatal":
+        return render("rejoin_roll", lang, number=shown[data["number"]])
+    return render("rejoin_post", lang, number=data["number"])
 
 
 class ApplyView(QuestionView):
     def __init__(self, path, lang, offers):
         super().__init__(timeout=PANEL_TIMEOUT)
+        fatal = [q["snapshot"]["data"].get("number") for q in offers
+                 if not isinstance(q, str) and q["snapshot"]["data"]["action"] == "fatal"]
+        with get_conn(path) as tx:
+            self.shown = shown_ids.shown_many(tx, fatal)
         for q in offers:
             if isinstance(q, str):
                 continue
             data = q["snapshot"]["data"]
             title = label("rejoin_apply_" + data["action"], lang, 70)
-            button = discord.ui.Button(label=title + (f" #{data['number']}" if data.get("number") else ""),
+            number = self.shown.get(data.get("number")) if data["action"] == "fatal" else data.get("number")
+            button = discord.ui.Button(label=title + (f" #{number}" if number else ""),
                                        style=discord.ButtonStyle.primary)
             button.disabled = q["status"] != "open"
             decision = Decision(button).ask(path, "rejoin", "keeper", existing=q)
@@ -141,7 +149,7 @@ def reoffer(svc, ctx, actor, entry, q):
         view, hint = wake_views.wake_view(path, cid, iid, name, lang), render("b16s_heal_unconscious", lang, name=name)
     elif action == "fatal":
         view = fatal_first_aid.reopened_choice(replace(ctx, owner_id=actor), prior["roll_id"], iid)
-        hint = render("fx17w_reopened", lang, id=prior["roll_id"], name=name)
+        hint = render("fx17w_reopened", lang, id=shown_ids.shown(svc.conn, prior["roll_id"]), name=name)
     else:
         raise InvalidState(Msg("rejoin_changed"))
     if not view or not view.children:

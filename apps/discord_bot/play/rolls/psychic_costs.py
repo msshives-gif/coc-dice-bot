@@ -12,6 +12,7 @@ from typing import List, Optional
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord.post_views import drop_buttons
 from engine.discord import announcer, replies
 from engine.table import audience
@@ -110,7 +111,7 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
             roll = RollService(conn)._get(parent.roll_id)
             p = pay(conn, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
                     parent.roll_id, amount, reason=render("np_reason", lang, skill=roll.subject_label if roll else "?",
-                                                          id=parent.roll_id))
+                                                          id=roll.shown if roll else "?"))
     except AlreadyPaid as e:
         await _already(parent, interaction, e.payment, lang)
         return
@@ -202,18 +203,18 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
         at_zero = p.hp_old is not None and p.hp_old <= 0
         if at_zero and p.campaign_id is None and hp_max is not None:
             # outside a campaign nothing below judges the hit at 0, so the post says what the table judges
-            lines.append(render("fx_x_ps_passed_at_zero_personal", lang, name=p.investigator_name, con=p.con_roll,
+            lines.append(render("fx_x_ps_passed_at_zero_personal", lang, name=p.investigator_name, con=p.con_shown,
                                 old=p.old, new=p.new, hp=p.hp_part, max=hp_max,
                                 what={c: render(zero_outcome_code(hp_max, p.hp_part), c) for c in ("en", "zh")}))
         else:
             code = ("ps_passed_at_zero" if at_zero else
                     "ps_passed_zero" if p.hp_new is not None and p.hp_new <= 0 else "ps_passed")
-            lines.append(render(code, lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new,
+            lines.append(render(code, lang, name=p.investigator_name, con=p.con_shown, old=p.old, new=p.new,
                                 hp=p.hp_part, hp_old=p.hp_old, hp_new=p.hp_new))
         lines.append(render(("fx_x_ps_for_nothing_zero" if at_zero else "ps_for_nothing") if p.power_failed
                             else "ps_works", lang))
     else:
-        lines.append(render("ps_failed", lang, name=p.investigator_name, con=p.con_roll, old=p.old, new=p.new))
+        lines.append(render("ps_failed", lang, name=p.investigator_name, con=p.con_shown, old=p.old, new=p.new))
         if p.campaign_id is None:
             lines.append(render("ps_failed_personal", lang))
     return "\n".join(lines)
@@ -335,7 +336,7 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
                         "AND roll_id=? AND user_id=? AND json_extract(snapshot,'$.data.offer') IS NOT NULL",
                         (roll_id, str(user))).fetchone()
                     if waiting:
-                        raise InvalidState(Msg("push_waiting", id=roll_id))
+                        raise InvalidState(Msg("push_waiting", id=shown_ids.shown(tx, roll_id)))
                 view = HitChoice(db, lang, inv, p.campaign_id, request, answer, post,
                                  private=bool(roll.private), owner_only=True, private_receipt=private_receipt)
                 view.ask(db, "psychic.hit", "opener", user=user, investigator=inv.id, campaign=p.campaign_id,
@@ -408,7 +409,7 @@ class PsychicConView(Question, OwnedView):
                 con_roll = out.roll
                 code = "ps_reason_passed" if outcome(con_roll).regular_passed else "ps_reason_failed"
             s = settle(conn, interaction.user.id, interaction.guild_id, channel, self.roll_id, con_roll,
-                       reason=render(code, lang, skill=roll.subject_label, id=self.roll_id), reduce=reduce)
+                       reason=render(code, lang, skill=roll.subject_label, id=roll.shown), reduce=reduce)
             if con_roll is None:
                 extra, hit = "\n" + render("fx18f4_no_con", lang), None
             else:
@@ -499,7 +500,7 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
 
 
 def changed_cost_text(s, con_roll, lang, extra, maximum, pushed, talent=False):
-    return render("con1b_talent_paid" if talent else "b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
+    return render("con1b_talent_paid" if talent else "b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.shown) + "\n" + payment_text(
         s.payment, lang, hp_max=maximum) + extra
 
 

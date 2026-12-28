@@ -125,6 +125,9 @@ class Replies(unittest.IsolatedAsyncioTestCase):
             db = Path(folder) / "bot.sqlite3"
             conn = fresh_db(str(db))
             set_language(conn, 73, "zh")
+            from cocbot.campaigns.checks import plan_check
+            from cocbot.rolls.service import RollService
+            RollService(conn).roll_check(plan_check(conn, 73, 1, 2, "47"), 73, channel_id=2)
             conn.close()
             refusal = CharacterError(Msg("join_ruleset_mismatch", name="Lee", hero="pulp", campaign="coc7e"))
             await replies.reply_error(it, refusal, db)
@@ -135,9 +138,9 @@ class Replies(unittest.IsolatedAsyncioTestCase):
             broken = SimpleNamespace(Posts=lambda *_: SimpleNamespace(committed=AsyncMock(side_effect=RuntimeError)))
             it.client, it.id = SimpleNamespace(db_path=db), 74
             with patch.object(rolls, "roll_posts", broken), self.assertLogs(rolls.log, "ERROR"):
-                await rolls._saved(it, SimpleNamespace(tests=[47]), True, None)
+                await rolls._saved(it, SimpleNamespace(tests=[1]), True, None)
             said = [call[0][0] for call in it.followup.calls[1:]]
-            self.assertEqual(said, ["⚠️ 出了点问题，请重试。", "已保存，但无法更新频道中的帖子。请用 /rolls roll:47 查看当前结果。"])
+            self.assertEqual(said, ["⚠️ 出了点问题，请重试。", "已保存，但无法更新频道中的帖子。请用 /rolls roll:1 查看当前结果。"])
             del it.followup.calls[1:]
             it.locale = "zh-CN"
             with patch.object(replies, "get_conn", side_effect=sqlite3.OperationalError("locked")), \

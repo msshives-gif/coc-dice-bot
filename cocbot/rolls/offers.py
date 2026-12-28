@@ -42,7 +42,7 @@ def names(tx, roll, lang, keys=None):
 
 def form(roll):
     field = "tr1_push_aid" if first_aid_roll(roll) is not None else "push_field"
-    return LineForm(Msg("push_modal_title", id=roll.id), Msg(field), Msg("tr1_push_action"), push.PUSH_LINE_MAX)
+    return LineForm(Msg("push_modal_title", id=roll.shown), Msg(field), Msg("tr1_push_action"), push.PUSH_LINE_MAX)
 
 
 PRICES = {"luck_" + d: d for d in (*DIFFICULTIES, *LUCK_KEYS)}
@@ -112,7 +112,7 @@ def settle(tx, user, guild, channel, roll, how, lang, caller, reduce):
     recovery = wounds.luck_resettle(tx, roll, user, caller)
     code = {judged.PUSH: "b15j_ps_reason_push", judged.LUCK: "b14l_ps_reason",
             judged.TALENT: "con1b_talent_cost"}[how]
-    payment = psychic.luck_resettle(tx, user, guild, channel, roll, reason=render(code, lang, id=roll.id), reduce=reduce)
+    payment = psychic.luck_resettle(tx, user, guild, channel, roll, reason=render(code, lang, id=roll.shown), reduce=reduce)
     combat = after_spend(tx, roll, user) if how != judged.PUSH else {}
     return undone, intelligence, recovery, payment, combat
 

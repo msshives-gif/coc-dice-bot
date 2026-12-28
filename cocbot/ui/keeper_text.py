@@ -13,6 +13,7 @@ from cocbot.campaigns import waiting
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
+from engine.table import shown_ids
 from engine.errors import ValidationError
 from engine.table import console_text
 from engine.text.post_text import escape_markdown, split_message
@@ -27,11 +28,11 @@ def reason_text(reason: str, lang: str) -> str:
     # this game writes with a roll number (insane talent damage, a non-player character's damage).
     head, sep, rest = reason.partition(" · ")
     prefix = render("roll_footer", "en", id="")
-    if sep and head.startswith(prefix) and head[len(prefix):].isdigit():
+    if sep and head.startswith(prefix) and shown_ids.normalise(head[len(prefix):]) is not None:
         return render("roll_footer", lang, id=head[len(prefix):]) + sep + rest
     for key in ("fx17d2_reason", "fx18x_npc_reason"):
         prefix = render(key, "en", id="")
-        if reason.startswith(prefix) and reason[len(prefix):].isdigit():
+        if reason.startswith(prefix) and shown_ids.normalise(reason[len(prefix):]) is not None:
             return render(key, lang, id=reason[len(prefix):])
     return reason
 
@@ -137,7 +138,9 @@ class Screen:
 
 def waiting_feed(conn, campaign, character, viewer, lang):
     """Present the visible reminders with this game's labels, amounts and recovery command."""
-    for item in waiting.keeper_waiting(conn, campaign, character, keeper=viewer):
+    items = list(waiting.keeper_waiting(conn, campaign, character, keeper=viewer))
+    shown = shown_ids.shown_many(conn, (item.roll_id for item in items if item.roll_id))
+    for item in items:
         payment = item.kind == "payment"
         instruction = ""
         if item.concealed:
@@ -148,8 +151,8 @@ def waiting_feed(conn, campaign, character, viewer, lang):
             item.kind, "sfa_payment" if payment else "wl_" + item.kind.replace(".", "_"),
             {"left": item.subject} if payment else {}, decision=item.question_id, asked_at=item.asked_at,
             name=item.name, subject="" if payment else item.subject, player_roll=item.player_roll,
-            guild=item.guild_id, channel=item.channel_id, public_post=item.message_id, number=item.roll_id,
-            reopen=render("wl_roll", lang, n=item.roll_id) if item.roll_id and item.can_reopen and not item.other_roller else "",
+            guild=item.guild_id, channel=item.channel_id, public_post=item.message_id, number=shown.get(item.roll_id),
+            reopen=render("wl_roll", lang, n=shown[item.roll_id]) if item.roll_id and item.can_reopen and not item.other_roller else "",
             instruction=instruction)
 
 
@@ -290,7 +293,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
             text += f" · {extra}"
     if ev.kind == ek.ROLL and getattr(ev, "roll_detail", None):
         # a private roll's talent parts (declared, the Keeper's consequence, a replacement's part)
-        extra = roll_event_detail(ev.roll_detail, lang)
+        extra = roll_event_detail(ev.roll_detail, lang, ev.roll_references)
         if extra:
             text += f" · {extra}"
     if ev.reverted_by_event_id is not None:

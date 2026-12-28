@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 import json
 
+from engine.table import shown_ids
 from engine.errors import InvalidState
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
@@ -84,8 +85,10 @@ def shared(tx, number, version):
 
 def owner_lines(tx, character):
     entries = []
-    for row in tx.execute(f"SELECT {COLUMNS},(SELECT max(version) FROM test_versions WHERE test_id=i.test_id) "
-                          "FROM im_influence_requests i WHERE character_id=? ORDER BY rowid", (character,)):
+    rows = tx.execute(f"SELECT {COLUMNS},(SELECT max(version) FROM test_versions WHERE test_id=i.test_id) "
+                          "FROM im_influence_requests i WHERE character_id=? ORDER BY rowid", (character,)).fetchall()
+    shown = shown_ids.shown_many(tx, (row[0] for row in rows))
+    for row in rows:
         ask = request(tx, row[:-1])
         line = ask.line()
         if ask.earlier(row[-1]):
@@ -93,8 +96,8 @@ def owner_lines(tx, character):
                 line += " · " + render("infl_earlier_short")
             else:
                 line = render("infl_closed" if results.closed(tx, ask.number) else "infl_earlier")
-        title = render("infl_item", number=ask.number, version=ask.version, attempt=ask.attempt)
-        entries.append((title, render("infl_record", number=ask.number, version=ask.version, line=line)))
+        title = render("infl_item", number=shown[ask.number], version=ask.version, attempt=ask.attempt)
+        entries.append((title, render("infl_record", number=shown[ask.number], version=ask.version, line=line)))
     return entries
 
 
@@ -219,14 +222,15 @@ def contest_lines(tx, test, adjustment=None):
         return render("infl_no_opponent")
     own = int(match.sides[1].test == test.id)
     other = match.sides[1-own]
+    shown = {t.id: t.shown for t in position.histories}
 
     def verdict(winner, by, margin):
         if winner == "gm":
             return render("contest_draw")
-        return render("contest_winner", id=match.sides[int(winner == "second")].test,
+        return render("contest_winner", id=shown[match.sides[int(winner == "second")].test],
                       why=render("contest_" + by), margin=margin)
 
-    line = render("infl_opponent", number=other.test, level=str(other.detail.final),
+    line = render("infl_opponent", number=shown[other.test], level=str(other.detail.final),
                   result=verdict(match.winner, match.by, match.margin))
     if adjustment:
         sides = [side.detail for side in match.sides]
@@ -251,7 +255,7 @@ def review(tx, actor, channel, number, attempt, *, selected=None):
     d = reading(test, ask.version)
     saved, who = tx.execute("SELECT answer,actor FROM im_influence_requests WHERE test_id=? AND attempt=?",
                             (number, attempt)).fetchone()
-    line = render("infl_heading", number=number, version=ask.version, name=_character(test),
+    line = render("infl_heading", number=test.shown, version=ask.version, name=_character(test),
                   subject=escape_markdown(test.label), result=result_line(d, d.final))
     if who:
         line += "\n" + render("infl_by", actor=who, status=ask.line())

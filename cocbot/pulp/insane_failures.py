@@ -203,7 +203,7 @@ def apply(conn, roll_id, actor, request_id, *, expected=None, guild=None, channe
     require_pulp(conn, roll.campaign_id)
     if conn.execute("SELECT 1 FROM insane_injuries WHERE request_id=?", (str(request_id),)).fetchone():
         raise InvalidState(Msg("pulp_request_reused"))
-    reason = str(Msg("fx17d2_reason", id=roll.id))
+    reason = str(Msg("fx17d2_reason", id=roll.shown))
     planned = None
     if reduce:
         # The Keeper chose an injury on STR or DEX. A CON preview is already resolved.

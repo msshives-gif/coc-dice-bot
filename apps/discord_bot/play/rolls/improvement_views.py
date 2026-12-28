@@ -6,6 +6,7 @@ from typing import Dict, Optional
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord.post_views import current_view, drop_buttons, hold
 from engine.rolling.dice import current_rng
 from engine.discord import announcer, delivery, replies
@@ -39,10 +40,11 @@ def pow_button(db_path, roll_id, lang, private):
         try:
             with get_conn(db_path) as conn:
                 name, old, check, gain, new, before, after = improve(conn, interaction.user.id, roll_id, interaction.id)
+                shown = shown_ids.shown(conn, roll_id)
         except CharacterError as e:
             await replies.private(interaction, localize(e.args[0], replies.language(db_path, interaction)))
             return
-        text = render("fx18v_pow_roll", lang, name=name, id=roll_id, check=check, old=old)
+        text = render("fx18v_pow_roll", lang, name=name, id=shown, check=check, old=old)
         text += " " + (render("fx18v_pow_gain", lang, gain=gain, old=old, new=new, before=before, after=after)
                        if gain else render("fx18v_pow_none", lang))
         if gain and new < old + gain:
@@ -116,7 +118,7 @@ def heal_tick_hint(db_path, roll_id, lang):
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(roll_id)
         if roll and imp.offer(conn, roll):
-            return "\n" + render("tr1_heal_tick", lang, name=roll.investigator_name, id=roll_id)
+            return "\n" + render("tr1_heal_tick", lang, name=roll.investigator_name, id=roll.shown)
     return ""
 
 

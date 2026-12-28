@@ -7,6 +7,7 @@ from functools import partial
 import discord
 
 from apps.discord_bot.keeper.campaign_hooks import LEGACY
+from engine.table import shown_ids
 from engine.discord.campaign_confirmations import ended
 from apps.discord_bot.keeper import history_notes
 from apps.discord_bot.keeper.console_panels import panel_text
@@ -208,7 +209,7 @@ def _consequences(svc, ctx, ev, event_id, names):
         post += "\n" + panel_text(ctx, "fx18p_battered")
         view = join_views(view, battered)
     if reopened is not None:
-        post += "\n" + panel_text(ctx, "fx17x_reopened", id=reopened.id)
+        post += "\n" + panel_text(ctx, "fx17x_reopened", id=reopened.shown)
         view = join_views(view, roll_view(ctx.db_path, reopened, reopened.investigator_name, ctx.lang))
     if svc.last_belief_restored:
         view = join_views(view, reopened_belief(ctx.db_path, event_id, ctx.lang))
@@ -216,7 +217,7 @@ def _consequences(svc, ctx, ev, event_id, names):
         choice = reopened_choice(ctx, svc.last_fatal_roll, ev.investigator_id)
         if choice:
             post += "\n" + panel_text(ctx, "fx17w_reopened", name=names[ev.investigator_id],
-                               id=svc.last_fatal_roll)
+                               id=shown_ids.shown(svc.conn, svc.last_fatal_roll))
             view = join_views(view, choice)
     bout_lines, bout_view = revert_bouts(ctx.db_path, withdrawn, ctx.lang,
                                          ctx.channel_id)

@@ -57,7 +57,10 @@ def decode(db):
     links = dict(db.execute("SELECT roll_id,replaces_roll_id FROM roll_talents WHERE how='applied'"))
     for t in db.execute("SELECT * FROM tests ORDER BY test_id"):
         (n, req, actor, hero, typed, subject, label, channel, rules, replaces, contest, post, last, stamp,
-         origin, parent, campaign, visibility, was, local, permanent) = t
+         origin, parent, campaign, visibility, was, local, permanent) = (
+            t[key] for key in ("test_id request roller character_id typed_name subject label channel rules_version "
+                               "replaces contest_id post last_roll_or_choice_at created_at origin parent_test_id "
+                               "campaign_id visibility was_character local_channel permanent").split())
         v = versions.pop((n, 1))
         f = json.loads(v["record"])
         _check(v["kind"] == "reading" and v["request"] == req and v["origin"] == origin
@@ -116,7 +119,8 @@ def decode(db):
                       f["subject_key"], label, f["target"], f["base_value"], f["difficulty"], f["bonus_penalty"],
                       f["dice_json"], f["natural"], f["natural_level"], f["rules_json"], rules, f["visibility"],
                       "original" if parent is None else "pushed", parent, current.get("luck_spent", 0),
-                      current["effective"], current["effective_level"], int(bool(adj)), stamp, updated, contest))
+                      current["effective"], current["effective_level"], int(bool(adj)), stamp, updated, contest)
+                     + ((t["shown_id"],) if "shown_id" in t.keys() else ()))
     _check(not (versions or matches or payments or links), "orphan")
     for req, outcome, created, confirm in db.execute("SELECT * FROM receipts WHERE request GLOB 'tests:*'"):
         tests, contests, events = expected.pop(req)

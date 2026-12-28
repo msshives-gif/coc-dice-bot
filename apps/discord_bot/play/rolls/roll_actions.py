@@ -6,6 +6,7 @@ import logging
 
 import discord
 
+from engine.table import shown_ids
 from engine.discord import sheet_receipts, delivery, replies
 from engine.discord.roll_address import remember
 from engine.discord.post_views import JoinedView, current_view, hold
@@ -26,9 +27,9 @@ def roll_number(message):
     for embed in getattr(message, "embeds", ()):
         footer = getattr(getattr(embed, "footer", None), "text", None) or ""
         number = footer.rsplit("#", 1)[-1]
-        if number.isdecimal() and any(footer.endswith(render("b16p1_w_roll_no", lang).format(id=number))
+        if shown_ids.normalise(number) is not None and any(footer.endswith(render("b16p1_w_roll_no", lang).format(id=number))
                                       for lang in ("en", "zh")):
-            return number
+            return number.strip().lower()
     return None
 
 

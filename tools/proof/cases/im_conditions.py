@@ -211,7 +211,7 @@ async def secret(g):
     assert g.shows("Breezy")
     await g.press(post, "+1 Disadvantage · effect 2", who=GM)
     assert g.shows("Already applied to this roll.")
-    await g.cmd("rolls", number=g.last("tests", "test_id"))
+    await g.cmd("rolls", **g.shown(g.last("tests", "test_id")))
     assert not g.shows("Breezy")
     await g.cmd("test", sheet=n, subject="Whistling", opposed=True, feed=DICE)
     assert g.shows("+1 Advantage")

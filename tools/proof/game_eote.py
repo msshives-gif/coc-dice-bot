@@ -95,18 +95,10 @@ KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
 
 
 class Handles(journal.Handles):
+    KNOWN = KNOWN
+    NUMBER = re.compile(r"(#|code:|roll:|number:|sheet:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"eote_skills": "skill"}
     JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question"}
-
-    def text(self, value):
-        if isinstance(value, str):
-            def label(match):
-                for _, _, group in KNOWN:
-                    if handle := self.numbers.get(group, {}).get(int(match[2])):
-                        return f"{match[1]}⟨{handle}⟩"
-                return match[0]
-            return re.sub(r"(#|roll:|number:|sheet:)(\d{4,})", label, value)
-        return super().text(value)
 
     def nested(self, obj, key="", table=""):
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):

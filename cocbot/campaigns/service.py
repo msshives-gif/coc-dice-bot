@@ -6,9 +6,11 @@ The campaign writers change the investigator’s own resources (migration 108)."
 from __future__ import annotations
 
 import dataclasses
+import json
 from itertools import islice
 from typing import List, Optional, Sequence
 
+from engine.table import shown_ids
 from engine.storage.history import entries
 from cocbot.db import history
 from cocbot import event_kinds as ek
@@ -37,7 +39,7 @@ RECEIPT_ONLY = f"""e.kind='{ek.HP_HIT}' AND COALESCE(e.mp_before, 0)=0 AND
 
 class CampaignService(CampaignChanges):
     # --- history and reverts -----------------------------------------------------------------
-    def _event(self, campaign_id: int, event_id: int) -> Optional[Event]:
+    def _event(self, campaign_id: int, event_id: int, *, links=True) -> Optional[Event]:
         r = self.conn.execute(
             "SELECT ce.event_id, ce.campaign_id, ce.investigator_id, ce.actor_user_id, ce.kind, ce.field, ce.old_value, "
             "ce.new_value, ce.reason, ce.ref_id, ce.reverts_event_id, ce.reverted_by_event_id, ce.created_at, "
@@ -57,13 +59,28 @@ class CampaignService(CampaignChanges):
         if ev.kind == ek.ROLL and ev.ref_id is not None:     # what talents did to the roll
             from cocbot.pulp.roll_talents import keeper_record
             ev = dataclasses.replace(ev, roll_detail=keeper_record(self.conn, ev.ref_id))
-        if ev.kind == ek.SANITY_INT_AFTER and ev.new_value:
-            # Both Luck and a push record "#<roll id> success".
-            rid = ev.new_value.partition(" ")[0].removeprefix("#")
-            roll = self.conn.execute("SELECT attempt FROM rolls WHERE roll_id=?", (rid,)).fetchone()
-            if roll:
-                ev = dataclasses.replace(ev, int_attempt=roll[0])
-        return ev
+        return self._references([ev])[0] if links else ev
+
+    def _references(self, events):
+        # Luck and pushes store the shown reference followed by the outcome.
+        refs = {ev.id: shown_ids.normalise(ev.new_value.partition(" ")[0]) for ev in events
+                if ev and ev.kind == ek.SANITY_INT_AFTER and ev.new_value}
+        ids = shown_ids.resolve_many(self.conn, (ref for ref in refs.values() if ref is not None))
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            attempts = dict(self.conn.execute(f"SELECT roll_id, attempt FROM rolls WHERE roll_id IN ({marks})",
+                                              tuple(ids.values())))
+            events = [dataclasses.replace(ev, int_attempt=attempts[key])
+                      if ev and (key := ids.get(refs.get(ev.id))) in attempts else ev for ev in events]
+        numbers = []
+        for event in events:
+            if event and event.roll_detail:
+                data = json.loads(event.roll_detail)
+                if later := data.get("replaced_by"):
+                    numbers.append(later)
+                numbers.extend(row["replaces"] for row in data["rows"] if row.get("replaces"))
+        shown = shown_ids.shown_many(self.conn, numbers)
+        return [dataclasses.replace(ev, roll_references=shown) if ev and ev.roll_detail else ev for ev in events]
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
                 limit: int = 15, offset: int = 0, *, recent=False, event=None) -> List[Event]:
@@ -85,7 +102,7 @@ class CampaignService(CampaignChanges):
 
         start = max(0, int(offset))
         ids = islice(islice(visible(), start, None), limit if limit >= 0 else None)
-        return [self._event(campaign_id, number) for number in ids]
+        return self._references([self._event(campaign_id, number, links=False) for number in ids])
 
     def _revertible(self, campaign, event):
         ev = self._event(campaign, event)

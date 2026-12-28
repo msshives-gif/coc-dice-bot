@@ -150,12 +150,13 @@ class DeadButtonTests(unittest.TestCase):
         dead.type = discord.InteractionType.component
         dead.data = {"custom_id": bare(old.post_button.custom_id)}
         self.t.arun(reply(self.bot, dead))
-        self.assertIn(f"/rolls roll:{old.roll_id}", dead.followup.calls[0][0][0])
+        code = self.t.reader.execute("SELECT shown_id FROM tests WHERE test_id=?", (old.roll_id,)).fetchone()[0]
+        self.assertIn(f"/rolls code:{code}", dead.followup.calls[0][0][0])
         restored = dead.followup.calls[0][1]["view"]
 
         def detail(actor, channel):
             i = play.it(actor, channel)
-            self.t.arun(self.bot.tree.get_command("rolls").callback(i, old.roll_id))
+            self.t.arun(self.bot.tree.get_command("rolls").callback(i, code=code))
             return i.response.calls[0][2]
 
         hidden = detail(ALICE, TABLE)

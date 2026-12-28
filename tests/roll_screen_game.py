@@ -675,7 +675,7 @@ async def delivery(bot, log):
     faults.clear()
     faults["waiting"] = True
     assert "paused" in body(await history(bot, n, user=B))
-    assert (await history(bot, n, user=B, channel=724))["body"] == "That roll belongs to another channel."
+    assert (await history(bot, n, user=B, channel=724))["body"] == "I couldn’t find that roll here."
     faults.clear()
     log.seen.clear()
 

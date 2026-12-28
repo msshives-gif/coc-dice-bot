@@ -34,7 +34,7 @@ def _dice_line(rec: SanityLoss, lang: str) -> str:
 
 def _lines(rec: SanityLoss, lang: str, reduced=None, insanity_line: bool = True) -> List[str]:
     result = "fumble" if rec.fumble else "failure" if rec.failed else "success"
-    head = render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.roll_id,
+    head = render("rs3_head", lang, name=rec.investigator_name, campaign=rec.campaign_name, roll=rec.shown,
                   result=render(f"rs3_result_{result}", lang))
     lines = [f"{head} · {_dice_line(rec, lang)}"]
     if getattr(rec, "halved_from", None) is not None:   # (Keeper Rulebook p. 169)

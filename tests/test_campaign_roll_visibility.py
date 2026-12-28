@@ -158,7 +158,7 @@ class StoredRowTests(unittest.TestCase):
         embed, _ = self.arun(_async(lambda: render_history(Ctx(self.db, KEEPER, GUILD, "en"), cid, None)))
         lines = [line for line in embed.description.splitlines() if "private roll" in line]
         self.assertEqual(len(lines), 2)
-        self.assertTrue(any(f"#{roll.id} STR 60" in line for line in lines), lines)
+        self.assertTrue(any(f"#{roll.shown} STR 60" in line for line in lines), lines)
         self.assertTrue(any("Power Lifter" in line for line in lines))
 
 

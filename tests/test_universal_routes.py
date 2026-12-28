@@ -66,6 +66,10 @@ async def routes(c):
         for values in (dict(number=3), dict(roll=3, number=3)):
             ns, params = await send("rolls", 84, first, **values)
             assert ns == {"roll": 3} and params["roll"] == 3
+    for room, game in ((84, first), (82, second), (83, third)):
+        with observe(game, "rolls"):
+            ns, params = await send("rolls", room, game, code=" #A3F91C ")
+            assert ns == {"code": " #A3F91C "} and params == dict(ns, roll=None)
     line = await send("rolls", 84, roll=3, number=4)
     assert "roll" in line and "number" in line
     for channel, game, name, other in ((84, first, "investigator", "sheet"), (82, second, "sheet", "investigator")):
@@ -141,7 +145,8 @@ async def routes(c):
     original = deepcopy(packet["data"])
     seen = []
 
-    async def same(it, roll):
+    async def same(it, roll, code):
+        assert code is None
         seen.append((it.data is packet["data"], roll, launch.current()))
 
     with patch.dict(c.server_games, {"81": {"coc"}}), patch.object(routing, "fit") as fit, \
@@ -151,6 +156,9 @@ async def routes(c):
         fit.assert_not_called()
     assert seen == [(True, 3, first)] and packet["data"] == original
     assert base._snapshot(c) == before
+
+    from tests import roll_lookups
+    await roll_lookups.check(c)
 
 
 async def partial_numbers(c, base):

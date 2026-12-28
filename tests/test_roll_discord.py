@@ -123,8 +123,8 @@ class RollDiscordTests(unittest.TestCase):
         from apps.discord_bot.recovery.roll_controls import _roll_number
         from engine.discord.cards import footer_text
         from engine.table.records import Footer
-        for footer in (kw["embed"].footer.text, footer_text(Footer("检定者 Ada", "", 1), "zh"),
-                       footer_text(Footer("Check by Roll #8", "x" * 3000, 1), "en")):       # cut, never the number
+        for footer in (kw["embed"].footer.text, footer_text(Footer("检定者 Ada", "", "1"), "zh"),
+                       footer_text(Footer("Check by Roll #8", "x" * 3000, "1"), "en")):       # cut, never the number
             self.assertEqual(_roll_number(SimpleNamespace(embeds=[SimpleNamespace(footer=SimpleNamespace(text=footer))])),
                              "1", footer)
 
@@ -525,14 +525,18 @@ class RollDiscordTests(unittest.TestCase):
     def test_missing_private_original_gives_only_the_saved_roll_route(self):
         from unittest.mock import AsyncMock
         from apps.discord_bot.play.rolls.roll_actions import sent_roll
+        from tests.helpers import old_private_roll
+        d100(55)
+        with self.conn() as db:
+            stored = old_private_roll(db, ALICE, GUILD, TABLE, "STR").roll
         for private, visibility in ((True, "private"), (False, "concealed")):
             made = it(ALICE)
             made.original_response = AsyncMock(side_effect=OSError())
-            roll = SimpleNamespace(id=41, private=private, visibility=visibility)
+            roll = SimpleNamespace(id=stored.id, private=private, visibility=visibility)
             self.arun(sent_roll(made, self.db, roll, None, None))
             _, args, flags = made.response.calls[0]
             self.assertTrue(flags["ephemeral"])
-            self.assertEqual(args[0], "Saved. See /rolls roll:41.")
+            self.assertEqual(args[0], f"Saved. See /rolls code:{stored.shown}.")
 
     def test_saved_send_and_partial_delivery_give_private_receipts(self):
         from engine.discord import announcer, delivery

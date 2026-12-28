@@ -52,7 +52,7 @@ from helpers import check_orphan_upgrade, fixed_database_path
 
 
 check_orphan_upgrade(unittest.TestCase(), "INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES({},1,1)",
-                     "im_sheets rowid=998 -> characters")
+                     "im_sheets rowid=998 -> characters", through=19)
 with get_conn() as db:
     bootstrap(db)
     assert not db.execute("SELECT * FROM posts").fetchall()

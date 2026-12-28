@@ -7,6 +7,7 @@ from sqlite3 import Connection
 
 import discord
 
+from engine.table import shown_ids
 from engine.config import GAME
 from engine.launch import logger
 from engine.discord import delivery, game_free, notifications, tasks
@@ -179,11 +180,16 @@ async def delivery_problem(it, number=None, *, partial=False, saved=True, path=N
     rec.noted = rec.notifying = True
     try:
         lang = presser_language(path, it)
+        text = render("delivery_partial" if partial else "delivery_failed", lang)
         if number is not None:
-            text = render(f"jr_{stage}_failed" if saved else "jr_refresh_failed", lang,
-                          option=GAME.commands.roll_number, id=number)
-        else:
-            text = render("delivery_partial" if partial else "delivery_failed", lang)
+            try:
+                with get_conn(path or it.client.db_path) as tx:
+                    shown = shown_ids.shown(tx, number)
+                text = render(f"jr_{stage}_failed" if saved else "jr_refresh_failed", lang,
+                              option=GAME.commands.roll_number, id=shown)
+            except Exception as error:
+                tasks.propagate(error)
+                log.exception("Could not prepare a roll hint for request %s", it.id)
         if await private(it, text, log_failure=False, allowed_mentions=discord.AllowedMentions.none()) is None:
             log.warning("Delivery notice refused for request %s", it.id)
     except Exception as error:

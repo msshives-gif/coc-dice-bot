@@ -300,6 +300,7 @@ sets the signed SL adjustment per point. Omit it to handle requests by hand.
 
 After a GM reveals a secret test, the character’s owner can also find it in
 the channel’s recent `/rolls`. Reveal still allows no Fate spending.
+Secret tests keep their code after reveal. Use `/rolls code:a3f91c` with the code shown. Only public tests advance the number.
 
 ### Official patron PDF
 

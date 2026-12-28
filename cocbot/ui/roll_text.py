@@ -69,7 +69,7 @@ def result_lines(roll: Roll, lang: str, *, keeper=True) -> List[str]:
         lines.append(render("roll_luck_line", lang, cost=roll.luck_spent, natural=shown_numbers(roll, True),
                             effective=shown_numbers(roll), level=level_name(result.rolled, lang)))
     if roll.attempt == "pushed":
-        lines.append(render("push_pushed_line", lang, id=roll.parent_roll_id))
+        lines.append(render("push_pushed_line", lang, id=roll.related[roll.parent_roll_id]))
     if roll.difficulty != "regular" or roll.luck_spent:
         verdict = render("fx17b2_pending" if result.waiting else "roll_met" if result.passed else "roll_not_met", lang)
         lines.append(render("roll_required", lang, difficulty=difficulty_name(roll.difficulty, lang),
@@ -79,7 +79,7 @@ def result_lines(roll: Roll, lang: str, *, keeper=True) -> List[str]:
         if casting_failure(roll):
             lines.append(render("fx18z_cast", lang))
     if roll.pushed_by:
-        lines.append(render("push_first_line", lang, id=roll.pushed_by))
+        lines.append(render("push_first_line", lang, id=roll.related[roll.pushed_by]))
     return lines + dodge_lines(roll, lang)
 
 
@@ -93,12 +93,12 @@ def option_label(option: LuckOption, luck: int, lang: str, combined=None) -> str
 def luck_prompt(status: LuckStatus, lang: str, campaign_name: Optional[str]) -> str:
     roll = status.roll
     versus = getattr(status, "versus", None)        # Insane language prices against 75
-    lines = [render("luck_prompt", lang, id=roll.id, subject=roll.subject_label, natural=f"{roll.natural:02d}",
+    lines = [render("luck_prompt", lang, id=roll.shown, subject=roll.subject_label, natural=f"{roll.natural:02d}",
                     target=roll.target if versus is None else versus, luck=status.current_luck)]
     combined = getattr(status, "combined", None)
     if combined is not None:
         first, second = subjects(roll)
-        lines = [render("fx17d_luck", lang, id=roll.id, first=first, second=second, luck=status.current_luck),
+        lines = [render("fx17d_luck", lang, id=roll.shown, first=first, second=second, luck=status.current_luck),
                  render(f"b16r_luck_{combined.mode}", lang)]
     elif versus is not None and versus != roll.target:
         lines.append(render("fx14l_luck_versus", lang, versus=versus, target=roll.target))
@@ -136,25 +136,25 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, *,
     if roll.private:
         tags.append(render("rolls_private", lang))
     if roll.replaces:                       # a talent applied after a roll writes a new roll
-        tags.append(render("rolls_replaces_tag", lang, id=roll.replaces))
+        tags.append(render("rolls_replaces_tag", lang, id=roll.related[roll.replaces]))
     if roll.replaced_by:
-        tags.append(render("rolls_replaced_tag", lang, id=roll.replaced_by))
+        tags.append(render("rolls_replaced_tag", lang, id=roll.related[roll.replaced_by]))
     if roll.attempt == "pushed":
-        tags.append(render("rolls_pushed_tag", lang, id=roll.parent_roll_id))
+        tags.append(render("rolls_pushed_tag", lang, id=roll.related[roll.parent_roll_id]))
     if roll.pushed_by:
-        tags.append(render("rolls_pushed_by_tag", lang, id=roll.pushed_by))
+        tags.append(render("rolls_pushed_by_tag", lang, id=roll.related[roll.pushed_by]))
     subject = f"{roll.subject_label} {roll.target}"
     tag = combined_tag(roll, lang)
     if tag:
         subject = f"{first_name(roll)} {roll.target} {tag}"
     if roll.opposed_of is not None:
-        tags.append(render("rolls_opposes_tag", lang, id=roll.opposed_of) if roll.opposed_of != roll.id
-                    else render("rolls_opposed_by_tag", lang, id=roll.opposed_by) if roll.opposed_by
+        tags.append(render("rolls_opposes_tag", lang, id=roll.related[roll.opposed_of]) if roll.opposed_of != roll.id
+                    else render("rolls_opposed_by_tag", lang, id=roll.related[roll.opposed_by]) if roll.opposed_by
                     else render("rolls_opposed_tag", lang))
     if roll.campaign_id and campaign_names and roll.campaign_id in campaign_names:
         tags.append(campaign_names[roll.campaign_id])
     tail = f" · {' · '.join(tags)}" if tags else ""
-    return (f"`#{roll.id}` {stamp}{who} · {subject}{diff} · {result} · "
+    return (f"`#{roll.shown}` {stamp}{who} · {subject}{diff} · {result} · "
             f"{level}{verdict}{tail}")
 
 
@@ -172,7 +172,7 @@ def improvement_line(roll, lang, opposed_earns=None):
     elif roll.improvement_eligible:
         code = "rolls_improvement_yes"
     elif roll.replaced_by:                                   # the talent rows decide these two
-        code, params = "rt_improvement_replaced", {"id": roll.replaced_by}
+        code, params = "rt_improvement_replaced", {"id": roll.related[roll.replaced_by]}
     elif roll.no_improvement_talent and (not c or c.declared != 2):
         code = "rt_improvement_talent"
         params = {"tag": tag("auto"), "talent": talent_display(roll.no_improvement_talent)}
