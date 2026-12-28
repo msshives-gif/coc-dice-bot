@@ -230,7 +230,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.arun(exercise())
 
     def test_unconfirmed_public_luck_edit(self):
-        from engine.discord import roll_posts
+        from engine.discord import roll_address
         original = Message()
         original.id, original.flags = 701, SimpleNamespace(ephemeral=False)
         edit = original.edit
@@ -241,7 +241,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
 
         original.edit = lost
         card = self.check("Brawl", 30)
-        roll_posts.remember(self.db, TABLE, card.roll_id, original)
+        roll_address.remember(self.db, TABLE, card.roll_id, original)
         menu = self.press(card.luck_button, original).response.calls[0][2]["view"]
         buy = play.it(ALICE, TABLE, message=SimpleNamespace(id=702, flags=SimpleNamespace(ephemeral=True)))
         buy.client = self.bot
@@ -254,7 +254,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.assertIn("/rolls roll:1", notices[0])
 
     def test_luck_detail_after_cancel_and_lost_correction(self):
-        from engine.discord import roll_posts
+        from engine.discord import roll_address
         from cocbot.campaigns.service import CampaignService
         original = Message(fail=True)
         original.id, original.flags = 700, SimpleNamespace(ephemeral=False)
@@ -262,7 +262,7 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         for lost in (True, False):
             with self.subTest(accepted=lost):
                 card = self.check("Brawl", 30)
-                roll_posts.remember(self.db, TABLE, card.roll_id, original)
+                roll_address.remember(self.db, TABLE, card.roll_id, original)
                 copy = play.it(ALICE, TABLE)
                 self.arun(self.bot.tree.get_command("rolls").callback(copy, card.roll_id))
                 menu = self.press(copy.response.calls[0][2]["view"].luck_button, private).response.calls[0][2]["view"]

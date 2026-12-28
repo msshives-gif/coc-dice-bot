@@ -12,7 +12,7 @@ from engine.discord.post_views import drop_buttons
 from apps.discord_bot.play.sanity.insane_talent_draw import talent_receipt
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, original_post
 from apps.discord_bot.play.sanity.sanity_news import onset_event
-from engine.discord import announcer, replies
+from engine.discord import announcer, sheet_receipts, replies
 from apps.discord_bot.posts.panels import ConfirmView, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView, delivery_of
 
@@ -131,7 +131,7 @@ class ReduceView(QuestionView):
                 await replies.update(it, content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
                                      embed=None, view=None)
                 return
-            changes = announcer.Receipt(message=message)
+            changes = sheet_receipts.Receipt(message=message)
             text = changes.with_text(text)
             parts = split_message(text)
             if not parts:

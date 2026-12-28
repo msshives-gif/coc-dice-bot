@@ -17,7 +17,7 @@ from apps.discord_bot.creation.points_box import (
     BOTH, BOX_MAX, Change, Outcome, Reading, _apply_totals, _proposals, box_language, box_text, evaluate,
     interest_rows, occupation_rows, pool_code, pool_left, pool_points, pools_for, read_box, resolve_name, save,
 )
-from engine.discord import open_build, picker
+from engine.discord import open_build, picker, pick_controls
 from apps.discord_bot.creation.skill_picker_views import page_labels, position
 from engine.storage import builds
 from engine.discord import announcer, delivery, replies, sheet_fields, step_preview
@@ -34,7 +34,8 @@ from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError, InvalidState, ValidationError
 from engine.text.i18n import Msg, label, localize, localized_names, render
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.rules import MODE_SET, alternative_stats, suggested_stat
+from cocbot.occupations.point_batches import MODE_SET
+from cocbot.occupations.rules import alternative_stats, suggested_stat
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp import quick_skills
@@ -534,7 +535,7 @@ class AllocationStepView(StepView):
                 code = ("edit_one_desc_pulp" if pulp else "edit_one_desc") + ("_xp" if p else "")
                 text = label(code, lang, 100, occ=o, interest=i, arch=a, pkg=p, total=total)
                 opts.append((key, names.get(key, key), text))
-            self.edit_select = picker.page_menu(
+            self.edit_select = pick_controls.page_menu(
                 self, opts, label("edit_one_ph", lang, 110), self._on_edit_one, row=3, spot=picker.Spot(page=page),
                 move=self._edit_page, labels=page_labels(lang), position=lambda p, n: position(lang, p, n))
 

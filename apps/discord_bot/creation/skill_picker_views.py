@@ -8,7 +8,7 @@ import discord
 from apps.discord_bot.creation.creation_views import StepContext, StepView
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot.ui.skill_picker import PickerPage, group_label
-from engine.discord import announcer, delivery, picker, tick_menu
+from engine.discord import announcer, delivery, picker, pick_controls, pick_listing, tick_menu
 from engine.errors import StaleScreen
 from engine.discord.screen_tags import tag_form
 from engine.text.i18n import label, render
@@ -53,7 +53,7 @@ def add_picker(view, pp, names, bases, placeholder, *, extra_desc=None, many=Non
     lang = view.ctx.lang
     view.picker = pp
     categories = [(g, f"{group_label(g, lang)} ({n})", "") for g, n in pp.categories
-                  if pp.available > picker.PAGE]
+                  if pp.available > pick_listing.PAGE]
     options = []
     for key in pp.keys:
         base = bases.get(key)
@@ -68,7 +68,7 @@ def add_picker(view, pp, names, bases, placeholder, *, extra_desc=None, many=Non
     async def move(it, there):
         await view.picker_navigate(it, category=there.category or None, query=there.words, page=there.page)
 
-    category, entries = picker.embedded(
+    category, entries = pick_controls.embedded(
         view, picker.Spot(category=pp.category or "", words=pp.query, page=pp.page),
         options, placeholder + position(lang, pp.page + 1, pp.pages),
         view.picker_selected_many if many else view.picker_selected, row=1,

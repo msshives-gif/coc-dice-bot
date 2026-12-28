@@ -2,7 +2,7 @@
 from functools import partial
 import logging
 
-from engine.discord import action_groups, announcer, delivery, replies
+from engine.discord import action_groups, sheet_receipts, delivery, replies
 from engine.discord.post_views import hold
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
@@ -194,7 +194,7 @@ class CheckPost:
 async def update_tick(p, it, message, roll):
     async with delivery.card_edit(it, p.db_path, roll.channel_id) as edit:
         embed, view = current_card(p.db_path, roll.id, p.display_name, p.lang, p.extra_lines)
-        changes = announcer.Receipt(message=message)
+        changes = sheet_receipts.Receipt(message=message)
         if not roll.private:
             changes.attach(embed)
         await edit(content=getattr(message, "content", None) or None, embed=embed, view=view)

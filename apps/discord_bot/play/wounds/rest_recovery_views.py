@@ -7,7 +7,7 @@ from typing import List, Optional
 import discord
 
 from engine.discord.post_views import drop_buttons, hold, join_views
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts.questions import Decision, QuestionView
@@ -184,7 +184,7 @@ async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, p
     if rec is None:
         return
     await announcer.post(interaction, recovery_change(rec, lang, pushed),
-                         receipt=announcer.Receipt(interaction, fields={"hp", "condition"}))
+                         receipt=sheet_receipts.Receipt(interaction, fields={"hp", "condition"}))
 
 
 def recovery_change(rec, lang, pushed=False):
@@ -272,7 +272,7 @@ class RecoveryDiceView(QuestionView):
             kwargs = {"embed": roll_embed(p.db_path, roll, name, p.lang), "allowed_mentions": discord.AllowedMentions.none()}
             if view is not None:
                 kwargs["view"] = view
-            changes = announcer.Receipt(interaction)
+            changes = sheet_receipts.Receipt(interaction)
             kwargs["content"] = changes.with_text(result_text(res, p.lang))
             sent = await changes.followup(interaction, **kwargs)
             await sent_roll(interaction, p.db_path, roll, view, sent, context=dict(name=name))

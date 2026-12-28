@@ -15,7 +15,7 @@ from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label
-from cocbot.occupations.rules import ArchetypeBatchResult, MODE_SET
+from cocbot.occupations.point_batches import ArchetypeBatchResult, MODE_SET
 from cocbot.occupations.allocation import ArchetypeRejected
 from cocbot.occupations.choices import archetype_skill_keys, load_archetype_points, load_points
 from cocbot.characters.skill_bases import skill_bases

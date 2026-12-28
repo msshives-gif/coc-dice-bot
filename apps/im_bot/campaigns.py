@@ -4,7 +4,10 @@ import logging
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, campaign_commands, campaign_requests, decisions, recovery, replies, sheet_open, sheets
+from engine.discord import (
+    announcer, campaign_commands, campaign_requests, decisions, decision_types, recovery, replies, sheet_open,
+    sheets,
+)
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import Screen
 from engine.discord.channels import LinkTarget, at_channel
@@ -16,7 +19,7 @@ from engine.storage.one_tx import one_tx
 from engine.table import audience
 from engine.table.console_text import mention
 from engine.table.contracts import Change
-from engine.table.records import Viewer
+from engine.table.records import Post, Viewer
 from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
@@ -365,7 +368,7 @@ async def recover_requests(bot):
         for key, in keys:
             try:
                 with one_tx(conn) as tx:
-                    ask = decisions.read_in(tx, key)
+                    ask = decision_types.read_in(tx, key)
                     if not ask or ask.status != "open":
                         continue
                     if ask.snapshot is None:
@@ -387,7 +390,7 @@ async def show_request(it, number, cid=None):
         view = None
         text = render("request_none")
         if ids and (number is None or number in ids):
-            ask = decisions.read_in(tx, number or ids[0])
+            ask = decision_types.read_in(tx, number or ids[0])
             talent_requests.validate(tx, ask, it.channel_id)
             text = talent_requests.reconcile(tx, ask)
             if not text:
@@ -401,19 +404,19 @@ async def show_request(it, number, cid=None):
 
 def _talent_draw(ask, viewer, lang):
     if str(viewer) == ask.user:
-        choices = (decisions.Choice("withdraw", render("request_withdraw"), "danger"),)
+        choices = (decision_types.Choice("withdraw", render("request_withdraw"), "danger"),)
     else:
         refuse = render("request_refuse")
-        reason = decisions.Field("reason", render("request_reason"), required=False, max_length=100)
-        choices = (decisions.Choice("approve", render("request_approve"), "success"),
-                   decisions.Choice("refuse", refuse, "danger", form=decisions.Form(refuse, (reason,))))
-    return decisions.Drawn("", choices)
+        reason = decision_types.Field("reason", render("request_reason"), required=False, max_length=100)
+        choices = (decision_types.Choice("approve", render("request_approve"), "success"),
+                   decision_types.Choice("refuse", refuse, "danger", form=decision_types.Form(refuse, (reason,))))
+    return decision_types.Drawn("", choices)
 
 
 def _talent_answer(call):
     text, post, stored = talent_requests.decide(call.action_call, call.ask, call.choice, call.typed.get("reason", ""))
-    notice = decisions.Post.capture(call.tx, call.ask.campaign, call.channel, post)
-    return decisions.Outcome(text, (notice,), stored=stored)
+    notice = Post.capture(call.tx, call.ask.campaign, call.channel, post)
+    return decision_types.Outcome(text, (notice,), stored=stored)
 
 
 def _talent_end(ask, lang):
@@ -428,7 +431,7 @@ def _talent_end(ask, lang):
 
 
 def talent_decisions():
-    return (decisions.Kind(talent_requests.KIND, audience.ACTOR_OR_GM, _talent_draw,
+    return (decision_types.Kind(talent_requests.KIND, audience.ACTOR_OR_GM, _talent_draw,
                            still=lambda tx, ask, user: None, answer=_talent_answer,
                            waiting_label=lambda ask, viewer, lang: None, action=lambda ask: {},
                            validate=talent_requests.validate, portable=True, ended=_talent_end),)

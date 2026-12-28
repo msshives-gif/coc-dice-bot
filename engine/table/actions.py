@@ -1,16 +1,13 @@
 """The only transaction boundary for a journal action."""
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
-import sqlite3
 import time
 from collections.abc import Callable
-from contextlib import contextmanager, nullcontext
-from contextvars import ContextVar
-from dataclasses import asdict, dataclass, replace
-from typing import Literal, Protocol
+from contextlib import nullcontext
+from dataclasses import asdict, replace
+from typing import Literal
 
 from engine.rolling.dice import listen, roll_dice
 from engine.storage import campaigns, questions
@@ -23,211 +20,16 @@ from engine.table.authority import (  # who may write: the runner's checks befor
     revisions as _revisions, at_table,
 )
 from engine.table.confirmation import Button, OfferButton
-from engine.table.journal import ChangedOffer, InvalidSource, Journal, JournalError, UnauthorizedRecord, closed, version_of
+from engine.table.journal import ChangedOffer, InvalidSource, Journal, JournalError, UnauthorizedRecord, closed
 from engine.table.receipts import _receipt, _replay, _valid_id, answered, recorded
 from engine.table.records import (
-    About, Answer, Call, Choice, Confirmation, Dice, Expect, Made, Need, Offer, Options, Outcome, Place,
-    Request, Rules, Subject, Throw, Version, Viewer, in_time,
+    About, Answer, Call, Choice, Dice, Made, Offer, Options, Outcome, Place, Request, Subject, Throw, Version, Viewer,
+    in_time,
 )
-
-
-class LostTransaction(JournalError):
-    """SQLite discarded the action, including its write lock."""
-
-
-def _require_lock(conn):
-    if not conn.in_transaction:
-        raise LostTransaction("The journal transaction ended inside the action")
-
-
-class _Cursor(sqlite3.Cursor):
-    # A cached statement can run without another call to the authorizer.
-    def execute(self, *args):
-        _require_lock(self.connection)
-        return super().execute(*args)
-
-    def executemany(self, *args):
-        _require_lock(self.connection)
-        return super().executemany(*args)
-
-
-class _Locked(Shared):
-    def _require_transaction(self):
-        _require_lock(self._conn)
-
-    def cursor(self):
-        return self._conn.cursor(factory=_Cursor)
-
-    def execute(self, sql, *args):
-        _require_lock(self._conn)
-        if sql.lstrip()[:5].upper() == "BEGIN":
-            return super().execute(sql, *args)
-        return self.cursor().execute(sql, *args)
-
-    def executemany(self, *args):
-        return self.cursor().executemany(*args)
-
-
-_running = ContextVar("journal_running", default=False)
-
-
-@contextmanager
-def _guard(conn: sqlite3.Connection):
-    """Keep transaction control with one_tx. Nested writers use SQLITE_SAVEPOINT."""
-    def authorize(operation, *args):
-        if operation == sqlite3.SQLITE_TRANSACTION or not conn.in_transaction:
-            return sqlite3.SQLITE_DENY
-        return sqlite3.SQLITE_OK
-
-    conn.set_authorizer(authorize)
-    active = [_Locked(conn)]
-    token = _running.set(active)
-    try:
-        yield active[0]
-    finally:
-        active.clear()
-        _running.reset(token)
-        conn.set_authorizer(None)
-
-
-@contextmanager
-def _preview(conn, path, request):
-    # Keep this savepoint outside the game's stack of nested writers.
-    conn.execute("SAVEPOINT journal_preview")
-    try:
-        inner = _Locked(conn)
-        inner._preview_request = request
-        with using_connection(path, inner):
-            yield inner
-            if getattr(inner, "_journal_failed", False):
-                raise JournalError("A journal operation failed during preview")
-    finally:
-        _require_lock(conn)
-        try:
-            conn.execute("ROLLBACK TO journal_preview")
-            conn.execute("RELEASE journal_preview")
-        except sqlite3.DatabaseError as exc:
-            raise LostTransaction("The preview savepoint was lost") from exc
-
-
-@dataclass(frozen=True)
-class Context:
-    """Read side of an action, available before granting access to dice."""
-    tx: Shared
-    request: Request
-    now: int
-    rules: Rules
-    sheet: contracts.Values | None
-    scope: contracts.EventScope | None = None
-    touches: tuple[int, ...] = ()
-
-    def confirmation(self, expect: Expect, need: Need, *, until: int | None = None,
-                     offer: Offer | None = None, prompt: int | None = None) -> Confirmation:
-        req = self.request
-        if until is None:
-            until = self.now + 30 * 60
-            if expect.until is not None:
-                until = min(until, expect.until)
-            if offer is not None and offer.until is not None:
-                until = min(until, offer.until)
-        if prompt is None:
-            prompt = int.from_bytes(hashlib.sha256(req.request.encode()).digest()[:4], "big") or 1
-        return Confirmation(req.action, req.actor, req.channel, req.campaign,
-                            self.sheet.revision if self.sheet else None, self.rules.version,
-                            expect, need, until, prompt)
-
-
-class _PreviewDice(JournalError):
-    """The writer went past the point where it previously asked a question."""
-
-
-class Preview(Protocol):
-    def __call__(self, context: Context) -> tuple[Expect, Need] | None:
-        """Read present state under the lock and rebuild all terms, including the displayed values."""
-        ...
-
-
-def preview_input(context: Context, write: Callable[[Call], Outcome], expect: Expect) -> tuple[Expect, Need] | None:
-    """Ask a form writer for its current terms. Discard any provisional edits."""
-    def no_dice(count, sides):
-        raise _PreviewDice("A preview cannot roll")
-
-    req = replace(context.request, expect=expect)
-    if getattr(context.tx, "_preview_request", None) != context.request:
-        raise JournalError("Preview outside its authorized request")
-    context.tx._journal_request = req
-    journal = Journal(context.tx, req, context.now, context.rules.version, scope=context.scope,
-                      touches=context.touches)
-    call = Call(req.request, req.actor, req.channel, req.action, expect, req.campaign,
-                rules=context.rules, now=context.now, confirmed=None, dice=no_dice, journal=journal, tx=context.tx)
-    result = write(call)
-    if result.status == "needs" and result.need is not None:
-        return expect, result.need
-    return None
-
-
-Quote = Callable[[Context], Offer | None]
-VersionLookup = Callable[[Shared, str, int], int | None]
-
-
-def matches(context: Context, expect: Expect, lookup: VersionLookup | None = None) -> bool:
-    """Check every dependency. Unrecognized or missing records fail closed."""
-    if not in_time(context.now, expect.until):
-        return False
-    for ref in expect.versions:
-        if ref.kind == "test":
-            actual = version_of(context.tx, ref.id)
-        elif ref.kind == "contest":
-            row = results.contest(context.tx, ref.id, context.now)
-            actual = row.version if row else None
-        elif ref.kind == "sheet":
-            if ref.id == context.request.action.character and context.sheet is not None:
-                actual = context.sheet.revision
-            else:
-                row = context.tx.execute("SELECT revision FROM characters WHERE character_id=?", (ref.id,)).fetchone()
-                actual = row[0] if row else None
-        elif ref.kind == "rules":
-            actual = context.rules.version
-        elif lookup:
-            actual = lookup(context.tx, ref.kind, ref.id)
-        else:
-            return False
-        if actual is None or actual != ref.version:
-            return False
-    if expect.values:
-        if context.sheet is None:
-            return False
-        sheet = {v.key: v.now for v in context.sheet.items if v.row is None}
-        if not expect.values.items() <= sheet.items():
-            return False
-    return True
-
-
-def _validate_results(tx, tests, contests, now):
-    # Each compared position covers both histories and the contest in one evaluation.
-    written = [About("test", n) for n in tests]
-    written.extend(About("contest", n) for n in contests)
-    checked = set()
-    for about in written:
-        if about in checked:
-            continue
-        state = results.position(tx, about, now)
-        if not state.reads:
-            raise results.InvalidResult(f"Unreadable write to {about}")
-        for test in state.histories:
-            checked.add(About("test", test.id))
-        if state.contest:
-            checked.add(About("contest", state.contest.id))
-
-
-def _include(expect: Expect, shown: Offer | OfferButton) -> Expect:
-    if isinstance(shown, OfferButton):
-        reads, until = (shown.target,), None
-    else:
-        reads, until = shown.reads, shown.until
-    deadlines = (d for d in (expect.until, until) if d is not None)
-    return replace(expect, versions=tuple(dict.fromkeys((*expect.versions, *reads))),
-                   until=min(deadlines, default=None))
+from engine.table.action_lock import _require_lock, _running, _guard, _preview
+from engine.table.action_preview import (
+    Context, _PreviewDice, Preview, preview_input, Quote, VersionLookup, matches, _validate_results, _include,
+)
 
 
 def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button, place: Place) -> Offer:

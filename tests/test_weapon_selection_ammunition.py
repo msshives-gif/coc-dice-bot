@@ -772,14 +772,14 @@ class WeaponListRepairTests(SheetControlsBase):
         self.assertEqual(self.rolls(), 0)
 
     def test_surrounding_text_leaves_room_for_the_list(self):
-        from engine.discord import picker, sheets
+        from engine.discord import picker, pick_listing, sheets
         from engine.table import contracts as c
         rows = tuple(c.Entry(str(n), f"Row {n} " + "a" * 70, "a") for n in range(30))
         warning = ("Something changed. Check the new details. / 内容有变动。请查看新的详情。",)
 
         def page(picks, words, number=0, after=()):
             view = sheets.Controls(self.it())
-            lines, _ = picker.listing(view, picks, picker.Spot(page=number, words=words), "both", title="My items",
+            lines, _ = pick_listing.listing(view, picks, picker.Spot(page=number, words=words), "both", title="My items",
                                       move=self.it, search=self.it, above=warning, after=after)
             text = "\n".join(line for line in lines if line)
             self.assertLessEqual(len(text), 2000)
@@ -884,7 +884,7 @@ class WeaponListRepairTests(SheetControlsBase):
         self.assertFalse(any(o.value.startswith("e:") for b in view.children for o in getattr(b, "options", ())))
 
     def test_section_forms_refuse_an_intervening_editor_write(self):
-        from engine.discord import sheets
+        from engine.discord import sheets, sheet_viewer
         from tests.fakes import set_input
         from cocbot.characters.sheet_edit import SheetRestService
         from cocbot.pulp.service import PulpService
@@ -897,7 +897,7 @@ class WeaponListRepairTests(SheetControlsBase):
         opened = []
         for key, row in (("weapons", gun.id), ("gear", 2), ("possessions", 1), ("talents", 1)):
             with self.subTest(key):
-                place = sheets.Place("story", key, row=row)
+                place = sheet_viewer.Place("story", key, row=row)
                 _, view = sheets._draw(self.it(), self.ada_id, "rows", place=place)
                 i = self.it()
                 edit = self.labelled(view, "Edit")
@@ -917,7 +917,7 @@ class WeaponListRepairTests(SheetControlsBase):
                 self.assertFalse(self.q("SELECT request FROM receipts WHERE request=?", str(submit.id)))
 
     def test_keeper_sections_stay_read_only_after_restart(self):
-        from engine.discord import controls, sheet_open, sheets
+        from engine.discord import controls, sheet_open, sheets, sheet_viewer
         from cocbot.characters.sheet_edit import SheetRestService
         from cocbot.pulp.service import PulpService
         with self.conn() as tx:
@@ -929,7 +929,7 @@ class WeaponListRepairTests(SheetControlsBase):
         for key in ("weapons", "gear", "possessions", "talents"):
             with self.subTest(key):
                 i = self.it(KEEPER)
-                _, view = sheets._draw(i, self.ada_id, "rows", place=sheets.Place("story", key), campaign=self.cid)
+                _, view = sheets._draw(i, self.ada_id, "rows", place=sheet_viewer.Place("story", key), campaign=self.cid)
                 menu = view.children[0]
                 i.data = {"component_type": 3, "values": [menu.options[0].value]}
                 self.arun(sheet_open.restore(i, controls.bare(menu.custom_id)))

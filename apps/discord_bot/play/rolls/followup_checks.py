@@ -5,7 +5,7 @@ from typing import Optional
 
 import discord
 
-from engine.discord import announcer, replies
+from engine.discord import sheet_receipts, replies
 from apps.discord_bot.play.rolls.roll_actions import sent_roll
 
 from cocbot.characters.check_target import CheckTargetError
@@ -141,7 +141,7 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
         kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
         if view is not None:
             kwargs["view"] = view
-        changes = announcer.Receipt()
+        changes = sheet_receipts.Receipt()
         changes.attach(embed)
         await sent_roll(interaction, db_path, roll, view, await replies.sender(interaction)(**kwargs), context=context)
         changes.claim()

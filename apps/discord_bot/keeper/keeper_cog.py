@@ -17,7 +17,7 @@ from apps.discord_bot.keeper.rule_options import (
     FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
 )
-from engine.discord import announcer, replies
+from engine.discord import announcer, sheet_receipts, replies
 from engine.discord.channels import LinkTarget, at_channel
 from engine.discord.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
@@ -290,7 +290,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        if not here or here.id != camp.id or not announcer.Receipt().ids:
+        if not here or here.id != camp.id or not sheet_receipts.Receipt().ids:
             await replies.private(interaction, render("kp_applied", ctx.lang))
         if res.clamped is not None:
             await announcer.post(interaction, render("fx13p_low_hp_clamped", ctx.lang, kept=res.clamped, hp=res.hp_after))
@@ -367,7 +367,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
             text = "\n".join(filter(None, (text, pools)))
         elif not quiet and away:
             await replies.private(interaction, "\n".join(filter(None, (render("kp_applied", ctx.lang), pools))))
-        receipt = announcer.Receipt(interaction)
+        receipt = sheet_receipts.Receipt(interaction)
         if quiet or text:
             await announcer.post(interaction, text, receipt=receipt)
         if pools and not quiet and not away:

@@ -10,7 +10,7 @@ import step_journeys as j
 from step_screens import enter, sample_game
 import tick_screens as loom
 
-from engine.discord import confirm, picker, replies, sheets, step_place, steps, tick_menu
+from engine.discord import confirm, picker, pick_controls, replies, sheets, step_place, steps, tick_menu
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -223,7 +223,7 @@ async def typed(bot, number):
 
     view = sheets.Controls(kit.interaction(bot))
     spot = picker.Spot(words="loom")
-    _, choices = picker.embedded(view, spot, [("a", "Red", ""), ("b", "Blue", "")], "Colours",
+    _, choices = pick_controls.embedded(view, spot, [("a", "Red", ""), ("b", "Blue", "")], "Colours",
                                  moved, row=1, move=moved, pages=2, labels=("Prev", "More"), turns_row=3,
                                  clear_label="Reset", many=Many(2), ticked=("a",))
     assert choices.options[0].default and kit.button(view, "Prev").disabled
@@ -232,7 +232,7 @@ async def typed(bot, number):
     await kit.button(view, "More").callback(kit.interaction(bot))
     await kit.button(view, "Reset").callback(kit.interaction(bot))
     assert moves == [[], spot._replace(page=1), picker.Spot()]
-    page = picker.page_menu(view, [(str(i), str(i), "") for i in range(26)], "Rows", moved, row=0,
+    page = pick_controls.page_menu(view, [(str(i), str(i), "") for i in range(26)], "Rows", moved, row=0,
                             spot=spot, move=moved, labels=("Prev", "More"), position=lambda p, n: f" {p}/{n}")
     assert page.placeholder == "Rows 1/2"
     page._values = [page.options[-1].value]

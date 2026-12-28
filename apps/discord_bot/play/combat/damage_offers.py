@@ -8,7 +8,7 @@ from apps.discord_bot.play.combat.damage_text import damage_text
 from cocbot import damage_offers as rules
 from cocbot.campaigns import questions
 from cocbot.db import question_records
-from engine.discord import announcer, controls, decisions, replies
+from engine.discord import sheet_receipts, controls, decisions, decision_types, replies
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.table import audience
@@ -18,31 +18,31 @@ from engine.text.i18n import Msg, label, render
 
 def _draw(ask, viewer, lang):
     if ask.kind == "damage.post":
-        return decisions.Drawn("", (
-            decisions.Choice("armour", label("cb_btn_armour", lang, limits.BUTTON_LABEL), emoji="🛡️"),
-            decisions.Choice("apply", label("cb_btn_apply", lang, limits.BUTTON_LABEL), "danger", "🩸",
+        return decision_types.Drawn("", (
+            decision_types.Choice("armour", label("cb_btn_armour", lang, limits.BUTTON_LABEL), emoji="🛡️"),
+            decision_types.Choice("apply", label("cb_btn_apply", lang, limits.BUTTON_LABEL), "danger", "🩸",
                              settled_label=label("damage_applied", lang, limits.BUTTON_LABEL)),
         ))
     current = ask.snapshot["data"]["armour"]
-    field = decisions.Field("points", label("cb_armour_field", lang, limits.FORM_LABEL), required=False,
+    field = decision_types.Field("points", label("cb_armour_field", lang, limits.FORM_LABEL), required=False,
                             max_length=2, default="" if current is None else str(current),
                             placeholder=label("cb_armour_ph", lang, limits.FORM_HINT),
                             description=label("hint_damage_armour", lang, limits.FORM_HINT))
     missing = render("b16b_dead_form", lang) + "\n" + render("wl_dead", lang).replace("\n", " / ")
-    form = decisions.Form(label("cb_armour_title", lang, limits.FORM_TITLE), (field,), timeout=None, missing=missing)
-    return decisions.Drawn("", (decisions.Choice("armour", render("con1c_form", lang), form=form),))
+    form = decision_types.Form(label("cb_armour_title", lang, limits.FORM_TITLE), (field,), timeout=None, missing=missing)
+    return decision_types.Drawn("", (decision_types.Choice("armour", render("con1c_form", lang), form=form),))
 
 
 def bind(tx, campaign, channel):
     try:
-        announcer.guard_link(tx, channel, campaign=campaign, require_link=True)
-    except announcer.DestinationChanged:
+        sheet_receipts.guard_link(tx, channel, campaign=campaign, require_link=True)
+    except sheet_receipts.DestinationChanged:
         raise InvalidState(Msg("channel_not_linked")) from None
 
 
 def check(path, campaign, channel):
     with get_conn(path) as tx:
-        announcer.guard_link(tx, channel, campaign=campaign, require_link=True)
+        sheet_receipts.guard_link(tx, channel, campaign=campaign, require_link=True)
 
 
 def _validate(tx, ask, channel):
@@ -59,16 +59,16 @@ def _answer(call):
     ask, tx = call.ask, call.tx
     if ask.kind == "damage.armour":
         n = rules.save_armour(tx, ask.subject, call.typed["points"], call.presser)
-        return decisions.Outcome(_saved(n, call.lang), stored=str(n))
+        return decision_types.Outcome(_saved(n, call.lang), stored=str(n))
     q = questions.get(tx, ask.key)
     if not rules.available(tx, q):
-        return decisions.Outcome("", pending=True)
+        return decision_types.Outcome("", pending=True)
     if call.choice == "armour":
         key = rules.open_armour(tx, q)
-        result = decisions.read_in(tx, key)
+        result = decision_types.read_in(tx, key)
     else:
         result = rules.targets(tx, ask.subject, call.presser)
-    return decisions.Outcome("", result=result, pending=True)
+    return decision_types.Outcome("", result=result, pending=True)
 
 
 def _saved(n, lang):
@@ -112,7 +112,7 @@ async def _complete(it, path, ask, lang, done, host):
         return await replies.committed(it, show(), number=ask.test, path=path, stage="update")
     if done.result is None:
         return await _receipt(it, path, ask, host)
-    if isinstance(done.result, decisions.Ask):
+    if isinstance(done.result, decision_types.Ask):
         return await it.response.send_modal(decisions.form(path, done.result, "armour", lang, parent))
     return await replies.private(it, render("cb_apply_pick", lang), ApplyPickView(parent, done.result, lang))
 
@@ -121,7 +121,7 @@ def recovered(tx, path, q, lang):
     """Private offer list on /rolls. Button presses themselves never use rebuild."""
     if not rules.available(tx, q):
         return None
-    ask = decisions.read_in(tx, q["question_id"])
+    ask = decision_types.read_in(tx, q["question_id"])
     if ask.kind == "damage.armour":
         return decisions.View(path, [ask], lang, timeout=900)
     parent = _parent(tx, path, ask, lang)
@@ -155,9 +155,9 @@ async def old_form(it, path, custom, q):
 
 
 def decision_kinds():
-    old = decisions.Legacy("question:", owns_decision, old_key, _old_choice,
+    old = decision_types.Legacy("question:", owns_decision, old_key, _old_choice,
                            identify=lambda *args: _old_choice(*args, redraw=True))
-    return tuple(decisions.Kind(name, audience.GM, _draw, _still, _answer,
+    return tuple(decision_types.Kind(name, audience.GM, _draw, _still, _answer,
                                 lambda ask, viewer, lang: render("wl_damage_post", lang),
                                 accepts=lambda ask: bool(ask.subject and ask.campaign and ask.audience == "keeper"
                                                          and ask.snapshot),

@@ -313,7 +313,7 @@ class ArchetypePointTests(Base):
         """docs/PULP.md 1.17 (Pulp Cthulhu pp. 20, 25): points on a psychic skill are refused without
         the Psychic Power talent, or off the power it names; a draft that holds them anyway is stopped at Finish. Lore
         without its talent stays a warning (on a Lore specialization)."""
-        from cocbot.characters.service import zero_stops
+        from cocbot.characters.draft_rules import zero_stops
         from cocbot.specializations import ensure
         with self.assertRaises(BatchRejected) as e:
             self.svc.allocate_batch(ALICE, self.hero.id, {"telekinesis": (0, 10)})

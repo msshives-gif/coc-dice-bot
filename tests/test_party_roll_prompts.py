@@ -162,7 +162,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def test_award_is_private_if_the_channel_moves_after_commit(self):
         from unittest.mock import patch
         from cocbot.campaigns.service import CampaignService
-        from engine.discord import announcer
+        from engine.discord import sheet_receipts
         panel = self.readout("Luck")
         panel.award = "3"
         prompt = play.it(KEEPER, TABLE)
@@ -170,7 +170,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         view = prompt.response.calls[0][2]["view"]
         it = play.it(ALICE, TABLE, message=Message())
         it.client, it.message.id = self.bot, 876
-        compose = announcer.Receipt.with_text
+        compose = sheet_receipts.Receipt.with_text
 
         def move(*args, **kw):
             svc = CampaignService(self.reader)
@@ -178,7 +178,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
             svc.link_channel(KEEPER, self.lamp, TABLE, rs.GUILD)
             return compose(*args, **kw)
 
-        with patch.object(announcer.Receipt, "with_text", move):
+        with patch.object(sheet_receipts.Receipt, "with_text", move):
             self.arun(view.roll_button.callback(it))
         self.assertTrue(it.response.calls[0][2]["ephemeral"])
         self.assertIn("53", play.text_of(it.response.calls[0]))

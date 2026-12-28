@@ -90,7 +90,10 @@ if rolling:
                    **{name: "roll_screen_game:" + name for name in names})
 choose(game)
 
-from engine.discord import announcer, channels, interactions, picker, recovery, replies, sheets
+from engine.discord import (
+    announcer, sheet_receipts, channels, interactions, picker, pick_sources, recovery, replies, sheets,
+    sheet_navigation, sheet_questions, sheet_viewer,
+)
 from engine.discord.bot import GameBot
 from engine.discord.controls import bare, stamped
 from engine.storage.generation import BARE_LIMIT
@@ -294,7 +297,7 @@ async def bench_typed(it, character):
     await replies.screen(it, "Typed on the bench.")
 
 
-picker.host(picker.Host("bench", "reels", bench_revision, bench_take, bench_taken, bench_back, bench_typed))
+picker.host(pick_sources.Host("bench", "reels", bench_revision, bench_take, bench_taken, bench_back, bench_typed))
 
 
 def take(call, change):
@@ -424,7 +427,7 @@ def tell(tx, result, viewer, place):
 
 
 def register(bot):
-    sheets.register_change(bot, "tack")
+    sheet_questions.register_change(bot, "tack")
 
     @bot.tree.command(name="tack", description="Tack cloth")
     async def tack(interaction, number: int):
@@ -853,7 +856,7 @@ async def confirmed_section(bot, number):
     """An acknowledged private action, a changed quote and a failed public announcement."""
     async def question():
         it = interaction(bot)
-        place = sheets.Place("seam", "tucks", defer_private=True)
+        place = sheet_viewer.Place("seam", "tucks", defer_private=True)
         await sheets.change(it, c.Change("tack", number, (), ""), screen=place)
         assert it.response.calls[0][0] == "defer"
         return button(answer(it)[1], "Confirm")
@@ -877,7 +880,8 @@ async def confirmed_section(bot, number):
 
     it.channel = SimpleNamespace(id=it.channel_id, send=only_private)
     it.followup.send = only_private
-    with patch.object(announcer, "guard_link", wraps=announcer.guard_link) as guard:
+    # The spy sees sheet_receipts lookups including _announce and campaign_target. announcer.deliver has its own binding.
+    with patch.object(sheet_receipts, "guard_link", wraps=sheet_receipts.guard_link) as guard:
         async with replies.host_lock(it):
             task = asyncio.create_task(yes.callback(it))
             await asyncio.sleep(0)
@@ -1513,7 +1517,7 @@ async def greyed(bot, number):
     assert f"▸ #{tuck} slate · pressed 1" in text and not button(before, "Press").disabled, text
     faults["flat"] = True                         # pressed once is now flat: nothing else about the sheet changed
     it = interaction(bot)
-    await sheets.show(it, number, key="rows", place=sheets.Place("seam", "tucks", row=tuck))
+    await sheets.show(it, number, key="rows", place=sheet_viewer.Place("seam", "tucks", row=tuck))
     text, now = answer(it)
     assert f"▸ #{tuck} slate · pressed 1" in text and button(now, "Press").disabled, text
     assert button(now, "Tack").disabled           # a section's own button, greyed the same way
@@ -1622,10 +1626,10 @@ async def hosted(bot, number):
     text, view = await restored_pick(restart, custom.replace("." + code + ".", "." + str(int(code) + 20000) + "."))
     assert text == "This is no longer available." and view is None, text
     await restart.close()
-    twin = next(key for key in map(str, range(10**6)) if picker.Host(key, "", *[None] * 4).code
+    twin = next(key for key in map(str, range(10**6)) if pick_sources.Host(key, "", *[None] * 4).code
                 == picker.HOSTS["bench"].code)
-    for other in (picker.Host(twin, "reels", bench_revision, bench_take, bench_taken, bench_back),
-                  picker.Host("bench", "reels", bench_revision, bench_take, bench_taken, bench_typed)):
+    for other in (pick_sources.Host(twin, "reels", bench_revision, bench_take, bench_taken, bench_back),
+                  pick_sources.Host("bench", "reels", bench_revision, bench_take, bench_taken, bench_typed)):
         try:
             picker.host(other)      # another code's twin, or another declaration under a key already taken
             raise AssertionError("a host was replaced or shared a code")
@@ -1757,13 +1761,13 @@ async def declared(bot, number):
     picking.resolve_startup()
     first, second = selected(picking)
     with first, second:
-        _, view = picker._draw(interaction(bot), number, spot=picker.Spot(sheets.Place("seam", "tucks")))
+        _, view = picker._draw(interaction(bot), number, spot=picker.Spot(sheet_viewer.Place("seam", "tucks")))
         assert "Type it" not in [getattr(b, "label", None) for b in view.children], view.children
         # a deletion's redraw without the list: the receipt alone, never "Your sheets"
         assert sheets.redraw(interaction(bot), SimpleNamespace(redraw=(), made=None), removed=True) == ("", None)
         assert sheets.redraw(interaction(bot), SimpleNamespace(redraw=("edit:2",), made=None)) == ("", None)
     with selected(game)[0]:
-        _, view = picker._draw(interaction(bot), number, spot=picker.Spot(sheets.Place("seam", "tucks")))
+        _, view = picker._draw(interaction(bot), number, spot=picker.Spot(sheet_viewer.Place("seam", "tucks")))
         assert "Type it" in [getattr(b, "label", None) for b in view.children]
 
 
@@ -1789,13 +1793,13 @@ async def read_only(bot, number):
     assert "Edit" in [b.label for b in sheets._draw(interaction(bot), number, "page", 1)[1].children]
     text, page = sheets._draw(interaction(bot, user=GM), number, "page", 1, campaign=1)
     assert text.startswith(note) and [b.label for b in page.children] == ["Previous", "Tucks"], text
-    text, rows = sheets._draw(interaction(bot, user=GM), number, "rows", place=sheets.Place("seam", "tucks", row=tuck),
+    text, rows = sheets._draw(interaction(bot, user=GM), number, "rows", place=sheet_viewer.Place("seam", "tucks", row=tuck),
                               campaign=1)
     assert text.startswith(note) and [getattr(b, "label", None) for b in rows.children] == [None, "View sheet"]
     for key in ("edit", "form"):
         assert sheets._draw(interaction(bot, user=GM), number, key, campaign=1)[1] is None
     assert sheets._draw(interaction(bot, user=GM), number, "page", 1, campaign=1, public=True)[1] is None
-    for write in (lambda it: sheets.edit(it, number, "tuck", place=sheets.Place("seam", "tucks")),
+    for write in (lambda it: sheets.edit(it, number, "tuck", place=sheet_viewer.Place("seam", "tucks")),
                   lambda it: sheets.change(it, c.Change("press", number, (), "", {"section": "tucks", "row": tuck})),
                   lambda it: sheets.finish(it, number), lambda it: sheets.delete(it, number)):
         it = interaction(bot, user=GM)
@@ -1839,7 +1843,7 @@ async def view_check():
                    (str(USER),))
         tx.execute("INSERT INTO hems(owner, fringe, trim, sewn) VALUES (1, 'baste', 'tuft', 0)")
     _, page = sheets._draw(interaction(bot), 1, "page", 1)
-    _, rows = sheets._draw(interaction(bot), 1, "rows", place=sheets.Place("seam", "tucks"))
+    _, rows = sheets._draw(interaction(bot), 1, "rows", place=sheet_viewer.Place("seam", "tucks"))
     assert [b.label for b in page.children] == ["Previous", "Tucks"], page.children
     assert [b.label for b in rows.children] == ["View sheet"], rows.children
     restart = await boot()          # an arrow's ID names the page it was on, which comes back as it is
@@ -1882,7 +1886,7 @@ def limits():
     # The longest picker ID gives up the entry, then the page and category, and keeps the section and its search.
     controls = sheets.Controls(it)
     controls.add("Reel", sheets.collection)
-    spot = picker.Spot(sheets.Place("seam", "tucks"), "silk", 9999, "reel-11", "lost")
+    spot = picker.Spot(sheet_viewer.Place("seam", "tucks"), "silk", 9999, "reel-11", "lost")
     picker._tag(controls, it, 2**63-1, spot)
     custom = controls.children[0].custom_id
     assert len(custom) == BARE_LIMIT and picker._TAG.fullmatch(custom), custom
@@ -1891,9 +1895,9 @@ def limits():
         controls = sheets.Controls(it)
         controls.add("Hem", sheets.collection)
         rows = key == "rows"
-        place = sheets.Place("seam", next(k for k in map(str, range(10**5))
-                                          if sheets.Place("seam", k).code > 999), 2**40, 2**63-1)
-        sheets._tag(controls, it, key, 2**63-1, 0 if rows else 99999999, place if rows else None)
+        place = sheet_viewer.Place("seam", next(k for k in map(str, range(10**5))
+                                          if sheet_viewer.Place("seam", k).code > 999), 2**40, 2**63-1)
+        sheet_navigation._tag(controls, it, key, 2**63-1, 0 if rows else 99999999, place if rows else None)
         custom = controls.children[0].custom_id
         # The longest section ID gives up its row, then its window, and keeps the section.
         assert len(custom) == BARE_LIMIT and (f"{USER}.{place.code}.0.0:" if rows else f"{USER}.99999999:") in custom

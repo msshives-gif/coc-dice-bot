@@ -11,7 +11,7 @@ from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import restoring_question
 from cocbot.characters import age as age_rules
 from cocbot.characters.characteristics import parse_int
-from cocbot.characters.service import AGE_MAX, AGE_MIN
+from cocbot.characters.draft_rules import AGE_MAX, AGE_MIN
 from cocbot.db import repo_investigators as repo
 from cocbot.occupations.creation_steps import decision_available
 from engine.discord import step_layout

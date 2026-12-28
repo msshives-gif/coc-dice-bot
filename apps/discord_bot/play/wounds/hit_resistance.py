@@ -5,7 +5,7 @@ import discord
 
 from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts.panels import ctx_for
-from engine.discord import announcer, decision_posts, delivery, replies
+from engine.discord import sheet_receipts, decision_posts, delivery, replies
 
 from apps.discord_bot.posts.questions import QuestionView
 
@@ -113,9 +113,9 @@ class HitChoice(QuestionView):
                         async with delivery.edit_lock(self.db_path, interaction.channel_id, post):
                             original = decision_posts.public_message(interaction, interaction.channel_id, post)
                             if not original:
-                                raise announcer.DestinationChanged
+                                raise sheet_receipts.DestinationChanged
                             with get_conn(self.db_path) as tx:
-                                announcer.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
+                                sheet_receipts.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
                             await original.edit(content=caption, view=None)
                     except (discord.HTTPException, OSError):
                         await replies.delivery_problem(interaction, result.damage.roll_id, partial=True, path=self.db_path)
@@ -125,11 +125,11 @@ class HitChoice(QuestionView):
                     caption = getattr(self, "answered_caption", None)
                     if caption:
                         with get_conn(self.db_path) as tx:
-                            announcer.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
+                            sheet_receipts.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
                         await message.edit(content=caption, view=None)
                     else:
                         await message.edit(view=None)
-                except (discord.HTTPException, OSError, announcer.DestinationChanged):
+                except (discord.HTTPException, OSError, sheet_receipts.DestinationChanged):
                     if getattr(self, "answered_caption", None):
                         await replies.delivery_problem(interaction, result.damage.roll_id, partial=True, path=self.db_path)
 

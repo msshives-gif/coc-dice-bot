@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from engine.discord import announcer, replies
+from engine.discord import sheet_receipts, replies
 from apps.discord_bot.play.sanity.table_targets import Target
 from apps.discord_bot.play.sanity.table_views import post_draw, table_view
 
@@ -26,7 +26,7 @@ def casting_button(db_path, roll, lang):
         from apps.discord_bot.play.luck.pulp_views import rng
         try:
             with get_conn(db_path) as conn:
-                announcer.guard_link(conn, interaction.channel_id)
+                sheet_receipts.guard_link(conn, interaction.channel_id)
                 svc = CampaignService(conn)
                 now = RollService(conn)._get(roll.id)
                 here = svc.campaign_for_channel(interaction.channel_id)

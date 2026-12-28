@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import discord
 
-from engine.discord import recovery, sheets
+from engine.discord import recovery, sheets, sheet_viewer
 from engine.discord.controls import bare, stamped
 from engine.storage.connection import get_conn
 from fakes import set_input, source_message
@@ -73,7 +73,7 @@ async def press(bot, page, label):
 async def wounds_page(bot, n, key="page", section=""):
     """Opened by its key: the walk through Next is the screens scenario's."""
     it = kit.message(bot)
-    await sheets.show(it, n, key=key, place=sheets.Place("wounds", section))
+    await sheets.show(it, n, key=key, place=sheet_viewer.Place("wounds", section))
     return whole(it)
 
 

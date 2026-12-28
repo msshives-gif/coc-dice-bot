@@ -6,7 +6,8 @@ import logging
 
 import discord
 
-from engine.discord import announcer, delivery, replies, roll_posts
+from engine.discord import sheet_receipts, delivery, replies
+from engine.discord.roll_address import remember
 from engine.discord.post_views import JoinedView, current_view, hold
 
 from engine.errors import CharacterError
@@ -61,8 +62,8 @@ async def sent_roll(it, path, roll, view, sent, *, context=None, replaces=None):
             return
         if context is None and getattr(view, "display_name", None):
             context = dict(name=view.display_name)
-        roll_posts.remember(path, roll.channel_id, roll.id, message, roll.opposed_of,
-                            context=context, replaces=replaces)
+        remember(path, roll.channel_id, roll.id, message, roll.opposed_of,
+                 context=context, replaces=replaces)
     except Exception:
         log.exception("Could not track roll %s for request %s", roll.id, it.id)
         stage = "lookup" if roll.private or roll.visibility == "concealed" else "address"
@@ -125,7 +126,7 @@ async def redraw_roll(parent, message, interaction, *, check=None) -> None:
             await message.edit(embed=embed, view=view)
             delivery.shown(interaction)
             hold(view, message)
-    except announcer.DestinationChanged:
+    except sheet_receipts.DestinationChanged:
         return
     except Exception:
         log.exception("Could not redraw roll %s after its next step", parent.roll_id)

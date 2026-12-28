@@ -3,8 +3,9 @@ from contextlib import contextmanager
 
 import discord
 
-from engine.discord import announcer, controls, delivery, post_views, replies
-from engine.discord.decisions import TIMEOUT, View, _ID, available, kind_for, legacy, read, read_in
+from engine.discord import announcer, sheet_receipts, controls, delivery, post_views, replies
+from engine.discord.decision_types import TIMEOUT, available, read_in
+from engine.discord.decisions import View, _ID, kind_for, legacy, read
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -15,7 +16,7 @@ async def publish(it, path, ask, lang, channel, link):
     view = View(path, [ask], lang)
     text = kind_for(ask).draw(ask, None, lang).text
     with get_conn(path) as tx:
-        announcer.guard_link(tx, ask.channel, expected=link)
+        sheet_receipts.guard_link(tx, ask.channel, expected=link)
         if read_in(tx, ask.key).status != "open":
             return
     target = channel or getattr(it, "channel", None)
@@ -25,7 +26,7 @@ async def publish(it, path, ask, lang, channel, link):
     elif str(getattr(target, "id", None)) == ask.channel:
         sent = await target.send(text, **options)
     else:
-        raise announcer.DestinationChanged
+        raise sheet_receipts.DestinationChanged
     with get_conn(path) as conn, one_tx(conn) as tx:
         questions.posted(tx, ask.key, str(sent.id), ask.channel, delivery=("public", None))
     post_views.hold(view, sent)
@@ -39,7 +40,7 @@ async def update_post(it, path, key, lang, text, link):
     where = ask.snapshot.get("delivery") or {}
     if (where.get("visibility"), where.get("channel"), where.get("message")) != (
             "public", ask.channel, ask.message):
-        raise announcer.DestinationChanged
+        raise sheet_receipts.DestinationChanged
     message = getattr(it, "message", None)
     if str(getattr(message, "id", None)) != ask.message:
         held = post_views.held(int(ask.message))
@@ -49,7 +50,7 @@ async def update_post(it, path, key, lang, text, link):
             message = channel.get_partial_message(int(ask.message))
     async with delivery.edit_lock(path, ask.channel, ask.message):
         with get_conn(path) as tx:
-            announcer.guard_link(tx, ask.channel, expected=link,
+            sheet_receipts.guard_link(tx, ask.channel, expected=link,
                                  parent=ask.snapshot.get("thread", {}).get(ask.channel))
         await message.edit(content=text, view=View(path, [ask], lang),
                            allowed_mentions=discord.AllowedMentions.none())
@@ -196,7 +197,7 @@ async def grey(it, path, view, *, message=None, expected=None, private=False, re
                         await edit(view=view)
                     else:
                         await message.edit(view=view)
-        except announcer.DestinationChanged:
+        except sheet_receipts.DestinationChanged:
             return
 
 

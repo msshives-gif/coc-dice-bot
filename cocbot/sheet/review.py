@@ -19,7 +19,7 @@ from typing import Callable, List, Mapping, Optional, Tuple
 
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.characters import experience as xp, sheet_values as sr
-from cocbot.characters.service import UNSPENT_NOTE_CODES, zero_stops
+from cocbot.characters.draft_rules import UNSPENT_NOTE_CODES, zero_stops
 from cocbot.export import sheet_import as si
 from cocbot.occupations import creation_steps
 from cocbot.occupations.choices import choice_slots, load_picks

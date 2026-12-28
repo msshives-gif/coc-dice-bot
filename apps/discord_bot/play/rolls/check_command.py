@@ -9,7 +9,7 @@ from typing import List, Optional
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, contests, replies
+from engine.discord import sheet_receipts, contests, replies
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
@@ -79,7 +79,7 @@ async def proceed(db_path, plain_check, interaction, args, *, opposed=False):
     lang = replies.language(db_path, interaction)
     if args.weapon or args.pick or args.shots > 1 or args.bullets:
         with get_conn(db_path) as tx:
-            announcer.guard_link(tx, interaction.channel_id)
+            sheet_receipts.guard_link(tx, interaction.channel_id)
     if args.shots > 1:
         return await several_shots(db_path, interaction, args, lang)
     if args.bullets:
@@ -235,7 +235,7 @@ def register_check(bot) -> app_commands.Command:
                 kwargs["view"] = view
             if roll.private:
                 kwargs["ephemeral"] = True
-            changes = announcer.Receipt()
+            changes = sheet_receipts.Receipt()
             if not roll.private:
                 changes.attach(embed)
                 if args.weapon or args.pick:

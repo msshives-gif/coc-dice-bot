@@ -92,7 +92,7 @@ class Characteristics(Collection):
             core = inv.core_characteristic if inv.is_pulp else None
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
                 changes["core_pending"] = 0       # the core value written by entry (docs/PULP.md 1.3)
-            from cocbot.characters.service import _age_after_numbers  # service inherits Characteristics
+            from cocbot.characters.draft_rules import _age_after_numbers  # service inherits Characteristics
             _age_after_numbers(inv, changes)      # the Age step's record no longer fits the numbers
             changes.update(_clamp_resources_for(inv, changes))
             for k, column in CHAR_COLUMNS.items():
@@ -242,7 +242,7 @@ class Characteristics(Collection):
         if refused and not approval:
             raise ValidationError(Msg("arr_refused"))
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: wanted[k] for k in CHARACTERISTICS}
-        from cocbot.characters.service import _age_after_numbers  # service inherits Characteristics
+        from cocbot.characters.draft_rules import _age_after_numbers  # service inherits Characteristics
         _age_after_numbers(inv, changes)
         changes.update(_clamp_resources_for(inv, changes))
         if approval:

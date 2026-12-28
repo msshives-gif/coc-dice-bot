@@ -16,7 +16,7 @@ from uuid import uuid4
 import discord
 
 from engine.discord.post_views import drop_current
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
 from engine.discord.screen_tags import tag
@@ -159,7 +159,7 @@ class PromptView(QuestionView):
             async with delivery.edit_lock(self.db_path, self._channel, getattr(self.message, "id", None)):
                 try:
                     self.guard_destination()
-                except announcer.DestinationChanged:
+                except sheet_receipts.DestinationChanged:
                     return
                 await drop_current(self, self.message)
 
@@ -232,7 +232,7 @@ class PromptView(QuestionView):
         if not q:
             return False
         with get_conn(self.db_path) as db, one_tx(db) as tx:
-            from engine.discord.decisions import read_in
+            from engine.discord.decision_types import read_in
             from engine.storage import questions
             ask = read_in(tx, q.prompt.ask.key)
             if ask and ask.status == "open":
@@ -438,7 +438,7 @@ class PromptView(QuestionView):
 
     def guard_destination(self):
         with get_conn(self.db_path) as tx:
-            announcer.guard_link(tx, self._channel, campaign=self.ro.campaign_id, require_link=True)
+            sheet_receipts.guard_link(tx, self._channel, campaign=self.ro.campaign_id, require_link=True)
 
     async def _redraw(self, interaction, post, send=None) -> bool:
         target = getattr(post, "message", None) or self.message
@@ -450,7 +450,7 @@ class PromptView(QuestionView):
                 self.guard_destination()
                 await self._parts(post, send)
                 return True
-            except announcer.DestinationChanged:
+            except sheet_receipts.DestinationChanged:
                 req = requests.current.get()
                 if req and req.roll_id:
                     await replies.delivery_problem(interaction, req.roll_id, path=self.db_path)
@@ -613,7 +613,7 @@ class AwardPromptView(PromptView):
         self.rolled[uid] = None                         # a second press while this one runs is refused
         try:
             with self.questions[uid].answering(interaction, "award") as conn:
-                announcer.guard_link(conn, self._channel, campaign=self.ro.campaign_id, require_link=True)
+                sheet_receipts.guard_link(conn, self._channel, campaign=self.ro.campaign_id, require_link=True)
                 got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award,
                             luck=self.ro.luck)
                 store.revise(conn, self.questions[uid].question_id, result=got.event_id or 0, given=asdict(got))

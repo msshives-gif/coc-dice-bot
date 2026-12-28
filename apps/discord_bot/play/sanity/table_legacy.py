@@ -7,7 +7,7 @@ from apps.discord_bot.posts.questions import old_key, owns_decision
 from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
 from cocbot.pulp import data, rules, table_results
 from cocbot.ui.table_text import table_text
-from engine.discord import controls, decisions
+from engine.discord import controls, decision_types
 from engine.text.i18n import render
 
 
@@ -82,4 +82,4 @@ def _opening_form(tx, ask, lang):
         questions.revise(tx, ask.key, lang=lang)
 
 
-LEGACY = decisions.Legacy("question:", owns_decision, old_key, _choice, _language, _opening_form)
+LEGACY = decision_types.Legacy("question:", owns_decision, old_key, _choice, _language, _opening_form)

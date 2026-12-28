@@ -7,7 +7,7 @@ A fix button goes to its screen and that screen keeps the way back to this Revie
 opened straight from here (age, a talent's choice, the package's backstory form, gear) come back to Review when
 saved, and the sheet editor's pages carry "◀️ Review" (ReviewReturn) through their tabs and forms. Fix buttons
 are paged ten at a time and the hand-entered values eleven at a time (engine.discord.step_layout's paging and
-picker.page_menu); a page past the end is the last one. A Fix pressed on an older copy is checked against the
+pick_controls.page_menu); a page past the end is the last one. A Fix pressed on an older copy is checked against the
 current list first (cocbot.sheet.review.find): a problem no longer listed says so and shows Review as it is now.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from engine.storage import builds
-from engine.discord import confirm as confirmation, picker, replies, step_layout
+from engine.discord import confirm as confirmation, picker, pick_controls, replies, step_layout
 from engine.text import limits
 from apps.discord_bot.creation.creation_views import Fixing, StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step, step_context
 from apps.discord_bot.creation import places
@@ -264,9 +264,9 @@ class ReviewStepView(StepView):
             opts = [(f"{action}:{key}", label(f"reconcile_{action}", lang, 100, skill=name, value=value),
                      label(f"reconcile_{action}_desc", lang, 100))
                     for key, name, value in manual for action in ("convert", "discard")]
-            self.mpage = picker.window(opts, mpage, size=len(opts) if len(opts) <= limits.OPTIONS
+            self.mpage = pick_controls.window(opts, mpage, size=len(opts) if len(opts) <= limits.OPTIONS
                                                      else (limits.OPTIONS - 2) // 2 * 2)[1]
-            self.reconcile_select = picker.page_menu(
+            self.reconcile_select = pick_controls.page_menu(
                 self, opts, label("reconcile_ph", lang, 150), self.apply_reconcile, row=1,
                 spot=picker.Spot(page=self.mpage), move=self._manual_page, labels=page_labels(lang),
                 position=lambda p, n: position(lang, p, n), group=2)
@@ -486,8 +486,8 @@ class ReviewStepView(StepView):
             await open_story(interaction, self.ctx, self.investigator_id, where[1],
                              back=ReviewReturn(self.ctx, self.investigator_id, self.pages()))
         elif kind == "weapons":
-            from engine.discord import sheets
-            if not await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
+            from engine.discord import sheets, sheet_viewer
+            if not await sheet_viewer._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
                 return
             from apps.discord_bot.sheet.weapon_list_views import REVIEW, from_review
             from_review(interaction, self.investigator_id, self.pages())     # Back returns to these pages

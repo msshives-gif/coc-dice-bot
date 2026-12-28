@@ -10,7 +10,7 @@ import discord
 from engine.table.test_sets import run_set
 
 from engine.discord.post_views import JoinedView, hold
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.play.rolls.roll_actions import current_card, sent_roll
 from apps.discord_bot.posts.questions import Decision, Question
 from apps.discord_bot.play.post_gate import gate
@@ -346,7 +346,7 @@ class RollActionsView(Question, JoinedView):
                                             if x)
                     if note:
                         content = "\n".join(filter(None, (content, note)))
-                    changes = announcer.Receipt(message=message, fields={"weapon_ammo", "weapon_loaded_one", "tick"})
+                    changes = sheet_receipts.Receipt(message=message, fields={"weapon_ammo", "weapon_loaded_one", "tick"})
                     if not new.private:
                         changes.attach(embed)
                     await edit(content=content, embed=embed, view=view,

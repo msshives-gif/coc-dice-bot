@@ -11,7 +11,7 @@ from threading import Barrier
 import pytest
 
 from engine import launch
-from engine.discord import campaign_requests, decisions
+from engine.discord import campaign_requests, decision_types
 from engine.discord.campaign_screen import Context, Screen
 from engine.errors import InvalidState, NotFound
 from engine.game import Game
@@ -22,7 +22,8 @@ from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience, contracts, lifecycle, records, results
 from engine.table.roster import roster
-from engine.table.actions import preview_input, run
+from engine.table.action_preview import preview_input
+from engine.table.actions import run
 from engine.table.campaigns import Forbidden, Membership, require, require_active, resolve_campaign
 from engine.table.confirmation import Button, OfferButton
 from engine.table.contracts import EventPermit, EventScope, Value, Values
@@ -296,9 +297,9 @@ def test_group_prices_and_form_address(trials):
     assert not address.matches(about, menu)
     assert not address.matches(about, replace(line, opens=replace(line.opens, maximum=100)))
 
-    from engine.discord import roll_posts, rolls
+    from engine.discord import roll_posts, roll_layout, rolls
     crowded = [action_groups.control(line, about, "en", lambda b: b.encode(), rolls.press) for _ in range(6)]
-    roll_posts._rows(crowded, arrows=False)
+    roll_layout._rows(crowded, arrows=False)
     assert all(b.row is None for b in crowded)
     # A journal button must never submit a hosted form without collecting the text.
     number, = actions.start_test(path, replace(player, request="form"),
@@ -550,7 +551,7 @@ def test_restored_review_cannot_approve_a_second_application_for_the_same_charac
         assert card.description == "Review Blue"
         table.deny("M", 4, "B")
         table.join("B", 4, 2)
-        saved = decisions.read_in(db, view.question_id)
+        saved = decision_types.read_in(db, view.question_id)
         review = campaign_requests.restore_request(ctx, saved.campaign, saved.character, saved.key,
                                                    saved.snapshot["data"])
         press = fake_interaction(ctx.owner_id)

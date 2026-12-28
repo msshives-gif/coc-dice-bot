@@ -16,7 +16,7 @@ from tests.test_pulp_discord_play import ALICE, TABLE, LOUNGE, heroes, it
 from tests.fakes import HAVE_DISCORD
 
 if HAVE_DISCORD:
-    from engine.discord import announcer
+    from engine.discord import announcer, sheet_receipts, sheet_viewer
     from engine.discord.bot import GameBot, register_commands
 
 
@@ -135,7 +135,7 @@ def sheet_press(request, route):
         thread = fake_thread(TABLE + 2, TABLE)
         open_list = table.it(channel=thread.id)
         open_list.channel = thread
-        page = sections.sheets._draw(open_list, table.ada_id, "rows", place=sections.sheets.Place("story", "gear"))[1]
+        page = sections.sheets._draw(open_list, table.ada_id, "rows", place=sheet_viewer.Place("story", "gear"))[1]
         table.arun(table.labelled(page, "Add").callback(open_list))
         form = open_list.response.calls[-1][1][0]
         set_input(getattr(form.children[0], "component", form.children[0]), "Map; Rope")
@@ -517,7 +517,7 @@ def test_all_interactions_and_recovery():
         async def elsewhere(interaction):
             await edit(interaction)
             other = SimpleNamespace(channel=SimpleNamespace(id=TABLE))
-            changes = announcer.Receipt(message=other)
+            changes = sheet_receipts.Receipt(message=other)
             assert not changes.text
             changes.claim()
 

@@ -17,7 +17,7 @@ from functools import partial
 from types import SimpleNamespace
 from typing import Awaitable, Callable, Optional
 
-from engine.discord import announcer, attacks, contests, delivery, replies
+from engine.discord import announcer, sheet_receipts, attacks, contests, delivery, replies
 import discord
 
 from cocbot import combat_pick as P
@@ -359,8 +359,8 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
     campaign = campaign_id or roll.campaign_id
     try:
         with get_conn(db_path) as tx:
-            announcer.guard_link(tx, interaction.channel_id, campaign=campaign, require_link=campaign is not None)
-    except announcer.DestinationChanged:
+            sheet_receipts.guard_link(tx, interaction.channel_id, campaign=campaign, require_link=campaign is not None)
+    except sheet_receipts.DestinationChanged:
         return  # The committed roll has its own delivery notice.
     # A personal investigator can roll in a campaign channel without occupying a seat.
     seat = campaign if roll.luck_scope == "campaign" else None
@@ -408,7 +408,7 @@ class AddView(announcer.View):
         entry = WL.get(self.pick.list_id or "")
         try:
             with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # read and write as one
-                announcer.guard_link(tx, interaction.channel_id)
+                sheet_receipts.guard_link(tx, interaction.channel_id)
                 if (requests.current.get().guarded_link != self.link
                         or A.reload_seat(tx, self.player or self.owner, interaction.channel_id,
                                          self.investigator_id) != self.campaign_id
@@ -416,7 +416,7 @@ class AddView(announcer.View):
                     raise InvalidState(Msg("b16c1_not_now", hero=self.hero))
                 if self.hidden:
                     requests.typed(None, quiet=True)
-                    announcer.private_only()
+                    sheet_receipts.private_only()
                 actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
                 inv = repo_investigators.get(tx, self.investigator_id)
                 roll = RollService(tx)._get(self.roll_id) if self.roll_id is not None else None
@@ -473,7 +473,7 @@ class AddView(announcer.View):
             return
         self.stop()
         if self.hidden:
-            text = announcer.Receipt().with_text(text)
+            text = sheet_receipts.Receipt().with_text(text)
         async with delivery.card_edit(interaction, self.db_path, self.channel):
             await replies.edit_private(interaction, text, fallback=True)
         if not self.hidden:

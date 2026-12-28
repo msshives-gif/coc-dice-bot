@@ -3,7 +3,7 @@ import json
 
 import discord
 
-from engine.discord import announcer, replies
+from engine.discord import sheet_receipts, replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns.hits import zero_stamp as stamp, plan
@@ -61,7 +61,7 @@ class ZeroChoice(QuestionView):
         if cid:
             await self.post(it, result, note)
         else:
-            changes = announcer.Receipt()
+            changes = sheet_receipts.Receipt()
             await it.response.send_message(changes.with_text(note) if changes.text else f"**{self.inv.name}** · {note}",
                                            ephemeral=not changes.text, allowed_mentions=discord.AllowedMentions.none(),
                                            view=PersonalUndo(self, getattr(it, "channel_id", None), ruling))
@@ -122,7 +122,7 @@ class PersonalUndo(QuestionView):
         except CharacterError as exc:
             await replies.reply_error(it, exc, choice.db)
             return
-        changes = announcer.Receipt(message=getattr(it, "message", None))
+        changes = sheet_receipts.Receipt(message=getattr(it, "message", None))
         await it.response.edit_message(content=changes.with_text(render("fx18w_undone", choice.lang)), view=None,
                                        allowed_mentions=discord.AllowedMentions.none())
         changes.claim()

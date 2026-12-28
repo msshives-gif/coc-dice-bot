@@ -153,6 +153,7 @@ INTENDED = {
     "cocbot/occupations/catalogue.py": "creation",
     "cocbot/occupations/choices.py": "creation",
     "cocbot/occupations/creation_steps.py": "creation",
+    "cocbot/occupations/point_batches.py": "creation",
     "cocbot/occupations/rules.py": "creation",
     "cocbot/occupations/service.py": "creation",
     "cocbot/occupations/zh_parser.py": "creation",

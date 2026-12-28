@@ -17,6 +17,7 @@ local cocbot.campaigns.roster -> rules.play
 local cocbot.campaigns.roster -> rules.sheet
 local cocbot.campaigns.service -> rules.keeper
 local cocbot.campaigns.standing -> rules.campaigns
+local cocbot.characters.draft_rules -> rules.creation
 local cocbot.characters.experience -> rules.sheet
 local cocbot.characters.service -> rules.campaigns
 local cocbot.characters.service -> rules.creation

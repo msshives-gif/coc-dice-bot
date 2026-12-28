@@ -4,7 +4,7 @@ import re
 import discord
 
 from apps.discord_bot.play.rolls.contest import Response, recover_control
-from engine.discord import announcer, controls, roll_posts
+from engine.discord import announcer, controls, roll_address
 from apps.discord_bot.posts.questions import Receipt
 from cocbot.campaigns.standing import may_roll_damage, opposed_number
 from cocbot.rolls.opposed import can_answer, invitation_refusal, open_numbers
@@ -82,7 +82,7 @@ async def resume(it, raw, view, lang):
         source = getattr(it, "message", None)
         with get_conn(view.db_path) as tx:
             if not getattr(getattr(source, "flags", None), "ephemeral", False):
-                source = roll_posts.original(it, tx, view.roll_id)
+                source = roll_address.original(it, tx, view.roll_id)
             else:
                 source = None
         form = Response(view, lang, source).form(int(match[1]))

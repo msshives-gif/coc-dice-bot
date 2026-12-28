@@ -10,7 +10,9 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, replies, roll_posts, rolls, sheet_command, sheets, tasks
+from engine.discord import (
+    announcer, sheet_receipts, replies, roll_posts, roll_address, rolls, sheet_command, sheets, tasks,
+)
 from engine.discord.channels import at_channel
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.one_tx import one_tx
@@ -222,8 +224,8 @@ async def publish(it, key, cid, *, again=False, correction=False):
     def check():
         with get_conn(path) as tx:
             if results.reveal_refusal(tx, *args, again=True):
-                raise announcer.DestinationChanged
-            announcer.guard_link(tx, channel, campaign=cid, require_link=True)
+                raise sheet_receipts.DestinationChanged
+            sheet_receipts.guard_link(tx, channel, campaign=cid, require_link=True)
 
     try:
         async with posts._lock(f"loyalty-{key}"):
@@ -234,14 +236,14 @@ async def publish(it, key, cid, *, again=False, correction=False):
                 control = override(tx, test)
             data = posts.draw(key, public=True)
             if not data:
-                raise announcer.DestinationChanged
+                raise sheet_receipts.DestinationChanged
             if control:
                 view = announcer.View(timeout=900)
                 view.add_item(control)
                 data["view"] = view
             if row and row[0]:
                 try:
-                    await roll_posts.public_message(it, channel, row[0]).edit(**data)
+                    await roll_address.public_message(it, channel, row[0]).edit(**data)
                     if not it.response.is_done():
                         return await replies.private(it, render("contract_refreshed", roll=key))
                     return
@@ -250,11 +252,11 @@ async def publish(it, key, cid, *, again=False, correction=False):
             if correction:
                 data["content"] = render("contract_supersedes", roll=key)
             sent = await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
-            if not (address := roll_posts.public_address(channel, sent)):
+            if not (address := roll_address.public_address(channel, sent)):
                 raise LookupError
             with get_conn(path) as conn, one_tx(conn) as tx:
                 service.remember_publication(tx, test, address[1])
-    except (discord.HTTPException, OSError, LookupError, announcer.DestinationChanged):
+    except (discord.HTTPException, OSError, LookupError, sheet_receipts.DestinationChanged):
         await replies.private(it, render("contract_retry", roll=key))
 
 

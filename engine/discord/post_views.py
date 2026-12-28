@@ -1,4 +1,4 @@
-"""Post campaign announcements, combine views and remove expired buttons."""
+"""Post campaign sheet_receipts, combine views and remove expired buttons."""
 from __future__ import annotations
 
 import asyncio
@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 
 import discord
 
-from engine.discord import announcer, campaign_screen, delivery, replies
+from engine.discord import announcer, sheet_receipts, campaign_screen, delivery, replies
 from engine.text import limits
 from engine.storage import builds
 from engine.storage.channel_links import linked_channel
@@ -30,7 +30,7 @@ async def _destination(interaction, targets, screen):
     channel = await destination(interaction, targets)
     if channel is None and screen and screen.standalone_posts:
         # A followup would refer to the private acknowledgement other players cannot see.
-        channel = announcer._announcement_channel(interaction, str(interaction.channel_id))
+        channel = sheet_receipts._announcement_channel(interaction, str(interaction.channel_id))
     return channel
 
 
@@ -58,9 +58,9 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
             if standalone and str(channel.id) == str(here):
                 def check():
                     with get_conn(db_path) as conn:
-                        announcer.guard_link(conn, here, campaign=campaign_id, require_link=True)
+                        sheet_receipts.guard_link(conn, here, campaign=campaign_id, require_link=True)
 
-                send = announcer.campaign_sender(interaction, send, check)
+                send = sheet_receipts.campaign_sender(interaction, send, check)
             await replies.send_parts(send, send, text, view, **options)
             delivery.shown(interaction)   # the public line is what the press shows
         return True
@@ -105,7 +105,7 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
 
         post = channel.send if channel is not None else None
         if post and screen and screen.standalone_posts and target == str(interaction.channel_id):
-            post = announcer.campaign_sender(interaction, post, check)
+            post = sheet_receipts.campaign_sender(interaction, post, check)
 
         async def send(*args, **options):
             nonlocal sent

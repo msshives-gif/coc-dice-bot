@@ -64,12 +64,12 @@ class BilingualForms(KeeperAdjustBase):
             yield editor.modal(ctx, inv, page)
         yield editor.modal(ctx, inv, "look")
         yield editor.modal(ctx, inv, "money")
-        from engine.discord import sheets
+        from engine.discord import sheets, sheet_viewer
         from engine.table import contracts
         viewer = contracts.Viewer(str(ALICE), inv.id, "both")
         for form in contracts.sheet_forms():
             yield sheets.SheetForm(self.reader, play.it(ALICE, TABLE), viewer, form, 0, "both",
-                                   place=sheets.Place("story", form.key))
+                                   place=sheet_viewer.Place("story", form.key))
         yield picker.SearchForm(play.it(ALICE, TABLE), picker.Spot(), "both", None)   # both weapon lists' search
 
         entry = CampaignService(self.reader).entry(KEEPER, self.cid, self.ada_id)
@@ -86,7 +86,7 @@ class BilingualForms(KeeperAdjustBase):
         parent = SimpleNamespace(ctx=ctx, db_path=self.db, lang="both", roll_id=roll, uses=False, sheet=None, prompt=None,
                                  name=inv.name, contest=None, allowance=10, allow_declare=True, _damage=lambda: None)
         yield ammo_views.SizeModal(parent)
-        from engine.discord import decisions
+        from engine.discord import decisions, decision_types
         ask = SimpleNamespace(kind="damage.armour", key=1, subject=1, campaign=1, audience="keeper",
                               snapshot={"data": {"armour": 1}})
         yield decisions.form(self.db, ask, "armour", "both")
@@ -104,8 +104,8 @@ class BilingualForms(KeeperAdjustBase):
         yield sanity_loss_views.SanityLossModal(self.db, roll, inv.name, "both")
         shock = SimpleNamespace(roll_id=roll, event_id=1, loss=10)
         yield sanity_reduce_views.ResilientModal(parent, shock, "both", None)
-        from engine.discord import decisions
-        choice = decisions.Choice("condition", "Add", form=table_views.pick_form("phobia", 80, "both"))
+        from engine.discord import decisions, decision_types
+        choice = decision_types.Choice("condition", "Add", form=table_views.pick_form("phobia", 80, "both"))
         yield decisions._Form(self.db, SimpleNamespace(key=1), choice, None)
 
     def test_bilingual_payload_limits(self):

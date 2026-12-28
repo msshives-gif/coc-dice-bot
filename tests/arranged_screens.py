@@ -6,7 +6,7 @@ import re
 
 import discord
 
-from engine.discord import announcer, picker, pick_controls, replies
+from engine.discord import announcer, picker, pick_layout, pick_listing, pick_controls, replies
 from engine.table import contracts
 from engine.table.ticks import Many
 
@@ -25,10 +25,10 @@ class Book(announcer.View):
         picks = contracts.Picks(tuple(contracts.Entry(key, name, "woven") for key, name, _ in shown),
                                 tuple((key, f"Letter {key}") for key in LETTERS))
         self.add_item(discord.ui.Button(label="Favourites", row=2))         # the game's own, before Find
-        layout = picker.Layout(ROWS, "By letter…", False, ("◀ Letters", "Letters ▶"), ("◀", "▶"),
+        layout = pick_layout.Layout(ROWS, "By letter…", False, ("◀ Letters", "Letters ▶"), ("◀", "▶"),
                                lambda at, count: "Patterns" + (f" (page {at}/{count})" if count > 1 else ""),
                                ("Find", "🔎"), filtered=True, clear=False)
-        self.lines, self.spot = picker.listing(
+        self.lines, self.spot = pick_listing.listing(
             self, picks, picker.Spot(category=letter, words=words, page=page), "en", title="Patterns",
             move=self.moved, search=self.find, pick=self.picked, layout=layout, space=space, drawn=self.drawn)
         self.add_item(discord.ui.Button(label="Done", row=2))               # the game's own, after Find
@@ -97,7 +97,7 @@ async def nothing(it, there=None):
 def drawn_text(picks, space, **kwargs):
     view = announcer.View(timeout=900)
     controls = {}
-    lines, _ = picker.listing(view, picks, kwargs.pop("spot", picker.Spot()), "en", title="List", move=nothing,
+    lines, _ = pick_listing.listing(view, picks, kwargs.pop("spot", picker.Spot()), "en", title="List", move=nothing,
                               search=None, space=space, drawn=controls, **kwargs)
     return "\n".join(filter(None, lines)), controls
 
@@ -107,7 +107,7 @@ async def edges():
     long = contracts.Picks(tuple(contracts.Entry(f"k{n}", f"{n:02d} " + "w" * 95, "d" * (81 if n == 0 else 59))
                                  for n in range(25)))
     text, controls = drawn_text(long, 4096, spot=picker.Spot(room=5100), notes=("Info",), after=("End",),
-                                layout=picker.Layout(position=lambda at, count: "List"))
+                                layout=pick_layout.Layout(position=lambda at, count: "List"))
     assert len(text) <= 4096 and "\n…\n" in text and len(controls["entry"].options) == 25, len(text)
     one = contracts.Picks((contracts.Entry("k0", "x" * 60),), note="A note that fits when it can")
     full = len(drawn_text(one, None)[0])
@@ -133,7 +133,7 @@ async def edges():
     assert {"entry", "previous", "next"} <= set(controls)
     controls = {"stale": None}
     view = announcer.View(timeout=900)
-    picker.listing(view, contracts.Picks(()), picker.Spot(), "en", title="List", move=nothing, search=None,
+    pick_listing.listing(view, contracts.Picks(()), picker.Spot(), "en", title="List", move=nothing, search=None,
                    drawn=controls)
     assert controls == {}, controls
     view = announcer.View(timeout=900)

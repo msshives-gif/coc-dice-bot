@@ -17,7 +17,7 @@ from apps.discord_bot.play.sanity.sanity_news import (
     _fallback, _int_prompt, mythos_text, news_lines, onset_event,
 )
 from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -284,7 +284,7 @@ class SanityButtons:
                         await message.edit(view=shown_view(self.host), **changes)
                 else:
                     await message.edit(view=shown_view(self.host), **changes)
-            except announcer.DestinationChanged:
+            except sheet_receipts.DestinationChanged:
                 return
             except discord.HTTPException:
                 log.warning("Could not disable a Sanity next-step button")
@@ -354,7 +354,7 @@ class SanityButtons:
             return
         try:
             with get_conn(self.db_path) as conn:
-                announcer.guard_link(conn, interaction.channel_id)
+                sheet_receipts.guard_link(conn, interaction.channel_id)
                 inv = CampaignService(conn).entry(
                     interaction.user.id, self.campaign_id, self.investigator_id).investigator
             target = Target(inv, self.campaign_id, self.talent_event)
@@ -373,7 +373,7 @@ class SanityButtons:
                     async with delivery.edit_lock(self.db_path, interaction.channel_id, getattr(message, "id", None)):
                         check()
                         await message.edit(**controls)
-            except (discord.HTTPException, announcer.DestinationChanged):
+            except (discord.HTTPException, sheet_receipts.DestinationChanged):
                 log.warning("Could not disable the original insane talent button")
         await self._spent(interaction, b, check=check)
 
@@ -388,7 +388,7 @@ class SanityButtons:
             from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
             try:
                 with self.bout_buttons[0].question.answering(interaction, key) as conn:
-                    announcer.guard_link(conn, interaction.channel_id)
+                    sheet_receipts.guard_link(conn, interaction.channel_id)
                     svc = CampaignService(conn)
                     inv = svc.entry(interaction.user.id, self.campaign_id, self.investigator_id).investigator
                     target = Target(inv, self.campaign_id, self.insanity_event,

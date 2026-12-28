@@ -12,7 +12,8 @@ from cocbot.export.sheet_import import finish_warnings, kept_at_finish, kind_lab
 from cocbot.pulp import data
 from cocbot.characters.collection import archive_reason, playing_campaign, refuse_if_playing, restore_reason
 from cocbot.characters.models import STATUS_DRAFT
-from cocbot.characters.service import InvestigatorService, starting_sanity
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.draft_rules import starting_sanity
 from cocbot.mechanics import arrangement, generation
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.sheet.characteristic_warning import notices

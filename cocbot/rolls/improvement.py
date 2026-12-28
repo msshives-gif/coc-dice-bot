@@ -19,7 +19,7 @@ from cocbot import event_kinds as ek, specializations as specs
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 from cocbot.characters.models import STATUS_READY, Investigator
-from cocbot.characters.service import SKILL_MAX
+from cocbot.characters.draft_rules import SKILL_MAX
 from cocbot.characters.collection import playing_campaign, touch
 from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo

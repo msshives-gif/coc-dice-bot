@@ -7,7 +7,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 from cocbot.characters import creation_log
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import SKILL_MAX
+from cocbot.characters.draft_rules import SKILL_MAX
 from cocbot.characters.characteristics import parse_int
 from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
@@ -19,8 +19,10 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp import quick_skills as QS
 from cocbot import specializations as specs
 from cocbot.occupations.rules import (
-    CTHULHU_MYTHOS, MODE_ADD, MODE_SET, ArchetypeBatchResult, BatchResult, evaluate_archetype_batch,
-    evaluate_batch, allocation_error, alternative_stats, interest_budget, occupation_budget, occupation_skills,
+    CTHULHU_MYTHOS, allocation_error, alternative_stats, interest_budget, occupation_budget, occupation_skills,
+)
+from cocbot.occupations.point_batches import (
+    MODE_ADD, MODE_SET, ArchetypeBatchResult, BatchResult, evaluate_archetype_batch, evaluate_batch,
 )
 from cocbot.occupations.choices import (
     ChoicesChanged, OccupationChoices, _extra_points, archetype_skill_keys, gate_refusal,

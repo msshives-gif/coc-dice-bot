@@ -9,7 +9,7 @@ from engine.text.i18n import Msg, label, localize, localized_names, render
 from cocbot.occupations.catalogue import occupation_name
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations import catalogue
-from cocbot.occupations.rules import MODE_ADD, MODE_SET
+from cocbot.occupations.point_batches import MODE_ADD, MODE_SET
 from cocbot.occupations.allocation import BatchRejected
 from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import load_points

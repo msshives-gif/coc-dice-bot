@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import discord
 
-from engine.discord import announcer, contests, delivery, replies, roll_posts
-from engine.discord.decisions import Field, Form
+from engine.discord import announcer, sheet_receipts, contests, delivery, replies, roll_address
+from engine.discord.decision_types import Field, Form
 from engine.discord.post_views import hold
 from engine.table import results
 from engine.text import limits
@@ -36,7 +36,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
     channel_id = getattr(interaction, "channel_id", None)
     try:
         with get_conn(db_path) as conn:
-            announcer.guard_link(conn, channel_id)
+            sheet_receipts.guard_link(conn, channel_id)
             roll = open_check(conn, interaction.user.id, interaction.guild_id, channel_id, args, lang)
     except KeeperPicks as k:
         await ask_appearance(db_path, interaction, args, lang, k)
@@ -180,7 +180,7 @@ class Response:
         channel_id = getattr(interaction, "channel_id", None)
         try:
             with get_conn(p.db_path) as conn:
-                announcer.guard_link(conn, channel_id)
+                sheet_receipts.guard_link(conn, channel_id)
                 out = answer_check(conn, p.roll_id, interaction.user.id, interaction.guild_id, channel_id, args, lang)
         except KeeperPicks as k:
             await ask_appearance(p.db_path, interaction, args, lang, k, modal=self)
@@ -215,7 +215,7 @@ class Response:
             target = self.roll_message
             if target is None or getattr(getattr(target, "flags", None), "ephemeral", False):
                 with get_conn(p.db_path) as conn:
-                    target = roll_posts.original(interaction, conn, out.first.id)
+                    target = roll_address.original(interaction, conn, out.first.id)
             if target is None:
                 return
             async with delivery.edit_lock(p.db_path, out.first.channel_id, getattr(target, "id", None)):

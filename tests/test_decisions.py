@@ -10,7 +10,7 @@ from unittest import mock
 import discord
 from discord.components import ActionRow
 
-from engine.discord import decisions, waiting
+from engine.discord import decisions, decision_types, waiting
 from engine.table.console_text import Waiting
 from engine.discord.controls import bare
 from engine.errors import InvalidState
@@ -24,10 +24,10 @@ ASKER, OTHER, CHANNEL = 501, 502, 601
 
 
 def _draw(ask, viewer, lang):
-    why = decisions.Form("Why", (decisions.Field("reason", "Reason"),))
-    return decisions.Drawn(ask.snapshot["text"], (decisions.Choice("yes", "Yes", "success"),
-                                                  decisions.Choice("why", "Why", form=why),
-                                                  decisions.Choice("no", "No", withdraws=True)))
+    why = decision_types.Form("Why", (decision_types.Field("reason", "Reason"),))
+    return decision_types.Drawn(ask.snapshot["text"], (decision_types.Choice("yes", "Yes", "success"),
+                                                  decision_types.Choice("why", "Why", form=why),
+                                                  decision_types.Choice("no", "No", withdraws=True)))
 
 
 def _still(tx, ask, presser):
@@ -37,10 +37,10 @@ def _still(tx, ask, presser):
 
 
 def _answer(call):
-    return decisions.Outcome(f"{call.choice}:{call.typed.get('reason', '')}")
+    return decision_types.Outcome(f"{call.choice}:{call.typed.get('reason', '')}")
 
 
-VOTE = decisions.Kind(name="test.vote", audience="actor", draw=_draw, still=_still, answer=_answer,
+VOTE = decision_types.Kind(name="test.vote", audience="actor", draw=_draw, still=_still, answer=_answer,
                       waiting_label=lambda ask, viewer, lang: f"vote {viewer}")
 
 

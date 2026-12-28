@@ -9,7 +9,10 @@ from weakref import WeakValueDictionary
 
 import discord
 
-from engine.discord import action_groups, announcer, controls, decisions, delivery, replies, roll_posts, rolls
+from engine.discord import (
+    action_groups, announcer, sheet_receipts, controls, decisions, delivery, replies, roll_posts, roll_address,
+    roll_layout, roll_access,
+)
 from engine.discord.post_views import JoinedView, current_view, hold
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -101,7 +104,7 @@ class Invitation(JoinedView):
             match = state.contest
             self.channel = match.channel
             self.starter = match.starter
-            if not roll_posts.invitation(match, roll_posts.PUBLIC, True, True, tx):
+            if not roll_layout.invitation(match, roll_posts.PUBLIC, True, True, tx):
                 return
             offers = results.offers_for(tx, state.about, roll_posts.PUBLIC, "channel", state.now, match.channel)
         for offer in action_groups.primary(offers):
@@ -129,7 +132,7 @@ class Invitation(JoinedView):
             return
         if state.contest.state == "answered":
             return await self.closed(it, state.comparison, lang)
-        if await rolls.answerer(it, shown, path=self.db_path) is False:
+        if await roll_access.answerer(it, shown, path=self.db_path) is False:
             return
         if state.contest.state != "open":
             return await self.closed(it, state.comparison, lang)
@@ -195,7 +198,7 @@ def ruling(path, timeout, choices, question, judge, publish, *, number, lang, ad
 
 def check_destination(path, channel):
     with get_conn(path) as tx:
-        announcer.guard_link(tx, channel)
+        sheet_receipts.guard_link(tx, channel)
 
 
 async def parts(interaction, send, text, view, *, path):
@@ -216,7 +219,7 @@ async def parts(interaction, send, text, view, *, path):
         check_destination(path, interaction.channel_id)
         return await changes.followup(interaction, content=part, **kw)
 
-    changes = announcer.Receipt()
+    changes = sheet_receipts.Receipt()
     text = changes.with_text(text)
     chunks = split_message(text)
     if view is not None:
@@ -252,7 +255,7 @@ class Previous:
             message = None
         if address and str(getattr(message, "id", None)) != address:
             try:
-                message = roll_posts.public_message(it, channel, address)
+                message = roll_address.public_message(it, channel, address)
             except LookupError:
                 message = None
         return cls(view, message, address)

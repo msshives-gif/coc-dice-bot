@@ -34,7 +34,7 @@ from engine.table.confirmation import Button
 from engine.text.i18n import render
 
 log = logger(__name__)
-TIMEOUT = 30 * 60  # a question's own deadline (engine/table/actions.py::Context.confirmation)
+TIMEOUT = 30 * 60  # a question's own deadline (engine/table/action_preview.py::Context.confirmation)
 
 
 class Asker(NamedTuple):

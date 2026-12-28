@@ -8,7 +8,10 @@ from apps.im_bot import corruption, extended, standing
 from apps.im_bot.campaigns import show_request
 from apps.im_bot.combatants import _access, _managed, combatant_commands, manage_magazine, show_magazine
 from engine.errors import CharacterError
-from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheet_command as entry, sheets
+from engine.discord import (
+    announcer, attacks, interactions, picker, replies, rolls, roll_options, sheet_command as entry, sheets,
+    sheet_questions, sheet_viewer,
+)
 from engine.discord.channels import at_channel
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.channel_links import linked_channel
@@ -81,7 +84,7 @@ async def _subjects(it, current: str):
                 viewer = Viewer(str(it.user.id), sheet)
                 return [app_commands.Choice(name=item.label[:100], value=item.key)
                         for item in matching(tx, current.casefold(), viewer, "private", sheet, "check")]
-    return await rolls.suggestions(it, current, sheet)
+    return await roll_options.suggestions(it, current, sheet)
 
 
 @at_channel(0)
@@ -320,7 +323,7 @@ async def _targets(it, current: str):
 
 def fate_commands(bot, db_path):
     """Create the cog after bootstrap so its choices use this installation's data."""
-    sheets.register_change(bot, "session")
+    sheet_questions.register_change(bot, "session")
     data = content()
 
     async def change(it, sheet, kind, **values):
@@ -513,7 +516,7 @@ async def _xp_target(it, sheet):
 
 
 def xp_commands(bot, db_path):
-    place = sheets.Place(xp_sheet.PAGE, xp_sheet.SECTION, defer_private=True)
+    place = sheet_viewer.Place(xp_sheet.PAGE, xp_sheet.SECTION, defer_private=True)
 
     class Experience(GroupCog, group_name="xp", group_description="Record and spend experience on your sheet."):
         @announcer.command(name="award", description="Record the XP the GM awarded you.", defer_private=True)

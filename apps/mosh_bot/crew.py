@@ -7,7 +7,10 @@ import re
 
 import discord
 
-from engine.discord import announcer, campaign_requests, decisions, recovery, replies, roll_posts, rolls, sheets
+from engine.discord import (
+    announcer, campaign_requests, decisions, decision_types, recovery, replies, roll_posts, roll_address, rolls,
+    sheets,
+)
 from engine.errors import InvalidState
 from engine.storage import questions
 from engine.storage.one_tx import one_tx
@@ -25,18 +28,18 @@ def draw(ask, viewer, lang):
     label = ask.snapshot["label"]
     form = None
     if ask.snapshot["subject"] != "panic":
-        form = decisions.Form(render("crew_form", label=label), (
-            decisions.Field("skill", render("crew_skill"), required=False, max_length=40,
+        form = decision_types.Form(render("crew_form", label=label), (
+            decision_types.Field("skill", render("crew_skill"), required=False, max_length=40,
                             placeholder=render("crew_skill_hint")),
-            decisions.Field("bonus", render("crew_bonus"), required=False, max_length=3),
-            decisions.Field("reason", render("crew_reason"), required=False, max_length=60),
+            decision_types.Field("bonus", render("crew_bonus"), required=False, max_length=3),
+            decision_types.Field("reason", render("crew_reason"), required=False, max_length=60),
         ))
-    choices = [decisions.Choice("check", render("crew_required", label=label), "danger", form=form),
-               decisions.Choice("plus", label + " [+]", form=form),
-               decisions.Choice("minus", label + " [−]", form=form)]
+    choices = [decision_types.Choice("check", render("crew_required", label=label), "danger", form=form),
+               decision_types.Choice("plus", label + " [+]", form=form),
+               decision_types.Choice("minus", label + " [−]", form=form)]
     if ask.snapshot["subject"] == "panic" and ask.snapshot.get("class_use"):
-        choices.extend(decisions.Choice(key, render("crew_" + key)) for key in ("class", "class_minus"))
-    return decisions.Drawn(render("crew_prompt", label=label, sheet=ask.character), tuple(choices))
+        choices.extend(decision_types.Choice(key, render("crew_" + key)) for key in ("class", "class_minus"))
+    return decision_types.Drawn(render("crew_prompt", label=label, sheet=ask.character), tuple(choices))
 
 
 def validate(tx, ask, channel):
@@ -51,7 +54,7 @@ def answer(call):
         if not bonus.isascii() or not bonus.isdecimal() or not int(bonus):
             raise InvalidState(Msg("roll_need_reason"))
         fields["bonus"] = int(bonus)
-    return decisions.Outcome("", pending=True, result=(call.choice, fields))
+    return decision_types.Outcome("", pending=True, result=(call.choice, fields))
 
 
 async def complete(it, path, ask, lang, outcome, host):
@@ -62,7 +65,7 @@ async def complete(it, path, ask, lang, outcome, host):
 
 
 def kinds():
-    return (decisions.Kind("crew_check", audience.ACTOR, draw, lambda *_: None, answer,
+    return (decision_types.Kind("crew_check", audience.ACTOR, draw, lambda *_: None, answer,
                            lambda ask, viewer, lang: ask.snapshot["label"], complete=complete, validate=validate,
                            about=lambda ask: audience.About(ask.channel, ask.campaign, ask.user, in_play=True,
                                                             name=ask.name)),)
@@ -96,7 +99,7 @@ async def refresh_post(it, channel, message, *, roll=None):
     """Best-effort cleanup after the receipt. A missing old post is not a delivery failure."""
     try:
         if str(it.channel_id) == channel:
-            target = roll_posts.public_message(it, channel, message)
+            target = roll_address.public_message(it, channel, message)
         else:
             target = it.client.get_partial_messageable(int(channel)).get_partial_message(int(message))
         if roll is None:
@@ -143,7 +146,7 @@ def called(it, outcome):
             row = tx.execute("SELECT question_id FROM question_records WHERE kind='crew_check' AND event_id=?",
                              (event,)).fetchone()
             if row:
-                return remember(question_view(path, tx, decisions.read_in(tx, row[0])), path, event, row[0])
+                return remember(question_view(path, tx, decision_types.read_in(tx, row[0])), path, event, row[0])
             hit = tx.execute("SELECT character_id FROM events WHERE event_id=? AND kind IN ('damage','fight')",
                              (event,)).fetchone()
             if hit:
@@ -188,7 +191,7 @@ async def reopen_call(it):
         seat = link and campaigns.Roster(tx)._active_participant_of_user(link[0], it.user.id)
         if seat:
             for key, in campaigns.pending(tx, link[0], seat.character_id):
-                ask = decisions.read_in(tx, key)
+                ask = decision_types.read_in(tx, key)
                 if ask.channel == str(it.channel_id):
                     view = question_view(path, tx, ask)
                     text = draw(ask, it.user.id, "en").text

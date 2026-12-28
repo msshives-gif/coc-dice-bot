@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import discord
 
-from engine.discord import picker, recovery, replies
+from engine.discord import picker, pick_sources, recovery, replies
 from engine.discord.controls import stamped
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -50,7 +50,7 @@ async def back(it, character):
     await replies.screen(it, "The loom.")
 
 
-picker.host(picker.Host("loom", "skeins", revision, take, taken, back, many=True))
+picker.host(pick_sources.Host("loom", "skeins", revision, take, taken, back, many=True))
 
 
 def loom(user):

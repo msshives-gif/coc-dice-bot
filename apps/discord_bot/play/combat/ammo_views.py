@@ -11,7 +11,7 @@ from functools import partial
 from typing import NamedTuple, Optional
 
 from engine.storage import builds
-from engine.discord import announcer, attacks, delivery, replies, sheets
+from engine.discord import announcer, sheet_receipts, attacks, delivery, replies, sheets, sheet_navigation, sheet_viewer
 import discord
 
 from engine.errors import CharacterError, InvalidState, StaleScreen
@@ -59,7 +59,7 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
 
 
 class SheetReload(NamedTuple):
-    place: sheets.Place
+    place: sheet_viewer.Place
     revision: int
     channel: int
 
@@ -103,7 +103,7 @@ class ReloadView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if self.sheet:
-            return await sheets._allowed(interaction, int(self.owner), self.sheet.channel)
+            return await sheet_viewer._allowed(interaction, int(self.owner), self.sheet.channel)
         return await replies.admit(interaction, audience.ACTOR,
                                    audience.About(actor=self.owner, channel=self.prompt.ask.channel, private=True),
                                    self.db_path, channel=True)
@@ -182,10 +182,10 @@ class ReloadView(announcer.View):
             if count is not None and identity != self.offered:
                 raise InvalidState(Msg("fx17b3_changed"))
             if self.prompt:
-                announcer.guard_link(tx, it.channel_id)
+                sheet_receipts.guard_link(tx, it.channel_id)
                 if self.prompt.data.get("hidden"):
                     requests.typed(None, quiet=True)
-                    announcer.private_only()
+                    sheet_receipts.private_only()
             loaded = svc.reload_weapon(actor, self.investigator_id, live.id, capacity, expect_rev=rev, add=count or None)
             text = render("con1d_penalty" if count == 1 else "kp_applied", self.lang)
             if self.prompt:
@@ -278,7 +278,7 @@ class ReloadView(announcer.View):
         if view and self.sheet:
             if view is not self:
                 self.stop()
-            sheets._tag(view, interaction, "sec", self.investigator_id, 0, self.sheet.place)
+            sheet_navigation._tag(view, interaction, "sec", self.investigator_id, 0, self.sheet.place)
         if view is None:
             self.stop()
             if self.sheet:
@@ -368,7 +368,7 @@ class TargetView(announcer.View):
                 await replies.edit_private(interaction, render("b16c1_ask_gone", self.lang), fallback=True)
             return
         with get_conn(self.db_path) as tx:
-            announcer.guard_link(tx, interaction.channel_id)
+            sheet_receipts.guard_link(tx, interaction.channel_id)
         requests.current.get().option_parent = self.parent
 
         async def close(**fields):

@@ -1,0 +1,42 @@
+"""Public roll addresses connect journal entries to messages in their original channel."""
+from __future__ import annotations
+
+from engine.table import results
+
+
+def original(it, tx, number):
+    """Only the public address in this channel can ever become an edit target."""
+    dest = str(it.channel_id)
+    mid = results.post_id(tx, number, dest)
+    if mid is None:
+        return None
+    return public_message(it, dest, mid)
+
+
+def public_message(it, dest, mid):
+    """Resolve a saved public address in its original channel."""
+    channel = getattr(it, "channel", None)
+    if str(it.channel_id) != dest:
+        raise LookupError("Different roll channel")
+    if not hasattr(channel, "get_partial_message"):
+        lookup = getattr(getattr(it, "client", None), "get_partial_messageable", None)
+        channel = lookup(it.channel_id) if lookup else None
+    if not hasattr(channel, "get_partial_message") or str(channel.id) != dest:
+        raise LookupError("Unavailable roll channel")
+    return channel.get_partial_message(int(mid))
+
+
+def public_address(channel, message):
+    """Check the returned message against the intended destination of a public send."""
+    dest = getattr(getattr(message, "channel", None), "id", None) or getattr(message, "channel_id", channel)
+    if (getattr(getattr(message, "flags", None), "ephemeral", False) or str(dest) != str(channel)
+            or not getattr(message, "id", None) or dest is None):
+        return None
+    return str(dest), str(message.id)
+
+
+def remember(path, channel, number, message, match=None, **metadata):
+    """Called only for the result of a public send, never a copy or a recovery."""
+    address = public_address(channel, message)
+    if not address or not results.note_post(path, match, number, *address, **metadata):
+        raise RuntimeError("Could not associate the roll message")

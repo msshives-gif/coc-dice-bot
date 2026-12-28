@@ -316,7 +316,7 @@ A failed edit gives the presser a private way back to the roll.
 A contest may name who answers it (`engine/table/journal.py::Journal.open_contest` with a sheet or a user).
 The named owner or user can answer. With `gm=True` a campaign GM can also answer if the game authorizes
 the acting sheet. Check with `engine/table/audience.py` under the lock (`engine/table/authority.py`) and before anything opens, in words that
-name who can act (`engine/discord/rolls.py::answerer`). The game offers the kinds of answer as offers keyed
+name who can act (`engine/discord/roll_access.py::answerer`). The game offers the kinds of answer as offers keyed
 `answer_<kind>`; a press answers at once through the game's `answer_with`, which writes the answering side (a test,
 or a reading without dice for a plain choice). Once a named contest expires, its starter may settle it as
 unanswered (`answer_unanswered`). A request with the contest `named` may open such a contest or settle without
@@ -490,7 +490,7 @@ shared wording (`roll_footer`), an optional content line and an optional receipt
 sheet, put under the first `receipt_at` lines when the card has room). `engine/discord/cards.py::draw` is the one
 renderer: the second game's `show_result` and the first game's ordinary check
 (`apps/discord_bot/play/rolls/check_post.py::roll_card`) both go through it, and
-`engine/discord/announcer.py::Receipt.attach` uses its receipt rule. It fits each text and then the description to
+`engine/discord/sheet_receipts.py::Receipt.attach` uses its receipt rule. It fits each text and then the description to
 the card's 6,000 characters, never drops the roll's number or a field, and refuses (in `cards.check`, so a game's
 tests fail) a card of more than 25 fields; a card is one embed and is never paged.
 

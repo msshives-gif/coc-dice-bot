@@ -35,7 +35,7 @@ class OccupationListTests(unittest.TestCase):
     def test_outside_space_a_redraw_keeps_every_row_and_trims_the_lines_around_them(self):
         """A list drawn into one message (no space given): a page turn reuses the first draw's row budget while
         the closing text grows; every row of the page stays listed, as before the occupation list's fallback."""
-        from engine.discord import picker, sheets
+        from engine.discord import picker, pick_listing, sheets
         from engine.table import contracts
         picks = contracts.Picks(tuple(contracts.Entry(str(n), f"Row {n:02} " + "a" * 60, "b" * 10) for n in range(40)))
 
@@ -45,7 +45,7 @@ class OccupationListTests(unittest.TestCase):
         def draw(spot, after=()):
             async def make():
                 view = sheets.Controls(contracts.Viewing(str(ALICE), 1, "en", channel=1))
-                return picker.listing(view, picks, spot, "en", title="Items", move=move, search=None, after=after), view
+                return pick_listing.listing(view, picks, spot, "en", title="Items", move=move, search=None, after=after), view
             (lines, drawn), view = self.arun(make())
             return "\n".join(line for line in lines if line), drawn, view
 

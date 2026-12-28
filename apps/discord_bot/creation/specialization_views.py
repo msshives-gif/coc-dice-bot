@@ -7,14 +7,14 @@ import discord
 
 from apps.discord_bot.creation.creation_views import Pending, StepContext, creation, pending_name
 from apps.discord_bot.creation.skill_picker_views import PickerStep, page_labels, position
-from engine.discord import announcer, delivery, picker, replies, sheet_fields
+from engine.discord import announcer, delivery, picker, pick_controls, pick_listing, replies, sheet_fields
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.rules import MODE_SET
+from cocbot.occupations.point_batches import MODE_SET
 from cocbot.ui.creation_text import skill_total_labels
 
 def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
@@ -57,8 +57,8 @@ def spec_options(r: StepContext, family: str) -> Suggestions:
         out.append((text, shown.get(n, text), r.lbl(code, 100)))
     if family == "survival":
         # Keep the plain choice on the first page without losing the displaced suggestion.
-        out.insert(picker.PAGE - 1, (PLAIN, r.lbl("survival_label", 100), r.lbl("survival_plain", 100)))
-    return picker.window(out, r.suggestion_page)
+        out.insert(pick_listing.PAGE - 1, (PLAIN, r.lbl("survival_label", 100), r.lbl("survival_plain", 100)))
+    return pick_controls.window(out, r.suggestion_page)
 
 
 def spec_lines(r: StepContext, family: str, intro: str) -> List[str]:
@@ -83,12 +83,12 @@ class SpecNameView(PickerStep):
         shown, page, pages = options
         if shown:
             title = label("survival_select" if family == "survival" else "spec_select_ph", lang, 120)
-            self.spec_select = picker.menu(self, shown, title + position(lang, page + 1, pages), self._on_select, row=0)
+            self.spec_select = pick_controls.menu(self, shown, title + position(lang, page + 1, pages), self._on_select, row=0)
         self.type_button = discord.ui.Button(label=label("spec_btn_type", lang, 80), emoji="✏️", row=1,
                                              style=discord.ButtonStyle.primary)
         self.type_button.callback = self._on_type  # type: ignore[assignment]
         self.add_item(self.type_button)
-        picker.arrows(self, picker.Spot(page=page), pages, self._turn, page_labels(lang), row=1)
+        pick_controls.arrows(self, picker.Spot(page=page), pages, self._turn, page_labels(lang), row=1)
 
     async def _turn(self, interaction, there):
         step, state = self.drawn

@@ -533,10 +533,11 @@ class ExperienceService:
         """Evaluate package-point edits without saving (as CreationService.preview_archetype_batch): only the
         package's skills, its "one of" groups, its budget, the skill's total within the limit and the campaign's cap."""
         from cocbot.db.repo_skill_defs import skill_display_names
-        from cocbot.occupations.rules import SKILL_CREATION_MAX, evaluate_archetype_batch
+        from cocbot.occupations.rules import SKILL_CREATION_MAX
+        from cocbot.occupations.point_batches import evaluate_archetype_batch
         from cocbot.occupations.service import CreationService
         from cocbot.occupations.choices import load_archetype_points, load_package_points, load_points
-        from cocbot.characters.service import SKILL_MAX
+        from cocbot.characters.draft_rules import SKILL_MAX
         t = taken(self.conn, inv)
         if t is None or not t.package.points:
             raise InvalidState(Msg("xp_no_points"))

@@ -919,7 +919,7 @@ class ScreenTests(spec_tests.ScreenTests):
         or is answered as out of date, never as an unknown skill; the button and the form name the skill by its
         display name, never its key."""
         from apps.discord_bot.creation.allocation_views import InterestScreenView
-        from cocbot.occupations.rules import MODE_SET
+        from cocbot.occupations.point_batches import MODE_SET
         self.assertIsInstance(view, InterestScreenView)
         for button in self.offered_edits(view):
             with self.subTest(button=button.label):

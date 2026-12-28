@@ -22,7 +22,7 @@ from typing import Callable, NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, decisions, replies
+from engine.discord import announcer, sheet_receipts, decision_types, replies
 from engine.game import resolve
 from engine.launch import current, logger
 from engine.storage.connection import get_conn
@@ -210,7 +210,7 @@ class View(announcer.View):
     """The topic menu; on a topic, ◀ ▶ when it has several pages (greyed at either end) and Back."""
 
     def __init__(self, lang, topics, chosen, page, count):
-        super().__init__(timeout=decisions.TIMEOUT)
+        super().__init__(timeout=decision_types.TIMEOUT)
         menu = discord.ui.Select(
             placeholder=label("help_pick", lang, limits.PLACEHOLDER), row=0,
             custom_id=f"{PREFIX}m:{token_hex(_DRAW_DIGITS // 2)}",
@@ -249,7 +249,7 @@ async def open_page(it, topic: str | None = None, page: int = 0):
     declared = resolve(GAME.help)()
     lang, start = _situation(it.client.db_path, it, declared)
     embed, view = draw(declared, lang, start, topic, page)
-    announcer.private_only()
+    sheet_receipts.private_only()
     await replies.in_place(it, None, view, embed=embed)
 
 

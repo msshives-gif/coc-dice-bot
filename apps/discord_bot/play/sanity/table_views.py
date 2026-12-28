@@ -17,7 +17,9 @@ from cocbot.db import repo_investigators as repo
 from cocbot.pulp import amnesia, data, rules, table_effects as effects, table_results as results
 from cocbot.pulp.table_changes import PendingBout
 from cocbot.ui.table_text import table_text
-from engine.discord import announcer, decision_posts, decisions, delivery, post_views, replies
+from engine.discord import (
+    announcer, sheet_receipts, decision_posts, decisions, decision_types, delivery, post_views, replies,
+)
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -41,9 +43,9 @@ def reopened_battered(conn, db_path, event_id, lang):
     return table_view(db_path, lang, target, entry, previous=(event_id, row[2], row[3]))
 
 
-def post_view(path, lang, offers, tx, *, timeout=decisions.TIMEOUT):
+def post_view(path, lang, offers, tx, *, timeout=decision_types.TIMEOUT):
     """Bind delivery tracking to the shared buttons, including on a joined post."""
-    asks = {offer.question_id: decisions.read_in(tx, offer.question_id) for offer in offers}
+    asks = {offer.question_id: decision_types.read_in(tx, offer.question_id) for offer in offers}
     view = decisions.View(path, asks.values(), lang, grouped=True, timeout=timeout)
     view.talent_buttons = []
     for button in view.children:
@@ -107,16 +109,16 @@ def talent_label(key, kind, name, lang):
 
 def pick_form(pick, room, lang):
     title = label(f"nt_pick_{pick}", lang, limits.FORM_TITLE)
-    return decisions.Form(title, (decisions.Field("line", title, max_length=room),), timeout=None)
+    return decision_types.Form(title, (decision_types.Field("line", title, max_length=room),), timeout=None)
 
 
 def _draw(ask, viewer, lang):
     saved = ask.snapshot["data"]
-    choice = decisions.Choice
+    choice = decision_types.Choice
     if ask.kind in ("table", "table.mark") and saved.get("action") != "talent":
         entry = results.entry_of(saved)
         if not entry or ((ask.kind == "table.mark" or saved.get("action") == "pick") and not entry.condition):
-            return decisions.Drawn("", ())
+            return decision_types.Drawn("", ())
     if ask.kind == "amnesia":
         buttons = (choice("crisis", render("am_btn_crisis", lang), "primary", "🍀") if saved["mark"]["rounds"] is None
                    else choice("return", render("am_btn_return", lang), "success", "✨"),)
@@ -144,7 +146,7 @@ def _draw(ask, viewer, lang):
         code = "tr2_keeper_apply" if ask.campaign else "nt_btn_apply"
         text = label(code, lang, limits.BUTTON_LABEL, name=ask.name, fit_field="name")
         buttons = (choice("apply", text, "danger", "📝"),)
-    return decisions.Drawn(ask.snapshot.get("prompt") or "", buttons)
+    return decision_types.Drawn(ask.snapshot.get("prompt") or "", buttons)
 
 
 def _action(ask):
@@ -174,7 +176,7 @@ def _hit(call, target, saved, hit, lang, retired):
                            user=target.inv.owner_user_id, campaign=cid, investigator=target.inv.id,
                            channel=call.channel, premises={"hp": 0} if zero else None,
                            amounts=saved["values"], data=hit, prompt=text, tx=call.tx)
-    return decisions.Outcome(text, language=lang, result=post_view(call.path, lang, [offer], call.tx),
+    return decision_types.Outcome(text, language=lang, result=post_view(call.path, lang, [offer], call.tx),
                              pending=True, related=retired)
 
 
@@ -188,7 +190,7 @@ def _answer(call):
     target = results.target_of(tx, q, call.channel)
     held = results.suspension(tx, q) if ask.kind == "amnesia" else None
     questions.check(tx, q, answer=call.choice)
-    done = partial(decisions.Outcome, language=lang)
+    done = partial(decision_types.Outcome, language=lang)
     if call.choice == "return":
         if not amnesia.end(tx, actor, held.condition_id):
             raise InvalidState(Msg("am_gone", name=target.name))
@@ -240,7 +242,7 @@ def _answer(call):
 
 
 def _validate(tx, ask, channel):
-    announcer.guard_link(tx, channel)
+    sheet_receipts.guard_link(tx, channel)
     results.target_of(tx, questions.get(tx, ask.key), channel)
 
 
@@ -250,7 +252,7 @@ def destination(path, subject, channel):
         try:
             with get_conn(path) as tx:
                 if subject is None or isinstance(subject, Target):
-                    announcer.guard_link(tx, channel)
+                    sheet_receipts.guard_link(tx, channel)
                     if subject is None:
                         return
                     results.require_target(tx, subject.campaign_id, subject.inv.id, subject.inv.owner_user_id, channel)
@@ -258,7 +260,7 @@ def destination(path, subject, channel):
                     _validate(tx, subject, channel)
         except CharacterError as exc:
             # A channel refusal takes the same private path as a refused HTTP send.
-            raise announcer.DestinationChanged from exc
+            raise sheet_receipts.DestinationChanged from exc
     return check
 
 
@@ -280,7 +282,7 @@ def _manual(q, lang):
 async def post_draw(it, path, lang, target, text, view, *, parts=None, original=None, signed=False):
     """A failed first post can leave a usable private copy only with its drawer."""
     check = destination(path, target, it.channel_id)
-    receipt = announcer.Receipt(it if signed else None)
+    receipt = sheet_receipts.Receipt(it if signed else None)
 
     def close_unposted(tx, rows):
         for q in rows:
@@ -292,7 +294,7 @@ async def post_draw(it, path, lang, target, text, view, *, parts=None, original=
         offers = {item.question.question_id for item in items if getattr(item, "question", None)}
         try:
             check()
-        except announcer.DestinationChanged:
+        except sheet_receipts.DestinationChanged:
             controls = None
         with get_conn(path) as conn, one_tx(conn) as tx:
             rows = [q for key in sorted(offers) if (q := questions.get(tx, key))
@@ -350,7 +352,7 @@ async def _replay(it, path, ask, view):
         lines = []
         while key:
             with get_conn(path) as conn, one_tx(conn) as tx:
-                retry = decisions.read_in(tx, key)
+                retry = decision_types.read_in(tx, key)
                 if retry and retry.status == "open":
                     try:
                         results.suspension(tx, questions.get(tx, key))
@@ -384,7 +386,7 @@ async def _changed(it, path, actor, target, applied, lang, note="", *, check):
         cid, iid = target.campaign_id, target.inv.id
         news, view, _ = follow(path, actor, cid, iid, None, lang, assessed=applied.news)
         lines[applied.insert_news:applied.insert_news] = news
-        if res.reason and not any(c.applied for c in res.changes) and not announcer.Receipt().text:
+        if res.reason and not any(c.applied for c in res.changes) and not sheet_receipts.Receipt().text:
             lines.append(f"_{escape_markdown(res.reason)}_")
         if not applied.halving:
             key = f"nt:{res.hp_event_id}"
@@ -399,7 +401,7 @@ async def _post_reading(it, path, ask, done, lang, view, check):
     async def fallback(body, controls, error):
         try:
             check()
-        except announcer.DestinationChanged:
+        except sheet_receipts.DestinationChanged:
             if controls:
                 saved = decisions.read(path, ask.key).snapshot["data"]["reading"]
                 body = saved.get("text") or render("nt_past_crisis", lang, roll=saved["roll"], rounds=saved["rounds"])
@@ -454,7 +456,7 @@ async def _present(it, path, ask, done, lang):
         else:
             choice = SimpleNamespace(db=path, inv=target.inv, hits=[(None, saved["damage"])],
                                      request=str(saved["request"]), lang=lang)
-            receipt = announcer.Receipt()
+            receipt = sheet_receipts.Receipt()
             undo = PersonalUndo(choice, it.channel_id, hit.ruling)
             if receipt.text:
                 await announcer.post(it, hit.note, undo, receipt=receipt, check=check, fallback_view=True)
@@ -466,7 +468,7 @@ async def _present(it, path, ask, done, lang):
         if roll:
             try:
                 check()
-            except announcer.DestinationChanged:
+            except sheet_receipts.DestinationChanged:
                 # A private component update may have yielded after the write.
                 # Keep both the reading and its sheet receipt out of the new channel.
                 return await _post_reading(it, path, ask, done, lang, retry, check)
@@ -498,7 +500,7 @@ async def _present(it, path, ask, done, lang):
         message = getattr(view, "message", None)
         if message:
             with get_conn(path) as conn, one_tx(conn) as tx:
-                open_mark = decisions.read_in(tx, done.result).status == "open"
+                open_mark = decision_types.read_in(tx, done.result).status == "open"
                 if open_mark:
                     questions.revise(tx, done.result, picked_post=str(message.id))
             if not open_mark:
@@ -527,7 +529,7 @@ def _bout(path, lang, saved, cid, event, name):
             parent = saved.get("parent")
             with question.answering(it, "over" if over else "still",
                                     validate=results.check_child if parent else None) as tx:
-                announcer.guard_link(tx, it.channel_id)
+                sheet_receipts.guard_link(tx, it.channel_id)
                 target = results.target_of(tx, questions.get(tx, question.question_id), it.channel_id)
                 applied = results.apply(tx, target, it.user.id, saved, it.channel_id, lang, bout=event, over=over)
                 if parent:
@@ -610,7 +612,7 @@ def _ended(ask, lang):
 def decision_kinds():
     from apps.discord_bot.play.sanity.table_legacy import LEGACY
     roles = {name: questions.AUDIENCES[name] for name in ("keeper", "opener", "either")}
-    return tuple(decisions.Kind(kind, audience.GM, _draw, _still, _answer,
+    return tuple(decision_types.Kind(kind, audience.GM, _draw, _still, _answer,
                                 lambda ask, viewer, lang: render("wl_" + ask.kind.replace(".", "_"), lang),
                                 action=_action, about=_about, old=LEGACY, audiences=roles,
                                 present=_present, ended=_ended, validate=_validate,

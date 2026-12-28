@@ -3,7 +3,7 @@ from functools import partial
 
 from engine import launch
 from engine.storage import builds
-from engine.discord import controls, sheet_page, sheets
+from engine.discord import controls, sheet_page, sheets, sheet_navigation, sheet_viewer
 from engine.discord.registry import PerGame
 from engine.game import PICKERS
 from engine.table import audience, contracts
@@ -32,12 +32,12 @@ def draw(tx, it, viewer, place, lang, opened=None):
     owner gets the forms, the picker and the changes, and only where the game uses their screens."""
     character = viewer.character
     game = launch.current()
-    forms = viewer.access == audience.EDIT and sheets._uses("sheet_edit")
-    writes = viewer.access == audience.EDIT and bool(game.make_change) and sheets._uses("confirm")
+    forms = viewer.access == audience.EDIT and sheet_viewer._uses("sheet_edit")
+    writes = viewer.access == audience.EDIT and bool(game.make_change) and sheet_viewer._uses("confirm")
     # Read before the rows: a write in between makes the screen stale, never current.
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
-    pages = sheets._pages(tx, viewer)
-    page = sheets._view_page(tx, viewer, pages.index(place.page))[0] if place.page in pages else None
+    pages = sheet_viewer._pages(tx, viewer)
+    page = sheet_viewer._view_page(tx, viewer, pages.index(place.page))[0] if place.page in pages else None
     section = next((s for s in page.sections if s.key == place.section), None) if page else None
     if section is None:
         return render("action_gone", lang), None
@@ -78,7 +78,7 @@ def draw(tx, it, viewer, place, lang, opened=None):
     else:
         lines.extend((page.title, f"**{section.title}**"))
         for row in shown:
-            lines += (sheets._row_line(row, "▸ "), *row.detail) if row is selected else (sheets._row_line(row),)
+            lines += (sheet_navigation._row_line(row, "▸ "), *row.detail) if row is selected else (sheet_navigation._row_line(row),)
         if not shown:
             lines.append(section.empty)
     lines.extend((f"{window+1}/{count}" if count > 1 else "", section.full, section.blocked))
@@ -97,7 +97,7 @@ def draw(tx, it, viewer, place, lang, opened=None):
     if forms and section.form and section.add:
         view.add(localize(section.add, lang), partial(sheets.edit, character=character, form_key=section.form,
                                                       place=here._replace(row=0)), disabled=bool(section.full))
-    if viewer.access == audience.EDIT and (section.pick or section.host) and any(map(sheets._uses, PICKERS)):
+    if viewer.access == audience.EDIT and (section.pick or section.host) and any(map(sheet_viewer._uses, PICKERS)):
         from engine.discord import picker  # the picker is drawn on top of this module
         host = dict(section.hosts).get("editor" if here.editor else here.origin, section.host)
         spot = picker.Spot(host or here._replace(window=0, row=0))
@@ -157,5 +157,5 @@ def draw(tx, it, viewer, place, lang, opened=None):
     view.add(render("sheets_view", lang), partial(sheets.show, character=character, place=here, campaign=viewer.campaign,
                                                   opener=view.user))
     text = "\n".join(localize(line, lang) for line in lines if line)
-    return text, sheets._tag(view, it, "sec" if section.heading else "rows", character, 0, here,
+    return text, sheet_navigation._tag(view, it, "sec" if section.heading else "rows", character, 0, here,
                              viewer.campaign, opened=binding)

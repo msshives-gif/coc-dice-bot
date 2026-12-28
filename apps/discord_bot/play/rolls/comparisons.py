@@ -4,8 +4,8 @@ from functools import partial
 
 import discord
 
-from engine.discord import announcer, contests, delivery, replies, roll_posts
-from engine.discord.decisions import Choice
+from engine.discord import announcer, sheet_receipts, contests, delivery, replies, roll_address
+from engine.discord.decision_types import Choice
 from engine.discord.post_views import JoinedView, current_view, hold
 from engine.errors import InvalidState
 from engine.storage.connection import get_conn
@@ -31,7 +31,7 @@ def guard(tx, roll):
     link = linked_channel(tx, roll.channel_id)
     if (link[0] if link else None) != roll.campaign_id:
         raise InvalidState(Msg("opposed_moved"))
-    announcer.guard_link(tx, roll.channel_id)
+    sheet_receipts.guard_link(tx, roll.channel_id)
 
 
 def validate_question(tx, question, *, writing=True):
@@ -263,7 +263,7 @@ async def _draw(p, interaction, out, send, lead):
         if view.tie:
             context["tie"] = view.tie.question_id
         for name, part in (("lower", view.below), ("prompt", view.tie)):
-            address = roll_posts.public_address(out.first.channel_id, getattr(part, "message", None))
+            address = roll_address.public_address(out.first.channel_id, getattr(part, "message", None))
             if address:
                 context[name] = address[1]
         await sent_roll(interaction, p.db_path, out.second, None, sent, context=context)
@@ -392,7 +392,7 @@ async def refresh_tick(group, interaction, roll, edit):
             or view.signature != _signature(out)):
         return await replies.private(interaction, render("b3_ticked_line", p.lang, skill=roll.subject_label))
     text = "\n".join(filter(None, (view.receipt, _body(p, out, view))))
-    changes = announcer.Receipt(message=message)
+    changes = sheet_receipts.Receipt(message=message)
     parts = split_message("\n".join(filter(None, (split_message(text)[-1], changes.text))))
     with view.without(group.buttons[roll.id]):
         contests.check_destination(p.db_path, roll.channel_id)
@@ -425,7 +425,7 @@ def after_luck(p, message, *, recovered=False, invitation=False):
             with get_conn(p.db_path) as tx:
                 current = contests.position(tx, p.roll_id).comparison.detail
                 if not current:
-                    target = roll_posts.original(it, tx, p.roll_id) if recovered else message
+                    target = roll_address.original(it, tx, p.roll_id) if recovered else message
             if not current:
                 return await _starter(p, it, roll, target or message)
             changes = (follow or {}).get("opposed") or {}

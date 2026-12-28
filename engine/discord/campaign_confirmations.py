@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from engine.discord import decisions, replies
+from engine.discord import decisions, decision_types, replies
 from engine.discord.campaign_screen import key, screen, text
 from engine.discord.channels import gm_mention, post_channels
 from engine.errors import CharacterError, InvalidState
@@ -16,6 +16,7 @@ from engine.table import audience, results
 from engine.table.campaign_terms import campaign_terms
 from engine.table.console_text import mention
 from engine.table.lifecycle import check_end, closing, end as end_campaign
+from engine.table.records import Post
 from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, label
@@ -191,7 +192,7 @@ def _target(ask):
 
 
 def _draw(ask, viewer, lang):
-    return decisions.Drawn((ask.snapshot or {}).get("prompt") or "", decisions.confirmation(
+    return decision_types.Drawn((ask.snapshot or {}).get("prompt") or "", decision_types.confirmation(
         label(key("confirm"), lang, 80), label(key("cancel"), lang, 80), danger=True, emoji="✔️"))
 
 
@@ -204,7 +205,7 @@ def _still(tx, ask, presser):
     if (not ask.snapshot or not ask.snapshot.get("prompt")
             or kind == "remove" and _data(ask).get("target") != _target(ask)
             or any(ask.snapshot.get(field) != value for field, value in reading.items())):
-        return decisions.Changed(reading)
+        return decision_types.Changed(reading)
     return None
 
 
@@ -230,7 +231,7 @@ def _leave(call):
     reply = text("left", lang, campaign=camp.name)
     if carries:
         post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
-    return decisions.Outcome(limits.fit(reply, limits.MESSAGE), (decisions.Post(limits.fit(post, limits.MESSAGE),
+    return decision_types.Outcome(limits.fit(reply, limits.MESSAGE), (Post(limits.fit(post, limits.MESSAGE),
                                                                                 campaign=cid),), stored="leave")
 
 
@@ -247,14 +248,14 @@ def _remove(call):
     if state in ("invited", "requested"):
         code = "invite_revoked" if state == "invited" else "request_closed"
         reply = text(code, lang, user=mention(target), campaign=camp.name)
-        return decisions.Outcome(reply, (decisions.Post(reply, cid),), stored="remove")
+        return decision_types.Outcome(reply, (Post(reply, cid),), stored="remove")
     carries = screen().leave_line(tx, character.id, cid, lang) if character else None
     named = {c: text("post_removed_name", c, name=character.name) if character else "" for c in ("en", "zh")}
     post = text("post_removed", lang, user=mention(target), campaign=camp.name, name=named)
     if carries:
         post = limits.fit(f"{post}\n{carries}", limits.MESSAGE)
     reply = text("removed", lang, user=mention(target), campaign=camp.name)
-    return decisions.Outcome(reply, (decisions.Post(post, campaign=cid),), stored="remove")
+    return decision_types.Outcome(reply, (Post(post, campaign=cid),), stored="remove")
 
 
 def _end(call):
@@ -270,7 +271,7 @@ def _end(call):
     if carries:
         post = "\n".join([post, *carries])
     reply = text("ended", lang, campaign=done.name, n=len(freed), id=done.id)
-    return decisions.Outcome(reply, (decisions.Post(post, cid, tuple(targets), prior_links),), stored="end")
+    return decision_types.Outcome(reply, (Post(post, cid, tuple(targets), prior_links),), stored="end")
 
 
 def ended(ask, lang):
@@ -287,7 +288,7 @@ def _action(ask):
 def decision_kinds():
     """Register with Commands.decisions. The stored audience spellings belong to the game."""
     answers = {"leave": _leave, "remove": _remove, "end": _end}
-    return tuple(decisions.Kind(
+    return tuple(decision_types.Kind(
         name="campaign." + kind, audience=audience.ACTOR if kind == "leave" else audience.ACTOR_IF_GM,
         draw=_draw, still=_still, answer=answer, waiting_label=lambda ask, viewer, lang: None, again=_again,
         old=screen().legacy, action=_action, ended=ended) for kind, answer in answers.items())

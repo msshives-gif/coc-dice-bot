@@ -11,7 +11,7 @@ from cocbot.campaigns.carried import end_lines, leave_line
 from cocbot.campaigns.roster import public_join_notes
 from cocbot.rolls.improvement import ticks as held_ticks
 from cocbot.ui.keeper_text import role_name, rules_summary
-from engine.discord import controls, decisions
+from engine.discord import controls, decisions, decision_types
 from engine.discord.campaign_confirmations import format_names
 from engine.discord.campaign_screen import Notes, Screen
 from engine.text.i18n import label, render
@@ -44,7 +44,7 @@ def _old_choice(custom, message, ask=None):
     return None
 
 
-LEGACY = decisions.Legacy("question:", _owns, _old_key, _old_choice)
+LEGACY = decision_types.Legacy("question:", _owns, _old_key, _old_choice)
 
 
 class CampaignScreen(Screen):

@@ -8,7 +8,10 @@ import re
 import discord
 
 from engine import launch
-from engine.discord import announcer, delivery, interactions, picker, replies, screen_tags, sheet_fields, sheets
+from engine.discord import (
+    announcer, delivery, interactions, picker, pick_listing, replies, screen_tags, sheet_fields, sheets,
+    sheet_viewer,
+)
 from engine.discord import step_layout, step_place, step_preview
 from engine.discord.step_place import Place, tag as _tag
 from engine.game import resolve
@@ -47,7 +50,7 @@ class Name(announcer.Modal):
 
     async def interaction_check(self, interaction):
         sheet_fields.capture(self, interaction)
-        return await sheets._allowed(interaction, self.owner, self.channel)
+        return await sheet_viewer._allowed(interaction, self.owner, self.channel)
 
     async def on_submit(self, interaction):
         name = sheet_fields.submitted(interaction, self.name)
@@ -60,7 +63,7 @@ async def expired_start(it, custom):
     m = re.fullmatch(r"screen:jbegin:(\d+):0:(\d+):[a-f0-9]+", custom)
     if not m:
         return await replies.refuse(it, "gone", it.client.db_path)
-    if await sheets._allowed(it, int(m[2]), int(m[1])):
+    if await sheet_viewer._allowed(it, int(m[2]), int(m[1])):
         lang = replies.language(it.client.db_path, it)
         hint = render("sheets_unsaved", lang)+" " if it.type is discord.InteractionType.modal_submit else ""
         await replies.private(it, hint+render("steps_open", lang))
@@ -263,7 +266,7 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
                     menu = view.choose_keys([(e.key, e.label, e.line) for e in control.choices], "", label, pick)
                     menu.disabled = control.disabled
                 else:
-                    rows, spot = picker.listing(view, contracts.Picks(control.choices), picker.Spot(page=at.page),
+                    rows, spot = pick_listing.listing(view, contracts.Picks(control.choices), picker.Spot(page=at.page),
                                               lang, title=label, move=partial(turn, at=at), search=None, pick=pick,
                                               disabled=control.disabled, choose_line=False)
                     if at.code and spot.page != at.page:

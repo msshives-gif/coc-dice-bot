@@ -8,7 +8,7 @@ The flow, for every game that attacks:
    (engine/table/journal.py::Journal.open_contest with ``sheet=``), or opens none when the target cannot answer.
 2. The named defender's buttons. The game offers the kinds of answer the target has on that contest (offers keyed
    ``answer_<kind>``, engine/table/contracts.py::answer_with); only the target's owner may press them, and anyone
-   else is refused privately in words naming who can act (engine/discord/rolls.py::answerer). The answer writes
+   else is refused privately in words naming who can act (engine/discord/roll_access.py::answerer). The answer writes
    the answering side only. Once the contest expires, the attacker may record no answer (``answer_unanswered``).
 3. The result. What follows is the game's offers on the newest side's test, kept on the journal so every button
    survives a restart: a pending result's Apply and Decline are named follow-ups (Offer may "named") for the
@@ -35,7 +35,9 @@ from discord import app_commands
 from engine import launch
 from engine.config import GAME
 from engine.game import resolve
-from engine.discord import announcer, controls, decisions, delivery, picker, replies, rolls, sheets
+from engine.discord import (
+    sheet_receipts, controls, decisions, decision_types, delivery, picker, pick_listing, replies, rolls, sheets,
+)
 from engine.errors import CharacterError, InvalidState
 from engine.storage import questions
 from engine.storage.channel_links import linked_channel
@@ -97,7 +99,7 @@ class EarlierEdition(InvalidState):
 @dataclass
 class Prompt:
     path: str
-    ask: decisions.Ask
+    ask: decision_types.Ask
 
     @property
     def data(self):
@@ -128,13 +130,13 @@ class Prompt:
                                 character=character, campaign=campaign, channel=it.channel_id)
             if kind == "action":
                 questions.handoff(tx, key)
-            return cls(path, decisions.read_in(tx, key))
+            return cls(path, decision_types.read_in(tx, key))
 
     def address(self, key):
         return f"{PREFIX}{self.ask.key}:{self.ask.snapshot['version']}.{key}"
 
     def check(self, tx, it, *, latest=False):
-        now = decisions.read_in(tx, self.ask.key)
+        now = decision_types.read_in(tx, self.ask.key)
         if not now or not now.snapshot:
             raise InvalidState(refusals.message("gone"))
         about = audience.About(actor=now.user, channel=now.channel, private=True)
@@ -173,7 +175,7 @@ class Prompt:
         def check(tx):
             self.check(tx, it)
             validate(tx)
-            announcer.guard_link(tx, it.channel_id)
+            sheet_receipts.guard_link(tx, it.channel_id)
 
         req = current.get()
         if req is None:
@@ -206,7 +208,7 @@ class Prompt:
         terms = dict(self.ask.snapshot, stage=stage, version=self.ask.snapshot["version"] + 1)
         if not questions.revise(tx, self.ask.key, json.dumps(terms, ensure_ascii=False)):
             raise InvalidState(refusals.message("used"))
-        return Prompt(self.path, decisions.read_in(tx, self.ask.key))
+        return Prompt(self.path, decision_types.read_in(tx, self.ask.key))
 
     def finish(self, tx, it, key, receipt=None):
         if receipt:
@@ -325,7 +327,7 @@ class OptionView(sheets.Controls):
             return
         if self.mode == "list":
             picks = self.host.listing(self.spot)
-            lines, self.spot = picker.listing(self, picks, self.spot, lang, title=picks.title, move=self._move,
+            lines, self.spot = pick_listing.listing(self, picks, self.spot, lang, title=picks.title, move=self._move,
                                               search=self._search, raw_pick=self._listed, above=above, choose_line=False,
                                               address=self.prompt.address)
             self.body = "\n".join(filter(None, lines))
@@ -438,7 +440,7 @@ class OptionView(sheets.Controls):
                                 raise InvalidState(refusals.message("changed"))
 
                         expected.bind(it, validate)
-                        announcer.guard_link(tx, it.channel_id)
+                        sheet_receipts.guard_link(tx, it.channel_id)
                 if warning:
                     return await self._edit(it, visible)
             # The continuation takes its own publication and message locks. Never

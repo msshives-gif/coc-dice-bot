@@ -267,7 +267,7 @@ class PanelScreenTests(unittest.TestCase):
         """Climb holds 30 archetype points. In add mode +10 makes 40 (it used to be read as a new total of
         10); in set mode 10 makes 10."""
         from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal
-        from cocbot.occupations.rules import MODE_ADD, MODE_SET
+        from cocbot.occupations.point_batches import MODE_ADD, MODE_SET
         embed, view = self.step(screen="archetype", mode=MODE_ADD)
         self.assertIn("The forms add or remove points.", embed.description)
         modal = ArchetypePointsModal(view)

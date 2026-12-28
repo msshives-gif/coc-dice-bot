@@ -40,7 +40,7 @@ def check_draft(tx, character, user, revision=None):
 
 
 def reserve(tx, it, character, *, revision=None, reopen=False):
-    from engine.discord.announcer import guard_link  # announcer dispatches these controls
+    from engine.discord.sheet_receipts import guard_link  # announcer dispatches these controls
     check_draft(tx, character, it.user.id, revision)
     guard_link(tx, it.channel_id)
     return builds.start(tx, character, it.user.id, it.guild_id, it.channel_id, it.id, reopen=reopen)
@@ -262,7 +262,7 @@ class Card:
         return await replies.private(it, message, allowed_mentions=discord.AllowedMentions.none())
 
     async def draw(self, it, text, view, *, first=False, **fields):
-        from engine.discord import announcer, interactions, post_views  # dispatch and delivery use this adapter
+        from engine.discord import sheet_receipts, interactions, post_views  # dispatch and delivery use this adapter
         path = it.client.db_path
         press = builds.current.get()
         build = press.build if press else self.build
@@ -301,7 +301,7 @@ class Card:
         try:
             for n, part in enumerate(parts):
                 with get_conn(path) as tx:
-                    announcer.guard_link(tx, build.channel)
+                    sheet_receipts.guard_link(tx, build.channel)
                     if not closed and builds.read(tx, build.character) != build:
                         raise builds.Expired
                 part = banner + ("\n" + part if part else "")
@@ -368,7 +368,7 @@ class Card:
 
 
 async def dispatch(it, view, callback, args, kwargs):
-    from engine.discord.announcer import guard_link  # announcer dispatches these controls
+    from engine.discord.sheet_receipts import guard_link  # announcer dispatches these controls
     card = view.build_card
     b = card.build
     custom = controls.bare((it.data or {}).get("custom_id", ""))

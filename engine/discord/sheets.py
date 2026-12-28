@@ -4,9 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, replace
 from functools import partial
-from typing import NamedTuple
 from weakref import WeakValueDictionary
-from zlib import crc32
 
 import discord
 
@@ -14,18 +12,22 @@ from engine import launch
 from engine.game import resolve
 from engine.storage import builds
 from engine.discord import announcer, controls, open_build, registry, replies, screen_tags, sheet_page
-from engine.discord.confirm import Ask
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.discord.post_views import drop_buttons
 from engine.text import limits
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, authority, contracts, receipts
+from engine.table import action_preview, audience, authority, contracts, receipts
 from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
 from engine.text.preferences import get_language
+from engine.discord.sheet_navigation import _tag, _row_line, _tabs
+from engine.discord.sheet_viewer import (
+    Place, _viewing, _owned, _may_see, _name, _uses, _allowed, _forms, _place, _view_page, _pages, _find,
+)
+from engine.discord.sheet_questions import _finish_terms, _ask
 
 _BATCH = 18  # buttons a page of the list or the editor, with room for the arrows and View sheet
 # The same opt-in gates the incoming ID and the destination returned by restore_screen.
@@ -36,98 +38,6 @@ _TAG = re.compile(r"screen:j(list|page|tab|edit|form|rows|open|sec):([1-9][0-9]{
                   r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7})(?:\.(0|[1-9][0-9]{0,18})\.(0|[1-9][0-9]{0,18})"
                   r"(?:\.([1-9][0-9]{0,18}))?|\.([1-9][0-9]{0,18}))?(?:\.r([0-9]{1,19}))?:[0-9a-f]{1,32}")
 TAB = "screen:jtab:"
-EDITOR_ORIGIN = "ed15"
-
-
-class Place(NamedTuple):
-    """Where a section screen is. Keys, not positions: a sheet can gain or lose a page meanwhile."""
-    page: str
-    section: str
-    window: int = 0
-    row: int = 0
-    editor: int = 0
-    origin: str = ""
-    defer_private: bool = False
-
-    @property
-    def code(self):
-        """Up to four digits that find the same page and section in a restored ID."""
-        return crc32(f"{self.page}\n{self.section}".encode()) % 10**4
-
-
-def _tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):
-    """A section screen carries its place's code instead of an index, its window and the selected row; a GM's page
-    the campaign it was opened for, when it fits."""
-    if not 0 <= index < 10**8:
-        raise ValueError("Sheet position exceeds the screen hint")
-    detail = f"{builds.owner(it.user.id)}.{index}"
-    if campaign is not None and screen_tags.fits("j" + key, it.channel_id, character, f"{detail}.{campaign}"):
-        detail = f"{detail}.{campaign}"
-    if place:
-        if not (0 <= place.window < 2**63 and 0 <= place.row < 2**63):
-            raise ValueError("Section position exceeds the screen hint")
-        # The longest IDs give up the selection first, then the window. The section always fits.
-        suffix = f".{campaign}" if campaign is not None else ""
-        if opened is not None:
-            suffix += f".r{opened}"
-        hints = (f"{builds.owner(it.user.id)}.{place.code}.{window}.{row}{suffix}" for window, row in
-                 ((place.window, place.row), (place.window, 0), (0, 0)))
-        # Never lose a read-only scope. A hint too long even without the row expires privately.
-        detail = next((text for text in hints if screen_tags.fits("j" + key, it.channel_id, character, text)), "")
-    return screen_tags.tag(view, "j" + key, character, detail, ctx=it,
-                           marker=(EDITOR_ORIGIN if place.editor else place.origin) if place else "")
-
-
-def _access(tx, user, character, campaign=None):
-    access = audience.sheet_access(tx, user, character, campaign)
-    if campaign is not None and access != audience.Access(audience.VIEW, campaign):
-        return None
-    return access
-
-
-def _viewing(tx, it, character, lang=None, *, campaign=None, public=False):
-    """The presser as the viewer of a sheet (contracts.Viewing), or None when they may not see it. ``campaign``: the
-    one a GM's page was opened for; ``public``: the page is (or goes) on a post in the channel."""
-    access = _access(tx, builds.owner(it.user.id, character), character, campaign) if character is not None else audience.Access(audience.EDIT)
-    if access is None:
-        return None
-    return contracts.Viewing(str(builds.owner(it.user.id)), character, lang or replies.language(tx, it),
-                             getattr(it, "channel_id", None), getattr(it, "guild_id", None), access.mode,
-                             access.campaign, "channel" if public else "private")
-
-
-def _owned(tx, viewer):
-    """The sheet's name, for its owner only (who alone may change it)."""
-    access = _access(tx, viewer.user, viewer.character)
-    if access is None or access.mode != audience.EDIT:
-        return None
-    return tx.execute("SELECT name FROM characters WHERE character_id=?", (viewer.character,)).fetchone()
-
-
-async def _may_see(it, character, campaign=None, *, answer=None, held=False):
-    """Whether the presser may see the sheet now. If not, privately: to a GM who had this page, the true reason (the
-    campaign ended, their role ended, the character left it); to anyone else "no longer available", the same for a
-    sheet that is gone as for one they never had, so nothing tells the two apart (``answer`` sends it: a new
-    private message unless the caller's screen says it in place)."""
-    with get_conn(it.client.db_path) as tx:
-        if _access(tx, builds.owner(it.user.id, character), character, campaign) is not None:
-            return True
-        lost = audience.sheet_lost(tx, builds.owner(it.user.id), character, campaign, held=held)
-        lang = replies.language(tx, it)
-    if lost:
-        await replies.refuse(it, lost[0], it.client.db_path, **lost[1])
-    else:
-        await (answer or replies.private)(it, render("action_gone", lang))
-    return False
-
-
-def _name(tx, viewer, kind, key, lang):
-    name = contracts.name_of(tx, kind, key, viewer.character, viewer, "private")
-    return localize(name, lang) if name else render("sheets_value", lang)
-
-
-def _uses(screen):
-    return launch.current().uses(screen)
 
 
 class Controls(announcer.View):
@@ -206,13 +116,6 @@ class Controls(announcer.View):
         return select
 
 
-async def _allowed(it, user, channel, *, public=False):
-    if builds.current.get():
-        return str(user) == builds.current.get().build.owner and str(channel) == builds.current.get().build.channel
-    return await replies.admit(it, audience.ACTOR, audience.About(channel=channel, actor=user, private=not public),
-                               channel=True)
-
-
 def _arrows(view, count, index, key, character, lang, campaign=None):
     if index:
         view.add(render("sheets_previous", lang), partial(show, key=key, character=character, index=index-1,
@@ -220,15 +123,6 @@ def _arrows(view, count, index, key, character, lang, campaign=None):
     if index + 1 < count:
         view.add(render("sheets_next", lang), partial(show, key=key, character=character, index=index+1,
                                                       campaign=campaign, opener=view.user))
-
-
-def _forms(state, *, section=False):
-    if state is None:
-        return [f for f in contracts.sheet_forms() if section and f.fields and f.when == "section"]
-    phase = "draft" if state.next is not None else "ready"
-    allowed = ("always", phase, state.next) + (("section",) if section else ())
-    return [form for form in contracts.sheet_forms() if form.fields and form.when in allowed
-            and (state.forms is None or form.key in state.forms)]
 
 
 def _editor(tx, it, viewer, index, state, lang):
@@ -242,38 +136,6 @@ def _editor(tx, it, viewer, index, state, lang):
     _arrows(view, len(windows), index, "edit", character, lang)
     view.add(render("sheets_view", lang), partial(show, character=character))
     return _tag(view, it, "edit", character, index)
-
-
-def _place(viewer):
-    """Where the viewer reads the page: "channel" for a post everyone sees, else "private"."""
-    return getattr(viewer, "place", "private")
-
-
-def _view_page(tx, viewer, index):
-    page = sheet_page.checked(contracts.sheet_view(tx, viewer.character, "", viewer, _place(viewer)))[0]
-    index = min(index, max(0, len(page.pages) - 1))
-    if index:
-        page = sheet_page.checked(contracts.sheet_view(tx, viewer.character, page.pages[index], viewer, _place(viewer)))[0]
-    return page, index
-
-
-def _row_line(row, marker=""):
-    return f"{marker}#{row.id} {row.label}" + (f" · {row.line}" if row.line else "")
-
-
-def _tabs(view, it, page, index, character, campaign=None):
-    """One button a page, its own ID naming the page it opens (and a GM's campaign); the page shown is greyed. The
-    view pressed stops once its page is replaced (sheet_open.turn)."""
-    from engine.discord import sheet_open  # a tab is turned on top of this module
-    for number, tab in enumerate(page.tabs):
-        here = number == index
-        view.add(tab.label, partial(sheet_open.turn, character=character, index=number, campaign=campaign,
-                                    pressed=view), disabled=here, emoji=tab.emoji,
-                 style=discord.ButtonStyle.primary if here else discord.ButtonStyle.secondary)
-        detail = f"{builds.owner(it.user.id)}.{number}"
-        if campaign is not None and screen_tags.fits("jtab", it.channel_id, character, f"{detail}.{campaign}"):
-            detail = f"{detail}.{campaign}"     # without it (an ID too long), a restart cannot name the campaign
-        screen_tags.tag_item(view.children[-1], "jtab", character, detail, ctx=it)
 
 
 def _page(tx, it, viewer, index, lang, public=False):
@@ -334,22 +196,6 @@ def _page(tx, it, viewer, index, lang, public=False):
              page.footer, *after]
     return ("\n".join(localize(line, lang) for line in lines if line),
             _tag(view, it, "page", character, index, campaign=campaign))
-
-
-def _pages(tx, viewer):
-    return sheet_page.checked(contracts.sheet_view(tx, viewer.character, "", viewer, _place(viewer)))[0].pages or ("",)
-
-
-def _find(tx, viewer, code, window, row, editor=False, origin=""):
-    """The place a restored ID names, wherever its page is now. An ambiguous code finds nothing."""
-    found = []
-    for index, key in enumerate(_pages(tx, viewer)):
-        for section in _view_page(tx, viewer, index)[0].sections:
-            place = Place(key, section.key, window, row, origin=origin if origin in dict(section.hosts) else "",
-                          defer_private=section.defer_private)
-            if place.code == code:
-                found.append(place._replace(editor=index) if editor else place)
-    return found[0] if len(found) == 1 else None
 
 
 def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None,
@@ -471,7 +317,7 @@ async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None
     ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit,
                     **({"data": data} if data else {})}, asked=asked)
     return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask, form_id=form_id,
-                         preview=lambda ctx: actions.preview_input(ctx, write, Expect()))
+                         preview=lambda ctx: action_preview.preview_input(ctx, write, Expect()))
 
 
 async def copy(it, character, name, *, limit, confirm=None, asked=None):
@@ -480,26 +326,7 @@ async def copy(it, character, name, *, limit, confirm=None, asked=None):
     write = partial(contracts.copy_sheet, name=name, limit=limit)
     ask = _ask(it, {"do": "copy", "character": character, "name": name, "limit": limit}, asked=asked)
     return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask,
-                         preview=lambda ctx: actions.preview_input(ctx, write, Expect()))
-
-
-def _finish_terms(context):
-    state = contracts.creation_state(context.tx, context.request.action.character)
-    return (Expect(), state.need) if state.need else None
-
-
-def _ask(it, terms, *, danger=False, asked=None):
-    """A sheet screen's question. Asked from a private page or section, it replaces that screen, and Cancel puts it
-    back. Asked again after a restart, it keeps where it was first shown."""
-    if asked is not None:
-        in_place = asked.in_place
-    else:
-        in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and (replies.on_private_screen(it) or bool(builds.current.get()))
-    data = (terms.get("change") or {}).get("data")
-    section = data.get("section") if isinstance(data, dict) else None
-    name = "section_remove" if terms.get("token") and (terms.get("change") or {}).get("kind") == "remove" else "sheet"
-    return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}",
-               attach_overflow="campaign" in terms)
+                         preview=lambda ctx: action_preview.preview_input(ctx, write, Expect()))
 
 
 async def finish(it, character, *, confirm=None, index=None, asked=None, revision=None):
@@ -532,7 +359,7 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
     write = partial(_delete, it=it)
 
     def terms(context):
-        return actions.preview_input(context, write, Expect())
+        return action_preview.preview_input(context, write, Expect())
 
     data = {"do": "delete", "character": character, "page": index}
     if listing is not None:
@@ -540,14 +367,6 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
     return await perform(it, Action("delete", character), write, confirm=confirm, preview=terms,
                          redraw=partial(redraw, removed=True),
                          ask=_ask(it, data, danger=True, asked=asked))
-
-
-def register_change(bot, kind):
-    """Register a command's input-free sheet change for restart recovery."""
-    changes = registry.sheet_changes(bot) if launch._universal else None
-    if kind in ("edit", "start", "copy", "delete", "finish", "start_test", "answer", "answer_p"):
-        raise ValueError("Reserved sheet action")
-    (bot.sheet_changes if changes is None else changes).add(kind)
 
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
@@ -578,7 +397,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
             if change.kind == "remove" and screen:
                 raise authority.Cancel(Outcome("refused", why="remove_changed"))
             return None
-        return actions.preview_input(context, quote, current)
+        return action_preview.preview_input(context, quote, current)
 
     again = (None if command else partial(_redraw_rows, character=character, screen=screen, opened=revision) if screen
              else partial(redraw, character=character))

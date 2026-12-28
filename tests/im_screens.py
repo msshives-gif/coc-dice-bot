@@ -76,6 +76,10 @@ if mode not in ("screens", "wounds", "treatment", "gear", "attacks"):
 
 from apps.im_bot import main, commands
 from engine.discord import channels, post_views, rolls, roll_posts
+if (tree / "engine/discord/roll_access.py").is_file():
+    from engine.discord import roll_access
+else:  # Mixed-version playback also loads the tree before roll access moved.
+    from engine.discord import rolls as roll_access
 from engine.discord.controls import bare
 from engine.storage.generation import BARE_LIMIT
 from engine.discord.bot import GameBot
@@ -1190,7 +1194,7 @@ def draw(low, high):
 faces = iter([8, 6]*100)
 dice.set_rng(SimpleNamespace(randint=draw))
 clock = SimpleNamespace(time=lambda: now)
-with patch.object(roll_posts, "time", clock), patch.object(rolls, "time", clock), patch.object(commands, "time", clock):
+with patch.object(roll_posts, "time", clock), patch.object(rolls, "time", clock), patch.object(roll_access, "time", clock), patch.object(commands, "time", clock):
     with fixed_database_path(DB):
         asyncio.run(check())
 folder.cleanup()

@@ -137,7 +137,7 @@ def _import(conn, actor_id: object, read: SheetRead) -> ImportResult:
     choices = _talents(conn, actor_id, iid, read.talents, note, attempt) if read.kind == "pulp" and read.talents else []
 
     # skills
-    from cocbot.characters.service import sheet_values
+    from cocbot.characters.import_values import sheet_values
     with sheet_values():                # the sheet's own values pass the new-skill gates; later edits do not
         ticks, ticks_named = _skills(conn, svc, actor_id, iid, read, note, attempt)
     if choices:
@@ -402,7 +402,7 @@ def _current(svc, actor_id, iid, read: SheetRead, note, attempt) -> Dict[str, in
             pending[key] = v
             continue
         if key == "san":
-            from cocbot.characters.service import starting_sanity
+            from cocbot.characters.draft_rules import starting_sanity
             start = starting_sanity(inv)
             if start is not None and v == min(start, maximum):
                 continue                    # what a blank box follows already

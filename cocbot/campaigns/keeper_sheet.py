@@ -229,7 +229,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         hi = characteristic_max(key, True)      # POW and SIZ above 99 (Keeper Rulebook p. 37)
         shown = key
     else:
-        from cocbot.characters.service import SKILL_MAX, SKILL_MIN
+        from cocbot.characters.draft_rules import SKILL_MAX, SKILL_MIN
         bases = skill_bases(conn, inv)
         old = int(inv.skills[key]) if key in inv.skills else int(
             bases[key] if bases.get(key) is not None else _new_spec_base(conn, what, key))

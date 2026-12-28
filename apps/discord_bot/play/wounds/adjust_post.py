@@ -8,7 +8,7 @@ from typing import Optional
 import discord
 
 from engine.discord.post_views import join_views
-from engine.discord import announcer, replies
+from engine.discord import announcer, sheet_receipts, replies
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
 from cocbot.pulp.states import DEAD, held
@@ -46,7 +46,7 @@ async def _send(interaction, res, lang, public, said, text, joined, console=Fals
     if console and not interaction.response.is_done():
         await replies.private(interaction, render("kp_applied", lang))
     # A stopped shortfall has its own line and no sheet write to annotate.
-    receipt = announcer.Receipt(interaction, character_id=res.investigator.id, asked={c.field: c.asked for c in res.changes if c.applied})
+    receipt = sheet_receipts.Receipt(interaction, character_id=res.investigator.id, asked={c.field: c.asked for c in res.changes if c.applied})
     if not receipt.text and not public:
         await replies.private(interaction, "\n".join(filter(None, (said, text))))
     elif text or joined or said or (receipt.req and receipt.req.quiet) or any(c.stopped for c in res.changes):

@@ -7,13 +7,15 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, confirm, delivery, interactions, replies, roll_posts, rolls
+from engine.discord import (
+    announcer, sheet_receipts, confirm, delivery, interactions, replies, roll_posts, roll_address, rolls,
+)
 from engine.discord import campaign_commands, campaign_confirmations, decisions, post_views
 from engine.discord.channels import at_channel
 from engine.discord.roll_redraw import redraw_original
 from engine.storage.connection import get_conn
 from engine.storage.channel_links import linked_channel
-from engine.table import actions, audience, contracts
+from engine.table import action_preview, audience, contracts
 from engine.table.records import Viewer
 from engine.table.roster import primary_role
 from engine.text import limits
@@ -93,7 +95,7 @@ async def redraw(it, event, *, opening=False, archived=False):
         await replies.private(it, render("ext_private", rolls=", ".join(f"#{n}" for n in private)))
     try:
         if opening:
-            address = roll_posts.public_address(it.channel_id, await it.original_response())
+            address = roll_address.public_address(it.channel_id, await it.original_response())
             if address:
                 with get_conn(path) as tx:
                     extended.remember(tx, task.id, address[1])
@@ -103,12 +105,12 @@ async def redraw(it, event, *, opening=False, archived=False):
                     if archived:
                         _check_archived(tx, task.channel)
                     else:
-                        announcer.guard_link(tx, it.channel_id)
+                        sheet_receipts.guard_link(tx, it.channel_id)
                     text = extended.latest(tx, task)
                 if archived and task.channel != str(it.channel_id):
                     message = it.client.get_partial_messageable(int(task.channel)).get_partial_message(int(task.post))
                 else:
-                    message = roll_posts.public_message(it, task.channel, task.post)
+                    message = roll_address.public_message(it, task.channel, task.post)
                 await message.edit(content=limits.fit(text, limits.MESSAGE), allowed_mentions=discord.AllowedMentions.none())
     except (discord.HTTPException, LookupError, OSError):
         await replies.private(it, render("ext_stale"))
@@ -143,7 +145,7 @@ async def submit(it, *, campaign, character, data, button=None):
     ask = confirm.Ask("extended", dict(campaign=campaign, character=character, data=data),
                       danger=True, attach_overflow=True)
     await interactions.perform(it, change.action(), write, campaign=campaign, public=True, confirm=button, ask=ask,
-                               preview=lambda ctx: actions.preview_input(ctx, write, ctx.request.expect),
+                               preview=lambda ctx: action_preview.preview_input(ctx, write, ctx.request.expect),
                                after=partial(refresh, opening=data["op"] == "open"))
 
 

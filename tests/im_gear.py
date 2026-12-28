@@ -9,7 +9,7 @@ import json
 
 import discord
 
-from engine.discord import recovery, sheets
+from engine.discord import recovery, sheets, sheet_viewer
 from engine.storage.connection import get_conn
 from imbot import gear_changes
 from engine.discord.controls import bare, stamped
@@ -24,13 +24,13 @@ def last(table, column, n):
 async def section_of(bot, n, page):
     """A gear or specialisation section: its page and section keys are the same."""
     it = kit.message(bot)
-    await sheets.show(it, n, key="rows", place=sheets.Place(page, page))
+    await sheets.show(it, n, key="rows", place=sheet_viewer.Place(page, page))
     return whole(it)
 
 
 async def page_of(bot, n, title):
     it = kit.message(bot)
-    await sheets.show(it, n, place=sheets.Place(title.lower(), ""))
+    await sheets.show(it, n, place=sheet_viewer.Place(title.lower(), ""))
     page = whole(it)
     assert f"**{title}**" in page["body"], page["body"]
     return page
@@ -236,7 +236,7 @@ async def armour(bot):
     gear_page = await page_of(bot, n, "Gear")
     # G7 (pp. 140, 214): the suit's Strength counts for Maximum Wounds too: StrB 7 + 2 x TB 4 + WilB 6 = 21, said so.
     it = kit.message(bot)
-    await sheets.show(it, n, key="page", place=sheets.Place("wounds", ""))
+    await sheets.show(it, n, key="page", place=sheet_viewer.Place("wounds", ""))
     assert "0 / 21 (with Boiler Suit on: +20 Strength)" in whole(it)["body"], whole(it)["body"]
     # Worn: 2 + 1 + 0 (the suit, switched on) + 1 + 1. Tide 52 + 20 while the suit is on: StrB 7, limit 7 + 4 = 11.
     assert "Encumbrance · 5 / 11" in gear_page["body"] and "+20 Strength from Boiler Suit" in gear_page["body"], gear_page["body"]
@@ -255,7 +255,7 @@ async def armour(bot):
     assert "Maximum Wounds 19 → 21: Boiler Suit put on" in worn["body"]
     off = await press(bot, worn, "Switch off")
     it = kit.message(bot)
-    await sheets.show(it, n, key="page", place=sheets.Place("wounds", ""))
+    await sheets.show(it, n, key="page", place=sheet_viewer.Place("wounds", ""))
     assert "Boiler Suit switched off" in whole(it)["body"], whole(it)["body"]
     # A typed force field is a row of its own, and waits off while another is on.
     assert "type it on a row of its own" in (await form(bot, await kit.choose(bot, off, one(

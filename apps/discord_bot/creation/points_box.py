@@ -18,7 +18,8 @@ from engine.errors import CharacterError, ValidationError
 from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import resolve_skill, skill_names
 from cocbot.occupations import catalogue
-from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET
+from cocbot.occupations.rules import CTHULHU_MYTHOS
+from cocbot.occupations.point_batches import MODE_SET
 from cocbot.occupations.allocation import ArchetypeRejected, BatchRejected
 from cocbot.occupations.service import QuickRejected
 from cocbot.occupations.choices import (

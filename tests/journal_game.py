@@ -59,7 +59,9 @@ from engine.storage.one_tx import one_tx
 from engine.table import actions, contracts as sheets, receipts, results
 from engine.table import records as r
 from engine.table import journal as j
-from engine.table.actions import LostTransaction, preview_input, run
+from engine.table.action_lock import LostTransaction
+from engine.table.action_preview import preview_input
+from engine.table.actions import run
 from engine.table.confirmation import Button, OfferButton, fingerprint
 from engine.storage.generation import BARE_LIMIT, read_generation
 from engine.table.records import Action, Expect, Made, Need, Offer, Outcome, Request, Rules, Say, Subject, Version, Viewer

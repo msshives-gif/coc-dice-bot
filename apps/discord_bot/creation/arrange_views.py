@@ -12,7 +12,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 import discord
 
 from engine.storage import builds
-from engine.discord import announcer, confirm, replies, step_preview
+from engine.discord import sheet_receipts, confirm, replies, step_preview
 from engine.table.steps import Control, Pending, Preview
 from apps.discord_bot.creation import arrangement_requests as approvals
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
@@ -192,7 +192,7 @@ class ArrangeView(OwnedView):
             reason = "\n".join(problem_text(p, self.inv, self.rolls, self.pending, lang) for p in problems)
             try:
                 await approvals.request(it, self, reason)
-            except (LookupError, announcer.DestinationChanged, discord.DiscordException, OSError):
+            except (LookupError, sheet_receipts.DestinationChanged, discord.DiscordException, OSError):
                 return await replies.private(it, render("arr_unposted", lang))
             except CharacterError as exc:
                 return await replies.reply_error(it, exc, self.ctx.db_path)

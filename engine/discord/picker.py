@@ -13,11 +13,9 @@ from __future__ import annotations
 
 import re
 from inspect import signature
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from typing import NamedTuple
-from zlib import crc32
 
 import discord
 
@@ -25,7 +23,7 @@ from engine.storage import builds
 from engine.config import GAME
 from engine.discord.registry import PerGame
 from engine.errors import CharacterError
-from engine.discord import announcer, controls, delivery, pick_layout, replies, screen_tags, sheets, tick_menu
+from engine.discord import announcer, controls, delivery, replies, screen_tags, sheets, sheet_viewer, tick_menu
 from engine.text import limits, refusals
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
@@ -33,55 +31,14 @@ from engine.storage.one_tx import one_tx
 from engine.table import contracts, ticks
 from engine.table.records import Viewer
 from engine.text.i18n import localize, render
-from engine.discord.pick_controls import arrows, categories, embedded, menu, page_menu, window
-from engine.discord.pick_layout import Layout, _listed, _marked
+from engine.discord.pick_listing import PAGE, KEY_LIMIT, code, _checked, _card, _found, listing, card_actions
+from engine.discord.pick_sources import Host, _Frame
 
-PAGE = limits.OPTIONS  # a page of the list is one select
-KEY_LIMIT = 90  # an entry or category key travels in a select value (limits.OPTION_TEXT) with its prefix
 _TAG = re.compile(r"screen:jpick:([1-9][0-9]{0,19}):([1-9][0-9]{0,18}):([1-9][0-9]{0,19})\.([0-9]{1,5})"
                   r"(?:\.([0-9]{1,4})\.(0|[1-9][0-9]{0,3})\.([0-9]{1,8}))?:[0-9a-f]{1,32}")
 # What opened the picker, in its ID: a section's code below this, a host's code plus this from here on, up to
 # twice this. Either gains 10000 while a search is held.
 HOST_CODES = 2 * 10**4
-
-
-def code(key, size):
-    """A short number that finds the same key again after a restart. 0 stands for none."""
-    return crc32(key.encode()) % (size - 1) + 1 if key else 0
-
-
-@dataclass(frozen=True)
-class Host:
-    """A screen of the game's own that opens the picker on one of its lists, and where the picker goes back to.
-
-    The key's code is stored in every ID the picker draws for it, so keep the key stable. The game supplies:
-    `revision(tx, character) -> int`, the version a card is taken against (its own sheet revision);
-    `take(tx, viewer, entry, kind, revision) -> result`, the write of Take or another of the card's buttons, inside
-    the picker's write transaction after the card and the revision were read again; `revision` is the one the card
-    was drawn at, for the game's own stale-screen guard (raise a CharacterError to refuse);
-    `taken(interaction, character, result)`, the screen after it; `back(interaction, character)`, the way back.
-    Optional: `type_it(interaction, character)`, the game's own form for an entry not on the list (drawn as the shared
-    "Type it"), `back_label`, a text key naming where the way back goes (the shared Cancel otherwise), and
-    `full(tx, viewer)`, the reason Type it is unavailable, or an empty string. With `many`, the list's entries are
-    ticked several at a time (its pick_list returns Picks.many) and Save writes them together: `take(tx, viewer,
-    keys, "choose", revision)` with the tuple of ticked keys in order, perhaps empty. Multi-pick Type it gets
-    a third argument, resume(interaction, added=()), to restore this edition on form return. Stage any
-    new keys in the offer without writing or advancing revision. The same checks as a menu press apply."""
-    key: str
-    list: str  # the list key pick_list and pick_card read
-    revision: Callable
-    take: Callable
-    taken: Callable
-    back: Callable
-    type_it: Callable | None = None
-    back_label: str = ""
-    full: Callable | None = None
-    many: bool = False
-
-    @property
-    def code(self):
-        return crc32(f"host\n{self.key}".encode()) % 10**4
-
 
 HOSTS: dict[str, Host] = {}
 _game_hosts = PerGame(dict)
@@ -170,64 +127,12 @@ def _tag(view, it, character, spot, dirty=False):
     return screen_tags.tag(view, "jpick", character, detail, ctx=it, marker="d" if dirty else "")
 
 
-def _texts(*texts):
-    return all(isinstance(t, str) for t in texts)
-
-
-def _entries(entries):
-    return isinstance(entries, tuple) and all(
-        isinstance(e, contracts.Entry) and _texts(e.key, e.label, e.line, e.category, e.words, e.disabled, e.mark)
-        and 0 < len(e.key) <= KEY_LIMIT for e in entries)
-
-
-def _checked(picks):
-    if (not isinstance(picks, contracts.Picks) or not _entries(picks.entries) or not _entries(picks.hidden)
-            or not isinstance(picks.categories, tuple)
-            or not _texts(picks.title, picks.note, picks.hidden_note, picks.split)
-            or not all(isinstance(c, tuple) and len(c) == 2 and _texts(*c)
-                       and 0 < len(c[0]) <= KEY_LIMIT for c in picks.categories)
-            or len({e.key for e in picks.entries}) != len(picks.entries) or len(picks.categories) > PAGE):
-        raise TypeError("pick_list must return Picks of text, with at most 25 categories")
-    if picks.many is not None:
-        ticks.checked(picks.many)
-    return picks
-
-
-def _card(card):
-    """A card's lines alone stand for a card offering the shared Take."""
-    if card is None:
-        return None
-    if isinstance(card, tuple):
-        card = contracts.Card(card)
-    kinds = [kind for kind, _ in card.actions] if isinstance(card, contracts.Card) and isinstance(card.actions, tuple) \
-        and all(isinstance(pair, tuple) and len(pair) == 2 and _texts(*pair) for pair in card.actions) else None
-    if (kinds is None or not isinstance(card.lines, tuple) or not _texts(*card.lines)
-            or not all(kinds) or len(set(kinds)) != len(kinds) or len(kinds) > 5
-            or not all(label for kind, label in card.actions if kind != "take")
-            or not all(isinstance(group, tuple) and _texts(*group) and set(group) <= set(kinds)
-                       for group in (card.greyed, card.danger))):
-        raise TypeError("pick_card must return text lines, a Card of text whose greyed and red buttons it offers, or None")
-    return card
-
-
 def _section(tx, viewer, place):
-    pages = sheets._pages(tx, viewer)
+    pages = sheet_viewer._pages(tx, viewer)
     if place.page not in pages:
         return None
-    page = sheets._view_page(tx, viewer, pages.index(place.page))[0]
+    page = sheet_viewer._view_page(tx, viewer, pages.index(place.page))[0]
     return next((s for s in page.sections if s.key == place.section and s.pick), None)
-
-
-class _Frame(NamedTuple):
-    """What the place that opened the picker gives it: the list, the revision a card is taken against, the title
-    to fall back on, the "list is full" line, its typed form, the way back and the key of its label."""
-    list: str
-    revision: int
-    title: str = ""
-    full: str = ""
-    type_it: Callable | None = None
-    cancel: Callable | None = None
-    back_label: str = "action_cancel"
 
 
 def _frame(tx, viewer, place):
@@ -242,7 +147,7 @@ def _frame(tx, viewer, place):
         if found is None:
             return None
         return _Frame(found.list, found.revision(tx, character),
-                      type_it=partial(_type_it, character=character, key=place) if found.type_it and sheets._uses("sheet_edit") else None,
+                      type_it=partial(_type_it, character=character, key=place) if found.type_it and sheet_viewer._uses("sheet_edit") else None,
                       cancel=partial(_back, character=character, key=place),
                       back_label=found.back_label or "action_cancel")
     section = _section(tx, viewer, place)
@@ -250,15 +155,9 @@ def _frame(tx, viewer, place):
         return None
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
     type_it = (partial(sheets.edit, character=character, form_key=section.form, place=place._replace(row=0))
-               if section.form and section.add and sheets._uses("sheet_edit") else None)
+               if section.form and section.add and sheet_viewer._uses("sheet_edit") else None)
     return _Frame(section.pick, revision, section.title, section.full, type_it,
                   partial(sheets.show, character=character, key="rows", place=place))
-
-
-def _found(code_wanted, keys, size):
-    """The one key a restored code names. An ambiguous code finds nothing."""
-    found = [key for key in keys if code(key, size) == code_wanted]
-    return found[0] if len(found) == 1 else ""
 
 
 def _restored_place(tx, viewer, where):
@@ -267,7 +166,7 @@ def _restored_place(tx, viewer, where):
         return where if where in hosts() else None
     if not GAME.uses("pick_screens"):
         return None
-    return sheets._find(tx, viewer, where, 0, 0)
+    return sheet_viewer._find(tx, viewer, where, 0, 0)
 
 
 def _draw(it, character, spot=None, *, restore=None, above=(), draft=None, change=None, lost=False):
@@ -279,7 +178,7 @@ def _draw(it, character, spot=None, *, restore=None, above=(), draft=None, chang
         lang = replies.language(tx, it)
         viewer = Viewer(str(builds.owner(it.user.id)), character, lang)
         gone = render("action_gone", lang), None
-        if not sheets._owned(tx, viewer):
+        if not sheet_viewer._owned(tx, viewer):
             return gone
         if restore:
             place = _restored_place(tx, viewer, restore[0])
@@ -330,83 +229,6 @@ def _draw(it, character, spot=None, *, restore=None, above=(), draft=None, chang
     if many:
         return _many_screen(it, character, spot, frame, picks, draft, dirty, notes, title, lang, above)
     return _list_screen(it, character, spot, frame, picks, notes, title, lang, above)
-
-
-def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=(), above=(), after=(),
-            choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None, disabled=False,
-            ticked=(), tick=None, transition=False, layout=None, space=None, drawn=None):
-    """Draw one page of a list on `view`: the entries' select, the categories, Search, Clear search, and Previous
-    and Next when it has pages. Returns the screen's lines and the spot as drawn.
-
-    `above` is drawn above the heading, `notes` below the list's own note and `after` below the list. The entries
-    of a page take what one message has room for once those, the heading, the note, the counts and the page number
-    are drawn; `space` gives another room, in characters (pick_layout.rows). A `layout` (pick_layout.Layout)
-    places and captions the controls for a screen of the host's own; `drawn`, a dict, is emptied and then
-    gets each control by name.
-    The callbacks are the screen's own, each awaited with the interaction: `move(spot)` for every change of
-    category, page or search, `search(spot)` to ask for words (`ask_words`), and `pick(key)` for an entry chosen,
-    or None to open its card through `move`. Omit Search by passing None. A short list can instead use a
-    button per entry with `buttons(shown, count, page)` to draw the buttons and arrows. The list's own controls never write.
-    A list ticked several at a time (Picks.many) passes `ticked`, the keys ticked now, and `tick(interaction,
-    ticked)`, which the menu and Clear ticks call with the ticks after the press; the screen keeps them and draws
-    itself again, and saves them with a button of its own. A caller drawing its own screen must carry the
-    origin revision and claim its edition across all moves and submissions. Use transition=True to get the
-    shown and selected keys for rechecking against current bounds (tick_menu.read)."""
-    layout = layout or Layout()
-    if drawn is not None:
-        drawn.clear()       # this draw's controls only, never a previous draw's
-    many = picks.many if tick is not None else None
-    if tick is None and picks.many is not None:
-        raise TypeError("Picks.many needs a tick callback")
-    if tick is not None and many is None:
-        raise TypeError("tick needs a list ticked several at a time (Picks.many)")
-    if many:
-        _checked(picks)
-        if not 1 <= page_size <= PAGE or buttons:
-            raise ValueError("Multi-pick listing needs a menu and page_size 1 to 25")
-    lines, spot, shown, count, title = pick_layout.rows(picks, spot, lang, title, notes, above, after, choose_line,
-                                                        page_size, buttons, ticked, many, layout, space)
-    if buttons:
-        return lines, spot
-    row, add = layout.rows.get, partial(sheets.Controls.add, view)
-
-    async def chosen(interaction, value):
-        if raw_pick is not None:
-            return await raw_pick(interaction, value)
-        if pick is not None:
-            return await pick(interaction, value[2:])
-        return await move(interaction, spot._replace(entry=value[2:]))
-
-    def tag(key, item):
-        if address:
-            item.custom_id = address(key)
-        if drawn is not None:
-            drawn[key] = item
-
-    if shown:
-        options = [(e.key if many else f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p))
-                   for e in shown]
-        tag("entry", menu(view, options, title, tick if many else chosen, many=many, ticked=ticked,
-                          disabled=disabled, transition=transition, row=row("entry")))
-    if picks.categories:
-        menus = categories(view, picks.categories, spot, lang, move, layout)
-        if drawn is not None:
-            drawn["category"], drawn["every"] = menus
-    if search:
-        caption, emoji = layout.search or (render("browse_search", lang), None)
-        tag("search", add(caption, partial(search, there=spot), row=row("search"), emoji=emoji))
-    if spot.words and layout.clear:
-        tag("clear", add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0)),
-                         row=row("clear")))
-    labels = layout.arrows or (render("sheets_previous", lang), render("sheets_next", lang))
-    for key, button in zip(("previous", "next"), arrows(view, spot, count, move, labels, row=(row("previous"), row("next")))):
-        tag(key, button)
-    if many:
-        async def cleared(interaction):
-            await tick(interaction, tick_menu.Replacement(ticked, ()) if transition else ())
-        tag("clear_ticks", add(render("ticks_clear", lang), cleared, disabled=disabled or not ticked,
-                               row=row("clear_ticks")))
-    return lines, spot
 
 
 def _list_screen(it, character, spot, frame, picks, notes, title, lang, above=()):
@@ -485,14 +307,6 @@ def _many_screen(it, character, spot, frame, picks, draft, dirty, notes, title, 
     return text, _tag(view, it, character, spot, dirty)
 
 
-def card_actions(view, card, lang, callback, *, blocked=False):
-    """Draw the actions this card has, including those it cannot use right now."""
-    for kind, name in card.actions:
-        greyed = kind in card.greyed or (kind == "take" and blocked)
-        view.add(localize(name, lang) or render("browse_take", lang), callback(kind), disabled=greyed,
-                 style=discord.ButtonStyle.danger if kind in card.danger else discord.ButtonStyle.secondary)
-
-
 def _card_screen(it, character, spot, frame, card, reason, title, lang, notes=()):
     lines = [*notes, f"**{title}**", *card.lines, f"⚠️ {reason}" if reason else "", frame.full]
     view = sheets.Controls(it)
@@ -555,7 +369,7 @@ async def _take(it, *, character, spot, kind, card, revision, once):
         with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
             lang = replies.language(conn, it)
             viewer = Viewer(str(builds.owner(it.user.id)), character, lang)
-            owned = bool(sheets._owned(tx, viewer))
+            owned = bool(sheet_viewer._owned(tx, viewer))
             now = _card(contracts.pick_card(tx, found.list, spot.entry, character, viewer)) if owned else None
             current = owned and now == card and found.revision(tx, character) == revision
             if current:
@@ -584,7 +398,7 @@ async def _save(it, *, character, spot, draft):
         with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
             lang = replies.language(conn, it)
             viewer = Viewer(str(builds.owner(it.user.id)), character, lang)
-            owned = bool(sheets._owned(tx, viewer))
+            owned = bool(sheet_viewer._owned(tx, viewer))
             picks = _checked(contracts.pick_list(tx, found.list, character, viewer)) if owned else None
             current = (owned and picks.many is not None and not tick_menu.offered(picks, ticked)[1]
                        and not ticks.short(picks.many, ticked) and found.revision(tx, character) == revision)
@@ -617,7 +431,7 @@ class SearchForm(announcer.Modal):
             tag(self)
 
     async def interaction_check(self, interaction):
-        return await sheets._allowed(interaction, self.owner_id, self.channel)
+        return await sheet_viewer._allowed(interaction, self.owner_id, self.channel)
 
     async def on_submit(self, interaction):
         words = " ".join(str(self.words.value or "").split())
@@ -667,7 +481,7 @@ async def restore(it, custom):
                         or (kind == 3 and not (picked or ticks_pressed))))
             or max(channel, user) >= 2**64 or character >= 2**63 or where == ""):
         return await replies.private(it, render("action_gone", lang))
-    if await sheets._allowed(it, user, channel):
+    if await sheet_viewer._allowed(it, user, channel):
         notes = []
         # A held filter and a submitted form need one retry. Only an older post establishes a restart.
         if searched or modal:

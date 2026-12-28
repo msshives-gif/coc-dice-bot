@@ -461,8 +461,8 @@ class RollDiscordTests(unittest.TestCase):
         self.assertTrue(push_delivery.pending(self.db))
         first = FakeMessage()
         first.id = 888
-        from engine.discord import roll_posts
-        roll_posts.remember(self.db, LOUNGE, 1, first)
+        from engine.discord import roll_address
+        roll_address.remember(self.db, LOUNGE, 1, first)
         reopen = it(ALICE)
         reopen.channel = readable(SimpleNamespace(id=LOUNGE, get_partial_message={888: first}.__getitem__))
         self.arun(self.bot.tree.get_command("rolls").callback(reopen, 1))
@@ -508,13 +508,12 @@ class RollDiscordTests(unittest.TestCase):
     def test_missing_address_reports_partial_and_runs_all_followups(self):
         from unittest.mock import AsyncMock, patch
         from engine.discord import delivery
-        from engine.discord import roll_posts
-        from apps.discord_bot.play.rolls import check_command
+        from apps.discord_bot.play.rolls import check_command, roll_actions
         made = it(ALICE)
         made.original_response = AsyncMock(return_value=SimpleNamespace(id=927))
         d100(62)
         steps = {name: AsyncMock() for name in ("after_check", "after_read", "after_augment")}
-        with patch.multiple(check_command, **steps), patch.object(roll_posts, "remember", side_effect=OSError()):
+        with patch.multiple(check_command, **steps), patch.object(roll_actions, "remember", side_effect=OSError()):
             self.arun(self.bot.tree.get_command("check").callback(made, "STR", 0, None))
         for step in steps.values():
             step.assert_awaited_once()

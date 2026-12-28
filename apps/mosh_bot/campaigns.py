@@ -4,7 +4,9 @@ from typing import Literal
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, campaign_commands, campaign_requests, decisions, replies, rolls, sheet_open, sheets
+from engine.discord import (
+    announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheet_open, sheets,
+)
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import Screen
 from engine.discord.channels import LinkTarget, at_channel
@@ -285,7 +287,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                 roster(tx).require_gm(interaction.user.id, cid)
                 lines = []
                 for key, in campaigns.pending(tx, cid):
-                    ask = decisions.read_in(tx, key)
+                    ask = decision_types.read_in(tx, key)
                     lines.append(render("crew_waiting", key=key, user=ask.user, name=escape_markdown(ask.name or "—"),
                                         label=ask.snapshot["label"], channel=ask.channel))
                 lines.extend(death.waiting(tx, cid))

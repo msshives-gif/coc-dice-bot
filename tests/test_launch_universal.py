@@ -1188,10 +1188,12 @@ def _discord(first, second):
     bot = SimpleNamespace(sheet_changes=set())
     with launch.using(second):
         # The first import must not give this game ownership of the engine askers.
-        from engine.discord import confirm, controls, decisions, open_build, picker, recovery, registry, sections, sheets
+        from engine.discord import (
+            confirm, controls, decisions, open_build, picker, recovery, registry, sections, sheet_questions,
+        )
         from apps.im_bot import extended
         assert confirm.lookup("extended").again is extended.again
-        sheets.register_change(bot, "session")
+        sheet_questions.register_change(bot, "session")
         assert "session" in registry.sheet_changes(bot)
         controls.install(Generation("second", 2, datetime.now(timezone.utc)))
         press = SimpleNamespace(type=discord.InteractionType.component,

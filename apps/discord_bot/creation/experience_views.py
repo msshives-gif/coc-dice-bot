@@ -32,7 +32,7 @@ from cocbot.characters import experience as xp
 from engine.errors import CharacterError, StaleScreen
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.rules import MODE_SET
+from cocbot.occupations.point_batches import MODE_SET
 from cocbot.occupations.choices import load_package_points
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import ALLOC_PAGE, parse_points

@@ -7,13 +7,15 @@ import discord
 
 from engine import launch
 from engine.storage import builds
-from engine.discord import announcer, confirm, controls, interactions, open_build, replies, screen_tags, sheet_page, sheets
+from engine.discord import (
+    announcer, confirm, controls, interactions, open_build, replies, screen_tags, sheet_page, sheets, sheet_viewer,
+)
 from engine.discord.channels import at_channel
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.errors import CharacterError, StaleScreen
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, authority, contracts as C, receipts
+from engine.table import action_preview, authority, contracts as C, receipts
 from engine.table.records import Expect, Outcome
 from engine.text import limits
 from engine.text.i18n import localize, render
@@ -24,7 +26,7 @@ def _tag(view, viewer, key, index):
 
 
 def draw(tx, path, viewer, index, back=None):
-    if not sheets._owned(tx, viewer):
+    if not sheet_viewer._owned(tx, viewer):
         return render("action_gone", viewer.lang), None
     model = C.sheet_editor(tx, viewer, index)
     return "", EditorView(path, viewer, index, model, back)
@@ -99,7 +101,7 @@ class EditorView(sheets.Controls):
                 return await replies.edit_private(it, "", view, embed=embed, fallback=True)
             if item.route == "section":
                 return await sheets.show(it, character, key="rows",
-                                         place=sheets.Place(item.page, item.key, editor=self.index))
+                                         place=sheet_viewer.Place(item.page, item.key, editor=self.index))
             if item.route == "link":
                 return await _link(it, item.key, self.viewer, self.rev, path=self.path)
             if item.route == "write":
@@ -134,7 +136,7 @@ class EditorForm(announcer.Modal):
 
     async def interaction_check(self, interaction):
         capture(self, interaction)
-        return await sheets._allowed(interaction, int(self.viewer.user), self.viewer.channel)
+        return await sheet_viewer._allowed(interaction, int(self.viewer.user), self.viewer.channel)
 
     @at_channel(1, autocomplete=False)
     async def on_error(self, interaction, error):
@@ -160,7 +162,7 @@ async def _refused(it, path, viewer, form, redraw, error, edits):
     stale_form = isinstance(error, StaleScreen)
     body = render("screen_stale", lang) if stale_form else replies.error_text(error, lang, path)
     with get_conn(path) as tx:
-        if not sheets._owned(tx, viewer):
+        if not sheet_viewer._owned(tx, viewer):
             return await replies.private(it, render("action_gone", lang))
         current = C.editor_form(tx, viewer, form.key, preview=True) if old else None
     if current:
@@ -191,7 +193,7 @@ async def save(it, path, viewer, form, edits, redraw, *, form_id=None):
                 if handled:
                     return
         with get_conn(path) as conn, one_tx(conn) as tx:
-            if not sheets._owned(tx, viewer):
+            if not sheet_viewer._owned(tx, viewer):
                 raise CharacterError(render("action_gone", viewer.lang))
             saved = receipts.editor_saved(tx, it.id, form_id)
             if not saved:
@@ -264,7 +266,7 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
         current = C.screen_revision(context.sheet, token)
         if current != revision and not refresh_terms:
             raise authority.Cancel(Outcome("refused", why="editor_changed"))
-        terms_now = actions.preview_input(context, writer, Expect.sheet(character, current, token))
+        terms_now = action_preview.preview_input(context, writer, Expect.sheet(character, current, token))
         if terms_now is None:
             raise authority.Cancel(Outcome("refused", why="editor_changed"))
         return terms_now
@@ -276,7 +278,7 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
         for tag in result.redraw:
             if tag.startswith("link:"):
                 with get_conn(interaction.client.db_path) as tx:
-                    viewer = sheets._viewing(tx, interaction, character)
+                    viewer = sheet_viewer._viewing(tx, interaction, character)
                 if viewer:
                     await _link(interaction, tag[5:], viewer, revision, path=interaction.client.db_path)
 

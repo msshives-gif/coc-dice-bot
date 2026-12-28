@@ -5,7 +5,7 @@ from functools import partial
 
 import discord
 
-from engine.discord import announcer, contests, replies
+from engine.discord import announcer, sheet_receipts, contests, replies
 from apps.discord_bot.play.combat.appearance import ask_appearance
 from cocbot.pulp.roll_talents import KeeperPicks
 from apps.discord_bot.play.combat.combat_views import luck_on
@@ -27,7 +27,7 @@ async def _post_set(db_path, interaction, dmg, plan, new, lang):
     view = damage_view(db_path, dmg, lang, plan.private)
     text = damage_text(dmg, lang, db_path=db_path, luck=luck_on(view))
     if plan.private:
-        sent = await replies.private(interaction, announcer.Receipt().with_text(text), view, track=True,
+        sent = await replies.private(interaction, sheet_receipts.Receipt().with_text(text), view, track=True,
                                      allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             return await replies.delivery_problem(interaction, dmg.roll_id, path=db_path, stage="send")

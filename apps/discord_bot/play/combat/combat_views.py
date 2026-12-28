@@ -9,7 +9,7 @@ from typing import List, Optional, Sequence
 import discord
 
 from engine.discord.post_views import drop_buttons, held as held_view, hold, join_views
-from engine.discord import announcer, decision_posts, decisions, delivery, replies
+from engine.discord import announcer, sheet_receipts, decision_posts, decisions, delivery, replies
 from apps.discord_bot.play.combat import damage_offers
 from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon, damage_text, per_lang
@@ -151,7 +151,7 @@ class DamageView(QuestionView):
         try:
             d = self._damage()
             if d is None:
-                raise announcer.DestinationChanged
+                raise sheet_receipts.DestinationChanged
 
             def check():
                 damage_offers.check(self.db_path, d.campaign_id, interaction.channel_id)
@@ -162,12 +162,12 @@ class DamageView(QuestionView):
             original = self.public_message(interaction)
             if original is None:
                 if getattr(self, "original_id", None):
-                    raise announcer.DestinationChanged
+                    raise sheet_receipts.DestinationChanged
                 return
             if (getattr(getattr(original, "flags", None), "ephemeral", False)
                     or str(getattr(getattr(original, "channel", None), "id", interaction.channel_id))
                     != str(interaction.channel_id)):
-                raise announcer.DestinationChanged
+                raise sheet_receipts.DestinationChanged
             host = held_view(original.id) if hasattr(original, "id") else None
             if host is None and not hasattr(self, "original_id"):
                 host = self
@@ -178,7 +178,7 @@ class DamageView(QuestionView):
                 if await host.redraw(original, send, interaction=interaction, history=history,
                                      check=lambda message: check()):
                     return
-                raise announcer.DestinationChanged
+                raise sheet_receipts.DestinationChanged
             async with delivery.edit_lock(self.db_path, interaction.channel_id, original.id):
                 check()
                 if hasattr(original, "fetch"):
@@ -223,7 +223,7 @@ class DamageView(QuestionView):
         if self.tough is not None and not history:  # a History edit only updates the text
             self.tough.place(self)
         try:
-            changes = None if history else announcer.Receipt(fields={"luck", "tick"}, message=message)
+            changes = None if history else sheet_receipts.Receipt(fields={"luck", "tick"}, message=message)
             with get_conn(self.db_path) as conn:
                 ammo = earlier_ammo(conn, f"damage:{d.id}")
                 d = self._display_damage(d, conn)
@@ -242,7 +242,7 @@ class DamageView(QuestionView):
                     self if self.children else None, send, self.lang, interaction, check=check)
             if changes:
                 changes.claim()
-        except announcer.DestinationChanged:
+        except sheet_receipts.DestinationChanged:
             return False
         except Exception:
             log.exception("Could not redraw damage post %s", self.damage_id)

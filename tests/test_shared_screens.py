@@ -59,7 +59,7 @@ def test_a_two_language_note_is_fitted_as_shown_in_a_text_space():
     only the note gives way: the row and the menu stay whole and the text is within the space, ticked or not."""
     import asyncio
 
-    from engine.discord import announcer, picker
+    from engine.discord import announcer, picker, pick_listing
     from engine.table.contracts import Entry, Picks
     from engine.table.ticks import Many
     from engine.text.i18n import Msg, render
@@ -69,7 +69,7 @@ def test_a_two_language_note_is_fitted_as_shown_in_a_text_space():
 
     async def draw(picks, space, extra):
         view, drawn = announcer.View(timeout=900), {}
-        lines, _ = picker.listing(view, picks, picker.Spot(), "both", title="List", move=nothing, search=None,
+        lines, _ = pick_listing.listing(view, picks, picker.Spot(), "both", title="List", move=nothing, search=None,
                                   choose_line=False, space=space, drawn=drawn, **extra)
         return "\n".join(filter(None, lines)), drawn
 
@@ -132,7 +132,7 @@ def test_ticks_in_both_languages():
     from types import SimpleNamespace
 
     import discord
-    from engine.discord import picker, sheets
+    from engine.discord import picker, pick_listing, sheets
     from engine.table.contracts import Entry, Picks
     from engine.table.ticks import Many
     from tests.fakes import fake_interaction
@@ -148,7 +148,7 @@ def test_ticks_in_both_languages():
         it = fake_interaction(7)
         it.client, it.channel_id, it.locale = SimpleNamespace(db_path=None), 1, discord.Locale.chinese
         view = sheets.Controls(it)
-        lines, _ = picker.listing(view, picks, picker.Spot(), lang, title="T", move=tick, search=None,
+        lines, _ = pick_listing.listing(view, picks, picker.Spot(), lang, title="T", move=tick, search=None,
                                   ticked=picks.many.ticked, tick=tick)
         text = "\n".join(lines)
         assert words[0] in text and words[1] in text and words[2] in [getattr(b, "label", "") for b in view.children]

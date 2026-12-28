@@ -148,10 +148,10 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
                     return render("screen_restore", lang, id=iid), {}
             if screen == "weapons":
                 # Old buttons, menu and forms reopen the saved selection. Never repeat a write.
-                from engine.discord import sheets
+                from engine.discord import sheets, sheet_viewer
                 if detail and (not detail.isdecimal() or len(detail) > 19 or int(detail) >= 2**63):
                     return render("screen_gone", lang), {}
-                place = sheets.Place("story", "weapons", row=int(detail or 0))
+                place = sheet_viewer.Place("story", "weapons", row=int(detail or 0))
                 text, view = sheets._draw(interaction, iid, "rows", place=place)
                 if not view:
                     return text, {}

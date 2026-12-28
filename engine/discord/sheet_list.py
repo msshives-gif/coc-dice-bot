@@ -10,7 +10,9 @@ from functools import partial
 import discord
 
 from engine import launch
-from engine.discord import picker, replies, screen_tags, sheets, steps
+from engine.discord import (
+    picker, pick_layout, pick_listing, replies, screen_tags, sheets, sheet_navigation, sheet_viewer, steps,
+)
 from engine.table import contracts
 from engine.text.i18n import localize, render
 
@@ -26,7 +28,7 @@ def _entries(tx, viewer):
             return contracts.SheetEntry(key, f"#{key} {name}{mark}")
 
         return contracts.Picks(tuple(entry(key, *row) for key, row in owned.items()))
-    picks = picker._checked(contracts.sheet_entries(tx, viewer))
+    picks = pick_listing._checked(contracts.sheet_entries(tx, viewer))
     if any(not isinstance(entry, contracts.SheetEntry) or entry.key not in owned for entry in picks.entries):
         raise ValueError("A sheet list may only offer the viewer's own sheets")
     return picks
@@ -39,7 +41,7 @@ def allows_delete(tx, viewer, character):
         return False
     if entry.card is None:
         return True  # opens a sheet with its own Delete
-    card = picker._card(entry.card)
+    card = pick_listing._card(entry.card)
     return "delete" in dict(card.actions) and "delete" not in card.greyed
 
 
@@ -54,7 +56,7 @@ async def _move(it, there):
 def _detail(it, view, spot, entry, lang):
     game = launch.current()
     number = int(entry.key)
-    card = picker._card(entry.card)
+    card = pick_listing._card(entry.card)
 
     def action(kind):
         if kind == "view":
@@ -74,7 +76,7 @@ def _detail(it, view, spot, entry, lang):
             return partial(replies.private, text="\n".join(localize(line, lang) for line in card.lines))
         return partial(replies.refuse, reason="gone", db_path=it.client.db_path)
 
-    picker.card_actions(view, card, lang, offered)
+    pick_listing.card_actions(view, card, lang, offered)
     view.add(render("browse_back", lang), partial(_move, there=spot._replace(entry="")))
     if entry.toggle and game.uses("sheet_edit"):
         from engine.discord import sheet_editor
@@ -82,7 +84,7 @@ def _detail(it, view, spot, entry, lang):
         view.add(render(key, lang), partial(sheet_editor.write, character=number, key=entry.toggle,
                                            revision=entry.revision, token=entry.token, listing=_state(spot)),
                  disabled=entry.toggle_disabled)
-    return (picker._listed(entry), *card.lines)
+    return (pick_layout._listed(entry), *card.lines)
 
 
 def draw(tx, it, viewer, index, listing):
@@ -97,7 +99,7 @@ def draw(tx, it, viewer, index, listing):
     state = listing or {}
     spot = picker.Spot(category=state.get("category", ""), page=state.get("page", index), entry=state.get("entry", ""))
     if "code" in state:
-        category = picker._found(state["code"], dict(picks.categories), 10**4)
+        category = pick_listing._found(state["code"], dict(picks.categories), 10**4)
         spot = spot._replace(category=category)
     entry = next((e for e in picks.entries if e.key == spot.entry), None)
     if entry and entry.card:
@@ -109,18 +111,18 @@ def draw(tx, it, viewer, index, listing):
 
         def buttons(shown, count, page):
             for item in shown:
-                view.add(picker._marked(item), partial(sheets.show, character=int(item.key)))
+                view.add(pick_layout._marked(item), partial(sheets.show, character=int(item.key)))
             sheets._arrows(view, count, page, "list", None, lang)
 
-        lines, spot = picker.listing(
+        lines, spot = pick_listing.listing(
             view, picks, spot._replace(entry=""), lang, title=title, notes=notes, move=_move, search=None,
             page_size=10 if menu else sheets._BATCH,
             buttons=None if menu else buttons)
         if starts:
             steps.starts(it, view, lang, starts)
     if not menu:
-        return title, sheets._tag(view, it, "list", None, spot.page)
-    code = picker.code(spot.category, 10**4)
+        return title, sheet_navigation._tag(view, it, "list", None, spot.page)
+    code = pick_listing.code(spot.category, 10**4)
     # Even the longest user/channel pair keeps the category. Drop the selection before the page.
     head = f"{it.user.id}.{code}"
     detail = next(d for d in (f"{head}.{spot.page}.{spot.entry or 0}", f"{head}.{spot.page}.0", f"{head}.0.0")
@@ -138,7 +140,7 @@ async def reopen(it, text, view):
 
 async def restore(it, channel, user, code, page, number):
     """Follow a category or sheet selection. An ambiguous old button only reopens its screen."""
-    if not await sheets._allowed(it, user, channel):
+    if not await sheet_viewer._allowed(it, user, channel):
         return None
     lang = replies.language(it.client.db_path, it)
     kind = it.data.get("component_type")
@@ -149,7 +151,7 @@ async def restore(it, channel, user, code, page, number):
         return await replies.private(it, render("action_gone", lang))
     if kind == 3:
         value = values[0] if isinstance(values, list) and len(values) == 1 else None
-        if not isinstance(value, str) or len(value) > picker.KEY_LIMIT + 2:
+        if not isinstance(value, str) or len(value) > pick_listing.KEY_LIMIT + 2:
             return await replies.private(it, render("action_gone", lang))
         if value.startswith("c:"):
             state = dict(category=value[2:])

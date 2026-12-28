@@ -7,7 +7,7 @@ import discord
 
 from apps.im_bot import patrons
 from apps.im_bot.patron_delivery import _lock, guarded, post_reveal
-from engine.discord import announcer, delivery, pick_controls, replies, roll_posts, rolls, sheets
+from engine.discord import announcer, delivery, pick_controls, replies, roll_posts, roll_address, rolls, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.table import results
@@ -199,7 +199,7 @@ async def update(it, number, *, gm):
         if not data:
             return False
         try:
-            await roll_posts.public_message(it, channel, mid).edit(**data)
+            await roll_address.public_message(it, channel, mid).edit(**data)
         except (discord.HTTPException, OSError, LookupError):
             return False
         return True

@@ -414,11 +414,11 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
 
     def test_luck_resist_redraws_the_initiating_copy(self):
         from tests.fakes import checked_edit
-        from engine.discord import roll_posts
+        from engine.discord import roll_address
         failed = self.failed_cost()
         original = Message()
         original.id = 310
-        roll_posts.remember(self.db, TABLE, failed.roll_id, original)
+        roll_address.remember(self.db, TABLE, failed.roll_id, original)
         copy = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(copy, failed.roll_id))
         private = SimpleNamespace(id=311, flags=SimpleNamespace(ephemeral=True))
@@ -442,14 +442,14 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
             self.assertIn("60 → **55**", updates[0]["embed"].description)
 
     def test_luck_redraws_share_one_cost(self):
-        from engine.discord import roll_posts
+        from engine.discord import roll_address
         from apps.discord_bot.recovery.question_recovery import recover
         for public in (True, False):
             card = self.check("Divination", 55)
             n = card.roll_id
             original = Message()
             original.id = 770 + n
-            roll_posts.remember(self.db, TABLE, n, original)
+            roll_address.remember(self.db, TABLE, n, original)
             copy = play.it(ALICE, TABLE)
             self.arun(self.bot.tree.get_command("rolls").callback(copy, n))
             message = SimpleNamespace(id=780 + n, flags=SimpleNamespace(ephemeral=True))
@@ -574,8 +574,8 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         failed = self.failed_cost()
         original = Message()
         original.id = 443
-        from engine.discord import roll_posts
-        roll_posts.remember(self.db, TABLE, failed.roll_id, original)
+        from engine.discord import roll_address
+        roll_address.remember(self.db, TABLE, failed.roll_id, original)
         copy = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(copy, failed.roll_id))
         message = SimpleNamespace(id=444, flags=SimpleNamespace(ephemeral=True), embeds=[1])

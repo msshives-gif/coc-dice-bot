@@ -11,7 +11,7 @@ from secrets import token_hex
 import discord
 
 from engine.config import GAME
-from engine.discord import action_groups, announcer, decisions, replies
+from engine.discord import action_groups, announcer, sheet_receipts, decisions, decision_types, replies
 from engine.errors import CharacterError
 from engine.game import resolve
 from engine.storage.connection import get_conn
@@ -133,7 +133,7 @@ def _option(line):
 
 class View(announcer.View):
     def __init__(self, path, place, lang, lines, previous, older):
-        super().__init__(timeout=decisions.TIMEOUT)
+        super().__init__(timeout=decision_types.TIMEOUT)
         self.path, self.place, self.lang, self.previous = path, place, lang, previous
         options = [_option(line) for line in lines if line.option is not None]
         if options:
@@ -217,12 +217,12 @@ async def _press(it, *, path, place, action, previous=None, values=None):
                 return await replies.in_place(it, render("action_changed", lang), view, embed=card)
             ask = decisions.read(path, key)
             card = discord.Embed(description=limits.fit(prompt, 4000, separators=()), color=discord.Color.orange())
-            view = decisions.attach(announcer.View(timeout=decisions.TIMEOUT), path, ask, lang, viewer=place.viewer, row=0)
+            view = decisions.attach(announcer.View(timeout=decision_types.TIMEOUT), path, ask, lang, viewer=place.viewer, row=0)
         else:
             card, view = panel(path, place, lang, previous)
     except CharacterError as error:
         return await replies.reply_error(it, error, path)
-    announcer.private_only()
+    sheet_receipts.private_only()
     return await replies.in_place(it, None, view, embed=card)
 
 
@@ -230,7 +230,7 @@ async def complete(it, path, ask, lang, done, *, start, previous):
     """A failed private redraw must not suppress the committed post or its follow-ups."""
     place = Place(int(ask.user), int(ask.channel or 0) or None, ask.campaign, ask.character, start)
     if not done:
-        announcer.private_only()
+        sheet_receipts.private_only()
     text = done.lines if done else render("history_cancelled", lang)
     try:
         card, view = panel(path, place, lang, tuple(previous))

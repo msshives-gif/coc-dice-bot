@@ -4,7 +4,7 @@ from __future__ import annotations
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer
 from apps.discord_bot.play.sanity.table_views import destination, talent_label
 from cocbot.pulp.table_results import award
-from engine.discord import announcer, decisions, delivery, replies
+from engine.discord import announcer, sheet_receipts, decisions, delivery, replies
 from engine.table import audience
 from engine.errors import CharacterError
 import discord
@@ -113,7 +113,7 @@ def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel
             return
         try:
             with offer.answering(it, key) as tx:
-                announcer.guard_link(tx, it.channel_id)
+                sheet_receipts.guard_link(tx, it.channel_id)
                 award(tx, target, it.user.id, it.channel_id, key, "insane")
         except CharacterError as exc:
             return await replies.reply_error(it, exc, db_path)

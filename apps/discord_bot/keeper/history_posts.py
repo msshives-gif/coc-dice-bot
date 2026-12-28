@@ -27,7 +27,7 @@ from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.pulp.states import dying_added
 from cocbot.pulp.tough_guy import revert_note
 from cocbot.ui.keeper_text import event_line
-from engine.discord import announcer, decisions, delivery, history, replies
+from engine.discord import announcer, sheet_receipts, decisions, decision_types, delivery, history, replies
 from engine.discord.post_views import join_views
 from engine.errors import InvalidState
 from engine.storage.connection import get_conn
@@ -101,7 +101,7 @@ def _draw(ask, viewer, lang):
     prefix = f"#{ask.event} · "
     prompt = re.sub(r"(?m)^([^#\n]*" + re.escape(prefix) + r")(\d{4}-\d\d-\d\d \d\d:\d\d)(?= · <@)",
                     lambda match: match[1] + timestamp(match[2]), prompt)
-    return decisions.Drawn(prompt, decisions.confirmation(
+    return decision_types.Drawn(prompt, decision_types.confirmation(
         label("tr3_keeper_confirm", lang, limits.BUTTON_LABEL), label("action_cancel", lang, limits.BUTTON_LABEL),
         danger=True, emoji="✔️"))
 
@@ -110,8 +110,8 @@ def _still(tx, ask, presser):
     svc = CampaignService(tx)
     svc.require_keeper(presser, ask.campaign)
     try:
-        announcer.guard_link(tx, ask.channel, campaign=ask.campaign)
-    except announcer.DestinationChanged as exc:
+        sheet_receipts.guard_link(tx, ask.channel, campaign=ask.campaign)
+    except sheet_receipts.DestinationChanged as exc:
         raise InvalidState(Msg("history_wrong_table")) from exc
     ev, heal = svc.revert_terms(ask.campaign, ask.event)
     data = ask.snapshot["data"]
@@ -143,7 +143,7 @@ async def _complete(it, path, ask, lang, done, host):
 
 
 def decision_kinds():
-    return (decisions.Kind("console", audience.ACTOR_IF_GM, _draw, _still, _answer,
+    return (decision_types.Kind("console", audience.ACTOR_IF_GM, _draw, _still, _answer,
                            waiting_label=lambda ask, viewer, lang: None, old=LEGACY, accepts=_accepts,
                            action=lambda ask: dict(event=ask.event), complete=_complete, ended=ended,
                            summary=history_notes.summary,
@@ -167,7 +167,7 @@ def _answer(call):
             controls = getattr(view, "all_controls", view.children)
             shared = any((item.custom_id or "").startswith("san.talent:") for item in controls)
             questions.revise(call.tx, ask.key, reopened=keys, **({"talent": True} if shared else {}))
-    return decisions.Outcome(render("history_reverted", lang), result=(text, view, quiet))
+    return decision_types.Outcome(render("history_reverted", lang), result=(text, view, quiet))
 
 
 def _consequences(svc, ctx, ev, event_id, names):
@@ -227,7 +227,7 @@ def _consequences(svc, ctx, ev, event_id, names):
 
 
 async def _post(it, path, ask, lang, text, view, quiet):
-    receipt = announcer.Receipt(signed=True)
+    receipt = sheet_receipts.Receipt(signed=True)
     if not receipt.text:
         text = history_notes.signed(ask, lang) + text
     mentions = discord.AllowedMentions.none()
@@ -237,9 +237,9 @@ async def _post(it, path, ask, lang, text, view, quiet):
     def check(message=None):
         channel = getattr(message, "channel", None) or getattr(it, "channel", None)
         with get_conn(path) as tx:
-            announcer.guard_link(tx, getattr(channel, "id", it.channel_id), campaign=ask.campaign, require_link=True)
+            sheet_receipts.guard_link(tx, getattr(channel, "id", it.channel_id), campaign=ask.campaign, require_link=True)
             if not audience.is_gm(tx, ask.campaign, it.user.id):
-                raise announcer.DestinationChanged
+                raise sheet_receipts.DestinationChanged
 
     async def fallback(body, controls, error):
         # Never send a player's controls or button instructions to the Keeper as a fallback.

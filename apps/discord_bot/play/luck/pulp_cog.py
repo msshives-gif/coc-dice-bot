@@ -13,7 +13,7 @@ from typing import List, Optional
 from engine.discord.post_views import join_views
 from cocbot import event_kinds as ek
 from apps.discord_bot.play.wounds.adjust_post import post_result
-from engine.discord import announcer, replies
+from engine.discord import announcer, sheet_receipts, replies
 from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
@@ -90,7 +90,7 @@ async def send_result(interaction: discord.Interaction, text: str, public: bool 
     if not public:
         await replies.private(interaction, text, view, parts=parts, track=True, **mentions)
         return
-    changes = announcer.Receipt(interaction)
+    changes = sheet_receipts.Receipt(interaction)
     if changes.text:
         await announcer.post(interaction, text, view, receipt=changes)
         return
@@ -352,7 +352,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         from apps.discord_bot.play.sanity.table_views import post_draw, table_view
         ctx = self.ctx(interaction)
         with get_conn(self.db_path) as conn:
-            announcer.guard_link(conn, interaction.channel_id)
+            sheet_receipts.guard_link(conn, interaction.channel_id)
         try:                                        # who the result is about
             target = resolve_target(self.db_path, interaction, investigator)
         except CharacterError as e:

@@ -5,7 +5,7 @@ import re
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, replies, roll_posts, rolls, sheet_command, sheets
+from engine.discord import announcer, sheet_receipts, replies, roll_posts, rolls, sheet_command, sheets
 from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
 from engine.table import results
@@ -67,14 +67,14 @@ async def press(it, custom):
 
     def check():
         with get_conn(path) as tx:
-            announcer.guard_link(tx, channel, campaign=cid, require_link=cid is not None)
+            sheet_receipts.guard_link(tx, channel, campaign=cid, require_link=cid is not None)
 
     try:
         data = roll_posts.Posts(it, rolls.press).draw(number, public=True)
         with get_conn(path) as tx:
             data["view"] = controls(tx, row)
         await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
-    except (discord.HTTPException, OSError, announcer.DestinationChanged):
+    except (discord.HTTPException, OSError, sheet_receipts.DestinationChanged):
         await replies.private(it, render("death_retry", number=number, sheet=row["character_id"]))
 
 

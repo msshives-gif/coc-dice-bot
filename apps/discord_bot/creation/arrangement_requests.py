@@ -10,7 +10,7 @@ from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import InvestigatorService
 from cocbot.mechanics import arrangement
 from cocbot.mechanics.derived import CHARACTERISTICS
-from engine.discord import announcer, decision_posts, decisions, replies
+from engine.discord import sheet_receipts, decision_posts, decisions, decision_types, replies
 from engine.errors import CharacterError, InvalidState
 from engine.storage import builds, requests
 from engine.storage.connection import get_conn
@@ -27,7 +27,7 @@ KIND = "creation.arrange"
 def latest(tx, iid):
     row = tx.execute("SELECT question_id FROM question_records WHERE kind=? AND character_id=? "
                      "ORDER BY question_id DESC LIMIT 1", (KIND, iid)).fetchone()
-    return decisions.read_in(tx, row[0]) if row else None
+    return decision_types.read_in(tx, row[0]) if row else None
 
 
 def basis(inv):
@@ -47,11 +47,11 @@ def current(tx, ask):
     try:
         inv = InvestigatorService(tx).get(ask.user, ask.character, include_archived=False)
         data = ask.snapshot
-        announcer.guard_link(tx, ask.channel, expected=tuple(data["link"]),
+        sheet_receipts.guard_link(tx, ask.channel, expected=tuple(data["link"]),
                              parent=data.get("thread", {}).get(ask.channel))
         if inv.creation_campaign_id == ask.campaign and matches(inv, data):
             return inv
-    except (CharacterError, announcer.DestinationChanged):
+    except (CharacterError, sheet_receipts.DestinationChanged):
         pass
     return None
 
@@ -89,9 +89,9 @@ def result(ask, lang):
 
 
 def _draw(ask, viewer, lang):
-    return decisions.Drawn(ask.snapshot["prompt"], (
-        decisions.Choice("approve", render("arr_approve", lang), style="success"),
-        decisions.Choice("refuse", render("arr_refuse", lang), style="danger")))
+    return decision_types.Drawn(ask.snapshot["prompt"], (
+        decision_types.Choice("approve", render("arr_approve", lang), style="success"),
+        decision_types.Choice("refuse", render("arr_refuse", lang), style="danger")))
 
 
 def _answer(call):
@@ -99,14 +99,14 @@ def _answer(call):
     inv = current(call.tx, ask)
     if inv is None:
         remember_change(call.tx, ask)
-        return decisions.Outcome(render("arr_expired", call.lang), stored="expired")
+        return decision_types.Outcome(render("arr_expired", call.lang), stored="expired")
     if str(call.presser) == ask.user:
         raise InvalidState(Msg("arr_other_keeper"))
     if call.choice == "approve":
         InvestigatorService(call.tx).approve_arrangement(
             ask.user, inv.id, ask.snapshot["values"], revision=inv.rev, record=inv.char_rolls,
             campaign=ask.campaign, approver=call.presser)
-    return decisions.Outcome(render("arr_keeper_note" if call.choice == "approve" else "arr_refused_request",
+    return decision_types.Outcome(render("arr_keeper_note" if call.choice == "approve" else "arr_refused_request",
                                     call.lang))
 
 
@@ -137,7 +137,7 @@ async def _present(it, path, ask, lang, done, host):
 
 
 def decision_kinds():
-    return (decisions.Kind(KIND, audience.GM, _draw, lambda tx, ask, presser: None, _answer,
+    return (decision_types.Kind(KIND, audience.GM, _draw, lambda tx, ask, presser: None, _answer,
                            lambda ask, viewer, lang: None, complete=_present, public_post=True, ended=result,
                            close_invalid=_close_invalid),)
 
@@ -152,7 +152,7 @@ def earlier(ask, lang):
 async def close_changed(it, ctx, iid, key=None):
     """A card with a request can only close that request, never a later one."""
     with service(ctx) as svc:
-        ask = latest(svc.conn, iid) if key is None else decisions.read_in(svc.conn, key)
+        ask = latest(svc.conn, iid) if key is None else decision_types.read_in(svc.conn, key)
         if not ask or ask.kind != KIND or ask.character != iid or ask.user != str(ctx.owner_id):
             return render("action_gone", ctx.lang) if key is not None else None
         if ask.status != "open":
@@ -166,7 +166,7 @@ async def _close_invalid(it, path, ask, lang):
             return None
     await replies.defer_private(it)
     with get_conn(path) as conn, one_tx(conn) as tx:
-        ask = decisions.read_in(tx, ask.key)
+        ask = decision_types.read_in(tx, ask.key)
         if not ask or ask.status != "open" or current(tx, ask):
             return None
         remember_change(tx, ask)
@@ -197,12 +197,12 @@ async def request(it, preview, reason):
         if old and old.status == "open":
             raise InvalidState(Msg("arr_already_asked"))
         targets = requests.destinations(tx, campaign, it.channel_id)
-    channel, target, link = await announcer.campaign_target(it, path, targets)
+    channel, target, link = await sheet_receipts.campaign_target(it, path, targets)
     with get_conn(path) as conn, one_tx(conn) as tx:
         fresh = InvestigatorService(tx).get(ctx.owner_id, inv.id, include_archived=False)
         if not matches(fresh, data):
             raise InvalidState(Msg("arr_expired"))
-        announcer.guard_link(tx, target, expected=link)
+        sheet_receipts.guard_link(tx, target, expected=link)
         old = latest(tx, inv.id)
         if old and old.status == "open":
             raise InvalidState(Msg("arr_already_asked"))
@@ -211,7 +211,7 @@ async def request(it, preview, reason):
             data["thread"] = {target: str(link[1])}
         key = questions.ask(tx, "creation.arrange", dict(data, link=link), "keeper", user=str(ctx.owner_id),
                             campaign=campaign, investigator=inv.id, channel=target)
-        ask = decisions.read_in(tx, key)
+        ask = decision_types.read_in(tx, key)
     try:
         await decision_posts.publish(it, path, ask, lang, channel, link)
     except (discord.DiscordException, OSError, AttributeError, LookupError):
@@ -221,7 +221,7 @@ async def request(it, preview, reason):
 
 async def withdraw(it, ctx, iid, key):
     with service(ctx, atomic=True) as svc:
-        ask = decisions.read_in(svc.conn, key)
+        ask = decision_types.read_in(svc.conn, key)
         if not ask or ask.kind != KIND or ask.character != iid or ask.user != str(ctx.owner_id):
             raise InvalidState(Msg("action_gone"))
         if ask.status != "open":

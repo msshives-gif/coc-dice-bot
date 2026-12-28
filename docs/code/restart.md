@@ -520,7 +520,7 @@ controls open (`engine/game.py::LEADS`), so its own controls always come back. A
 Edit, Finish, Delete, Your sheets, a section's forms, its changes and its picker only when the game uses the
 screen each opens (and supplies its writer), so a game that only shows its sheets (`sheet_view` alone) needs no
 writer and offers nothing a restart could not answer. Who may see the sheet is read again at every press, live
-or after a restart (`engine/discord/sheets.py::_access`): the owner, or a GM of the active campaign the character
+or after a restart (`engine/discord/sheet_viewer.py::_access`): the owner, or a GM of the active campaign the character
 plays in, who gets the page read-only; anyone else is refused in words.
 
 **Sheet lists.** `engine/discord/sheet_list.py::restore` checks the person and channel before rebuilding a

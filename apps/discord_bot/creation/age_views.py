@@ -25,7 +25,7 @@ from apps.discord_bot.creation.creation_views import (StepContext, StepView, ans
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.occupations import creation_steps
-from cocbot.characters.service import AGE_MAX, AGE_MIN
+from cocbot.characters.draft_rules import AGE_MAX, AGE_MIN
 from cocbot.characters.characteristics import parse_int
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label, localize, render

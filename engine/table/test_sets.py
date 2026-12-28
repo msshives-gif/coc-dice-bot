@@ -12,7 +12,8 @@ from engine.rolling.dice import listen
 from engine.storage import campaigns, requests
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import authority, contracts, results
-from engine.table.actions import _receipt, _running
+from engine.table.actions import _receipt
+from engine.table.action_lock import _running
 from engine.table.journal import JournalError, MultipleVersions, UnauthorizedRecord, WrongPayment, version_of
 from engine.table.records import Action, Comparison, Expect, Outcome, Request, Result, Version, Viewer
 

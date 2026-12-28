@@ -185,7 +185,7 @@ class PostConcealedView(announcer.View):
     async def _publish(self, interaction: discord.Interaction) -> None:
         """Send first; the reveal is recorded and the button removed only once the post went out. A post that
         fails records nothing, keeps the button and says so once."""
-        from engine.discord.roll_posts import public_address
+        from engine.discord.roll_address import public_address
         ctx = campaign_command_context(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:

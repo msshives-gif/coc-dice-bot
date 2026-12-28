@@ -297,14 +297,14 @@ ID's position is `user.code.window.row` with a final `.campaign` on a GM's copy.
 for the key connection. Row removal uses a shared `change` question of kind `remove`. Its terms
 keep the section, row, revision and token for Confirm and the return screen. A new positional target ends with `revision:<number>` so replay checks it against
 the saved revision. A `jlist` menu or card uses `user.category.page.character` (zero for none,
-category by `engine/discord/picker.py::code` modulo 9999 plus one). Direct list buttons and other pages use `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
+category by `engine/discord/pick_listing.py::code` modulo 9999 plus one). Direct list buttons and other pages use `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
 adds the campaign it was opened for, `user.index.campaign` (left out only when the ID would not fit, and then a
 restart answers "no longer available"); a `jtab` ID's index is the page its tab opens, so
 reordering a game's pages (`Page.pages`) moves its old tabs to other pages. The code comes from the game's page and
-section keys (`engine/discord/sheets.py::Place`), so renaming either loses open screens. A `jpick` ID's position
+section keys (`engine/discord/sheet_viewer.py::Place`), so renaming either loses open screens. A `jpick` ID's position
 is `user.code.category.page.entry`, with 10000 added to the code while a search is held
-(`engine/discord/picker.py::code`: the category and entry keys as short numbers), so renaming a list's category or entry keys loses open pickers. The code names what opened
-the picker: a section's code below 20000, a host's (`engine/discord/picker.py::Host.code` from its key, plus 20000) from
+(`engine/discord/pick_listing.py::code`: the category and entry keys as short numbers), so renaming a list's category or entry keys loses open pickers. The code names what opened
+the picker: a section's code below 20000, a host's (`engine/discord/pick_sources.py::Host.code` from its key, plus 20000) from
 20000 to 39999 (`engine/discord/picker.py::HOST_CODES`; a code from 40000 is refused, never read by its remainder), so
 renaming a host's key (the first game's `weapons`,
 `apps/discord_bot/sheet/weapon_list_views.py::HOST`) loses its open pickers. On a list ticked several at a time

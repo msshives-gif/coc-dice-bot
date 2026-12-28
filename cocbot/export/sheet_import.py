@@ -425,7 +425,7 @@ def stored_notes(inv) -> List[Tuple[Msg, str]]:
 
 def _derived_lines(conn, inv, printed: Mapping[str, str]) -> List[Tuple[Msg, str]]:
     from cocbot.campaigns.creation import hp_in_force
-    from cocbot.characters.service import starting_sanity
+    from cocbot.characters.draft_rules import starting_sanity
     d = hp_in_force(conn, inv).derived()
     bot = {"hp_max": d.hp_max, "mp_max": d.mp_max, "damage_bonus": d.damage_bonus, "build": d.build,
            "move": d.mov, "san_max": d.san_max, "san_start": starting_sanity(inv)}
@@ -567,7 +567,7 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
     """InvestigatorService._finalize for an imported draft (the HARD stops are asked before): its warnings stand once
     confirmed (``expect``: the count the confirmation named; another count now is ChoicesChanged), kept as the
     creation notes for the Keeper with the check's own notes; the sheet's starting Luck and improvement ticks set."""
-    from cocbot.characters.service import UNSPENT_NOTE_CODES
+    from cocbot.characters.draft_rules import UNSPENT_NOTE_CODES
     conn = svc.conn
     warnings = [m for m, _ in finish_warnings(conn, inv)]
     n = len(warnings)

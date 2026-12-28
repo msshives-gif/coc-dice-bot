@@ -13,7 +13,8 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 from engine.text.i18n import localize, render
 from engine.text.limits import FIELD_VALUE, MESSAGE, apart, distinct, fit
 from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
-from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
+from cocbot.occupations.point_batches import AllocationChange, BatchResult
+from cocbot.occupations.rules import Budget, CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
 from cocbot.characters.sheet_values import SheetRest, money_for
 

@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot.characters import creation_log
 from cocbot.campaigns.creation import creation_rules, creation_talent_problems, talents_in_force
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import SKILL_MAX
+from cocbot.characters.draft_rules import SKILL_MAX
 from engine.errors import InvalidState, ValidationError
 from cocbot.characters.errors import UnspentPoints
 from cocbot.db import repo_investigators as repo
@@ -24,9 +24,10 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp import quick_skills as QS, rules as pulp_rules
 from cocbot import specializations as specs
 from cocbot.occupations.rules import (
-    CTHULHU_MYTHOS, MODE_SET, Budget, BatchResult, CreationCheck, cap_msg, choice_count, check_creation,
-    occupation_skills, over_cap, pick_positions, name_first,
+    CTHULHU_MYTHOS, Budget, CreationCheck, cap_msg, choice_count, check_creation, occupation_skills, over_cap,
+    pick_positions, name_first,
 )
+from cocbot.occupations.point_batches import MODE_SET, BatchResult
 from cocbot.occupations.allocation import POINTS_MAX, SkillAllocation
 from cocbot.occupations.choices import (
     _extra_points, archetype_skill_keys, creation_bases, gate_refusal, load_archetype_points,

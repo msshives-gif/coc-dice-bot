@@ -16,7 +16,7 @@ from dataclasses import asdict
 
 import discord
 
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 
 from apps.discord_bot.play.wounds.wound_followups import SanityRollView
 from apps.discord_bot.posts.questions import Question
@@ -134,7 +134,7 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
         nxt = after(result) if after is not None else None
         prompt_edit = await replies.edit_private(it, render("pp_posted", ctx.lang), view=nxt, clear_embed=True)
         if not await (poster or post_public)(it, text):
-            changes = announcer.Receipt()
+            changes = sheet_receipts.Receipt()
             fallback = f"{render('pp_post_failed', ctx.lang)}\n{changes.with_text(text)}"
             if prompt_edit is None:
                 # A partial public post may now be the interaction's original response.

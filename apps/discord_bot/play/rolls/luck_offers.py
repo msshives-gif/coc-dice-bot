@@ -12,7 +12,7 @@ from engine.text import limits, refusals
 from engine.discord import action_groups
 
 from engine.discord.post_views import hold
-from engine.discord import announcer, delivery, replies, roll_posts
+from engine.discord import announcer, sheet_receipts, delivery, replies, roll_address
 from engine.discord.controls import bare
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import campaign_name, roll_embed
@@ -83,7 +83,7 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
                 item.custom_id = f"roll:{roll.id}:{bare(item.custom_id)}"
     # The correction can arrive even if its acknowledgement is lost. Leave
     # the sheet lines to the outbox, independently of that one send.
-    status = await announcer.post(interaction, text, view, receipt=announcer.Receipt(fields=()), fallback=False)
+    status = await announcer.post(interaction, text, view, receipt=sheet_receipts.Receipt(fields=()), fallback=False)
     if status is delivery.Status.SAVED and not delivery.record(interaction).noted:
         await replies.private(interaction, render("nb_luck_correction_failed", lang))
     return status
@@ -302,9 +302,9 @@ async def public_target(menu, it, roll):
     with get_conn(menu.db_path) as tx:
         saved = results.post_id(tx, roll.id, str(it.channel_id))
         if saved:
-            if roll_posts.public_address(it.channel_id, source) == (str(it.channel_id), str(saved)):
+            if roll_address.public_address(it.channel_id, source) == (str(it.channel_id), str(saved)):
                 return source
-            return roll_posts.original(it, tx, roll.id)
+            return roll_address.original(it, tx, roll.id)
     if source is not None:
         if str(getattr(getattr(source, "channel", None), "id", it.channel_id)) != str(roll.channel_id):
             return None
@@ -316,7 +316,7 @@ async def public_target(menu, it, roll):
     message = channel.get_partial_message(int(original))
     if hasattr(message, "fetch"):
         message = await message.fetch()
-    if roll_posts.public_address(it.channel_id, message) != (str(it.channel_id), str(original)):
+    if roll_address.public_address(it.channel_id, message) != (str(it.channel_id), str(original)):
         return None
     from apps.discord_bot.play.rolls.roll_actions import roll_number
     if getattr(getattr(message, "flags", None), "ephemeral", None) is False and roll_number(message) == str(roll.id):
@@ -410,7 +410,7 @@ async def update_public(self, interaction, r, rec):
                 if rec is not None:
                     from apps.discord_bot.play.wounds.rest_recovery_views import recovery_change
                     content = recovery_change(rec, self.lang)
-                changes = announcer.Receipt(message=message)
+                changes = sheet_receipts.Receipt(message=message)
                 changes.attach(embed)
                 try:
                     await message.edit(content=content, embed=embed, view=view,

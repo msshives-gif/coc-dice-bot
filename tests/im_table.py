@@ -39,7 +39,7 @@ game.resolve_startup()
 from engine.bootstrap import bootstrap
 from engine.config import checked_input_path
 from engine.storage.connection import connect, get_conn
-from engine.table import actions, contracts as c, records as r, results
+from engine.table import actions, action_preview, contracts as c, records as r, results
 from engine.table.confirmation import Button, OfferButton
 from engine.table.roster import roster
 from engine.text.i18n import render
@@ -59,7 +59,7 @@ with get_conn() as db:
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
 assert not {"cocbot", "apps.discord_bot"}.intersection(sys.modules)
-from engine.discord import cards, decisions
+from engine.discord import cards, decisions, decision_types
 from fakes import fake_interaction
 from imbot.subjects import _choice_label
 
@@ -114,7 +114,7 @@ class Table(unittest.TestCase):
     def finish(self, who, button=None):
         req = request(who, r.Action("finish", who.character))
         return actions.run(self.path, req, c.finish_sheet, confirm=button, clock=lambda: 100,
-                           preview=lambda ctx: actions.preview_input(ctx, c.finish_sheet, req.expect))
+                           preview=lambda ctx: action_preview.preview_input(ctx, c.finish_sheet, req.expect))
 
     def edit(self, who, kind="edit", data=None, confirm=None, receipt=None, row=None, reason="", **values):
         """A form's edits; `row` binds them to a section row, as Edit on that row does."""
@@ -125,7 +125,7 @@ class Table(unittest.TestCase):
         if receipt is not None:
             req = replace(req, request=receipt)
         return actions.run(self.path, req, writer, confirm=confirm, clock=lambda: 100,
-                           preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+                           preview=lambda ctx: action_preview.preview_input(ctx, writer, ctx.request.expect))
 
     def remove(self, who, row):
         """Remove a specialisation, confirming the question it asks first (as every row's Remove does)."""
@@ -462,7 +462,7 @@ class Table(unittest.TestCase):
         writer = partial(c.make_change, change=change)
         return actions.run(self.path, request(who, change.action()), writer, confirm=confirm, clock=lambda: 100,
                            dice=lambda n, sides: [face] * n,
-                           preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+                           preview=lambda ctx: action_preview.preview_input(ctx, writer, ctx.request.expect))
 
     def spent(self):
         return tuple(self.tx.execute("SELECT xp_earned,xp_spent FROM im_sheets WHERE character_id=1").fetchone())
@@ -696,7 +696,7 @@ class Table(unittest.TestCase):
             self.agree_buy(self.a, "harbour")
             key = talent_requests.waiting(self.tx, 1)["harbour"]
             self.edit(self.a, **{"stat:Sp": 20})
-            now = talent_requests.review(self.tx, decisions.read_in(self.tx, key)).split("**Now**")[-1]
+            now = talent_requests.review(self.tx, decision_types.read_in(self.tx, key)).split("**Now**")[-1]
             assert "Reed Guild" in now and "GM to check" in now and "Sp · 20" in now
             approve(key)
             home = c.sheet_view(self.tx, 1, "", self.a, "private")
@@ -853,7 +853,7 @@ class Table(unittest.TestCase):
         def award(button=None):
             req = replace(request(r.Viewer(C), change.action()), campaign=cid)
             return actions.run(self.path, req, write, confirm=button,
-                               preview=lambda ctx: actions.preview_input(ctx, write, ctx.request.expect))
+                               preview=lambda ctx: action_preview.preview_input(ctx, write, ctx.request.expect))
 
         # The second sheet can no longer accept the amount. No entry on the first.
         button = seal(award())

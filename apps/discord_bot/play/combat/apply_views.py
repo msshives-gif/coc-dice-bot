@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence
 
 import discord
 
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 from engine.table import audience
 from apps.discord_bot.play.combat import damage_offers
 from cocbot import damage_offers as rules
@@ -348,7 +348,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
             if not outcome:
                 raise
             # The write stands. Give the Keeper the result here, even for a roll owned by another player.
-            receipt = announcer.Receipt()
+            receipt = sheet_receipts.Receipt()
             receipt.claim(private=True)
             text, _ = applied_post(parent.db_path, outcome, lang, str(interaction.id))
             await replies.private(interaction, receipt.with_text(text), allowed_mentions=discord.AllowedMentions.none())

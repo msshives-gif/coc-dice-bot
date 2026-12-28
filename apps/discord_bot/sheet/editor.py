@@ -22,7 +22,7 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.sheet import editor
 from cocbot.sheet.sections import TOKEN, edit_notice
 from engine.storage import builds
-from engine.discord import announcer, delivery, open_build
+from engine.discord import sheet_receipts, delivery, open_build
 from apps.discord_bot.posts.panels import OwnedView
 from engine.discord import replies, sheet_editor
 from engine.discord.channels import at_channel
@@ -133,7 +133,7 @@ class CreateModal(OwnedModal):
                 await replies.defer_private(interaction)
             with service(self.ctx, atomic=self.sharing) as svc:
                 if self.sharing:
-                    announcer.guard_link(svc.conn, interaction.channel_id)
+                    sheet_receipts.guard_link(svc.conn, interaction.channel_id)
                 inv = self.create(svc)
                 if self.sharing:
                     build = open_build.reserve(svc.conn, interaction, inv.id)

@@ -448,7 +448,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
-        from engine.discord import sheets
+        from engine.discord import sheets, sheet_viewer
         from types import SimpleNamespace
         from cocbot import weapon_list as WL
         from cocbot.characters.sheet_edit import WEAPON_NAME_MAX
@@ -460,7 +460,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual((WL.get("flare_gun")["range"], WL.get("m79")["range"]), ("10 yards", "20 yards"))
         it = play.it(ALICE, TABLE)
         it.client = SimpleNamespace(db_path=self.db)
-        _, view = sheets._draw(it, self.ada_id, "rows", place=sheets.Place("story", "weapons"))
+        _, view = sheets._draw(it, self.ada_id, "rows", place=sheet_viewer.Place("story", "weapons"))
         # the weapons page opens the shared picker: a kind, a weapon, its card, Add to sheet
         text, lv = self.picked(next(b for b in view.children if getattr(b, "label", "") == "Pick from list").callback)
         text, lv = self.picked(self.choosing(lv, "c:handgun"))
@@ -797,7 +797,7 @@ class CombatTests(rs.KeeperAdjustBase):
         """A gun edited while the weapon question was open fired with its old values and took
         a round from the edited row; a weapon form opened before a shot put the count back; a talent replacing a
         malfunction (no round) with a hit fired a free shot."""
-        from engine.discord import sheets
+        from engine.discord import sheets, sheet_viewer
         from types import SimpleNamespace
         from cocbot.characters.sheet_values import load_weapons
         with self.conn() as c:
@@ -818,7 +818,7 @@ class CombatTests(rs.KeeperAdjustBase):
         opened = play.it(ALICE, TABLE)
         opened.client = SimpleNamespace(db_path=self.db)
         self.arun(sheets.edit(opened, self.ada_id, "weapons", row=gun.id,
-                              place=sheets.Place("story", "weapons", row=gun.id)))
+                              place=sheet_viewer.Place("story", "weapons", row=gun.id)))
         form = opened.response.calls[0][1][0]
         jam = self.check("Handgun", 7, 2, 9, weapon=".38 revolver", bonus_penalty=-1)   # 27 / 97: the jam, no round
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("6",)])

@@ -9,7 +9,7 @@ from functools import partial
 import discord
 
 from engine.storage import builds
-from engine.discord import replies, screen_tags, sheet_list, sheets
+from engine.discord import replies, screen_tags, sheet_list, sheets, sheet_navigation, sheet_viewer
 from engine.discord.confirm import asks
 from engine.discord.controls import on_message
 from engine.discord.interactions import perform, present
@@ -39,8 +39,8 @@ def _index_of(it, character, page, campaign=None, *, public=False):
     if not page:
         return 0
     with get_conn(it.client.db_path) as tx:
-        viewer = sheets._viewing(tx, it, character, campaign=campaign, public=public)
-        pages = sheets._pages(tx, viewer) if viewer else ()
+        viewer = sheet_viewer._viewing(tx, it, character, campaign=campaign, public=public)
+        pages = sheet_viewer._pages(tx, viewer) if viewer else ()
     return pages.index(page) if page in pages else 0
 
 
@@ -52,7 +52,7 @@ async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, 
     takes the buttons of the page now shown; only a post actually turned is held for that. After a restart the
     game gates the page as for any restored screen."""
     held = pressed is not None and pressed.user == builds.owner(it.user.id)
-    if not restored and not await sheets._may_see(it, character, campaign, held=held):
+    if not restored and not await sheet_viewer._may_see(it, character, campaign, held=held):
         return None
 
     def draw(public=False):
@@ -83,7 +83,7 @@ async def reopen(it, character, page, *, campaign=None):
     reader names the page). ``campaign``: the one a GM's old page was opened for, which was only ever private."""
     if campaign is not None and _where(it) != "private":
         return await replies.private(it, render("action_gone", replies.language(it.client.db_path, it)))
-    if not await sheets._may_see(it, character, campaign):
+    if not await sheet_viewer._may_see(it, character, campaign):
         return None
     return await turn(it, character, page=page, campaign=campaign, restored=True)
 
@@ -92,7 +92,7 @@ async def open_page(it, character, *, page="", public=False, campaign=None):
     """A command's page as a new message: private, or posted in the channel (its owner's only), whose controls answer
     only the person who asked. ``page`` names it by key (the first page otherwise); ``campaign``: the campaign a GM
     asked for, kept by the page and its tabs. A page that cannot be drawn is said privately, never posted."""
-    if not await sheets._may_see(it, character, campaign):
+    if not await sheet_viewer._may_see(it, character, campaign):
         return None
     index = _index_of(it, character, page, campaign, public=public)
     text, view = sheets._draw(it, character, "page", index, public=public, campaign=campaign)
@@ -134,16 +134,16 @@ async def restore(it, custom):
             or max(window, row, int(values[0]) if picked else 0) >= 2**63):
         return await replies.private(it, render("action_gone", lang))
     hint = (index, window, int(values[0]) if picked else row) if screen == "rows" else True
-    if screen == "rows" and not campaign and screen_tags.marked(custom, sheets.EDITOR_ORIGIN):
+    if screen == "rows" and not campaign and screen_tags.marked(custom, sheet_navigation.EDITOR_ORIGIN):
         hint = (*hint, True)
     elif screen == "rows" and not campaign and screen_tags.marked(custom, ""):
         hint = (*hint, False, custom.rsplit(":", 1)[1][:4])
-    if await sheets._allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
+    if await sheet_viewer._allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
         if modal:
             if screen == "rows":
                 with get_conn(it.client.db_path) as tx:
-                    viewer = sheets._viewing(tx, it, character, lang, campaign=campaign)
-                    place = sheets._find(tx, viewer, *hint) if viewer else None
+                    viewer = sheet_viewer._viewing(tx, it, character, lang, campaign=campaign)
+                    place = sheet_viewer._find(tx, viewer, *hint) if viewer else None
                 if place and place.defer_private:
                     await replies.defer_private(it)
             with get_conn(it.client.db_path) as conn, one_tx(conn, dry=True) as tx:
@@ -152,7 +152,7 @@ async def restore(it, custom):
                 again = (partial(sheets._redraw_rows, character=character, restore=hint, opened=opened) if screen == "rows"
                          else partial(sheets.redraw, character=character, editor_index=index))
                 return await present(it, saved, character, redraw=again)
-        if character and not await sheets._may_see(it, character, campaign):
+        if character and not await sheet_viewer._may_see(it, character, campaign):
             return None
         if screen == "tab":     # it names its page: opened as the live tab opens it
             return await turn(it, character, index=index, campaign=campaign, restored=True)
@@ -192,7 +192,7 @@ async def _again(it, button, asked):
         elif do == "change":
             change_ = _asked_change(terms)
             revision, command = terms["revision"], terms["command"]
-            screen = sheets.Place(**terms["screen"]) if terms["screen"] else None
+            screen = sheet_viewer.Place(**terms["screen"]) if terms["screen"] else None
         elif do == "start":
             name, variant, limit, data = terms["name"], terms["variant"], terms["limit"], terms.get("data")
         elif do == "copy":
@@ -218,7 +218,7 @@ def _back(it, terms):
     if terms.get("listing"):
         return sheets._draw(it, key="list", listing=terms["listing"])
     if terms.get("screen"):
-        return sheets._draw(it, terms["character"], "rows", place=sheets.Place(**terms["screen"]),
+        return sheets._draw(it, terms["character"], "rows", place=sheet_viewer.Place(**terms["screen"]),
                             opened=terms.get("revision"))
     return sheets._draw(it, terms["character"], "page", terms["page"])
 

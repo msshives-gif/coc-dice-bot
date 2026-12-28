@@ -1,7 +1,7 @@
 """Slash signatures for the shared sheet, roll, history and help screens."""
 from discord import app_commands
 
-from engine.discord import replies, rolls, sheet_command as entry, sheets as sheet_screens
+from engine.discord import replies, rolls, roll_options, sheet_command as entry, sheets as sheet_screens
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.connection import get_conn
 from engine.table import audience
@@ -46,7 +46,7 @@ async def sheets(it, current: str):
 
 
 async def subjects(it, current: str):
-    return await rolls.suggestions(it, current, entry.selected_sheet(it, getattr(it.namespace, "sheet", None) or None))
+    return await roll_options.suggestions(it, current, entry.selected_sheet(it, getattr(it.namespace, "sheet", None) or None))
 
 
 async def skills(it, current: str):

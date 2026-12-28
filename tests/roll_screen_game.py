@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
-from engine.discord import attacks, interactions, recovery, roll_posts, rolls
+from engine.discord import attacks, interactions, recovery, roll_posts, rolls, roll_access, roll_options
 from engine.discord.controls import bare, stamped
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
@@ -304,7 +304,7 @@ def register(bot):
 
     @spool.autocomplete("subject")
     async def suggest(interaction, current: str):
-        return await rolls.suggestions(interaction, current, interaction.namespace.sheet)
+        return await roll_options.suggestions(interaction, current, interaction.namespace.sheet)
 
     @bot.tree.command(name="spindles", description="Find spindles")
     async def spindles(interaction, number: int = None):
@@ -459,7 +459,7 @@ async def check():
     log = kit.Log()
     logging.getLogger("engine").addHandler(log)
     clock = SimpleNamespace(time=lambda: now)
-    with patch.object(rolls, "time", clock), patch.object(roll_posts, "time", clock), patch.object(prompts, "time", clock):
+    with patch.object(rolls, "time", clock), patch.object(roll_access, "time", clock), patch.object(roll_posts, "time", clock), patch.object(prompts, "time", clock):
         bot = await kit.boot()
         assert not kit.game.facilities.questions and not kit.game.facilities.outbox
         assert not kit.query("SELECT name FROM sqlite_master WHERE name IN ('questions','sheet_outbox')")

@@ -4,7 +4,9 @@ from functools import partial
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, contests, delivery, interactions, replies, roll_posts, rolls, sheets
+from engine.discord import (
+    announcer, sheet_receipts, contests, delivery, interactions, replies, roll_posts, rolls, sheets,
+)
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import actions, audience, contracts
@@ -168,7 +170,7 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
             or manual and (not campaign or amount is not None or remove == fields or remove and not row)):
         return await replies.private(it, render("corr_args"))
     with get_conn(path) as tx:
-        announcer.guard_link(tx, channel)
+        sheet_receipts.guard_link(tx, channel)
         link = tuple(linked_channel(tx, channel) or ())
         allowed = (not combatants.card(tx, sheet) and audience.sheet_access(tx, actor, sheet, campaign)
                    and (not campaign or cast.eligible(tx, campaign, sheet) and audience.is_gm(tx, campaign, actor)))
@@ -201,7 +203,7 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
 
     async def deliver(it):
         with get_conn(path) as tx:
-            announcer.guard_link(tx, channel)
+            sheet_receipts.guard_link(tx, channel)
             viewer = Viewer(actor, None if campaign else sheet)
             track = corruption.read(tx, sheet)
             cid = campaign or (link[0] if link and cast.eligible(tx, link[0], sheet) else None)
@@ -224,7 +226,7 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
 
         def check():
             with get_conn(path) as tx:
-                announcer.guard_link(tx, channel)
+                sheet_receipts.guard_link(tx, channel)
         sent = await announcer.post(it, public, view, check=check, standalone=standalone or bool(result))
         if sent is delivery.Status.DELIVERED and source and choice in ("take", "apply"):
             await contests.retire(it, path, it.message, view=source)

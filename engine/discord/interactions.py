@@ -10,10 +10,12 @@ from engine.storage import builds
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
-from engine.discord import announcer, campaign_screen, confirm as confirmation, controls, delivery, post_views, replies
+from engine.discord import (
+    sheet_receipts, campaign_screen, confirm as confirmation, controls, delivery, post_views, replies,
+)
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.table import actions, contracts, prompts, receipts
+from engine.table import actions, action_preview, contracts, prompts, receipts
 from engine.table.confirmation import Button
 from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
 from engine.text import limits, refusals
@@ -40,7 +42,7 @@ def _lines(it, outcome, viewer, place, lang):
 
 def _destination(it):
     with get_conn(it.client.db_path) as tx:
-        announcer.guard_link(tx, it.channel_id)
+        sheet_receipts.guard_link(tx, it.channel_id)
 
 
 async def send_public(it, *args, from_private=False, channel_only=False, **data):
@@ -89,7 +91,7 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
     before = delivery.record(it).sent
     send = partial(send_public, it, from_private=confirmed, channel_only=channel_only)
     if channel_only:
-        send = announcer.campaign_sender(it, send, partial(_destination, it))
+        send = sheet_receipts.campaign_sender(it, send, partial(_destination, it))
     try:
         view = resolve(GAME.commands.event_controls)(it, outcome) if GAME.commands.event_controls else None
         sent = await replies.send_parts(send, send, body, view, allowed_mentions=discord.AllowedMentions.none())
@@ -273,7 +275,7 @@ async def _confirmed(it, result, viewer, lang, redraw, channel):
 
 
 async def perform(it: discord.Interaction, action: Action, write: Writer, *, expect: Expect = Expect(),
-                  preview: actions.Preview | None = None, confirm: Button | None = None,
+                  preview: action_preview.Preview | None = None, confirm: Button | None = None,
                   public: bool = False, redraw: Redraw | None = None, announce: bool = False,
                   ask: confirmation.Ask | None = None, after=None, reopened=False, form_id=None,
                   defer_private=False, campaign=None) -> Outcome:

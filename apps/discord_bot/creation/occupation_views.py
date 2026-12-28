@@ -14,7 +14,7 @@ from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, pick_controls, picker, replies
+from engine.discord import announcer, pick_controls, picker, pick_layout, pick_listing, replies
 from engine.table import contracts
 from engine.text import limits
 import discord
@@ -434,11 +434,11 @@ class OccupationStepView(StepView):
                                       for o in shown),
                                 tuple((rg, label("ou_range_option", lang, 100, range=rg)) for rg in ranges))
         turns = tuple(label(code, lang, limits.OPTION_TEXT) for code in ("btn_prev_page", "btn_next_page"))
-        layout = picker.Layout(ROWS, label("ou_ph_letters", lang, 150), False, turns, ("◀", "▶"), titled,
+        layout = pick_layout.Layout(ROWS, label("ou_ph_letters", lang, 150), False, turns, ("◀", "▶"), titled,
                                (label("btn_search", lang, 80), "🔎"), filtered=True, clear=False)
         drawn: dict = {}
         spot = picker.Spot(category=browse if way == "browse" else "", page=max(0, page), room=WHOLE_PAGE)
-        listed, self.spot = picker.listing(
+        listed, self.spot = pick_listing.listing(
             self, picks, spot, lang, title=titled(1, 1), move=self._moved, search=self._search,
             pick=lambda interaction, key: self.look(interaction, int(key)), layout=layout, space=room, drawn=drawn)
         self.page = self.spot.page

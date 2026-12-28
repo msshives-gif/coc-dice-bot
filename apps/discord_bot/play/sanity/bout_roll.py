@@ -7,7 +7,7 @@ from engine.discord.post_views import join_views
 from engine.rolling import dice as _dice
 from apps.discord_bot.play.sanity.table_targets import Target, channel_linked, no_pulp_talents
 from apps.discord_bot.play.sanity.table_views import post_draw, table_view
-from engine.discord import announcer, replies
+from engine.discord import sheet_receipts, replies
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import sanity_day as SD
@@ -96,7 +96,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
     try:
         with parent.bout_decision.answering(interaction, table_key) as conn:
-            announcer.guard_link(conn, interaction.channel_id)
+            sheet_receipts.guard_link(conn, interaction.channel_id)
             res = quick_adjust(conn, interaction.user.id, resolve, raw, name, after=after,
                                rolled=True)        # the talent's own loss: Mythos Hardened halves it
             # Recall's own point can also cross the daily threshold. That later mark did not cause this bout.

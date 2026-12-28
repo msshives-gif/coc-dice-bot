@@ -11,7 +11,7 @@ from collections import OrderedDict
 from typing import Optional, Tuple
 
 from engine.storage import builds
-from engine.discord import picker, replies, sections, sheets
+from engine.discord import picker, pick_sources, replies, sections, sheets, sheet_navigation, sheet_viewer
 from engine.text.i18n import render
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
@@ -25,7 +25,7 @@ from cocbot.ui.weapon_card import SHEET_LIST, add_blocked
 HOST = "weapons"  # stored in the picker's IDs (as a code): keep it
 
 
-PLACE = sheets.Place("story", HOST)
+PLACE = sheet_viewer.Place("story", HOST)
 
 
 def context(interaction, lang=None) -> Ctx:
@@ -70,12 +70,12 @@ async def _reload(interaction, *, character, place, revision, row):
     ctx = context(interaction)
     view = ReloadView(ctx.db_path, ctx.owner_id, character, row.id, row.label, ctx.lang,
                       sheet=SheetReload(place, revision, interaction.channel_id))
-    sheets._tag(view, interaction, "sec", character, 0, place)
+    sheet_navigation._tag(view, interaction, "sec", character, 0, place)
     await view.ask(interaction)
 
 
 sections.link("reload", _reload)
-picker.host(picker.Host(HOST, SHEET_LIST, _revision, _take, _taken, _back, _type_it, "sw_d_btn_back_page",
+picker.host(pick_sources.Host(HOST, SHEET_LIST, _revision, _take, _taken, _back, _type_it, "sw_d_btn_back_page",
                         full=add_blocked))
 
 
@@ -96,7 +96,7 @@ async def _editor_type(interaction, character):
     await _type_it(interaction, character, place=EDITOR)
 
 
-picker.host(picker.Host(HOST + "_editor", SHEET_LIST, _revision, _take, _editor_taken,
+picker.host(pick_sources.Host(HOST + "_editor", SHEET_LIST, _revision, _take, _editor_taken,
                         _editor_back, _editor_type, "sw_d_btn_back_page", full=add_blocked))
 
 
@@ -153,7 +153,7 @@ async def _review(interaction, *, character, **kwargs):
 
 
 sections.link(REVIEW.origin, _review)
-picker.host(picker.Host(HOST + "_review", SHEET_LIST, _revision, _take, _review_taken,
+picker.host(pick_sources.Host(HOST + "_review", SHEET_LIST, _revision, _take, _review_taken,
                         _review_back, _review_type, "sw_d_btn_back_page", full=add_blocked))
 
 

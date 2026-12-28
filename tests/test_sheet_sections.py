@@ -11,7 +11,7 @@ from cocbot.characters import sheet_values
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.sheet_edit import SheetRestService
 from cocbot.pulp.service import PulpService
-from engine.discord import controls, sections, sheet_open, sheets
+from engine.discord import controls, sections, sheet_open, sheets, sheet_viewer
 from engine.table import prompts
 
 
@@ -23,7 +23,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.pulp = PulpService(self.reader)
 
     def page(self, key, row=0, *, iid=None, window=0):
-        return sheets._draw(self.it(), iid or self.ada_id, "rows", place=sheets.Place("story", key, window, row))[1]
+        return sheets._draw(self.it(), iid or self.ada_id, "rows", place=sheet_viewer.Place("story", key, window, row))[1]
 
     def press(self, view, label, **kwargs):
         i = self.it(**kwargs)
@@ -773,7 +773,7 @@ class SectionTests(weapons.SheetControlsBase):
         other = self.inv.copy(ALICE, self.ada_id, "Zed")
         self.inv.select(ALICE, other.id, GUILD)
         text, view = sheets._draw(self.it(channel=LOUNGE), self.ada_id, "rows",
-                                  place=sheets.Place("story", "talents", row=1))
+                                  place=sheet_viewer.Place("story", "talents", row=1))
         self.assertIn("Play this hero in this channel", text)
         self.assertTrue(self.labelled(view, "Remove").disabled)
         from engine.errors import InvalidState

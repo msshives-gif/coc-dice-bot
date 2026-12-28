@@ -11,7 +11,9 @@ import discord
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
-from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies
+from engine.discord import (
+    action_groups, announcer, sheet_receipts, cards, confirm as confirmation, delivery, interactions, replies,
+)
 from engine.discord.campaign_screen import text as campaign_text
 from engine.text import limits
 from engine.storage.channel_links import thread_parent
@@ -21,6 +23,8 @@ from engine.table import audience, contracts, results
 from engine.table.confirmation import OfferButton
 from engine.table.records import About, Viewer
 from engine.text.i18n import localize, render
+from engine.discord.roll_layout import _rows, _private_text, _viewer, invitation, _windows
+from engine.discord.roll_address import public_address, remember
 
 log = logger(__name__)
 PUBLIC = Viewer("")
@@ -45,120 +49,9 @@ def decode(custom):
     return button, "private" if mode == "p" else "channel"
 
 
-def _rows(items, *, arrows):
-    """Answers on rows of their own, apart from the roller's controls, when both fit on one message; else as
-    Discord lays them out."""
-    groups = [[i for i in items if getattr(i, "group", "own") == g] for g in ("answer", "own")]
-    if any(item.row is not None for item in items):
-        if (all(item.row is not None for item in items)
-                and all(sum(item.row == row for item in items) <= limits.ROW_WIDTH for row in range(limits.ROWS))):
-            return None
-        # Mixed or overfull declarations can crowd out a later button. Use automatic rows.
-        for item in items:
-            item.row = None
-    if not all(groups):
-        return None
-    need = sum(-(-len(g) // limits.ROW_WIDTH) for g in groups) + bool(arrows)
-    if need > limits.ROWS:
-        return None
-    row = 0
-    for group in groups:
-        for n, item in enumerate(group):
-            item.row = row + n // limits.ROW_WIDTH
-        row += -(-len(group) // limits.ROW_WIDTH)
-    return row  # the next free row, for the page arrows
-
-
 class Controls(announcer.View):
     async def on_error(self, interaction, error, item):
         await replies.reply_error(interaction, error, interaction.client.db_path)
-
-
-def _private_text(notice, content):
-    """A private copy's text: its one-line notice whole, then the game's line and any warning, in one message."""
-    rest = limits.fit(content, limits.MESSAGE - len(notice) - 1) if content and notice else content
-    return "\n".join(filter(None, (notice, rest)))
-
-
-def _viewer(tx, record):
-    owned = tx.execute("SELECT character_id FROM characters WHERE character_id=? AND owner=?",
-                       (record.character, record.roller)).fetchone()
-    return Viewer(record.roller, owned[0] if owned else None)
-
-
-def original(it, tx, number):
-    """Only the public address in this channel can ever become an edit target."""
-    dest = str(it.channel_id)
-    mid = results.post_id(tx, number, dest)
-    if mid is None:
-        return None
-    return public_message(it, dest, mid)
-
-
-def public_message(it, dest, mid):
-    """Resolve a saved public address in its original channel."""
-    channel = getattr(it, "channel", None)
-    if str(it.channel_id) != dest:
-        raise LookupError("Different roll channel")
-    if not hasattr(channel, "get_partial_message"):
-        lookup = getattr(getattr(it, "client", None), "get_partial_messageable", None)
-        channel = lookup(it.channel_id) if lookup else None
-    if not hasattr(channel, "get_partial_message") or str(channel.id) != dest:
-        raise LookupError("Unavailable roll channel")
-    return channel.get_partial_message(int(mid))
-
-
-def public_address(channel, message):
-    """Check the returned message against the intended destination of a public send."""
-    dest = getattr(getattr(message, "channel", None), "id", None) or getattr(message, "channel_id", channel)
-    if (getattr(getattr(message, "flags", None), "ephemeral", False) or str(dest) != str(channel)
-            or not getattr(message, "id", None) or dest is None):
-        return None
-    return str(dest), str(message.id)
-
-
-def remember(path, channel, number, message, match=None, **metadata):
-    """Called only for the result of a public send, never a copy or a recovery."""
-    address = public_address(channel, message)
-    if not address or not results.note_post(path, match, number, *address, **metadata):
-        raise RuntimeError("Could not associate the roll message")
-
-
-def invitation(match, viewer, own, public, tx):
-    """The public card includes the respondent's controls even when posted by the starter."""
-    if not match:
-        return False
-    named = match.may != audience.OTHERS
-    answerer = named and not public and viewer.user in results.answerer(tx, match)[1]
-    return ((match.state == "open" and (public or not own or answerer))
-            or (match.state == "expired" and (public or results.may_settle(tx, match, viewer.user))))
-
-
-def _windows(buttons, notes, room, lang):
-    """Pack a linked explanation and its button together. Repeat common controls when they fit."""
-    linked = {b.link: b for b in buttons if getattr(b, "link", None)}
-    common = tuple(b for b in buttons if not getattr(b, "link", None))
-    pairs = []
-    for note in notes:
-        item = linked.get(note[:2]) if isinstance(note, tuple) else None
-        text = localize(note[2] if isinstance(note, tuple) else note, lang)
-        if item and item.disabled:
-            text += " · " + item.reason
-        pairs.append((text, item))
-    size = limits.CONTROLS
-    if len(buttons) <= size and sum(len(line) + 1 for line, _ in pairs) <= room:
-        return [(buttons, [line for line, _ in pairs])]
-    size -= 2
-    pages = []
-    if len(common) >= size and pairs or len(common) > size:
-        pages.extend((group, ()) for group in limits.pages(common, size))
-        common = ()
-        if not pairs:
-            return pages
-    for group in limits.pages(pairs, max(1, size - len(common)), measure=lambda p: len(p[0]) + 1, limit=room):
-        items = common + tuple(item for _, item in group if item is not None)
-        pages.append((items, [line for line, _ in group]))
-    return pages
 
 
 class Posts:
@@ -511,8 +404,8 @@ class Posts:
             with get_conn(self.path) as tx:
                 blocked = results.reveal_refusal(tx, *args, again=True)
                 if blocked:
-                    raise announcer.DestinationChanged
-                announcer.guard_link(tx, self.channel, campaign=campaign, require_link=True)
+                    raise sheet_receipts.DestinationChanged
+                sheet_receipts.guard_link(tx, self.channel, campaign=campaign, require_link=True)
 
         try:
             data = self.draw(number, public=True)
@@ -681,7 +574,7 @@ class Posts:
     async def _secret(self, outcome, number, campaign, confirm):
         def check():
             with get_conn(self.path) as tx:
-                announcer.guard_link(tx, self.channel, campaign=campaign, require_link=True)
+                sheet_receipts.guard_link(tx, self.channel, campaign=campaign, require_link=True)
 
         if outcome.status == "replayed" or not outcome.events:
             if confirm:

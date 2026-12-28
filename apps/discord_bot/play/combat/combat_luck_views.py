@@ -8,7 +8,7 @@ from typing import Awaitable, Callable, List, Optional
 from engine.discord.post_views import drop_buttons, hold
 from apps.discord_bot.play.rolls.roll_actions import remove_spent
 from apps.discord_bot.posts.panels import ctx_for
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies
 import discord
 
 from apps.discord_bot.play.rolls.check_post import campaign_name
@@ -287,7 +287,7 @@ async def redraw_locked(view, message, send, interaction):
     try:
         fresh.earlier_messages = []
         from apps.discord_bot.play.combat.combat_views import luck_on
-        changes = announcer.Receipt(fields={"luck", "tick"})
+        changes = sheet_receipts.Receipt(fields={"luck", "tick"})
         sent = await replies.send_parts(send, send, changes.with_text(f"{render('fx15l_set_reposted', view.lang)}\n"
                                 f"{damage_text(d, view.lang, db_path=view.db_path, luck=luck_on(fresh))}"),
                                 fresh if fresh.children else None, allowed_mentions=discord.AllowedMentions.none())

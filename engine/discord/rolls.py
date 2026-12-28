@@ -24,7 +24,8 @@ from engine.table.records import (
     NUMBER, About, Action, Answer, Expect, LineForm, Menu, Offer, Outcome, Request, Subject, Version, Viewer, number_choice,
 )
 from engine.text.i18n import CATALOG, localize, render
-from engine.text.post_text import escape_markdown
+from engine.discord.roll_options import _NotInteger, _integer, _OptionError, _entries, _accepted, _option_value
+from engine.discord.roll_access import _target, answerer, _holder_words, _current
 
 log = logger(__name__)
 FORM = "jrf:"
@@ -37,19 +38,6 @@ def options(character=None, *, db=None):
         return contracts.check_options()
     with get_conn(db) as tx:
         return contracts.check_options(tx, character)
-
-
-async def suggestions(interaction, text, character=None):
-    viewer = Viewer(str(interaction.user.id), character)
-    with get_conn(interaction.client.db_path) as tx:
-        if character is not None and not tx.execute(
-                "SELECT 1 FROM characters WHERE owner=? AND character_id=?", (viewer.user, character)).fetchone():
-            return []
-        lang = replies.language(tx, interaction)
-        rules = contracts.rules_in_force(tx, None, character)
-        items = contracts.suggest_subjects(tx, text, viewer, "private", character, rules, "check")
-        return [app_commands.Choice(name=(localize(item.label, lang) + (
-            f" · {item.shown}" if item.shown is not None else ""))[:100], value=item.key) for item in items]
 
 
 def register_history(bot, description, option, *, project=None, after=None, sealed=None):
@@ -105,21 +93,6 @@ async def history(it, number=None, *, bot=None, project=None, sealed=None):
 def _request(it, action, expect=Expect()):
     return Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect,
                    in_place=GAME.commands.cast_actions)
-
-
-def _target(it, about):
-    with get_conn(it.client.db_path) as tx:
-        if about.kind == "contest":
-            found = tx.execute("SELECT first_test_id FROM contests WHERE contest_id=? AND channel=?",
-                               (about.id, str(it.channel_id))).fetchone()
-            return (found[0] if found else None), None
-        found = tx.execute("""
-            SELECT t.roller, c.character_id FROM tests t LEFT JOIN characters c
-            ON c.character_id=t.character_id AND c.owner=t.roller WHERE test_id=? AND t.channel=?
-        """, (about.id, str(it.channel_id))).fetchone()
-        if found and found[0] == str(it.user.id):
-            return about.id, found[1]
-        return None, None
 
 
 async def _refused(it, result, about, *, here=False, named=None):
@@ -247,56 +220,6 @@ async def _answer(it, button, place, *, number=None, confirm=None, character=Non
                       replacing=replacing)
 
 
-async def answerer(it, button, *, path=None):
-    """Who may press a contest's answer, checked before anything is read or opened, in words that name who can act:
-    False when refused (the refusal is sent), else the sheet an answer for the named sheet is written on (None for
-    a contest open to others, a named person, or the starter settling it as unanswered)."""
-    with get_conn(path or it.client.db_path) as tx:
-        match = results.contest(tx, button.about.id, int(time.time()))
-        if match is None or match.channel != str(it.channel_id):
-            return None  # the runner says which
-        rule, people, sheet = results.answerer(tx, match)
-        if rule == audience.OTHERS:
-            if path is None:
-                return None  # The journal form inspects the button through the runner before opening.
-            about = audience.About(channel=match.channel, actor=match.starter)
-            return None if await replies.admit(it, rule, about, path, channel=True) else False
-        if button.key == results.UNANSWERED:
-            if assigned := results.settlement(tx, match):
-                if audience.may(tx, audience.NAMED_OR_GM, assigned[0], it.user.id):
-                    return None
-                await replies.private(it, interactions.reason(assigned[1], replies.language(it.client.db_path, it)))
-                return False
-            found = tx.execute("SELECT c.character_id FROM tests t JOIN characters c ON c.character_id=t.character_id"
-                               " WHERE t.test_id=?", (match.first,)).fetchone()
-            name, words = _holder_words(tx, found[0], audience.ACTOR) if found else (None, None)
-            if str(it.user.id) != match.starter:
-                # This invitation and its starter are public even on a private copy.
-                await replies.refuse(it, "not_yours", it.client.db_path, audience=words or audience.ACTOR,
-                                     name=name or f"<@{match.starter}>")
-                return False
-            return None
-        name, words = (_holder_words(tx, sheet, rule) if sheet is not None else (None, None))
-        campaign = results.named_campaign(tx, sheet, contest=match.id)
-        gone = sheet is not None and not people
-        assigned = results.settlement(tx, match) if gone else None
-    if gone and button.key != results.UNANSWERED:  # nobody can answer for a deleted record: say so, and who can end it
-        language = replies.language(it.client.db_path, it)
-        await replies.private(it, interactions.reason(assigned[1], language) if assigned else render("jr_named_gone", language))
-        return False
-    about = audience.About(match.channel, campaign, match.starter, people=people, name=name)
-    return sheet if await replies.admit(it, rule, about, channel=True, words=words) else False
-
-
-def _holder_words(tx, sheet, rule):
-    """A named record's name as a refusal shows it, and the wording for one its maker answers for."""
-    found = tx.execute("SELECT name, variant FROM characters WHERE character_id=?", (sheet,)).fetchone()
-    if not found:
-        return None, None
-    made = found[1] in contracts.current().made_variants
-    return escape_markdown(found[0]), ("made" if made and rule != audience.NAMED_OR_GM else None)
-
-
 async def follower(it, button, place):
     """Who may press a test's named follow-up (Offer.may "named"), checked before anything is written, in words
     that name who can act: False when refused (the refusal is sent), the record it writes on, or None when the
@@ -340,16 +263,6 @@ async def follower(it, button, place):
         cid = results.named_campaign(tx, offer.sheet, button.about.id, key=offer.key)
     about = audience.About(str(it.channel_id), cid, people=people, name=name)
     return offer.sheet if await replies.admit(it, offer.may, about, channel=True, words=words) else False
-
-
-def _current(it, about, key, place):
-    """The offer with this key the roll makes now, to this presser, as a fresh button; None if it makes none."""
-    _, character = _target(it, about)
-    viewer = Viewer(str(it.user.id), character)
-    with get_conn(it.client.db_path) as tx:
-        offers = results.offers_for(tx, about, viewer, place, int(time.time()), str(it.channel_id))
-    offer = next((o for o in offers if o.key == key), None)
-    return OfferButton.shown(about, offer) if offer else None
 
 
 async def _anew(it, old, terms, about, place):
@@ -490,90 +403,6 @@ async def press(it, custom):
     if result.status == "replayed":
         return await _saved(it, result, False, None, place, about=button.about)
     return await _refused(it, result, button.about, named=named)
-
-
-class _NotInteger(ValueError):
-    pass
-
-
-def _integer(text):
-    if not text.strip().removeprefix("+").removeprefix("-").isdecimal():
-        raise _NotInteger()
-    try:
-        number = int(text)
-    except ValueError as exc:
-        raise _NotInteger() from exc
-    if not -(2**63) <= number < 2**63:
-        raise _NotInteger("Number outside storage range")
-    return number
-
-
-class _OptionError(ValueError):
-    """A localized explanation for the person filling in the form."""
-
-
-def _alternatives(names):
-    return "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
-
-
-def _entries(labels, text, lang):
-    """Consume complete labels and choices before interpreting punctuation."""
-    start = rf"({_alternatives(labels)})\s*="
-    assignment = re.compile(start, re.IGNORECASE)
-    separator = re.compile(rf",\s*(?={start})", re.IGNORECASE)
-    for line in text.splitlines():
-        line = line.strip()
-        while line:
-            match = assignment.match(line)
-            spec = labels.get(match[1].casefold()) if match else None
-            if spec is None:
-                if not labels:
-                    raise _OptionError(render("jr_none", lang))
-                if line.casefold() in labels:
-                    raise _OptionError(_accepted(labels[line.casefold()], lang))
-                names = "\n".join(localize(s.label, lang) for s in labels.values())
-                raise _OptionError(render("jr_labels", lang, name=line.partition("=")[0].strip(), value=names))
-            rest = line[match.end():].lstrip()
-            # A choice can itself contain a comma followed by another label.
-            choice = None
-            if spec.choices:
-                choices = _alternatives(map(str, spec.choices))
-                choice = re.match(rf"(?:{choices})\s*(?=$|{separator.pattern})", rest, re.IGNORECASE)
-            boundary = separator.search(rest, choice.end() if choice else 0)
-            yield spec, rest[:boundary.start()].strip() if boundary else rest
-            line = rest[boundary.end():] if boundary else ""
-
-
-def _accepted(spec, lang):
-    name = localize(spec.label, lang)
-    if spec.choices:
-        return render("jr_choose", lang, name=name, value="\n".join(map(str, spec.choices)))
-    if spec.kind == "toggle":
-        return render("jr_toggle", lang, name=name)
-    if spec.range:
-        low, high = spec.range
-        return render("jr_range", lang, name=name, low=low, high=high)
-    if spec.kind == "number":
-        return render("jr_whole", lang, name=name)
-    return render("jr_text", lang, name=name)
-
-
-def _option_value(spec, raw):
-    if spec.choices:
-        if all(type(choice) is int for choice in spec.choices):
-            raw = str(_integer(raw))
-        choice, = [v for v in spec.choices if str(v).casefold() == raw.casefold()]
-        return choice
-    if spec.kind == "toggle":
-        if raw.lower() not in ("yes", "no", "true", "false"):
-            raise ValueError("Invalid switch")
-        return raw.lower() in ("yes", "true")
-    if spec.kind == "number" or spec.range:
-        value = _integer(raw)
-        if spec.range and not spec.range[0] <= value <= spec.range[1]:
-            raise ValueError("Outside range")
-        return value
-    return raw
 
 
 def _options(specs, text, lang):

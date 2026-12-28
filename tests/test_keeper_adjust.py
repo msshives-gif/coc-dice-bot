@@ -721,7 +721,7 @@ class LineTests(KeeperAdjustBase):
     def test_reverting_a_loss_returns_mythos_and_the_sanity_maximum(self):
         from cocbot.campaigns import sanity_mythos
         from cocbot.campaigns.service import CampaignService
-        from engine.discord.announcer import Receipt
+        from engine.discord.sheet_receipts import Receipt
         from engine.storage.requests import request
         self.kadjust(san="-9")
         loss, onset = self.q("SELECT ref_id,event_id FROM campaign_events WHERE kind='sanity_insanity'")[0]

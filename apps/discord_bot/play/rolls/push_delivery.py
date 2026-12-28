@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import discord
 
-from engine.discord import action_groups, announcer, delivery, replies, roll_posts
+from engine.discord import action_groups, sheet_receipts, delivery, replies, roll_address
 from engine.discord.post_views import hold
 from engine.storage.channel_links import in_channel, linked_channel
 from engine.storage.connection import get_conn, using_connection
@@ -46,9 +46,9 @@ def save(tx, host, result, reduce):
     if not child.private:
         # The current interaction can be the later choice, not the original submission.
         with using_connection(host.path, tx):
-            host.changes = announcer.Receipt()
+            host.changes = sheet_receipts.Receipt()
             sheet_outbox.mark(host.path, host.changes.ids, "quiet")
-        address = roll_posts.public_address(child.channel_id, source) if not copy else None
+        address = roll_address.public_address(child.channel_id, source) if not copy else None
         steps["original"] = address[1] if address else None
     if undone:
         steps["undo"] = asdict(undone)
@@ -198,7 +198,7 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                 await it.response.defer()
             with get_conn(path) as tx:
                 stored = results.post_id(tx, first, dest)
-                address = roll_posts.public_address(dest, source)
+                address = roll_address.public_address(dest, source)
                 retry = False
                 if original and address and not stored and not data:
                     retry = roll_number(source) == str(first)
@@ -207,7 +207,7 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                                   or not stored and not getattr(source, "id", None))):
                     target = source
                 else:
-                    target = roll_posts.original(location, tx, first)
+                    target = roll_address.original(location, tx, first)
             if target is None and data and getattr(location, "channel", None):
                 target = location.channel.get_partial_message(int(data))
             if target is None:
@@ -237,7 +237,7 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                 await sent_roll(it, path, child, view, sent)
             else:
                 hold(view, sent)
-                roll_posts.remember(path, dest, number, sent, context=dict(name=name))
+                roll_address.remember(path, dest, number, sent, context=dict(name=name))
             if changes:
                 sheet_outbox.mark(path, changes.ids, "claimed", attack=f"roll:{number}", reserved=True)
             return

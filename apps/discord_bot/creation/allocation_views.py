@@ -12,7 +12,7 @@ from apps.discord_bot.creation.point_forms import (
 )
 from apps.discord_bot.creation.skill_picker_views import PickerStep, add_picker, page_labels, picker_status, position
 from apps.discord_bot.creation.specialization_views import SpecNameView, Suggestions, merge_pending, spec_lines, spec_options
-from engine.discord import announcer, picker, replies
+from engine.discord import announcer, picker, pick_controls, replies
 from engine.text import limits
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
@@ -20,7 +20,8 @@ from cocbot import specializations as specs
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET, BatchResult
+from cocbot.occupations.rules import CTHULHU_MYTHOS
+from cocbot.occupations.point_batches import MODE_SET, BatchResult
 from cocbot.occupations.allocation import BatchRejected
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys, load_points
 from cocbot.characters.skill_bases import skill_bases
@@ -275,7 +276,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     def line(row) -> str:
         return r.t("interest_row", skill=r.names.get(row.key, row.key), interest=row.interest_points, total=value(row))
     # A page is what one menu and one field hold; the selected skill's page is the one shown.
-    shown, ipage, ipages = picker.window(rows, ipage, selected=by_key.get(selected),
+    shown, ipage, ipages = pick_controls.window(rows, ipage, selected=by_key.get(selected),
                                         measure=lambda row: len(line(row)) + 3, limit=limits.FIELD_VALUE)
     listing = [("👉 " if row.key == selected else "• ") + line(row) for row in shown] or [r.t("interest_none")]
     e.add_field(name=limits.fit(r.t("interest_screen_field"), limits.FIELD_NAME, separators=()), value=limits.fit("\n".join(listing), limits.FIELD_VALUE),
@@ -321,7 +322,7 @@ class InterestScreenView(StepView):
         if keys:
             suffix = position(lang, ipage + 1, ipages)
             options = [(k, names.get(k, k), f"+{points.get(k, (0, 0))[1]}") for k in keys]
-            self.skill_select = picker.menu(self, options, label("interest_pick_ph", lang, limits.PLACEHOLDER - len(suffix))
+            self.skill_select = pick_controls.menu(self, options, label("interest_pick_ph", lang, limits.PLACEHOLDER - len(suffix))
                                             + suffix, self._on_select, row=0, selected=selected)
         self.edit_button = discord.ui.Button(label=label("btn_edit_skill", lang, 80), emoji="✏️", row=1,
                                              style=discord.ButtonStyle.primary, disabled=selected is None)
@@ -345,7 +346,7 @@ class InterestScreenView(StepView):
                                                  style=discord.ButtonStyle.secondary)
         self.overview_button.callback = self._overview  # type: ignore[assignment]
         self.add_item(self.overview_button)
-        picker.arrows(self, picker.Spot(page=ipage), ipages, self._to_page, page_labels(lang), row=3)
+        pick_controls.arrows(self, picker.Spot(page=ipage), ipages, self._to_page, page_labels(lang), row=3)
 
     def _here(self, **kw):
         state = {"page": self.alloc_page, "mode": self.mode, "screen": "interest", "selected": self.selected,

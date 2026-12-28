@@ -4,7 +4,7 @@ from functools import partial
 
 import discord
 
-from engine.discord import announcer, contests, delivery, replies
+from engine.discord import announcer, sheet_receipts, contests, delivery, replies
 from cocbot.rolls.check_run import args_pick, verify_request
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
@@ -40,7 +40,7 @@ def resume_appearance(modal, view, interaction, declare):
             roll = auto_fire_roll if args.bullets else shots_roll
             dmg, plan, new = roll(tx, uid, guild, channel, args, lang, view.request_id, keeper_picked=bool(declare))
             return _post_set(db, interaction, dmg, plan, new, lang)
-        announcer.guard_link(tx, channel)
+        sheet_receipts.guard_link(tx, channel)
         options = dict(guild_id=guild, channel_id=channel, bonus_penalty=args.bonus_penalty,
                        pick=args_pick(tx, plan, args, lang), declare=declare, keeper_picked=bool(declare))
         if modal is None:
