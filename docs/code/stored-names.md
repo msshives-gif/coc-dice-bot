@@ -64,12 +64,15 @@ Each family says where the name is written, where it is read, one example, and w
 `engine/schema/011_control_generation.sql` creates `control_generation`. Its only row
 has `singleton` equal to 1, `lineage` (a random 128-bit name in hexadecimal),
 `generation` (0 through 1295) and `started_at` (UTC start of this generation).
-Both bots install it through migration 011. Only a game without the shared
-migrations installs the same table separately during bootstrap.
+Games using the shared migrations install it through migration 011. Other games
+install the same table separately during bootstrap.
 
-Wire IDs start with `!` and two lowercase base-36 digits, initially `!00`.
-Reserve that marker at the start of every ID. The rest of this page describes
-the bare IDs, which have 97 characters available. The lineage stays in the file.
+Separately launched bots start wire IDs with `!` and two lowercase base-36 digits, initially `!00`.
+The universal bot replaces the first character with the game marker from `tools/packages.py`.
+Call of Cthulhu owns `%`, Imperium Maledictum `^` and Mothership `~`. These markers are
+permanent and must never be reused. A marker claimed by several games has no owner,
+even if only one of them is enabled. Reserve all four characters at the start of an ID.
+Bare IDs have 97 characters available. The wire ID does not carry the lineage.
 The [copier](release.md) keeps the destination's new lineage and calls
 `engine/storage/generation.py::raise_generation` when closing open questions.
 That first switch produces `!01`. A repeat switch takes the last served
@@ -77,6 +80,27 @@ journal via `--served`. A restore requires that journal and a backup of its
 own lineage. Both operations advance past the last served generation.
 Never wrap or reuse a number on the same application.
 Ordinary restarts and schema upgrades preserve the row.
+
+### Universal bot store
+
+The default store is `bot-data/bot.sqlite3`, separate from every game database.
+Only upgrade the store while the bot is stopped. `engine/storage/bot_store.py`
+uses SQLite `PRAGMA user_version` 1. All columns are non-null text.
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `server_games` | `guild_id`, `game` | `set_by`, `set_at` |
+| `server_default` | `guild_id` | `game`, `set_by`, `set_at` |
+| `channel_games` | `channel_id` | `guild_id`, `game`, `set_by`, `set_at` |
+| `legacy` | `application_id` | `game`, `lineage`, `recorded_at` |
+
+The universal bot loads server enablement into memory at startup. The immutable
+`legacy` row records the former game and its database lineage for one application.
+That game keeps `!` on the application only if it started and its `control_generation`
+lineage matches the row. With no row, a failed or disabled owner, or a mismatched
+lineage, nobody owns `!`. Old controls receive the private earlier-version reply.
+The router sets `Interaction.extras["routed_game"]` to the selected game key before
+admission. It lasts for the interaction and is never written to a database.
 
 ### Characters and selections
 

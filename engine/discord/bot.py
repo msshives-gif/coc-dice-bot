@@ -45,6 +45,8 @@ class _State(ConnectionState):
 
 
 class DiscordBot(commands.Bot):
+    tree_class = announcer.Tree
+
     def _get_state(self, **options):
         return _State(dispatch=self.dispatch, handlers=self._handlers, hooks=self._hooks, http=self.http, **options)
 
@@ -52,7 +54,7 @@ class DiscordBot(commands.Bot):
         intents = discord.Intents.default()
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
-        super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
+        super().__init__(tree_cls=self.tree_class, command_prefix=commands.when_mentioned, intents=intents,
                          http_trace=response_watch.http_trace(),
                          activity=discord.Game(render("kit_activity")) if separate and kit_bot_id() is not None else None,
                          allowed_mentions=discord.AllowedMentions.none())
@@ -169,7 +171,7 @@ def ledger(filename: str) -> set[int]:
         return migrate.applied_versions(conn)
 
 
-def open_game(client, path, *, universal: Startup | None = None):
+def open_game(client, path, *, universal: Startup | None = None, marker: str | None = None):
     """Separate launches add each group before building the next. Shared clients keep detached groups."""
     progress = universal or Startup()
     progress.step = "before_open"
@@ -199,7 +201,7 @@ def open_game(client, path, *, universal: Startup | None = None):
     progress.step = "command sizes"
     commands.check_sizes(client.tree)
     progress.step = "control generation"
-    controls.install(generation)
+    controls.install(generation, marker=marker)
     return commands
 
 

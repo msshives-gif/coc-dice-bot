@@ -20,6 +20,9 @@ class Packages(NamedTuple):
     settings: str
     adapter: str      # module in tools/proof
     content_paths: tuple[str, ...]  # path readers only, resolved inside the enabled game's wall
+    data_files: tuple[str, ...]  # database and bundled inputs reserved even without importing the game
+    external_paths: tuple[str, ...]  # additional path settings relative to the working directory
+    marker: str  # permanent first character of a universal control ID
 
     def choose(self):
         """Scripts must select the game before importing storage or settings."""
@@ -43,11 +46,17 @@ GAMES = {
     "coc": Packages("cocbot", "apps.discord_bot", "apps.discord_bot.main", "cocbot.coc",
                     "data", ".env", "game_coc",
                     ("cocbot.occupations.catalogue:configured_catalogue_path",
-                     "cocbot.occupations.catalogue:configured_pulp_catalogue_path")),
+                     "cocbot.occupations.catalogue:configured_pulp_catalogue_path"),
+                    ("coc_journal.sqlite3", "occupations/occupations.json", "pulp/occupations.json",
+                     "pulp/archetypes.json", "pulp/talents.json", "pulp/tables.json", "combat_weapons.json",
+                     "combat_weapon_list.json", "experience_packages.json"),
+                    ("OCCUPATIONS_PATH", "PULP_OCCUPATIONS_PATH"), "%"),
     "im": Packages("imbot", "apps.im_bot", "apps.im_bot.main", "imbot.game",
-                   "im-data", "im.settings", "game_im", ("imbot.content:content_path",)),
+                   "im-data", "im.settings", "game_im", ("imbot.content:content_path",),
+                   ("im.sqlite3", "im-content.json", "patron.pdf"), (), "^"),
     "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
-                     "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",)),
+                     "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",),
+                     ("mosh.sqlite3", "mosh-content.json"), (), "~"),
 }
 DEFAULT = "coc"
 FIRST = GAMES[DEFAULT]

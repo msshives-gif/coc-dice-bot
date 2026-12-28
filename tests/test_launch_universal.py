@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, ExitStack
+from contextlib import closing, contextmanager, ExitStack
 from dataclasses import replace
 from itertools import permutations
 from pathlib import Path
@@ -16,6 +16,17 @@ from unittest import TestCase
 from unittest.mock import patch
 
 EMPTY = {}
+
+
+def test_game_markers():
+    from engine.storage.generation import valid_marker
+    from tools.packages import GAMES
+
+    markers = {key: item.marker for key, item in GAMES.items()}
+    assert (markers["coc"], markers["im"], markers["mosh"]) == ("%", "^", "~")
+    assert len(set(markers.values())) == len(markers)
+    assert all(map(valid_marker, markers.values()))
+    assert not any(map(valid_marker, ("", "ab", "!", ":", "x", "1", " ", "€", "§", "★")))
 
 
 def _run(case):
@@ -99,6 +110,13 @@ async def _requests():
         launch.choose(second)
 
     _texts(first, second)
+    # Disabled games reserve their files from the inventory alone.
+    from moshbot.game import GAME as third
+    from tools.packages import GAMES
+    for game in (first, second, third):
+        item = GAMES[game.key]
+        assert (item.settings, item.data, game.key.upper() + "_") == (game.env_file, game.data_dir, game.env_prefix)
+        assert Path(game.db_default) in {Path(item.data) / name for name in item.data_files}
     with launch.using(first):
         from engine.config import GAME
         assert GAME.key == "coc"
@@ -190,6 +208,41 @@ def _collisions(first, second, root):
             with TestCase().assertRaises(RuntimeError):
                 client.open_games()
 
+    # The variant fails after settings have selected a new database. No store
+    # may occupy that path, even before the game has managed a single start.
+    target = root / "unopened.db"
+    with patch.object(universal, "_attempted", False), patch.dict(config._settings, clear=True), \
+            patch.dict(config._files, clear=True), patch.dict(config._universal_values,
+                COC_DB_PATH=str(target), COC_DEFAULT_RULESET="invalid"):
+        client = universal.UniversalBot(store=target)
+        with TestCase().assertRaisesRegex(SystemExit, "bot store"):
+            client.prepare({"coc": lambda: first}, bot_settings=root / "installation", inventory=GAMES)
+        assert "default variant" in client.failed["coc"] and not target.exists()
+        with TestCase().assertRaises(RuntimeError):
+            client.open_games()
+
+
+async def _contested(first, second, root):
+    from engine.discord import universal
+    from tools.packages import GAMES
+
+    fourth = replace(second, key="fourth", env_file="fourth", env_prefix="FOURTH_")
+    duplicate = GAMES["im"]._replace(marker="%", settings=fourth.env_file)
+    for inventory in ({"fourth": duplicate, **GAMES}, dict(GAMES, fourth=duplicate)):
+        for games in ((fourth,), (first, fourth)):
+            client = universal.UniversalBot(store=root / "contested.db")
+            client.store.initialize()
+            with closing(sqlite3.connect(client.store.path)) as db, db:
+                db.execute("INSERT OR IGNORE INTO server_games VALUES ('81','fourth','owner','then')")
+            with patch.object(universal, "_attempted", False), TestCase().assertLogs(level="ERROR") as logs:
+                client.prepare({g.key: lambda g=g: g for g in games}, bot_settings=root / "installation",
+                               inventory=inventory)
+                client.open_games()
+            assert len(logs.records) == len(games) and not client.started
+            assert all("%" in client.failed[g.key] and "coc, fourth" in client.failed[g.key] for g in games)
+            assert "Unknown control" in await _press(client, "%00jd:123:confirm", None)
+            await client.close()
+
 
 async def _fatal(client, game, root):
     from engine import game as declarations, launch
@@ -232,8 +285,8 @@ async def _failed_games(first, second, root):
                       db_default=str(root / "second/partial.db"))
     cogs = replace(partial, key="cogs", env_file="groups", db_default=str(root / "second/groups.db"),
                    load_content=None, commands=replace(partial.commands, groups=("__main__:_broken_group",)))
-    inventory = dict(GAMES, **{g.key: GAMES["im"]._replace(settings=g.env_file, content_paths=())
-                               for g in (partial, cogs)})
+    inventory = dict(GAMES, **{g.key: GAMES["im"]._replace(settings=g.key, content_paths=(), marker=m)
+                               for g, m in zip((bad, missing, partial, cogs), "#$&+")})
 
     def fail_batch(conn, log):
         if launch.current() is partial:
@@ -241,7 +294,12 @@ async def _failed_games(first, second, root):
             raise launch.NoGame("invented")
         return migrate.migrate(conn, log=log)
 
-    client = UniversalBot()
+    client = UniversalBot(store=root / "choices.db")
+    client.store.path.touch()  # interrupted before the first schema commit
+    client.store.initialize()
+    _enable(client, "mosh", "im")
+    with closing(sqlite3.connect(client.store.path)) as db, db:
+        db.execute("INSERT INTO legacy VALUES ('432', 'im', 'unavailable', 'then')")
     enabled = {g.key: lambda g=g: g for g in (bad, missing, partial, cogs, first, second, third)}
     with TestCase().assertLogs("engine.discord.universal", "ERROR") as errors:
         passed = client.prepare(enabled, bot_settings=root / "installation", inventory=inventory)
@@ -280,6 +338,7 @@ async def _failed_games(first, second, root):
         client.projection(["unknown"])
     empty = client.projection([])
     assert not (empty.roots or empty.owners or empty.included or empty.left_out or empty.payload)
+    await _unavailable(client, second)
     await client.close()
 
     free = replace(cogs, key="free", env_prefix="FREE_", env_file="free", db_default=str(root / "second/free.db"),
@@ -291,8 +350,8 @@ async def _failed_games(first, second, root):
             TestCase().assertLogs("engine.discord.universal", "ERROR") as logs:
         client = UniversalBot()
         client.prepare({"free": lambda: free, "large": lambda: large}, bot_settings=root / "installation",
-                       inventory=dict(GAMES, **{g.key: inventory["cogs"]._replace(settings=g.env_file)
-                                                for g in (free, large)}))
+                       inventory=dict(GAMES, **{g.key: inventory["cogs"]._replace(settings=g.env_file, marker=m)
+                                                for g, m in zip((free, large), "#$")}))
         client.open_games()
     with launch.using(free):
         assert not client.is_started("free") and not controls.active
@@ -302,7 +361,169 @@ async def _failed_games(first, second, root):
     message, = [r.getMessage() for r in logs.records if r.game == "large"]
     assert "/pulp has 8432 characters (limit 8000). Database:" in message
     assert "pulp432.db" not in message
+    with TestCase().assertRaisesRegex(RuntimeError, "No game started"):
+        await client.login("offline")
     await client.close()
+    await _contested(first, second, root)
+
+
+def _enable(client, *games):
+    with closing(sqlite3.connect(client.store.path)) as db, db:
+        db.executemany("INSERT INTO server_games VALUES ('81', ?, 'owner', 'then')", [(g,) for g in games])
+
+
+def _payload(custom, kind=3, *, guild=True, locale="en-US"):
+    from datetime import timedelta
+    from discord.utils import time_snowflake, utcnow
+
+    now = utcnow()
+    user = dict(id="7", username="player", discriminator="0", avatar=None)
+    payload = dict(id=str(time_snowflake(now)), application_id="432", type=kind, token="offline", version=1,
+                   locale=locale, attachment_size_limit=8388608, user=user)
+    if guild:
+        payload.update(guild_id="81", channel_id="82", channel=dict(id="82", type=0, name="table", position=0),
+                       member=dict(user=user, roles=[], joined_at=now.isoformat(), deaf=False, mute=False, flags=0))
+    if kind == 3:
+        old = now - timedelta(minutes=5)
+        payload.update(data=dict(custom_id=custom, component_type=2),
+                       message=dict(id=str(time_snowflake(old)), channel_id="82", author=dict(user, id="42", bot=True),
+                                    content="", timestamp=old.isoformat(), edited_timestamp=None, type=0,
+                                    mention_everyone=False, mentions=[], mention_roles=[], attachments=[], embeds=[],
+                                    pinned=False, tts=False, flags=0, components=[dict(type=1, components=[
+                                        dict(type=2, style=1, label="Open", custom_id=custom)])]))
+    elif kind == 5:
+        payload.update(data=dict(custom_id=custom, components=[]))
+    else:
+        payload.update(data=dict(name="check", type=1, id="83", guild_id="81"))
+    return payload
+
+
+@contextmanager
+def _responses(client):
+    import discord
+    from engine import launch
+
+    state = client._connection
+    state.user = discord.ClientUser(state=state, data=dict(id="42", username="bot", discriminator="0", avatar=None))
+    calls = []
+
+    async def record(sender, content=None, **kwargs):
+        if isinstance(sender, discord.InteractionResponse):
+            sender._response_type = discord.InteractionResponseType.channel_message
+        calls.append((launch.peek(), content, kwargs.get("ephemeral")))
+        return object()  # A successful send returns a receipt. None means delivery failed.
+
+    with patch.object(discord.InteractionResponse, "send_message", record), \
+            patch.object(discord.InteractionResponse, "edit_message", record), \
+            patch.object(discord.InteractionResponse, "autocomplete", record), \
+            patch.object(discord.Webhook, "send", record):
+        yield calls
+
+
+async def _press(client, custom, expected, kind=3, **options):
+    from engine import launch
+    from engine.discord import tasks
+
+    previous = launch.peek()
+    start = len(_opens)
+    with _responses(client) as calls:
+        client._connection.parse_interaction_create(_payload(custom, kind, **options))
+        assert launch.peek() is previous
+        pending = list(tasks.pending)
+        if dead := sys.modules.get("apps.discord_bot.recovery.dead_buttons"):
+            pending.extend(dead._TASKS)
+        await asyncio.gather(*pending)
+    if expected is None:
+        assert len(_opens) == start, "a game-free refusal opened a database"
+    else:
+        allowed = Path(client.database_paths[expected.key])
+        assert all(path in (str(allowed), allowed.as_uri() + "?mode=ro") for path in _opens[start:])
+    assert calls and all(game is expected for game, _, _ in calls)
+    if kind == 4:
+        assert calls == [(None, [], None)]
+        return
+    assert calls[-1][2] is True
+    return calls[-1][1]
+
+
+async def _unavailable(client, second):
+    import discord
+    from engine.discord import recovery, tasks
+
+    assert second.title + " is off on this bot: its start-up failed" in await _press(client, "^00x", None)
+    assert "earlier version" in await _press(client, "!00x", None)
+    for custom in ("x", "?00x"):
+        assert "Unknown control" in await _press(client, custom, None)
+    with _responses(client) as calls:
+        it = discord.Interaction(data=_payload("x", locale="zh-CN"), state=client._connection)
+        recovery.refuse(it, "control_failed")
+        await asyncio.gather(*tasks.pending)
+        assert calls == [(None, "无法处理此请求，请联系机器人管理员。", True)]
+
+
+async def _presses(client):
+    import discord
+    from engine import launch
+    from engine.discord import announcer, controls, recovery
+
+    first, second = client.started["coc"], client.started["im"]
+
+    def snapshot(game):
+        path = Path(client.database_paths[game.key])
+        return path.read_bytes(), sorted(path.parent.glob(path.name + "-*"))
+
+    timed = asyncio.get_running_loop().create_future()
+
+    class ShortView(discord.ui.View):
+        async def on_timeout(self):
+            timed.set_result(launch.peek())
+
+    with launch.using(second):
+        other = controls.stamped("corruption:open")
+        assert other.startswith("^00")
+        assert client.tree.get_command("check") is None
+        client._connection.store_view(ShortView(timeout=0.01))
+    assert await asyncio.wait_for(timed, 1) is second
+    with launch.using(first), _responses(client):
+        old = controls.stamped("old")
+        assert old == "!00old"
+        it = discord.Interaction(data=_payload(other), state=client._connection)
+        assert not recovery.admit(it, gateway=True)
+        plain = client.game_commands["coc"].roots["check"].extras["plain_check"]
+        assert client.tree.get_command("check").extras["plain_check"] is plain
+    assert not client.tree.get_commands() and not client.tree.fallback_to_global
+    before = snapshot(second)
+    assert "restart" in await _press(client, old, first)
+    assert "/keeper panel" in await _press(client, "%00old", first)
+    assert snapshot(second) == before
+    before = snapshot(first)
+    assert "/wound corruption" in await _press(client, other, second)
+    assert "/wound corruption" in await _press(client, other, second, 5)
+    assert snapshot(first) == before
+    assert "only in a server" in await _press(client, other, None, guild=False)
+    assert "not on this bot" in await _press(client, "~00x", None)
+    assert "couldn't route" in await _press(client, None, None, 2)
+    await _press(client, None, None, 4)
+
+    with _responses(client) as calls, launch.using(second), TestCase().assertLogs(level="ERROR") as errors:
+        it.extras["routed_game"] = "coc"
+        await announcer.run(it, TestCase().fail)
+    assert len(errors.records) == 1 and str(it.id) in errors.output[0]
+    assert len(calls) == 1 and "couldn't route" in calls[0][1] and calls[0][2]
+
+    with launch.using(first):
+        assert "couldn't route" in await _press(client, other, None)
+    with launch.using(second):
+        assert "/wound corruption" in await _press(client, other, second)
+    with closing(sqlite3.connect(client.store.path)) as db:
+        db.execute("BEGIN EXCLUSIVE")
+        assert "/wound corruption" in await _press(client, other, second)
+    # Simulate stage 10 publishing a committed change in this process.
+    client.server_games["81"] = frozenset({"coc"})
+    before = snapshot(second)
+    refusal = await _press(client, other, None)
+    assert second.title + " is off on this server" in refusal and "Manage Server" in refusal
+    assert snapshot(second) == before
 
 
 async def _pause(client):
@@ -336,6 +557,7 @@ async def _ready(client):
         await client.on_ready()
         await asyncio.gather(*client.ready_tasks.values())
     assert client.events == ["coc", "coc done"] * 2
+    assert any("Logged in as" in line for line in logs.output)
     assert any("Skipping READY for coc" in line for line in logs.output)
     assert any("failed for im" in line and "SystemExit" in line for line in logs.output)
     assert any("Traceback" in line and "TypeError" in line and "_fail" in line for line in logs.output)
@@ -378,13 +600,16 @@ async def _startup(root):
         return replace(game, data_dir=str(root), commands=replace(game.commands, after_ready=actions[game.key]))
 
     loads = main.descriptions(values, path, GAMES)
-    client = UniversalBot()
+    client = UniversalBot(store=root / "choices.db")
     with closing(sqlite3.connect(root / "neighbour")) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE harmless(x)")
-    with patch.object(sqlite3, "connect", side_effect=AssertionError):
+    with patch.object(sqlite3, "connect", side_effect=AssertionError), TestCase().assertLogs(level="ERROR"):
         enabled = {k: lambda f=f: local(f) for k, f in loads.items()}
-        assert client.prepare(enabled, bot_settings=path, inventory=GAMES) == ("coc", "im"), client.failed
+        enabled["broken"] = loads["im"]
+        inventory = dict(GAMES, broken=GAMES["im"]._replace(marker="★", settings="broken"))
+        assert client.prepare(enabled, bot_settings=path, inventory=inventory) == ("coc", "im"), client.failed
+        assert "Illegal game marker" in client.failed["broken"]
     from contextvars import copy_context
     from cocbot.db import startup
     inspect = startup.inspect_read_only
@@ -403,8 +628,22 @@ async def _startup(root):
             pass
         return db
 
-    with patch.object(startup, "inspect_read_only", inspect_neighbour):
+    client.store.initialize()
+    _enable(client, "coc", "im")
+    from engine.storage import migrate
+    with launch.using(client._prepared["coc"].game), closing(connection.connect()) as db:
+        migrate.migrate(db, through=11)
+        original, = db.execute("SELECT lineage FROM control_generation").fetchone()
+    with closing(sqlite3.connect(client.store.path)) as db, db:
+        db.execute("INSERT INTO legacy VALUES ('432', 'im', ?, 'then')", (original,))
+    with patch.object(startup, "inspect_read_only", inspect_neighbour), TestCase().assertLogs(level="WARNING"):
         client.open_games()
+    assert "Unknown control" in await _press(client, "★00x", None)
+    assert "earlier version" in await _press(client, "!00old", None)
+    with TestCase().assertLogs(level="WARNING"):
+        client._map_legacy("coc", "different")
+    assert "earlier version" in await _press(client, "!00old", None)
+    client._map_legacy("coc", original)
     assert handles
     assert not list(root.glob("neighbour-*"))
     for db, context in handles:
@@ -461,6 +700,9 @@ async def _startup(root):
             connection.inspect_read_only(root / "neighbour")
     with TestCase().assertRaisesRegex(RuntimeError, "does not connect"):
         await client.login("offline")
+    with TestCase().assertRaisesRegex(RuntimeError, "stage 16"):
+        await client.login("offline")
+    await _presses(client)
     await _ready(client)
     await client.close()
 
@@ -773,9 +1015,22 @@ def _separate(case):
             assert launch.logger(name) is logging.getLogger(name)
     else:
         _separate_discord()
+    from datetime import datetime, timezone
+    from engine.discord import controls
+    from engine.storage.generation import Generation
+    assert controls.bare("%00x") == "%00x" and Generation("test", 0, datetime.now(timezone.utc)).stamp == "!00"
+
+
+_opens = []
+
+
+def _audit(event, args):
+    if event == "sqlite3.connect":
+        _opens.append(str(args[0]))
 
 
 if __name__ == "__main__":
+    sys.addaudithook(_audit)
     sys.path.insert(0, str(Path.cwd()))
     if sys.argv[1] != "startup":
         sys.modules["dotenv"] = None

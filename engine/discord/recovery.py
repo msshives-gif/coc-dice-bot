@@ -10,7 +10,6 @@ A game's older IDs whose record moved onto a shared screen are claimed first, on
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 from collections.abc import Callable
@@ -21,7 +20,8 @@ import discord
 
 from engine import launch
 from engine.discord.registry import PerGame
-from engine.discord import menu_reset, open_build
+from engine.discord.tasks import pending as _TASKS, schedule as _schedule
+from engine.discord import game_free, menu_reset, open_build
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, help, history, picker, replies, roll_posts, rolls,
@@ -32,21 +32,15 @@ from engine.storage.connection import get_conn
 from engine.table import prompts
 from engine.table.receipts import answered
 from engine.table.confirmation import Button
-from engine.storage.generation import MARKER
 from engine.text.i18n import render
 
-_TASKS = set()
 log = logging.getLogger(__name__)
-
-
-def _schedule(handler):
-    task = asyncio.create_task(handler)
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
 
 
 def refuse(it, code):
     # Even a language preference or an announcement sweep would touch the new database.
+    if launch._universal and launch.peek() is None:
+        return game_free.schedule(it)
     _schedule(replies.private(it, render(code, replies.language(None, it))))
 
 
@@ -61,7 +55,7 @@ def admit(it, *, gateway):
     if not generation or not isinstance(custom, str) or not custom.startswith(generation.stamp):
         created = getattr(message, "created_at", None)
         if (generation and created and created > generation.started_at
-                and not (isinstance(custom, str) and custom.startswith(MARKER))):
+                and not (isinstance(custom, str) and controls.has_marker(custom))):
             log.error("Unstamped control on a newer message (interaction %s)", it.id)
         return False
     if controls.stamped(custom) != custom:
@@ -191,6 +185,9 @@ async def _recover(it, callback, *args):
     try:
         await announcer.run(it, callback, it, *args, control=True)
     except Exception as error:
+        if launch._universal and isinstance(error, launch.NoGame):
+            log.error("No game while recovering interaction %s", it.id)
+            return await game_free.reply(it)
         await replies.reply_error(it, error, it.client.db_path)
 
 

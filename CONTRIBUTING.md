@@ -79,6 +79,10 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Engine package initializers | `engine/__init__.py`, `engine/rolling/__init__.py`, `engine/storage/__init__.py`, `engine/text/__init__.py`, `engine/table/__init__.py` | `engine/discord/__init__.py` |
 | Discord callbacks and sheet changes by game | | `engine/discord/registry.py` |
 | Universal launcher and per-game startup | | `apps/universal/__init__.py`, `apps/universal/main.py`, `engine/discord/universal.py` |
+| Server enablement and legacy controls | `engine/storage/bot_store.py` | |
+| Routing controls and finding a game's command | | `engine/discord/routing.py` |
+| Private answers before a game is selected | | `engine/discord/game_free.py` |
+| Keeping scheduled interaction tasks alive | | `engine/discord/tasks.py` |
 | Building each game's commands and selecting the commands for a server | | `engine/discord/command_sets.py` |
 | Database generation and posted controls | `engine/storage/generation.py` | `engine/discord/controls.py` |
 | Rolling dice | `engine/rolling/dice.py` (throws), `engine/rolling/expression.py` (sums), `cocbot/campaigns/checks.py::dice_terms` and `cocbot/characters/sheet_values.py::damage_bonus_of` (the investigator’s dice) | `apps/discord_bot/play/rolls/roll_command.py` (`/roll`) |

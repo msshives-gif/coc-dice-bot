@@ -9,10 +9,14 @@ import sqlite3
 import traceback
 from typing import Protocol
 
+import discord
+
 from engine import config, launch
-from engine.discord import bot, command_sets
+from engine.discord import bot, command_sets, controls, game_free, response_watch, routing
 from engine.game import Game, TargetError
 from engine.storage import connection, migrate
+from engine.storage.bot_store import BotStore
+from engine.storage.generation import MARKER, valid_marker
 
 log = launch.logger(__name__)
 _attempted = False
@@ -20,6 +24,10 @@ _attempted = False
 
 class Installation(Protocol):
     settings: str
+    data: str
+    data_files: tuple[str, ...]
+    external_paths: tuple[str, ...]
+    marker: str
 
     def content_files(self, settings: config.Settings) -> Iterable[Path]: ...
 
@@ -30,6 +38,43 @@ class _Prepared:
     path: str
     dead_press: Callable | None
     content: tuple[Path, ...]
+    marker: str
+
+
+def _check_store(store, bot_settings, inventory, descriptions, prepared):
+    """Reserve defaults and overrides without importing any disabled game."""
+    root = config.repo_root()
+    values = config._universal_values or {}
+    files = {bot_settings}
+    sheets = set()
+    for key, item in inventory.items():
+        files.add(root / item.settings)
+        locations = {(root / item.data, key.upper() + "_")}
+        if game := descriptions.get(key):
+            files.update((root / game.env_file, root / game.db_default))
+            locations.add((root / game.data_dir, game.env_prefix))
+            if settings := config._settings.get(key):
+                files.add(settings.DB_PATH)
+                sheets.add(settings.SHEETS_DIR)
+        for data, prefix in locations:
+            files.add(data)
+            files.update(data / name for name in item.data_files)
+            sheets.add(data / "sheets")
+            if override := values.get(prefix + "DB_PATH"):
+                files.add(Path(override))
+            if override := values.get(prefix + "SHEETS_DIR"):
+                sheets.add(Path(override))
+            if override := values.get(prefix + "CONTENT_FILE", "").strip():
+                files.add(data / override)
+            for name in item.external_paths:
+                if override := values.get(prefix + name, "").strip():
+                    try:
+                        files.add(Path(override).expanduser())
+                    except RuntimeError:
+                        raise SystemExit("Cannot verify a content path against the bot store.") from None
+    for item in prepared:
+        files.update(item.content)
+    store.check_paths(files, sheets, config._SIDECARS)
 
 
 def _applied(path: str, progress: bot.Startup) -> str:
@@ -79,8 +124,15 @@ def _diagnostic(step, exc, *, ready_key=None):
 
 
 class UniversalBot(bot.DiscordBot):
-    def __init__(self):
+    tree_class = routing.UniversalTree
+
+    def __init__(self, *, store: Path | None = None):
         super().__init__()
+        self.store = BotStore(store) if store is not None else None
+        self.markers: dict[str, str] = {}
+        self.server_games: dict[str, frozenset[str]] = {}
+        self.titles: dict[str, str] = {}
+        self.database_paths: dict[str, str] = {}
         self.started: dict[str, Game] = {}
         self.failed: dict[str, str] = {}
         self.game_commands: dict[str, command_sets.GameCommands] = {}
@@ -89,7 +141,28 @@ class UniversalBot(bot.DiscordBot):
         self._checked = False
 
     async def login(self, token: str) -> None:
-        raise RuntimeError("The universal bot does not connect before stage 7.")
+        if not self.started:
+            raise RuntimeError("No game started; the universal bot does not log in.")
+        raise RuntimeError("The universal bot does not connect before stage 16.")
+
+    def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
+        if (event_name != "interaction" or not args
+                or getattr(args[0], "type", None) not in (
+                    discord.InteractionType.component, discord.InteractionType.modal_submit)):
+            return super().dispatch(event_name, *args, **kwargs)
+        it = args[0]
+        try:
+            selected = routing.control(self, it)
+            if not isinstance(selected, routing.Refusal):
+                it.extras["routed_game"] = selected.key
+                with launch.using(selected):
+                    return super().dispatch(event_name, *args, **kwargs)
+        except (Exception, SystemExit) as exc:
+            log.error("Routing failed for interaction %s (%s)", it.id, type(exc).__name__)
+            selected = routing.Refusal("unrouted")
+        kwargs.pop("_gateway", None)
+        response_watch.watch_response(it)
+        game_free.schedule(it, *selected)
 
     def is_started(self, key: str) -> bool:
         """Only fully built games may receive requests, even after partial registration."""
@@ -138,25 +211,44 @@ class UniversalBot(bot.DiscordBot):
         # Reserve all declared settings before an import or validation can fail.
         root = config.repo_root()
         reserved = {key: root / item.settings for key, item in inventory.items()}
+        descriptions = {}
+        claims = {}
+        for key, item in inventory.items():
+            if valid_marker(item.marker):
+                claims.setdefault(item.marker, []).append(key)
+        self.markers = {marker: keys[0] for marker, keys in claims.items() if len(keys) == 1}
         for key, load in enabled.items():
             game = None
             progress = bot.Startup()
             try:
+                progress.step = "game marker"
+                marker = inventory[key].marker
+                if not valid_marker(marker):
+                    raise config.ConfigurationError(f"Illegal game marker for {key}.")
+                if marker not in self.markers:
+                    names = ", ".join(sorted(claims[marker]))
+                    raise config.ConfigurationError(f"Duplicate game marker {marker} claimed by {names}.")
+                progress.step = "description"
                 description = load()
                 if not issubclass(type(description), Game) or description.key != key:
                     raise ValueError("Wrong game description")
                 game = description
+                descriptions[key] = game
+                self.titles[key] = game.title
                 with launch.using(game):
                     handler = bot.prepare_game(universal=progress)
                     progress.step = "content paths"
                     settings = config.settings_for(game)
                     content = tuple(inventory[key].content_files(settings))
-                    self._prepared[key] = _Prepared(game, str(settings.DB_PATH), handler, content)
+                    self._prepared[key] = _Prepared(game, str(settings.DB_PATH), handler, content, marker)
             except (Exception, SystemExit) as exc:
                 self._fail(key, game, progress, exc)
 
         try:
+            if self.store:
+                _check_store(self.store, bot_settings, inventory, descriptions, self._prepared.values())
             config.check_distinct([item.game for item in self._prepared.values()], bot_settings=bot_settings,
+                                  bot_store=self.store.path if self.store else None,
                                   game_settings=reserved,
                                   content_files=[p for item in self._prepared.values() for p in item.content])
         except SystemExit as exc:
@@ -171,11 +263,33 @@ class UniversalBot(bot.DiscordBot):
             raise RuntimeError("Check installation files once before opening databases.")
         self._checked = False
         try:
+            controls.declare_markers(self.markers)
+            legacy = self._load_store() if self.store else None
             for item in self._prepared.values():
                 self._open(item)
+            if legacy:
+                self._map_legacy(*legacy)
         finally:
             connection.finish_inspection()
         log.info("Started: %s. Failed: %s.", ", ".join(self.started) or "none", ", ".join(self.failed) or "none")
+
+    def _load_store(self):
+        application = (config._universal_values or {}).get("BOT_APPLICATION_ID")
+        try:
+            self.store.initialize()
+            self.server_games, legacy = self.store.load(application)
+            return legacy
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            raise RuntimeError(f"Cannot open the bot store ({type(exc).__name__}).") from None
+
+    def _map_legacy(self, key, lineage):
+        if self.is_started(key):
+            with launch.using(self.started[key]):
+                if controls.use_legacy(lineage):
+                    self.markers[MARKER] = key
+                    return
+        name = config.startup_message(key) if key in self.markers.values() else "unknown game"
+        log.warning("Ignoring legacy controls for %s: game unavailable or database lineage differs.", name)
 
     def _open(self, item):
         game = item.game
@@ -187,7 +301,9 @@ class UniversalBot(bot.DiscordBot):
                 for path in item.content:
                     if not path.exists():
                         log.warning("%s", config.startup_message(f"Missing content file: {path}"))
-                self.game_commands[game.key] = bot.open_game(self, item.path, universal=progress)
+                self.game_commands[game.key] = bot.open_game(self, item.path, universal=progress, marker=item.marker)
+                # Settings.DB_PATH is already folded and resolved during preparation.
+                self.database_paths[game.key] = str(config.settings_for(game).DB_PATH)
                 self.started[game.key] = game
             except (Exception, SystemExit) as exc:
                 self._fail(game.key, game, progress, exc, item.path)
@@ -209,3 +325,5 @@ class UniversalBot(bot.DiscordBot):
                     log.info("Skipping READY for %s while previous ready work is running", key)
                     continue
                 self.ready_tasks[key] = asyncio.create_task(self._game_ready(key))
+        log.info("Logged in as %s (id=%s)", config.startup_message(str(self.user)),
+                 config.startup_message(str(self.user.id)) if self.user else "?")

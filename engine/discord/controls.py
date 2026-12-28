@@ -1,6 +1,7 @@
 """Wire IDs for the selected database."""
 from __future__ import annotations
 
+from dataclasses import replace
 from types import FunctionType
 
 from engine import launch
@@ -35,30 +36,57 @@ class _Active:
 active: Generation | _Active | None = _Active() if launch._universal else None
 
 
-def install(generation: Generation) -> None:
+_markers = {MARKER}
+
+
+def declare_markers(markers) -> None:
+    if not launch._universal:
+        raise RuntimeError("Game markers require universal mode")
+    global _markers
+    _markers = {MARKER, *markers}
+
+
+def install(generation: Generation, *, marker: str | None = None) -> None:
     global active
     if launch._universal:
+        if marker is not None:
+            generation = replace(generation, marker=marker)
         _generations.by_game[launch.current().key] = generation
         # This module can be imported before the launcher selects universal mode.
         if not isinstance(active, _Active):
             active = _Active()
     else:
+        if marker is not None or generation.marker != MARKER:
+            raise ValueError("Game markers require universal mode")
         active = generation
+
+
+def use_legacy(lineage: str) -> bool:
+    """Only a matching, installed database may issue and accept old application IDs."""
+    generation = _generations.get(None)
+    if not generation or generation.lineage != lineage:
+        return False
+    install(generation, marker=MARKER)
+    return True
 
 
 def bare(custom: str) -> str:
     """For already admitted controls and local references to a view after publication."""
-    return custom[STAMP_WIDTH:] if custom.startswith(MARKER) else custom
+    return custom[STAMP_WIDTH:] if has_marker(custom) else custom
+
+
+def has_marker(custom: str) -> bool:
+    return custom[:1] in _markers
 
 
 def stamped(custom: str) -> str:
     generation = _generations.get(active)
     if generation is None:
         raise RuntimeError("Control generation has not been loaded")
-    if custom.startswith(MARKER) and not custom.startswith(generation.stamp):
+    if has_marker(custom) and not custom.startswith(generation.stamp):
         raise ValueError("Cannot republish a control from another generation")
     value = bare(custom)
-    if not value or value.startswith(MARKER) or len(value) > BARE_LIMIT:
+    if not value or has_marker(value) or len(value) > BARE_LIMIT:
         raise ValueError("Invalid or oversized control ID")
     return generation.stamp + value
 

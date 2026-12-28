@@ -9,7 +9,8 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from engine.discord import cards, controls, delivery, menu_reset, open_build, replies
+from engine import launch
+from engine.discord import cards, controls, delivery, game_free, menu_reset, open_build, replies
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.launch import logger
@@ -417,6 +418,14 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     logs it and sends the one private note. Only commands reserving a private answer need that check."""
     if current.get() is not None:
         return await callback(*args, **kwargs)
+    if launch._universal:
+        game = launch.peek()
+        routed = it.extras.get("routed_game")
+        if (game is None or game.key != routed or it.client.started.get(routed) is not game
+                or it.client.db_path != it.client.database_paths.get(routed)):
+            log.error("Refused interaction %s: routed game %s, context game %s",
+                      it.id, routed, game.key if game else None)
+            return await game_free.reply(it)
     watch_response(it)
     rec = delivery.watch(it, control=control)
     # Channel resolution can itself need Discord. A list press or a submitted editor form

@@ -12,16 +12,23 @@ BARE_LIMIT = 100 - STAMP_WIDTH
 _DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 
+def valid_marker(value: str) -> bool:
+    """Reserve ASCII punctuation outside the bare route alphabet and the legacy stamp."""
+    return (isinstance(value, str) and len(value) == 1 and "!" <= value <= "~"
+            and not value.isalnum() and value not in (MARKER, ":", ".", "_", "-"))
+
+
 @dataclass(frozen=True)
 class Generation:
     lineage: str
     number: int
     started_at: datetime
+    marker: str = MARKER
 
     @property
     def stamp(self) -> str:
         high, low = divmod(self.number, 36)
-        return MARKER + _DIGITS[high] + _DIGITS[low]
+        return self.marker + _DIGITS[high] + _DIGITS[low]
 
 
 def install_without_journal(conn: sqlite3.Connection) -> None:
