@@ -1,34 +1,31 @@
 """Offline checks for the shared controls and their installation requirements."""
 import ast
-from concurrent.futures import ThreadPoolExecutor
-import os
 from pathlib import Path
 from string import Formatter
-import subprocess
 import sys
-import tempfile
 
 from engine.text import i18n, neutral
+from tests import early
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _exercise(env, *args):
+    run = early.run([sys.executable, "-I", "-B", "tests/screen_game.py", str(early.folder()), *args],
+                    cwd=ROOT, env=env, encoding="utf8", timeout=30)
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+def _start_screens():
+    env = {k: v for k, v in early.environ().items() if not k.startswith(("COC_", "DISCORD_", "PLEAT_"))}
+    # view: a game that only reads
+    return [early.start(("screens", *args), _exercise, env, *args) for args in [("rolls",), (), ("view",), ("frame",)]]
+
+
+@early.ahead(_start_screens)
 def test_screens():
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("COC_", "DISCORD_", "PLEAT_"))}
-
-    def exercise(*args):
-        with tempfile.TemporaryDirectory() as folder:
-            run = subprocess.run([sys.executable, "-I", "-B", "tests/screen_game.py", folder, *args],
-                                 cwd=ROOT, env=env, capture_output=True, encoding="utf8", timeout=30)
-            assert run.returncode == 0, run.stdout + run.stderr
-
-    with ThreadPoolExecutor(max_workers=3) as worker:
-        explicit = worker.submit(exercise, "frame")
-        private, viewing = worker.submit(exercise), worker.submit(exercise, "view")   # view: a game that only reads
-        exercise("rolls")
-        private.result()
-        viewing.result()
-        explicit.result()
+    for run in _start_screens():
+        run.result()
 
 
 def _params(template):

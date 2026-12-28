@@ -1,14 +1,10 @@
 """Discord refuses the whole command upload, and the bot then exits at start-up, when one command breaks a limit: a
 description over 100 characters did that on 2026-12-19 (/keeper party, 101 characters). Every command, option and
 choice the bot registers is checked here against the limits Discord enforces at the upload."""
-from concurrent.futures import ThreadPoolExecutor
-from functools import cache
 import json
 import re
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,27 +138,32 @@ if __name__ == "__main__":
     sys.exit(0)
 
 
+from tests import early
 from tests.fakes import HAVE_DISCORD
 from tools.packages import GAMES
 
 
-@cache
-def inventories():
-    """Share the expensive registration with test_proof, even when run in reverse order."""
-    def run(key):
-        with tempfile.TemporaryDirectory() as tmp:
-            result = subprocess.run(
-                [sys.executable, "-I", "-B", "-X", "utf8", __file__, ".", str(Path(tmp) / "inventory"), "--game", key],
-                cwd=ROOT, capture_output=True, encoding="utf8", timeout=120)
-            if result.returncode:
-                raise AssertionError(f"--game {key}: {result.stderr}{result.stdout}")
-            return key, json.loads(result.stdout.splitlines()[-1])
+def _inventory(key, env):
+    result = early.run(
+        [sys.executable, "-I", "-B", "-X", "utf8", __file__, ".", str(early.folder() / "inventory"), "--game", key],
+        cwd=ROOT, env=env, encoding="utf8", timeout=120)
+    if result.returncode:
+        raise AssertionError(f"--game {key}: {result.stderr}{result.stdout}")
+    return key, json.loads(result.stdout.splitlines()[-1])
 
-    with ThreadPoolExecutor() as pool:
-        return dict(pool.map(run, GAMES))
+
+def start_inventories():
+    """One child per game, started once per run and shared with test_proof."""
+    env = early.environ()
+    return [early.start(("inventory", key), _inventory, key, env) for key in GAMES]
+
+
+def inventories():
+    return dict(future.result() for future in start_inventories())
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+@early.ahead(start_inventories)
 def test_command_limits_and_printed_routes():
     failures = {key: problems for key, problems in inventories().items() if problems}
     assert not failures, failures

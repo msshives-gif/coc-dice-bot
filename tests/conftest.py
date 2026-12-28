@@ -14,14 +14,20 @@ the look that shows the folder is there. With the default mode the outcome of ``
 same; any other mode goes to the real one.
 
 The suite also prints where its time went, by test file, so growth is seen when it happens.
+
+Tests marked with `tests.early.ahead` have their child interpreters started once collection is done, so those
+children work while the in-process tests run; each session starts with none and ends by having the ones still
+running stopped and removing their folders (see `tests/early.py`).
 """
 from __future__ import annotations
 
 import sqlite3
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
 
+from tests import early
 from tests.helpers import mkdir_unless_there
 
 _real_connect = sqlite3.connect
@@ -42,6 +48,11 @@ def pytest_configure(config):
     Path.mkdir = mkdir_unless_there
 
 
+def pytest_collection_finish(session):
+    if not session.config.option.collectonly:
+        early.start_selected(session.items)
+
+
 def pytest_unconfigure(config):
     sqlite3.connect = _real_connect
     Path.mkdir = _real_mkdir
@@ -60,6 +71,17 @@ def pytest_sessionstart(session):
     global _started
     _started = time.perf_counter()
     _by_file.clear()
+    early.begin()
+
+
+def pytest_sessionfinish(session):
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    for what in early.end():
+        line = f"tests/early.py: gave up waiting at the end of the session for a worker running {what}"
+        if reporter is not None:
+            reporter.write_line(line)
+        else:
+            print(line, file=sys.stderr)
 
 
 def pytest_runtest_logreport(report):

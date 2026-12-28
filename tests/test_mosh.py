@@ -1,22 +1,40 @@
 """Keep the selected game isolated from pytest's default installation."""
 from pathlib import Path
-import subprocess
 import sys
+
+# This file is also the children's script, run with -I, where the tests package cannot be imported: the
+# starters import tests.early when they are called, and mark their tests by the attribute it reads.
+CHILDREN = {"boundaries": (["tests/mosh_table.py"], 20), "views": (["-I", "-B", __file__], 20),
+            "lists": (["-I", "-B", __file__, "lists"], 60)}
+
+
+def _child(args, timeout, env):
+    from tests import early
+    result = early.run([sys.executable, *args], cwd=Path(__file__).resolve().parents[1], env=env,
+                       encoding="utf8", errors="replace", timeout=timeout)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _start(name):
+    from tests import early
+    return early.start(("mosh", name), _child, *CHILDREN[name], early.environ())
 
 
 def test_sheet_and_roll_boundaries():
-    root = Path(__file__).resolve().parents[1]
-    subprocess.run([sys.executable, "tests/mosh_table.py"], cwd=root, check=True, timeout=20)
+    _start("boundaries").result()
 
 
 def test_sealed_views_and_card_damage():
-    root = Path(__file__).resolve().parents[1]
-    subprocess.run([sys.executable, "-I", "-B", __file__], cwd=root, check=True, timeout=20)
+    _start("views").result()
 
 
 def test_ready_sheet_lists():
-    root = Path(__file__).resolve().parents[1]
-    subprocess.run([sys.executable, "-I", "-B", __file__, "lists"], cwd=root, check=True, timeout=60)
+    _start("lists").result()
+
+
+test_sheet_and_roll_boundaries.early_starter = lambda: _start("boundaries")
+test_sealed_views_and_card_damage.early_starter = lambda: _start("views")
+test_ready_sheet_lists.early_starter = lambda: _start("lists")
 
 
 def offline_world():

@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 
+from tests import early
 from tools.packages import GAMES
 from tools.proof import balances_coc, casebook, compare, facts_coc, facts_im, handles_coc, inventory, inventory_coc
 
@@ -14,6 +15,11 @@ try:
     import discord
 except ImportError:
     discord = None
+
+
+def _start_inventories():
+    from tests.test_command_limits import start_inventories
+    return start_inventories()
 
 
 class ProofTests(unittest.TestCase):
@@ -251,6 +257,7 @@ class ProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unclassified event"):
             inv.scan("cocbot/campaigns/service.py", "self._leave(1, 2, 3, dynamic(), None)")
 
+    @early.ahead(_start_inventories)
     def test_game_inventories_scan_this_checkout(self):
         # An old tape can replay even when a new reference cannot be recorded.
         from tests.test_command_limits import inventories

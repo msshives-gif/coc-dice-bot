@@ -4,9 +4,7 @@ from importlib import import_module
 import json
 import logging
 import multiprocessing
-import os
 import sqlite3
-import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +30,7 @@ from engine.storage.connection import connect
 from engine.storage.generation import read_generation
 from engine import launch
 from scripts import apply_sql
+from tests import early
 from tests.helpers import fresh_db, _write_until_killed
 from tools.packages import DEFAULT, GAMES
 
@@ -61,12 +60,12 @@ def tmp_path():
         yield Path(folder).resolve()
 
 
-@pytest.mark.parametrize("isolated", [True, False], ids=["engine-only", "with-package-offer"])
-def test_separate_game(tmp_path, isolated):
+def _separate_game(isolated, env):
+    """The child's run, started ahead (tests/early.py); the test reads its database in the main thread."""
+    tmp_path = early.folder()
     db = tmp_path / "table.db"
     settings = tmp_path / "settings"
     (tmp_path / "experience_packages.json").write_text('{"schema":1,"packages":[]}', encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("COC_", "GREET_", "DISCORD_"))}
     env.update(COC_ENV_FILE=str(tmp_path / "must-not-load"), PYTHONIOENCODING="utf-8",
                DISCORD_GUILD_ID="888", GREET_DISCORD_GUILD_ID="777", GREET_APPLICATION_ID="456",
                GREET_DB_PATH=str(tmp_path / "inherited.db"), GREET_DEFAULT_RULESET="inherited",
@@ -77,11 +76,22 @@ def test_separate_game(tmp_path, isolated):
     (tmp_path / "001_greetings.sql").write_text("CREATE TABLE greetings(message TEXT)", encoding="utf-8")
     # Running the file directly bypasses tests/__init__.py and its offer of the first game.
     launcher = ["-I", "tests/startup_game.py"] if isolated else ["-m", "tests.startup_game"]
-    run = subprocess.run([sys.executable, "-B", *launcher, str(tmp_path)],
-                         cwd=Path(__file__).resolve().parents[1], env=env,
-                         capture_output=True, encoding="utf-8", timeout=30)
-    assert run.returncode == 0, run.stderr
-    with closing(connect(db)) as conn:
+    run = early.run([sys.executable, "-B", *launcher, str(tmp_path)],
+                    cwd=Path(__file__).resolve().parents[1], env=env, encoding="utf-8", timeout=30)
+    return tmp_path, run
+
+
+def _start_separate_game(isolated):
+    env = {k: v for k, v in early.environ().items() if not k.startswith(("COC_", "GREET_", "DISCORD_"))}
+    return early.start(("separate game", isolated), _separate_game, isolated, env)
+
+
+@early.ahead(_start_separate_game)
+@pytest.mark.parametrize("isolated", [True, False], ids=["engine-only", "with-package-offer"])
+def test_separate_game(isolated):
+    tmp_path, run = _start_separate_game(isolated).result()  # the session removes tmp_path at its end
+    assert run.returncode == 0, run.stdout + run.stderr
+    with closing(connect(tmp_path / "table.db")) as conn:
         assert read_generation(conn).number == 0
         assert runner.applied_versions(conn) == {1}
 

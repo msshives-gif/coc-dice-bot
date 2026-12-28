@@ -6,7 +6,9 @@ Modal._scheduled_task), so a view's interaction_check and on_error run as in Dis
 bound on top of that: it names the paths where the generic note would stand in for words the code could give.
 """
 import asyncio
+import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
+from tests import early
 from tests.fakes import FakeFollowup, FakeResponse, fake_interaction
 from tools import unanswered
 
@@ -198,11 +201,26 @@ def screen():
 '''
 
 
+def _scan_this_checkout(env):
+    """The whole-tree scan, in a child started ahead (tests/early.py): it reads only the source files."""
+    code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from tools import unanswered; "
+            "problems, scan = unanswered.check(sys.argv[1]); print(json.dumps([problems, len(scan.callbacks)]))")
+    result = early.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", code, str(ROOT)], cwd=ROOT, env=env,
+                       encoding="utf8", timeout=120)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout.splitlines()[-1])
+
+
+def _start_scan():
+    return early.start(("unanswered scan",), _scan_this_checkout, early.environ())
+
+
 class Scan(unittest.TestCase):
+    @early.ahead(_start_scan)
     def test_scan_finds_no_path_the_code_leaves_to_the_generic_note(self):
-        problems, scan = unanswered.check(ROOT)
+        problems, callbacks = _start_scan().result()
         self.assertEqual(problems, [])
-        self.assertGreater(len(scan.callbacks), 300)
+        self.assertGreater(callbacks, 300)
 
     def test_finds_each_kind_of_silent_path(self):
         with tempfile.TemporaryDirectory() as tmp:

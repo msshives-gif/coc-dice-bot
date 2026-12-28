@@ -1,15 +1,13 @@
 """Validate installation data and exercise the live contracts in a separate process."""
-from concurrent.futures import ThreadPoolExecutor
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
 import pytest
 
 from imbot.content import read_file
+from tests import early
 from imbot.rules import Level
 
 
@@ -189,35 +187,42 @@ def test_content_shapes():
 
 
 def _table_installation(env):
-    with tempfile.TemporaryDirectory() as folder:
-        outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_table.py", folder],
-                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=PLAY_TIMEOUT)
-        assert outcome.returncode == 0, outcome.stderr + outcome.stdout
+    outcome = early.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_table.py", str(early.folder())],
+                        cwd=FIXTURE.parents[1], env=env, encoding="utf8", timeout=PLAY_TIMEOUT)
+    assert outcome.returncode == 0, outcome.stderr + outcome.stdout
 
 
+def _play(mode, env):
+    outcome = early.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_screens.py", mode],
+                        cwd=FIXTURE.parents[1], env=env, encoding="utf8", timeout=PLAY_TIMEOUT)
+    assert outcome.returncode == 0, outcome.stderr + outcome.stdout
+    return outcome.stdout.strip()
+
+
+STOPS = {
+    "missing": "Imperium Maledictum settings file is missing: settings",
+    "token": "Set DISCORD_TOKEN directly in settings and remove it from the environment.",
+    "id": "Set IM_APPLICATION_ID to the numeric Discord application ID in settings.",
+    "content": "Cannot load content — [Errno 2]",
+    "reserved": "Choose a separate file for IM_CONTENT_FILE",
+    "broken": "Cannot load content — characteristics — expected a list with entries",
+    "description": "Imperium Maledictum field read_result = 'imbot.history:absent' could not be resolved",
+}
+
+
+def _start_installations():
+    env = {k: v for k, v in early.environ().items() if not k.startswith(("DISCORD_", "COC_", "IM_"))}
+    table = early.start(("im", "table"), _table_installation, env)
+    plays = [early.start(("im", mode), _play, mode, env)
+             for mode in ["screens", "wounds", "treatment", "gear", "attacks", *STOPS]]
+    return table, plays
+
+
+@early.ahead(_start_installations)
 def test_installations():
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCORD_", "COC_", "IM_"))}
-
-    def run(mode):
-        outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_screens.py", mode],
-                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=PLAY_TIMEOUT)
-        assert outcome.returncode == 0, outcome.stderr + outcome.stdout
-        return outcome.stdout.strip()
-
-    stops = {
-        "missing": "Imperium Maledictum settings file is missing: settings",
-        "token": "Set DISCORD_TOKEN directly in settings and remove it from the environment.",
-        "id": "Set IM_APPLICATION_ID to the numeric Discord application ID in settings.",
-        "content": "Cannot load content — [Errno 2]",
-        "reserved": "Choose a separate file for IM_CONTENT_FILE",
-        "broken": "Cannot load content — characteristics — expected a list with entries",
-        "description": "Imperium Maledictum field read_result = 'imbot.history:absent' could not be resolved",
-    }
-    with ThreadPoolExecutor(max_workers=8) as workers:
-        table = workers.submit(_table_installation, env)
-        screens, wounds, treatment, gear, attacks, *messages = workers.map(
-            run, ["screens", "wounds", "treatment", "gear", "attacks", *stops])
-        table.result()
+    table, plays = _start_installations()
+    screens, wounds, treatment, gear, attacks, *messages = [play.result() for play in plays]
+    table.result()
     assert "Contest" in screens and wounds and "Treatment" in treatment and "Armour page" in gear and attacks
-    for line, expected in zip(messages, stops.values()):
+    for line, expected in zip(messages, STOPS.values()):
         assert len(line.splitlines()) == 1 and line.startswith(expected), line
