@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 import logging
 from pathlib import Path
 import sqlite3
@@ -14,6 +15,8 @@ import discord
 
 from engine import config, launch
 from engine.discord import bot, bot_admin, command_sets, controls, game_free, publication, response_watch, routing
+from engine.discord import merged, resolver
+from engine.table import roster
 from engine.game import Game, TargetError
 from engine.storage import connection, migrate
 from engine.storage.bot_store import BotStore
@@ -168,6 +171,7 @@ class UniversalBot(bot.DiscordBot):
         self.database_paths: dict[str, str] = {}
         self.started: dict[str, Game] = {}
         self.failed: dict[str, str] = {}
+        self.without_campaigns: set[str] = set()
         self.game_commands: dict[str, command_sets.GameCommands] = {}
         self.ready_tasks: dict[str, asyncio.Task] = {}
         self._prepared: dict[str, _Prepared] = {}
@@ -271,6 +275,8 @@ class UniversalBot(bot.DiscordBot):
                     raise ValueError("Wrong game description")
                 game = description
                 descriptions[key] = game
+                if not game.campaign_gm_role:
+                    self.without_campaigns.add(key)
                 self.titles[key] = game.title
                 with launch.using(game):
                     handler = bot.prepare_game(universal=progress)
@@ -291,7 +297,8 @@ class UniversalBot(bot.DiscordBot):
         except SystemExit as exc:
             launch.raise_if_fatal(exc)
             raise SystemExit(config.startup_message(str(exc))) from None
-        self.admin_root = bot_admin.declaration(self, enabled)
+        self._admin_keys = tuple(enabled)
+        self.admin_root = bot_admin.declaration(self, self._admin_keys)
         self._checked = True
         return tuple(self._prepared)
 
@@ -305,6 +312,9 @@ class UniversalBot(bot.DiscordBot):
             legacy = self._load_store() if self.store else None
             for item in self._prepared.values():
                 self._open(item)
+            merged.preflight(self)
+            resolver.scan_links(self)
+            roster.link_guard = partial(resolver.guard_link, self)
             if legacy:
                 self._map_legacy(*legacy)
         finally:
@@ -318,6 +328,16 @@ class UniversalBot(bot.DiscordBot):
             self.store.initialize()
             (self.server_games, self.channel_games, self.server_default, legacy,
              self.published, self.known_roots) = self.store.load(application)
+            # Even the description import can fail. Keep /bot's choice labels
+            # stable as well as the failed game's shared declarations.
+            restored = False
+            for key in self.failed.keys() - self.titles.keys():
+                saved = self.known_roots.get(key)
+                if isinstance(saved, dict):
+                    self.titles[key] = saved["title"]
+                    restored = True
+            if restored:
+                self.admin_root = bot_admin.declaration(self, self._admin_keys)
             return legacy
         except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
             launch.raise_if_fatal(exc)

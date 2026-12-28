@@ -16,6 +16,7 @@ from engine.text.i18n import Msg
 
 REASON_MAX_LEN = 200
 NAME_MAX_LEN = 80
+link_guard = None  # Installed only by the universal host. The check and write must stay synchronous.
 
 
 def primary_role() -> str:
@@ -67,7 +68,7 @@ class CampaignRoster(Membership):
 
     # --- campaigns ---------------------------------------------------------------------
     def create(self, actor_id: object, name: object, channel_id: Optional[object] = None,
-               guild_id: Optional[object] = None) -> Campaign:
+               guild_id: Optional[object] = None, *, manage_channels=False) -> Campaign:
         clean = " ".join(str(name or "").split())
         if not clean or len(clean) > NAME_MAX_LEN:
             raise ValidationError(Msg(refusals.key("campaign_name_invalid"), max=NAME_MAX_LEN))
@@ -82,7 +83,7 @@ class CampaignRoster(Membership):
             self.log_event(cid, actor_id, ek.CREATED, new=clean)
             self._started(cid, actor_id)
             if channel_id is not None:
-                self._link(cid, actor_id, channel_id, guild_id)
+                self._link(cid, actor_id, channel_id, guild_id, manage_channels=manage_channels, creating=True)
         return self.campaign(cid)
 
     def _first_settings(self):
@@ -98,18 +99,21 @@ class CampaignRoster(Membership):
         if r and int(r[0]) != campaign_id:
             raise InvalidState(refusals.message("channel_taken"))
 
-    def _link(self, campaign_id: int, actor_id: object, channel_id: object, guild_id: Optional[object]) -> None:
+    def _link(self, campaign_id: int, actor_id: object, channel_id: object, guild_id: Optional[object],
+              parent_id=None, *, manage_channels=False, creating=False) -> None:
+        if link_guard:
+            link_guard(current().key, guild_id, channel_id, parent_id, self.conn, manage_channels, creating=creating)
         campaigns.link(self.conn, campaign_id, channel_id, guild_id, actor_id)
         self.log_event(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
 
     def link_channel(self, actor_id: object, campaign_id: int, channel_id: object,
-                     guild_id: Optional[object] = None) -> None:
+                     guild_id: Optional[object] = None, *, parent_id=None, manage_channels=False) -> None:
         self.require_role(campaign_id, actor_id, (primary_role(),))
         self._check_channel_free(channel_id, int(campaign_id))
         if str(channel_id) in self.channels(actor_id, campaign_id):
             return
         with self.transaction():
-            self._link(campaign_id, actor_id, channel_id, guild_id)
+            self._link(campaign_id, actor_id, channel_id, guild_id, parent_id, manage_channels=manage_channels)
 
     def unlink_channel(self, actor_id: object, campaign_id: int, channel_id: object) -> None:
         self.require_role(campaign_id, actor_id, (primary_role(),))

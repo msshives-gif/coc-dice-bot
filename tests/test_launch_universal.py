@@ -323,8 +323,9 @@ async def _failed_games(first, second, root):
         address = controls.stamped("screen:jhelp:s")
     assert address.startswith("=")
     assert await _press(client, address, fourth, guild=91) == fourth.title
-    with TestCase().assertRaises(command_sets.MergeNeeded):
-        client.projection(["eote", "mosh"])
+    shared = client.projection(["eote", "mosh"])
+    assert shared.owners["test"] == ["eote", "mosh"]
+    assert len(next(r for r in shared.payload if r["name"] == "test")["options"]) == 17
     assert len(errors.records) == 6
     assert client.is_started("mosh") and not client.is_started("cogs")
     with launch.using(cogs):
@@ -546,7 +547,8 @@ async def _request(client, expected, *, name="help", kind=2, shared=True, **kwar
         client._connection.parse_interaction_create(_payload(None, kind, name=name, **kwargs))
         assert launch.peek() is None and len(_opens) == start
         await _drain()
-    reads = [Path(client.database_paths[k]).as_uri() + "?mode=ro" for k in client.started] if shared else []
+    reads = [Path(client.database_paths[k]).as_uri() + "?mode=ro"
+             for k, game in client.started.items() if game.campaign_gm_role] if shared else []
     assert sorted(_opens[start:start + len(reads)]) == sorted(reads)
     if expected is None:
         assert not calls_at_entry and len(_opens) == start + len(reads)
@@ -637,7 +639,7 @@ async def _commands(client):
     assert await _request(client, None, channel=87, name="campaign", kind=4, options=leave) == []
     for command, option in (("leave", "removed"), ("create", "name"), ("absent", "campaign")):
         stale = [dict(name=command, type=1, options=[dict(focused, name=option)])]
-        assert await _request(client, second, name="campaign", kind=4, options=stale) == []
+        assert await _request(client, None, name="campaign", kind=4, options=stale, shared=command != "absent") == []
     with patch.object(CampaignCogBase, "_campaign_choices", side_effect=LookupError), TestCase().assertLogs(level="ERROR"):
         assert await _request(client, second, name="campaign", kind=4, options=leave) == []
 
@@ -657,7 +659,7 @@ async def _commands(client):
         assert "couldn't route" in await _request(client, second)
     assert "Error reply failed" in logs.output[0]
     absent = [dict(name="absent", type=1)]
-    assert "being updated" in await _request(client, second, name="campaign", options=absent)
+    assert "being updated" in await _request(client, None, name="campaign", options=absent, shared=False)
     with closing(sqlite3.connect(client.database_paths["im"])) as db, TestCase().assertLogs(level="WARNING"):
         db.execute("BEGIN EXCLUSIVE")
         line = await _request(client, None, channel=87)
@@ -789,7 +791,7 @@ async def _presses(client):
     assert snapshot(first) == before
     assert "only in a server" in await _press(client, other, None, guild=False)
     assert "not on this bot" in await _press(client, "~00x", None)
-    assert "Commands here are being updated" in await _press(client, None, first, 2)
+    assert "for /check" in await _press(client, None, None, 2)
     await _press(client, None, first, 4)
 
     with _responses(client) as calls, launch.using(second), TestCase().assertLogs(level="ERROR") as errors:
@@ -955,17 +957,13 @@ async def _startup(root):
     roots = client.game_commands["coc"].roots
     assert {"language", "report"} <= roots.keys() and callable(roots["check"].extras["plain_check"])
     assert not {"language", "report"}.intersection(client.game_commands["im"].roots)
-    with TestCase().assertRaises(command_sets.MergeNeeded) as clash:
-        client.projection(["coc", "im"])
-    assert clash.exception.conflicts == {name: ("coc", "im") for name in ("campaign", "help", "rolls")}
-    assert tuple(clash.exception.conflicts) == ("campaign", "help", "rolls")
+    shared = client.projection(["coc", "im"])
+    assert [n for n, keys in shared.owners.items() if keys == ["coc", "im"]] == ["campaign", "help", "rolls"]
     with patch.dict(client.failed, offline="unavailable"):
         for keys in permutations(("im", "offline", "coc")):
-            with TestCase().assertRaises(command_sets.MergeNeeded) as other:
-                client.projection(keys + keys)
-            assert other.exception.conflicts == clash.exception.conflicts
-            assert str(other.exception) == str(clash.exception)
-        # Two disjoint sets can share a server before merged commands exist.
+            other = client.projection(keys + keys)
+            assert other.payload == shared.payload and other.left_out == ("offline",)
+        # Disjoint sets need no merged declarations.
         games = {}
         for key, name in (("coc", "report"), ("im", "patron")):
             game = client.game_commands[key]

@@ -63,8 +63,10 @@ def open_trees(root, games, host):
     def watched(database, *args, **kwargs):
         owner = launch.peek()
         table = tables.get(owner.key) if owner else host.stepping
-        record = host.opened(database, owner)
+        record, trace = host.opened(database, owner)
         db = host.watch.open(connect, database, *args, **kwargs)
+        if trace:
+            db.set_trace_callback(trace)
         if table and hasattr(table, "strftime"):
             db.create_function("strftime", -1, table.strftime)
             db.create_function("julianday", 1, lambda v: table.formatter.execute(

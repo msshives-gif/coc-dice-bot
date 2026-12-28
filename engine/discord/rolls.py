@@ -11,6 +11,7 @@ from uuid import uuid4
 import discord
 from discord import app_commands
 
+from engine import launch
 from engine.config import GAME
 from engine.launch import logger
 from engine.errors import CharacterError
@@ -50,6 +51,10 @@ def register_history(bot, description, option, *, project=None, after=None, seal
         if after:
             await after(bot.db_path, interaction, roll)
         return sent
+
+    if launch._universal:
+        own = GAME.commands.roll_number
+        rolls.extras["merge"] = {"accepts": {own: [n for n in ("roll", "number") if n != own]}}
 
 
 def history_embed(display, lang):

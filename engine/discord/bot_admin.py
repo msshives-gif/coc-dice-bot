@@ -9,11 +9,13 @@ import discord
 from discord import app_commands
 
 from engine import config, launch
-from engine.discord import announcer, command_sets, confirm, game_free, resolver, tasks
+from engine.discord import announcer, command_sets, confirm, game_free, merged, resolver, tasks
 from engine.storage import campaigns
+from engine.storage.bot_store import owners_of
 
 log = launch.logger(__name__)
 _PREFIX = "bot:disable:"
+_CHANNEL = "bot:channel"
 _EXPIRED = ("This preview was used, expired or lost on restart. Nothing was changed. "
             "Someone with Manage Server can run /bot disable again.")
 _BUSY = "The bot store is busy. Try again in a moment. Nothing was changed."
@@ -21,7 +23,8 @@ _BUSY = "The bot store is busy. Try again in a moment. Nothing was changed."
 
 def _failure_note(client, guild, key):
     row = client.published.get(guild)
-    kept = row and not row.uncertain and key in row.owners.values() and client.known_roots.get(key)
+    kept = (row and not row.uncertain and client.known_roots.get(key)
+            and any(key in owners_of(row.owners, name) for name in row.owners))
     return (("Its commands here report the failure. " if kept else "") +
             "Its campaign links cannot be checked. Contact the person who runs the bot.")
 
@@ -90,7 +93,12 @@ def _title(client, key):
 
 
 def _campaign(link):
-    return discord.utils.escape_mentions(discord.utils.escape_markdown(link.name, ignore_links=False))
+    return game_free.escaped(link.name)
+
+
+def _shared(client, games):
+    groups = merged.declarations(client, games)
+    return ", ".join("/" + n for n in sorted(groups) if len(groups[n]) > 1)
 
 
 def _status(client, it, guild, here, parent):
@@ -114,23 +122,17 @@ def _status(client, it, guild, here, parent):
     if isinstance(links, resolver.Refusal):
         lines.append(f"{links.title or 'Campaign links'} could not be checked just now. Try again in a moment.")
     else:
-        active = {}
-        for place in (here, parent):
-            for link in links.get(place, ()):
-                if link.key in games:
-                    active.setdefault(place, []).append(link)
-                else:
-                    where = "here" if place == here else "on the parent channel"
-                    lines.append(f"Campaign {_campaign(link)} is linked {where}. Its game, {_title(client, link.key)}, "
-                                 "is off on this server, so the link does nothing until that game is on again.")
-        key, reason, matches = resolver.decide(
-            here, parent, links=active, preferences=client.channel_games, default=default,
-            enabled=games, started=client.started, failed=client.failed, owners=games)
-        if reason == "conflict":
+        key, reason, matches = resolver.channel_decision(client, guild, here, parent, links)
+        if reason == "link_disabled":
+            lines.append(game_free.english(reason, _title(client, key), campaign=_campaign(matches[0])))
+            if len(games) == 1 and playable:
+                lines.append("Commands with one owner still go directly to " + _title(client, next(iter(games))) + ".")
+        elif reason == "failed":
+            lines.append("This channel cannot play shared commands until " + _title(client, key)
+                         + " starts. Contact the person who runs the bot.")
+        elif reason == "conflict":
             lines.append("A GM must resolve conflicting campaign links: " +
                          ", ".join(f"{_campaign(m)} ({_title(client, m.key)})" for m in matches) + ".")
-        elif reason == "nogame" and len(games) == 1 and playable:
-            lines.append(f"This channel plays {_title(client, next(iter(games)))}, the only game on this server.")
         elif reason == "nogame" and playable:
             lines.append("This channel has no game. Someone with Manage Channels can choose one with /bot channel.")
         elif reason in ("disabled", "absent"):
@@ -148,10 +150,14 @@ def _status(client, it, guild, here, parent):
                 why = "this channel's choice"
             elif parent in client.channel_games:
                 why = "the parent channel's choice"
-            else:
+            elif default:
                 why = "the server default"
+            else:
+                why = "the only game on this server"
             lines.append(f"This channel plays {_title(client, key)} because of {why}.")
     lines.append("Commands: " + client.publisher.status(guild))
+    if shared := _shared(client, games):
+        lines.append(f"Shared commands: {shared}.")
     return "\n".join(lines)
 
 
@@ -166,10 +172,9 @@ def _collision(client, games, key):
                     f"against {title}'s." + tip)
     try:
         command_sets.guild_set(client, games | {key})
-    except command_sets.MergeNeeded as exc:
-        others = sorted({k for keys in exc.conflicts.values() for k in keys if k != key})
-        names = ", ".join("/" + n for n in exc.conflicts)
-        return f"{title} shares {names} with {', '.join(_title(client, k) for k in others)}." + tip
+    except merged.MergeRefused as exc:
+        others = ", ".join(_title(client, k) for k in exc.keys if k != key)
+        return f"{title} cannot share /{exc.name} with {others} here: {exc.reason}." + tip
     except command_sets.TooManyCommands:
         return f"Adding {title} would exceed the server's command limit." + tip
 
@@ -179,18 +184,21 @@ def _choose_channel(client, it, places, games, key):
     if isinstance(links, resolver.Refusal):
         return False, (f"{links.title or 'Campaign links'} could not be checked just now. Nothing was changed. "
                        "Someone with Manage Channels can try again in a moment.")
-    for place in places:
-        for link in links.get(place, ()):
-            if link.key != key:
-                title = _title(client, link.key)
-                where = "here" if place == places[0] else "on the parent channel"
-                line = (f"Campaign {_campaign(link)} ({title}) is linked {where}. A linked campaign decides "
-                        "this channel's game, so this choice would do nothing. Its GM must remove the link first.")
-                if link.key not in games:
-                    line += f" {title} is off on this server. Ask someone with Manage Server to switch it on first."
-                return False, line
+    selected, reason, matches = resolver.channel_decision(client, str(it.guild_id), *places, links, choice=key)
+    if reason == "failed":
+        return True, (f"Choice saved, but this channel cannot play shared commands until "
+                      f"{_title(client, selected)} starts. Contact the person who runs the bot.")
+    if reason == "conflict":
+        return False, game_free.english(reason, None, campaigns="\n".join(
+            f"{_campaign(m)} ({_title(client, m.key)})" for m in matches))
+    if matches and selected != key:
+        link = matches[0]
+        title = _title(client, selected)
+        if reason == "link_disabled":
+            return False, game_free.english(reason, title, campaign=_campaign(link))
+        return False, game_free.link_taken(title, link.name, link in links.get(places[0], ()))
     line = f"This channel now plays {_title(client, key)} for commands two games share."
-    if links:
+    if matches:
         line += " The linked campaign already selects this game and takes precedence."
     if len(games) == 1:
         line += " With one game on this server, every command already goes to it."
@@ -233,6 +241,20 @@ class _PreviewView(announcer.View):
     def to_components(self):
         # Game-free controls have no game generation to stamp.
         return discord.ui.View.to_components(self)
+
+
+def channel_menu(it):
+    if not (it.permissions.manage_channels or it.permissions.administrator):
+        return None
+    games = it.client.server_games.get(str(it.guild_id), ())
+    options = [discord.SelectOption(label=_title(it.client, k), value=k)
+               for k in sorted(games) if k in it.client.started]
+    if not options:
+        return None
+    view = _PreviewView(timeout=confirm.TIMEOUT)
+    view.add_item(discord.ui.Select(custom_id=_CHANNEL, placeholder="Choose this channel's game", options=options))
+    view.stop()
+    return view
 
 
 async def _preview(client, it, guild, key):
@@ -279,7 +301,11 @@ def _apply(client, it, tx, action, key, places, code):
         if reason := _collision(client, games, key):
             return False, reason
         tx.enable(key)
-        return True, f"{title} is on for this server. Its commands appear here shortly. /bot status shows when."
+        line = f"{title} is on for this server. Its commands appear here shortly. /bot status shows when."
+        if shared := _shared(client, games | {key}):
+            line += (f" Shared commands ({shared}) now follow each channel's game. "
+                     "/bot status shows which game a channel plays.")
+        return True, line
     if key and key not in games:
         return False, f"{title} is off on this server. Someone with Manage Server can use /bot enable first."
     if action == "default":
@@ -298,7 +324,8 @@ def _apply(client, it, tx, action, key, places, code):
 def is_button(it):
     data = it.data
     return (it.type is discord.InteractionType.component and isinstance(data, dict)
-            and isinstance(data.get("custom_id"), str) and data["custom_id"].startswith(_PREFIX))
+            and isinstance(data.get("custom_id"), str)
+            and (data["custom_id"].startswith(_PREFIX) or data["custom_id"] == _CHANNEL))
 
 
 def schedule(it):
@@ -312,7 +339,13 @@ async def _request(client, it):
         return await game_free.reply(it, text=game_free._LINES["server"][0])
     guild = str(it.guild_id)
     code = None
-    if is_button(it):
+    if is_button(it) and it.data["custom_id"] == _CHANNEL:
+        values = it.data.get("values")
+        if (it.data.get("component_type") != 3 or not isinstance(values, list) or len(values) != 1
+                or not isinstance(values[0], str) or values[0] not in client.started):
+            return await game_free.reply(it, text="This choice is unavailable. Use /bot channel to choose again.")
+        action, key = "channel", values[0]
+    elif is_button(it):
         custom = it.data["custom_id"]
         code = custom.removesuffix(":cancel")
         preview = client.previews.get(code)

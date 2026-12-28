@@ -441,16 +441,23 @@ start will therefore fail the ordinary fact comparison. Renumbering shifts
 database rows only.
 
 Run the landing check from the checkout root, with the project environment
-active. Supply three reference paths and a fresh private output directory.
+active. Supply four reference paths and a fresh private output directory.
 For example, in PowerShell, with the recordings under a local proof folder,
 
 ```powershell
-python tools/proof/mixed.py . --coc .replay/coc/reference.gz --im .replay/im/reference.gz --mosh .replay/mosh/reference.gz --out _scratch/mixed --jobs 12 --budget 9000 --timeout 5400
+python tools/proof/mixed.py . --coc .replay/coc/reference.gz --im .replay/im/reference.gz --mosh .replay/mosh/reference.gz --eote .replay/eote/reference.gz --out _scratch/mixed --jobs 12 --budget 9000 --timeout 5400
 ```
 
 This long offline run stays outside the test suite. The parent validates the
 recordings and schedules one first-game scenario per round. It distributes
-the others across those rounds, reserving space for restarts first. Steps
+the others across those rounds, reserving space for restarts first. Campaign
+creations linking the same channel in different games run in separate rounds.
+Every game starts each round from its seed so an earlier round cannot hold a
+link. The access audit distinguishes the link guard's read-only checks in
+other game files from a handler opening the wrong file. Each such handle
+must set the zero busy timeout and issue just the active-link query for
+the requested channel and parent. The trace records pass/fail flags only.
+Steps
 alternate until a restart needs the client to itself. Each worker uses one
 interpreter with temporary files, invented installation data,
 the installed fixtures and network access refused. It starts a fresh
@@ -461,7 +468,11 @@ The worker deadline includes indexing and queue time from parent start.
 at twelve or more jobs and scales by 12/jobs below twelve. The independent
 `--timeout` caps each process at 1650 seconds by default. Allow extra time
 for the join after the workers exit. The example gives the failed-start
-shard extra time. A 12-job diagnostic sample with the
+workers extra time. On a busy host, increase `--shards` to shorten the
+main workers. Some joined views leave expiry callbacks scheduled after a
+simulated restart. A callback firing after its request drained fails the
+worker even if the screen has since closed. Keep the check and replay
+complete rounds in shorter workers. A 12-job diagnostic sample with the
 access audit took about 21 minutes on a busy machine. The largest worker
 alone needed almost 19 minutes for that sample.
 
@@ -514,21 +525,35 @@ The join checks the delivery count and digest of every projected step in
 the same baseline. A worker's `difference` lines describe departures from
 the direct recording. The parent reports `residual` steps between gateway
 runs. Keep using `play.py` for the separate bots' direct recording check.
-Missing deliveries, failed balances, isolation errors, mismatched controls
+Only delivered steps count as equal. The join lists local operations and
+failed deliveries separately. For each mode the failures must match
+[`undelivered.tsv`](undelivered.tsv) exactly within the selected scenarios.
+Each row gives the game, scenario, one-based step and cause. A `control`
+was changed or disabled, an `edition` lacks its recorded view, and a
+`handle` has no earlier value to resolve. Each failure occurs before
+dispatch. Review additions, removals and changed causes against the earlier
+steps in both modes. A matching gap gives no evidence about how a handler
+would have answered. Failed balances, isolation errors, mismatched controls
 or results and incomplete constructed cases still prevent a pass.
-Only delivered steps can count as equal. The join lists local steps
-(including restart-only work) and failed deliveries separately.
 
 The `cases` log covers matching controls and switched markers (M4),
 successful ready callbacks and recovery (M5), linked channels (M7),
-concurrent commands (M8), projected payloads (M9) and routing reads (M11).
-`failure` covers failed startup and the other games' replays (M6).
+concurrent commands (M8), projected payloads (M9), routing reads (M11),
+merged options (M12), private refusals (M13) and autocomplete (M14).
+M6 covers the same healthy games and compares each step to its separate
+baseline. Like the main replay, M6 splits whole rounds between workers so
+retired clients do not accumulate across the entire slice. In
+`failure-im-*`, a game with campaigns fails to start. A separate
+probe checks that its unknown links prevent creation with a link and leave
+the files unchanged. Rounds that create linked campaigns run in
+`failure-eote-*` with a failed game that has no campaign support. A failed
+potential owner would have to refuse those recorded creations.
 `lineage` checks rejection of an earlier application's controls (M10).
-M4(a) remains blocked with the existing tapes. To close it, record an
+M4(a) reports “no recorded pair” when none occurs. To exercise it, record an
 Imperium flow and a Mothership flow that each publish and press a
 generation-zero control with byte-identical IDs after the marker. They
 must play in the same mixed round and both receive answers. The constructed
-collision in M4(b) cannot satisfy this recording check.
+collision in M4(b) must pass even if no such pair was recorded.
 
 For a diagnostic sample, add `--sample PATH --extra 300 --shards 16`.
 PATH is the earlier tab-separated ledger of first differences, with game,
@@ -539,6 +564,21 @@ uses the intersection with its usual slice. An empty ledger draws only the
 extras. Omit `--budget` for the sample's default twelve-minute wall deadline
 or use `--budget 1800` to reproduce the longer diagnostic run.
 A sample cannot establish full coverage.
+
+#### Thread and parent links
+
+A link checks the channel and its parent. Linking a thread below a parent
+linked to another game is refused. Linking the thread first and its parent
+later can leave them in different games. The thread's own link wins. A
+thread with only a manager's preference follows a later parent link because
+the parent link outranks the thread preference.
+
+The stored links do not identify all threads below a channel. Checking the
+reverse order would need a parent ID on thread links, an index for looking
+up active children, and a migration with a way to backfill older threads
+and handle unknown or inaccessible parents. Protecting thread preferences
+from later parent links would also need parent information for preferences
+and a decision about whether the ranking or the write rule should change.
 
 ## Game adapters
 

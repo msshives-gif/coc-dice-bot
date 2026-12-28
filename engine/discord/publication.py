@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import discord
 
 from engine import launch
-from engine.discord import command_sets, tasks
-from engine.storage.bot_store import Published
+from engine.discord import command_sets, merged, tasks
+from engine.storage.bot_store import Published, owners_of
 
 log = launch.logger(__name__)
 
@@ -24,7 +24,6 @@ _DENIED = ("update failed because the bot has no permission to add commands here
 _INVALID = "update refused by Discord. The person who runs the bot can check the operator's log."
 _RATE = "update delayed by Discord's rate limit, waiting to retry."
 _DAILY = "daily command creation limit reached, waiting to retry at midnight UTC."
-_HELD = "held back because two games share a name. Someone with Manage Server can use /bot disable."
 _LIMIT = "held back by the command limit. Someone with Manage Server can use /bot disable."
 _WRONG = "publication stopped. Contact the person who runs the bot."
 
@@ -71,9 +70,12 @@ class Publisher:
         keys = self.client.server_games.get(guild, ())
         try:
             payload, owners, included = command_sets.guild_set(self.client, keys)
-        except (command_sets.MergeNeeded, command_sets.TooManyCommands) as exc:
-            if isinstance(exc, command_sets.MergeNeeded):
-                reason, shared = _HELD, sorted(exc.conflicts)
+        except (merged.MergeRefused, command_sets.TooManyCommands) as exc:
+            if isinstance(exc, merged.MergeRefused):
+                titles = " and ".join(self.client.titles.get(k, k) for k in exc.keys)
+                reason = (f"held back: /{exc.name} cannot be shared by {titles} ({exc.reason}). "
+                          "Someone with Manage Server can use /bot disable.")
+                shared = [exc.name]
             else:
                 reason, shared = _LIMIT, []
             self.states[guild] = reason
@@ -87,7 +89,9 @@ class Publisher:
             self.states[guild] = _INVALID
             return None
         row = self.client.published.get(guild)
-        if guild not in self.forced and row and row.digest == fingerprint and row.owners == owners:
+        if (guild not in self.forced and row and row.digest == fingerprint
+                and row.owners.keys() == owners.keys()
+                and all(owners_of(row.owners, n) == owners_of(owners, n) for n in owners)):
             self.states[guild] = _CURRENT
             return None
         return payload, owners, included, fingerprint
@@ -250,6 +254,10 @@ class Publisher:
         self.states[guild] = _DAILY
 
     async def _upload(self, guild, payload, owners, included, fingerprint):
+        roots = {}
+        for key in included:
+            commands = merged.snapshot(self.client, key)
+            roots[key] = commands, digest(commands)
         # Reserve possible creates and invalidate the receipt BEFORE the PUT.
         # A timeout, cancellation or crash can leave either set on Discord.
         async with self.client.store.writer() as db:
@@ -261,7 +269,7 @@ class Publisher:
             # An empty owner records a possible create already reserved today.
             # Across midnight only names present in both sets are guaranteed.
             reserved = {name: previous.owners.get(name, "") for name in owners}
-            covered = {name for name, key in previous.owners.items() if key or previous.day == day}
+            covered = {n for n in previous.owners if owners_of(previous.owners, n) or previous.day == day}
             created = used + len(owners.keys() - covered)
             if created > 200:
                 self._tomorrow(guild)
@@ -311,10 +319,6 @@ class Publisher:
             self.next_upload = monotonic() + 2
 
         sent = Published(fingerprint, owners, utcnow().isoformat(), day, created)
-        roots = {}
-        for key in included:
-            commands = [root for root in payload if owners[root["name"]] == key]
-            roots[key] = commands, digest(commands)
         async with self.client.store.writer() as db:
             if self.abandoned or guild in self.removed or guild in self.deleting:
                 return

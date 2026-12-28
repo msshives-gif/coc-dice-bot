@@ -162,6 +162,22 @@ class ProofTests(unittest.TestCase):
             if msg:
                 self.assertTrue(it.message.flags.ephemeral)
 
+    def test_link_read_rejects_an_extra_query(self):
+        from contextlib import closing
+        from engine.storage import campaigns
+        from tools.proof import wire
+
+        row = dict(game="one", routed="one", type=2, shard="0", outbound=[], writes=[],
+                   opens=[["two", "two", "ro", "link"]])
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(Path("engine/schema/013_campaigns.sql").read_text("utf8"))
+            db.set_trace_callback(wire.link_trace(row, "1", None))
+            db.execute("PRAGMA busy_timeout=0")
+            campaigns.active_links(db, "1", None)
+            self.assertIsNone(wire.violation(row))
+            db.execute("SELECT count(*) FROM campaign_people")
+            self.assertEqual(wire.violation(row), "unexpected link query")
+
     def test_reset_is_exclusive_to_offline_proofs(self):
         from engine import launch
         with self.assertRaises(RuntimeError):

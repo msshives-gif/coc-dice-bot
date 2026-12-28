@@ -1,5 +1,6 @@
 """Choose a game for a shared slash command, without running any game's handlers."""
 from contextlib import closing
+from contextvars import Context
 from pathlib import Path
 import sqlite3
 from typing import NamedTuple
@@ -7,9 +8,11 @@ from typing import NamedTuple
 import discord
 
 from engine import config, launch
-from engine.discord import channels, tasks
+from engine.discord import channels, game_free, tasks
+from engine.errors import InvalidState
 from engine.game import Game
 from engine.storage import campaigns, connection
+from engine.storage.channel_links import thread_parent
 
 
 log = launch.logger(__name__)
@@ -64,7 +67,19 @@ def decide(here, parent, *, links, preferences, default, enabled, started, faile
     for place in (here, parent):
         if place is not None and place in preferences:
             return check(preferences[place])
-    return check(default) if default is not None else Decision(None, "nogame")
+    if default is not None:
+        return check(default)
+    return check(next(iter(enabled))) if len(enabled) == 1 else Decision(None, "nogame")
+
+
+def channel_decision(client, guild, here, parent, links, *, owners=None, choice=None):
+    enabled = client.server_games.get(guild, ())
+    preferences = client.channel_games
+    if choice is not None:
+        preferences = {**preferences, here: choice}
+    return decide(here, parent, links=links, preferences=preferences, default=client.server_default.get(guild),
+                  enabled=enabled, started=client.started, failed=client.failed,
+                  owners=enabled if owners is None else owners)
 
 
 def location(it):
@@ -86,15 +101,68 @@ def read(client, game, query, *args):
         return query(conn, *args)
 
 
-def active_links(client, it, here, parent):
-    links = {}
+def scan_links(client):
+    by_channel = {}
     for key, game in client.started.items():
         if not game.campaign_gm_role:
             continue
         try:
-            rows = read(client, game, campaigns.active_links, here, parent)
+            for channel in read(client, game, campaigns.active_channels):
+                by_channel.setdefault(channel, []).append(key)
+        except (sqlite3.Error, OSError, config.ConfigurationError) as exc:
+            log.error("Cannot scan campaign links for %s (%s)", key, type(exc).__name__)
+    for channel, keys in by_channel.items():
+        if len(keys) > 1:
+            log.error("Channel %s linked in multiple games: %s", channel, sorted(keys))
+
+
+def allow_default_override(manage_channels):
+    """Policy for a link that would change the game selected by the server default."""
+    return manage_channels
+
+
+def guard_link(client, key, guild, channel, parent, conn, manage_channels, *, creating=False):
+    """Check inside the caller's transaction. No game context crosses the file boundary."""
+    here = str(channel)
+    parent = str(parent) if parent else thread_parent(here)
+    enabled = client.server_games.get(str(guild), ())
+    links = active_links(client, None, here, parent, writer=key)
+    for place in (here, parent):
+        for link in links.get(place, ()):
+            title = client.titles[link.key]
+            if link.key not in enabled:
+                raise InvalidState(game_free.english("link_disabled", title, campaign=game_free.escaped(link.name)))
+            raise InvalidState(game_free.link_taken(title, link.name, place == here))
+    # Disabling keeps links. An unavailable description leaves ownership unknown.
+    for other in client.failed:
+        if other not in client.without_campaigns:
+            raise InvalidState(game_free.english("failed", client.titles.get(other, other)))
+    for place in (here, parent):
+        chosen = client.channel_games.get(place)
+        if chosen and chosen != key:
+            raise InvalidState(game_free.link_chosen(client.titles.get(chosen, chosen), place == here))
+    # A link outlives a startup failure. Protect the configured default even during downtime.
+    default = client.server_default.get(str(guild))
+    if default in enabled and default != key and not allow_default_override(manage_channels):
+        if any(client.channel_games.get(place) == key for place in (here, parent)):
+            return
+        if parent and campaigns.linked(conn, parent):
+            return
+        raise InvalidState(game_free.link_default(client.titles[default], creating=creating))
+
+
+def active_links(client, it, here, parent, *, writer=None):
+    links = {}
+    for key, game in client.started.items():
+        if key == writer or not game.campaign_gm_role:
+            continue
+        try:
+            args = client, game, campaigns.active_links, here, parent
+            rows = Context().run(read, *args) if writer else read(*args)
         except Exception as exc:
-            if tasks.critical(it, exc, key=key):
+            if writer and isinstance(exc, (sqlite3.Error, OSError, config.ConfigurationError)):
+                raise InvalidState(game_free.link_unavailable(game.title)) from None
+            if not writer and tasks.critical(it, exc, key=key):
                 return Refusal("unrouted")
             if not isinstance(exc, (sqlite3.Error, OSError, config.ConfigurationError)):
                 raise
@@ -115,21 +183,18 @@ async def resolve(client, it, owners) -> Game | Refusal:
         return links
 
     guild = str(it.guild_id)
-    key, reason, matches = decide(
-        here, parent, links=links, preferences=client.channel_games,
-        default=client.server_default.get(guild), enabled=client.server_games.get(guild, ()),
-        started=client.started, failed=client.failed, owners=owners)
+    key, reason, matches = channel_decision(client, guild, here, parent, links, owners=owners)
     if reason is None:
         return client.started[key]
     if reason == "conflict":
         log.error("Conflicting links for interaction %s: %s", it.id, [(m.key, m.campaign_id) for m in matches])
-        names = "\n".join(f"{m.name} ({client.titles[m.key]})" for m in matches)
+        names = "\n".join(f"{game_free.escaped(m.name)} ({client.titles[m.key]})" for m in matches)
         return Refusal(reason, fields=dict(campaigns=names))
     known = key in client.started or key in client.failed
     log.info("Refused interaction %s for %s (%s)", it.id, key if known else "-", reason)
     fields = {}
     if reason == "link_disabled":
-        fields["campaign"] = matches[0].name
+        fields["campaign"] = game_free.escaped(matches[0].name)
     if reason == "not_here":
         fields["name"] = it.data["name"]
     return Refusal(reason, client.titles.get(key), fields)

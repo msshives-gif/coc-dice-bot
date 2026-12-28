@@ -1,0 +1,166 @@
+"""Run the four invented installations once in an isolated, offline interpreter."""
+import asyncio
+from dataclasses import replace
+from itertools import combinations, permutations
+import json
+from pathlib import Path
+import sys
+from unittest import TestCase
+from unittest.mock import patch
+
+
+def _start(script=__file__):
+    from tests import early
+    return early.start(("universal merge", script), _child, early.environ(), script)
+
+
+def _child(env, script):
+    from tests import early
+    result = early.run([sys.executable, "-I", "-B", script, str(early.folder())],
+                       cwd=Path(__file__).resolve().parents[1], env=env, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def installation(folder):
+    from apps.universal.main import descriptions
+    from engine import config
+    from engine.discord.universal import UniversalBot
+    from tools.packages import GAMES
+
+    values = dict(GAMES="coc,im,mosh,eote", DISCORD_TOKEN="offline", BOT_APPLICATION_ID="432")
+    for key in GAMES:
+        data = folder / key
+        data.mkdir()
+        if key != "coc":
+            (data / f"{key}-content.json").write_bytes(Path(f"tests/{key}_fixture.json").read_bytes())
+        values[key.upper() + "_DB_PATH"] = str(data / "test.db")
+        values[key.upper() + "_SHEETS_DIR"] = str(data / "sheets")
+    config.configure_universal(values)
+    path = folder / "installation"
+    client = UniversalBot(store=folder / "choices.db")
+    loads = descriptions(values, path, GAMES)
+    enabled = {k: lambda k=k: replace(loads[k](), data_dir=str(folder / k)) for k in loads}
+    client.prepare(enabled, bot_settings=path, inventory=GAMES)
+    client.open_games()
+    assert set(client.started) == set(GAMES), client.failed
+    return client
+
+
+def real(client):
+    from engine.discord import merged
+
+    games = {k: merged.snapshot(client, k) for k in client.started}
+    saved = json.loads(json.dumps(games))
+    for n in range(2, 5):
+        for keys in combinations(games, n):
+            groups = merged.sources({k: games[k] for k in keys})
+            stored = merged.sources({k: saved[k] for k in keys})
+            for name, sources in groups.items():
+                if len(sources) < 2:
+                    continue
+                if name == "test" and {"im", "eote"} <= sources.keys():
+                    count = 28 if "mosh" in sources else 26
+                    with TestCase().assertRaises(merged.MergeRefused) as failure:
+                        merged.merge(name, sources)
+                    exc = failure.exception
+                    assert exc.name == name and exc.keys == tuple(sorted(sources))
+                    assert f"{count} options" in exc.reason and "25" in exc.reason
+                    continue
+                layout = merged.merge(name, sources)
+                assert not layout.missing, layout.missing
+                assert layout == merged.merge(name, stored[name])
+                for order in permutations(sources):
+                    other = merged.merge(name, {k: sources[k] for k in order})
+                    assert json.dumps(other.root) == json.dumps(layout.root)
+                if name == "campaign":
+                    counts = {s["name"]: len(s["options"]) for s in layout.root["options"]}
+                    expected = dict(create=4 if "coc" in sources else 3, info=0,
+                                    join=3 if "coc" in sources else 2, leave=1)
+                    if "mosh" in sources:
+                        expected["required"] = 0
+                        required = next(o for o in layout.root["options"] if o["name"] == "required")
+                        assert required["description"].startswith(client.titles["mosh"] + ": ")
+                        assert len(required["description"]) <= 100
+                    assert counts == expected
+                else:
+                    expected = dict(help=0, rolls=2 if "coc" in sources else 1, sheet=3,
+                                    attack=22, test=19 if "im" in sources else 17)
+                    assert len(layout.root["options"]) == expected[name], name
+                if name == "rolls" and "coc" in sources:
+                    assert layout.leaves[name].accepted["number"]["coc"] == "roll"
+
+
+def synthetic():
+    from engine.discord import merged
+
+    def option(name, kind=3, **kw):
+        return dict(name=name, type=kind, description="Several words " * 7, **kw)
+
+    def combine(a, b, *, facts=None, **kw):
+        root = dict(name="test", type=1, description="Test")
+        return merged.merge("test", {"b": ("Second title", dict(root, options=b), {}),
+                                     "a": ("First title", dict(root, options=a, **kw), facts or {})})
+
+    a = [option("only", required=True), option("switch", 5),
+         option("own", required=True, min_length=1, max_length=40),
+         option("pick", choices=[dict(name="One", value="a")])]
+    b = [option("switch", 4, min_value=1, max_value=7),
+         option("same", required=True, min_length=2, max_length=80),
+         option("pick", choices=[dict(name="Two", value="b")])]
+    result = combine(a, b, facts={"test": {"published_as": {"own": "same"}}})
+    same, only, switch, pick = result.root["options"]
+    assert same["required"] and same["min_length"] == 1 and same["max_length"] == 80
+    assert result.leaves["test"].declared["same"] == {"a": "own", "b": "same"}
+    assert not only["required"] and only["description"].startswith("First title: ")
+    assert only["description"].endswith(("words…", "Several…")) and len(only["description"]) <= 100
+    assert (switch["type"], switch["min_value"], switch["max_value"]) == (4, 0, 7)
+    assert pick["autocomplete"] and "choices" not in pick
+    many = [dict(name="Long" * 25, value=str(i)) for i in range(25)]
+    for reason, left, right, kw in (
+        ("default_member", [], [], dict(default_member_permissions="1")),
+        ("localised", [option("x", name_localizations={})], [], {}),
+        ("types", [option("x")], [option("x", 4)], {}),
+        ("channel types", [option("x", 7)], [option("x", 7, channel_types=[1])], {}),
+        ("26 options", [option(str(i)) for i in range(25)], [option("extra")], {}),
+        ("26 choices", [option("x", choices=many + [dict(name="More", value="z")])], [], {}),
+        ("8000", [option(str(i), choices=many) for i in range(4)], [], {}),
+        ("hide", [option("x"), option("y")], [], dict(facts={"test": {"published_as": {"x": "y"}}})),
+    ):
+        with TestCase().assertRaisesRegex(merged.MergeRefused, reason):
+            combine(left, right, **kw)
+
+
+async def run(folder, check):
+    import sqlite3
+    from tests import conftest, test_launch_universal as base
+    sys.addaudithook(base._audit)
+    connect = sqlite3.connect
+
+    def fast(path, *args, **kwargs):
+        opener = connect if kwargs.get("uri") else conftest._connect_without_disk_waits
+        return opener(path, *args, **kwargs)
+
+    with patch.object(sqlite3, "connect", fast):
+        client = installation(folder)
+        try:
+            await check(client)
+        finally:
+            await client.close()
+
+
+async def declarations(client):
+    real(client)
+    synthetic()
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path.cwd()))
+    from engine import launch
+    launch.universal()
+    asyncio.run(run(Path(sys.argv[1]), declarations))
+else:
+    from tests import early
+
+    @early.ahead(_start)
+    def test_merge():
+        _start().result()

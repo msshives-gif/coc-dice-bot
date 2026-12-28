@@ -99,11 +99,17 @@ version 1 reader, restore the backup. All columns are non-null text except
 | `published` | `application_id`, `guild_id` | `digest`, `owners`, `published_at`, `day`, `created` |
 | `known_roots` | `application_id`, `game` | `payload`, `digest`, `recorded_at` |
 
-After a successful guild upload, `owners` maps each command name to a game key
-or `bot` in JSON. The count of new names for the UTC `day` is `created`.
-Each started game in that upload keeps its JSON list of roots in `payload`
-for use if startup fails. Both digests use SHA-256 of the corresponding list
-sorted by name, encoded as compact UTF-8 JSON with sorted object keys.
+After a successful guild upload, `owners` maps each command name to a game key,
+`bot`, or a sorted JSON array of keys for a shared command. The count of new names
+for the UTC `day` is `created`. Changing an existing name's layout adds no name.
+Each started game's `payload` is an object containing its `title`, its own
+unmerged `roots` sorted by name and its `facts` keyed by space-separated command
+path. Each path may map original option names to shared ones in `published_as`
+or to lists of accepted aliases in `accepts`. Older arrays of roots still load
+without facts. On startup failure the stored declarations can be combined
+again with those of other games. The guild digest covers the sorted upload and
+the game digest covers its saved payload. Both use SHA-256 of compact UTF-8
+JSON with sorted object keys.
 
 Before sending a replacement the bot reserves its possible creates and writes
 an empty `published.digest`. While the outcome is uncertain, `owners` holds
@@ -117,6 +123,8 @@ Switching off a game clears that server's default and channel choices naming
 it in the same transaction. The private Confirm and Cancel buttons use the
 `bot:disable:` prefix outside the game marker alphabet. Their previews expire
 on restart and write no game data.
+The private `bot:channel` select uses the same permission and write path as
+`/bot channel`. Its values are game keys, checked again on each press.
 
 The universal bot loads server enablement into memory at startup. The immutable
 `legacy` row records the former game and its database lineage for one application.

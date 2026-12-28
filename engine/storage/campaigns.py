@@ -45,6 +45,11 @@ def active_on_server(tx, guild):
         "WHERE guild_id=? AND status='active'", (str(guild),)).fetchone()[0]
 
 
+def active_channels(tx):
+    return [r[0] for r in tx.execute(
+        "SELECT channel_id FROM campaign_links JOIN campaign_records USING(campaign_id) WHERE status='active'")]
+
+
 def may_inherit(tx, guild):
     """An unknown parent can only matter where an active link could be on this server."""
     return tx.execute(

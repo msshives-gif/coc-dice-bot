@@ -40,9 +40,17 @@ def _upgrade(db):
     db.execute("PRAGMA user_version = 2")
 
 
+def owners_of(owners, name):
+    """The empty string reserves a possible create without claiming an owner."""
+    value = owners.get(name)
+    if isinstance(value, list):
+        return tuple(value)
+    return (value,) if value else ()
+
+
 class Published(NamedTuple):
     digest: str
-    owners: dict[str, str]
+    owners: dict[str, str | list[str]]
     published_at: str
     day: str
     created: int

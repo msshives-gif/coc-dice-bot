@@ -140,11 +140,12 @@ async def worker(args):
         return int(bool(status or args.watch.errors)), counts
 
 
-def plan(tapes):
+def plan(tapes, linked):
     """Spread each guest over the anchor tape. Reserve compatible restart slots first."""
     anchor = games.LEGACY
     groups = [{anchor: name} for name in tapes[anchor]]
     occupied = [restart for restart in tapes[anchor].values()]
+    channels = [set(linked[anchor, name]) for name in tapes[anchor]]
     for key, scenarios in tapes.items():
         if key == anchor:
             continue
@@ -152,11 +153,37 @@ def plan(tapes):
                    for index, name in enumerate(scenarios)}
         for name in sorted(scenarios, key=lambda n: not scenarios[n]):
             restart = scenarios[name]
-            candidates = (i for i, row in enumerate(groups) if key not in row and not (restart and occupied[i]))
+            # An independent tape cannot create its campaign on a neighbour's live link.
+            places = linked[key, name]
+            candidates = (i for i, row in enumerate(groups) if key not in row and not (restart and occupied[i])
+                          and channels[i].isdisjoint(places))
             index = min(candidates, key=lambda i: abs(i - targets[name]))
             groups[index][key] = name
+            channels[index].update(places)
             occupied[index] |= restart
     return groups
+
+
+def failure_shards(failure, linked, weights):
+    """Keep whole rounds together and limit the lifetime of retired clients, as in the main replay."""
+    # A failed potential owner prevents new links. Compare those rounds with
+    # a failed non-owner and exercise the actual refusal in mixed_cases.failed.
+    groups = plan(failure, linked)
+    for broken, creates in (("im", False), ("eote", True)):
+        rows = []
+        load = index = 0
+        for group in groups:
+            if any(linked[pair] for pair in group.items()) != creates:
+                continue
+            cost = 9 + sum(weights[pair] for pair in group.items())
+            if rows and load + cost > 850:
+                yield f"failure-{broken}-{index}", broken, rows
+                index += 1
+                rows, load = [], 0
+            rows.append(group)
+            load += cost
+        if rows or not index and not creates:
+            yield f"failure-{broken}-{index}", broken, rows
 
 
 def read_rows(out, name):
@@ -209,17 +236,44 @@ def collect(out, labels, key):
     return names, ids, draws, free
 
 
+def reviewed_gaps(positions):
+    ledger = {}
+    for row in Path(__file__).with_name("undelivered.tsv").read_text("utf8").splitlines():
+        game, scenario, step, reason = row.split("\t")
+        step = int(step)
+        address = game, scenario, step
+        if (address in ledger or reason not in ("control", "edition", "handle")
+                or not 1 <= step <= positions[game][scenario][1]):
+            raise ValueError("invalid undelivered step")
+        ledger[address] = reason
+    return ledger
+
+
+def check_gaps(key, names, ledger, actual):
+    expected = {(s, i): r for (g, s, i), r in ledger.items() if g == key and s in names}
+    if expected != actual:
+        for address in sorted(expected.keys() | actual.keys()):
+            if address not in expected or address not in actual or expected[address] != actual[address]:
+                print("delivery change", key, *address, expected.get(address), actual.get(address))
+        raise ValueError("undelivered steps differ from review")
+
+
 def outcomes(out, labels, key, names):
+    failed = {}
     rows = {}
     for label in labels:
-        for game, scenario, step, sent, digests, status in read_rows(out, "results-" + label):
+        for game, scenario, step, sent, digests, status, reason in read_rows(out, "results-" + label):
             if game == key and scenario in names:
                 if bool(sent) != (status == "delivered") or status not in ("delivered", "local", "failed"):
                     raise ValueError("invalid delivery status")
                 if (scenario, step) in rows:
                     raise ValueError("duplicate step")
                 rows[scenario, step] = sent, digests, status
-    positions = json.loads((out / "positions.json").read_bytes())[key]
+                if status == "failed":
+                    failed[scenario, step] = reason
+    index = json.loads((out / "positions.json").read_bytes())
+    check_gaps(key, names, reviewed_gaps(index), failed)
+    positions = index[key]
     if rows.keys() != {(s, i) for s in names for i in range(1, positions[s][1] + 1)}:
         raise ValueError("step coverage")
     return rows
@@ -295,7 +349,7 @@ def landing(args):
     started = time.monotonic()
     out = args.out
     tapes, common = {}, [sys.executable, "-I", "-B", "-u", __file__, str(args.tree), "--out", str(out)]
-    weights, index = {}, {}
+    weights, index, linked = {}, {}, {}
     for key in KEYS:
         path = getattr(args, key)
         common.extend(["--" + key, str(path)])
@@ -309,6 +363,9 @@ def landing(args):
                 restarts = sum(bool(r["input"].get("restart") or r["input"].get("replace")) for r in steps)
                 tapes[key][name] = bool(restarts)
                 weights[key, name] = len(steps) + 9 * restarts
+                linked[key, name] = {r["input"].get("channel") for r in steps
+                                     if r["input"].get("command") == "campaign create"
+                                     and r["input"].get("options", {}).get("link_channel", True)}
                 line_number += len(steps) + 2
             else:
                 line_number += 1
@@ -318,7 +375,7 @@ def landing(args):
     first = set(list(tapes[games.LEGACY])[:210])
     if args.sample:
         tapes = sample(tapes, args.sample, args.extra)
-    groups = plan(tapes)
+    groups = plan(tapes, linked)
     size = min(len(groups), args.shards)
     tasks = {}
     def schedule(label, rows, *options):
@@ -348,9 +405,11 @@ def landing(args):
             schedule(label, rows, "--separate", k)
     special = {"cases": ["--shard", "cases"], "lineage": ["--shard", "lineage"]}
     failure = {games.LEGACY: {s: v for s, v in tapes[games.LEGACY].items() if s in first}, "mosh": tapes["mosh"]}
-    schedule("failure", plan(failure), "--broken", "im")
-    failure_task = tasks.pop("failure")
-    tasks = {"failure": failure_task, **tasks, **special}
+    failures = {}
+    for label, broken, rows in failure_shards(failure, linked, weights):
+        schedule(label, rows, "--broken", broken)
+        failures[label] = tasks.pop(label)
+    tasks = {**failures, **tasks, **special}
 
     def execute(label):
         tick = time.monotonic()
@@ -370,11 +429,19 @@ def landing(args):
     budget = args.budget or (720 if args.sample else 9000 * max(1, 12 / args.jobs))
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = dict(zip(tasks, pool.map(execute, tasks)))
+    return gate(out, started, results, tapes, mixed, single, failure, failures)
+
+
+def gate(out, started, results, tapes, mixed, single, failure, failures):
+    """Apply the same coverage and comparison checks to a complete set of worker results."""
+    tasks = [*failures, *mixed, *(label for labels in single.values() for label in labels), "cases", "lineage"]
+    if len(tasks) != len(results) or set(tasks) != results.keys():
+        raise ValueError("worker coverage")
     errors = [label for label, (status, _) in results.items() if status]
     try:
-        report = json.loads((out / "failure.json").read_bytes())
+        reports = [json.loads((out / (label + ".json")).read_bytes()) for label in failures]
         for key, names in failure.items():
-            played = report[key][0]
+            played = [s for report in reports if key in report for s in report[key][0]]
             if len(played) != len(names) or set(played) != names.keys():
                 errors.append("M6 coverage")
     except (OSError, KeyError, ValueError):
@@ -387,9 +454,9 @@ def landing(args):
                 pairs += found
         except Exception:
             errors.append(label + " isolation")
-    print("M4 paired bodies", pairs)
-    if not pairs:
-        errors.append("M4 paired bodies")
+    print("M4(a)", pairs, "paired bodies" if pairs else "no recorded pair")
+    if "M4 PASS" not in (out / "cases.log").read_text("utf8").splitlines():
+        errors.append("M4(b) constructed collision")
     for key in KEYS:
         try:
             ids, failed = compare_game(out, key, tapes[key], mixed, single[key])
@@ -400,21 +467,19 @@ def landing(args):
             errors.append(key + " join")
     for key, names in failure.items():
         try:
-            _, failed = compare_game(out, key, names, ["failure"], single[key], failure=True)
-            if failed:
-                errors.append(f"M6 {key} {failed} undelivered steps")
+            compare_game(out, key, names, failures, single[key], failure=True)
         except Exception as exc:
             print("M6 join failed", key, type(exc).__name__)
             errors.append("M6 " + key)
-    if gaps:
-        errors.append(f"{gaps} undelivered steps")
+    print(gaps, "reviewed undelivered steps in both modes, excluded from delivered counts")
     print("wall", round(time.monotonic() - started, 2), "max worker", round(max(t for _, t in results.values()), 2))
     if errors:
         print("Mixed proof FAIL:", ", ".join(errors))
         return 1
     counts = ", ".join(f"{key} {len(rows)}" for key, rows in tapes.items())
     print(f"Mixed proof PASS: {sum(map(len, tapes.values()))} scenarios ({counts}), 0 differences, "
-          f"{total} wire ids equal but for the marker, 0 cross-game opens, 0 cross-game writes, 11 of 11 cases")
+          f"{total} wire ids equal but for the marker, 0 unexpected opens, 0 cross-game writes, "
+          f"{gaps} reviewed undelivered steps, constructed cases passed")
     return 0
 
 

@@ -155,6 +155,16 @@ def join_action(conn, user_id, campaign_id, character_id, lang):
     return reply, post, notes.offers, notify
 
 
+def _manages_channel(interaction, target=None):
+    if not launch._universal:
+        return False
+    # The resolved option carries the invoking member's permissions in the target.
+    perms = interaction.permissions
+    if target is not None and target.id != interaction.channel_id and not perms.administrator:
+        perms = getattr(target, "permissions", None)
+    return bool(perms and (perms.manage_channels or perms.administrator))
+
+
 async def create(cog, interaction, name, link_channel=True, **settings):
     ctx = cog.ctx(interaction)
     try:
@@ -165,7 +175,7 @@ async def create(cog, interaction, name, link_channel=True, **settings):
                 raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=clean))
             camp = svc.create(interaction.user.id, name,
                               channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
-                              guild_id=interaction.guild_id)
+                              guild_id=interaction.guild_id, manage_channels=_manages_channel(interaction))
             if settings:
                 svc.set_rules(interaction.user.id, camp.id, **settings)
             extra = screen().created(svc, camp.id, ctx.lang)
@@ -333,7 +343,8 @@ async def channel(cog, interaction, link, campaign=None, target=None):
         with get_conn(cog.db_path) as conn:
             svc = roster(conn)
             if link:
-                svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id)
+                svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id,
+                                 parent_id=parent, manage_channels=_manages_channel(interaction, target))
             else:
                 try:
                     svc.unlink_channel(interaction.user.id, camp.id, place)

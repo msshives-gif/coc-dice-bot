@@ -204,6 +204,7 @@ class Host(wire.Inputs):
             m = json.loads(message)
             if m["field"] == "/interaction" and isinstance(m["after"], str):
                 error = sys.exception()
+                self.missing = wire.missing_reason(error)
                 print("error", type(error).__name__, getattr(error, "name", ""),
                       [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(error.__traceback__)[-5:]])
             print("difference", k, m["scenario"], m["step"], m["field"], m["occurrence"])
@@ -241,15 +242,18 @@ class Host(wire.Inputs):
             if not self.starting:
                 self.errors.append("store outside startup")
             self.store_opens.append(mode or "rw")
+        trace = None
         if req := self.request():
             phase = "resolver" if not self.single and req.it and not req.it.extras.get("routed_game") else "handler"
+            if mode == "ro" and not self.single and (trace := wire.link_read(owner, req.row)):
+                phase = "link"
             req.row["opens"].append([file, context, mode or "rw", phase])
         elif not (self.pending or self.starting or self.readying) and file not in ("store", context) \
                 and name != ":memory:":
             # Between requests only host phases may open without the file's own game
             # context. Restore and seeding run in that context.
             self.watch.fail(f"background open {file} in {context or 'no game'} context")
-        return file
+        return file, trace
 
     def request(self):
         if req := self.watch.access():
@@ -491,7 +495,6 @@ class Host(wire.Inputs):
             if other is not None and snapshot(self.paths, k) != other:
                 self.errors.append("neighbour changed")
 
-
     def projection(self, k, spec):
         tree = self.client.tree
         if self.single:
@@ -588,17 +591,16 @@ class Host(wire.Inputs):
                 self.args.stepping = self.stepping = g.r
                 if not (row["input"].get("restart") or row["input"].get("replace")):
                     self.enable(k)
-                self.outcome = []
+                self.outcome, self.missing = [], None
                 await play.replay(g, OneStep(row, feeds), Playback(self, g, check))
                 if not self.outcome:
                     raise RuntimeError("step produced no result")
                 local = any(x in row["input"] for x in ("inspect", "legacy_prompt", "join_posts", "restart"))
                 status = "delivered" if self.deliveries else "local" if local else "failed"
-                write(self.results, [k, g.scenario, g.tape_step, self.deliveries, self.outcome, status])
+                write(self.results, [k, g.scenario, g.tape_step, self.deliveries, self.outcome, status,
+                                     self.missing if status == "failed" else None])
                 if self.switches != previous + int(not self.single):
                     self.errors.append("enablement count")
-                if status == "failed":
-                    print("undelivered", k, g.scenario, g.tape_step)
                 await self.drain()
                 self.args.stepping = self.stepping = None
                 done.set()
@@ -608,7 +610,8 @@ class Host(wire.Inputs):
         self.active.clear()
         self.number += 1
         self.paired = len(entries.keys() - {games.LEGACY}) > 1
-        await self.start(entries)
+        # Even games absent from this round are consulted by the link guard.
+        await self.start(self.games)
         turns, running = {}, {}
         try:
             for k, (spec, steps) in entries.items():

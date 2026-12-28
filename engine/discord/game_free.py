@@ -53,10 +53,58 @@ _LINES = {
 }
 
 
-async def reply(it, reason="unrouted", title=None, *, text=None, view=None, _retry=True, **fields):
+_ENGLISH = {
+    "foreign": "{option} belongs to {games}. This channel plays {title}. Leave out {option}.",
+    "bad_option": "Check {option} and try again with the current command.",
+    "unknown_option": "Leave out {option}. It is not available for /{path} here.",
+    "different": "Use either {first} or {second}, or give both the same value.",
+    "missing": "{title} needs {option} for /{path}.",
+    "switch": "In {title}, {option} is 0 or 1.",
+    "choices": "In {title}, {option} must be one of: {values}.",
+    "bound": "In {title}, {option} must be {limit}.",
+    "no_leaf": "{title} has no /{path} command. Try a channel playing {games}.",
+    "help_games": "No game is chosen for this channel. Games on this server: {games}. "
+                  "Use /help in a channel playing one to see its guide. "
+                  "Someone with Manage Channels can choose a game with /bot channel.",
+    "choose_game": "No game is chosen for this channel. Someone with Manage Channels can choose one with /bot channel.",
+    "create_game": "No game is chosen for this channel. Add game: to /campaign create, "
+                   "or ask someone with Manage Channels to choose one with /bot channel.",
+}
+_LINES.update({reason: (line, line) for reason, line in _ENGLISH.items()})
+
+
+def escaped(value):
+    return discord.utils.escape_mentions(discord.utils.escape_markdown(str(value), ignore_links=False))
+
+
+def english(reason, title, **fields):
+    return _LINES[reason][0].format(title=title, **fields)
+
+
+def link_default(title, *, creating):
+    action = "Create with link_channel: false, ask" if creating else "Ask"
+    return (f"This channel plays {title} by default. {action} someone with Manage Channels to link here, "
+            "or use a channel that plays your game.")
+
+
+def link_unavailable(title):
+    return f"{title} could not be checked just now. Nothing was changed. Try again or contact the person who runs the bot."
+
+
+def link_taken(title, name, here):
+    place = "here" if here else "on the parent channel"
+    return f"Campaign {escaped(name)} ({title}) is linked {place}. Its GM must remove that link first."
+
+
+def link_chosen(title, here):
+    place = "This channel" if here else "The parent channel"
+    return f"{place} plays {title}. Someone with Manage Channels can change that with /bot channel."
+
+
+async def reply(it, reason="unrouted", title=None, *, text=None, view=None, choices=None, _retry=True, **fields):
     try:
         if it.type is discord.InteractionType.autocomplete:
-            send, content, options = it.response.autocomplete, [], {}
+            send, content, options = it.response.autocomplete, choices or [], {}
         else:
             chinese = str(getattr(it, "locale", "")).startswith("zh")
             content = text or _LINES[reason][int(chinese)].format(

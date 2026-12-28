@@ -54,6 +54,14 @@ def command(qualified, options=(), resolved=None):
     return dict(name=name, type=1, id="83", options=children, resolved=resolved or {})
 
 
+def merged_options(root, path, focus=None, **values):
+    """Use the published types, including merged integer switches."""
+    for part in path.split()[1:]:
+        root = next(o for o in root["options"] if o["name"] == part)
+    types = {p["name"]: p["type"] for p in root["options"]}
+    return [dict(name=k, value=v, type=types[k], focused=k == focus) for k, v in values.items()]
+
+
 def qualify(data):
     names = [data["name"]]
     while (opts := data.get("options")) and opts[0]["type"] in (1, 2):
@@ -115,6 +123,40 @@ def upload(commands):
     return result
 
 
+def link_read(owner, row):
+    """Identify only the synchronous read of a neighbour from the link writer."""
+    from engine.discord import resolver
+    from engine.storage import campaigns
+
+    frame = sys._getframe(1)
+    while frame:
+        if frame.f_code is resolver.read.__code__:
+            caller = frame.f_back
+            if (frame.f_locals["query"] is campaigns.active_links and frame.f_locals["game"] is owner
+                    and caller.f_code is resolver.active_links.__code__
+                    and caller.f_back.f_code is resolver.guard_link.__code__):
+                return link_trace(row, *frame.f_locals["args"])
+            break
+        frame = frame.f_back
+
+
+def link_trace(row, here, parent):
+    """Record only whether each expanded statement matches. Never log SQL or its values."""
+    def literal(value):
+        return "NULL" if value is None else "'" + value.replace("'", "''") + "'"
+
+    expected = ["PRAGMA busy_timeout=0",
+                "SELECT l.channel_id, l.campaign_id, r.name FROM campaign_links l "
+                "JOIN campaign_records r USING(campaign_id) WHERE l.channel_id IN "
+                f"({literal(here)}, {literal(parent)}) AND r.status='active'"]
+    seen = []
+    row.setdefault("link_statements", []).append(seen)
+
+    def trace(sql):
+        seen.append(bool(expected) and " ".join(sql.split()) == expected.pop(0))
+    return trace
+
+
 def violation(row):
     """Check attribution at capture time and independently when reading back the log."""
     key, routed = row["game"], row["routed"]
@@ -125,8 +167,12 @@ def violation(row):
     owner = key if raw else separate or routed
     if any(context != owner for context in row["outbound"]):
         return "wrong sender"
+    if row.get("link_statements", []) != [[True, True] for o in row["opens"] if o[3] == "link"]:
+        return "unexpected link query"
     for file, context, mode, phase in row["opens"]:
         routing = row["shard"] == "cases" and phase == "resolver" and mode == "ro"
+        if phase == "link" and not separate and routed and mode == "ro" and file != routed:
+            routing = True
         if file in (None, "other", "store") or file != context or not routing and file != owner:
             return "cross-game open"
     if any(file != owner for file, _, _ in row["writes"]):
@@ -298,7 +344,7 @@ def published(g, data, view, msg):
         g.editions_sent = {}
     if isinstance(view, discord.ui.Modal):
         register(g.bot._connection, view)
-        g.editions_sent[data["post"], data["edition"]] = deepcopy(current.get().message)
+        g.editions_sent[data["post"], data["edition"]] = deepcopy(getattr(current.get(), "message", None))
     elif msg is not None:
         if "view" in msg.options:
             register(g.bot._connection, view, msg.id)
@@ -306,6 +352,26 @@ def published(g, data, view, msg):
             source = data["post"], data["edition"]
             g.editions_sent[source] = deepcopy(dict(content=data.get("content") or "",
                 embeds=data.get("embeds", []), components=g.published[source]))
+
+
+def missing_reason(error):
+    """Classify only lookups that stopped before the gateway parser."""
+    import driver
+    import screens
+    frame = error.__traceback__
+    while frame.tb_next:
+        frame = frame.tb_next
+    code = frame.tb_frame.f_code
+    if code is screens.Screens.locate.__code__:
+        if type(error) is LookupError:
+            return "control"
+        if type(error) is KeyError and "view" not in frame.tb_frame.f_locals:
+            return "edition"
+    if code is driver.unpack.__code__ and type(error) is KeyError:
+        arg = frame.tb_frame.f_locals["arg"]
+        if "handle" in arg and error.args == (arg["handle"],):
+            return "handle"
+    return "unclassified"
 
 
 class Inputs:

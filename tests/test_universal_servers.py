@@ -169,8 +169,10 @@ async def _admin(c):
     with closing(sqlite3.connect(c.store.path)) as db:
         actor, when = db.execute("SELECT set_by, set_at FROM server_games").fetchone()
         assert actor == "7" and datetime.fromisoformat(when).utcoffset() == timedelta()
-    clash = await _ask(c, "enable", "im", write=True)
-    assert all(word in clash for word in (c.titles["coc"], "/campaign", "/help", "/rolls", "/bot disable"))
+    line = await _ask(c, "enable", "im", write=True)
+    assert all(word in line for word in (c.titles["im"], "/campaign", "/help", "/rolls", "/bot status"))
+    _, yes, _ = await _ask(c, "disable", "im", preview=True, reads=["im"])
+    await _ask(c, None, custom=yes, write=True, reads=["im"])
     assert c.server_games["81"] == {"coc"}
     assert "Manage Channels" in await _ask(c, "channel", "coc")
     with closing(sqlite3.connect(c.store.path)) as db:
@@ -204,10 +206,10 @@ async def _admin(c):
     assert "is on" in await _ask(c, "enable", "mosh", write=True)
     for place in ({}, dict(channel=84, parent=82)):
         text = await _ask(c, "channel", "mosh", perms=16, write=True, reads=c.started, **place)
-        assert all(w in text for w in (r"\*North\*", c.titles["coc"], "off on this server", "GM"))
+        assert all(w in text for w in (r"\*North\*", c.titles["coc"], "off on this server", "Manage Server"))
     assert not c.channel_games
     text = await _status(c)
-    assert "link does nothing" in text and "plays Mothership, the only game on this server" in text
+    assert "off on this server" in text and "go directly to Mothership" in text
     base._campaign(c, "mosh", "South", 85)
     assert "takes precedence" in await _ask(c, "channel", "mosh", perms=16, channel=85, write=True, reads=c.started)
     assert c.channel_games == {"85": "mosh"}
@@ -443,6 +445,7 @@ async def _publish(c, clock):
     c = _restart(c)
     setup(c, 81)
     count = len(calls)
+    # A flat command cannot merge with the other game's group.
     with TestCase().assertLogs(publication.__name__, "ERROR") as logs:
         await c.publisher.ready()
         await c.publisher.ready()

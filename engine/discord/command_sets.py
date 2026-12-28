@@ -79,13 +79,6 @@ class GameCommands:
                 raise CommandTooLarge(root.name, size)
 
 
-class MergeNeeded(RuntimeError):
-    def __init__(self, conflicts: dict[str, tuple[str, ...]]):
-        self.conflicts = conflicts
-        detail = ", ".join(f"/{name} ({', '.join(keys)})" for name, keys in conflicts.items())
-        super().__init__(f"Commands need merging: {detail}")
-
-
 class TooManyCommands(RuntimeError):
     """The combined set cannot be uploaded to one server."""
 
@@ -97,7 +90,7 @@ class ReservedName(ConfigurationError):
 @dataclass(frozen=True)
 class Projection:
     roots: tuple[Root, ...]
-    owners: Mapping[str, str]
+    owners: Mapping[str, str | list[str]]
     included: tuple[str, ...]
     left_out: tuple[str, ...]
     payload: list[dict]
@@ -105,29 +98,33 @@ class Projection:
 
 def project(client, keys: Iterable[str]) -> Projection:
     """Use only completed sets. Failed games may still have names on the server."""
-    included, left_out = [], []
-    owners: dict[str, list[str]] = {}
-    for key in sorted(set(keys)):
-        if not client.is_started(key):
-            if key not in client.failed:
-                raise ValueError(f"Game {key} is not enabled in this installation.")
-            left_out.append(key)
-            continue
-        included.append(key)
-        game = client.game_commands[key]
-        for name in game.roots:
-            owners.setdefault(name, []).append(game.key)
+    from engine.discord import merged
 
-    names = sorted(owners)
-    conflicts = {name: tuple(owners[name]) for name in names if len(owners[name]) > 1}
-    if conflicts:
-        raise MergeNeeded(conflicts)
-    if len(owners) > MAX_ROOTS:
-        raise TooManyCommands(f"Server has {len(owners)} commands (limit {MAX_ROOTS}).")
-    unique = {name: owners[name][0] for name in names}
-    roots = tuple(client.game_commands[key].roots[name] for name, key in unique.items())
-    return Projection(roots, MappingProxyType(unique), tuple(included), tuple(left_out),
-                      [root.to_dict(client.tree) for root in roots])
+    included, left_out = [], []
+    for key in sorted(set(keys)):
+        if client.is_started(key):
+            included.append(key)
+        elif key in client.failed:
+            left_out.append(key)
+        else:
+            raise ValueError(f"Game {key} is not enabled in this installation.")
+
+    groups = merged.declarations(client, included + left_out)
+    if len(groups) > MAX_ROOTS:
+        raise TooManyCommands(f"Server has {len(groups)} commands (limit {MAX_ROOTS}).")
+    payload, roots, owners = [], [], {}
+    for name, games in sorted(groups.items()):
+        if len(games) == 1:
+            key, = games
+            owners[name] = key
+            payload.append(games[key][1])
+            if key in client.started:
+                roots.append(client.game_commands[key].roots[name])
+        else:
+            owners[name] = list(games)
+            payload.append(merged.merge(name, games).root)
+    # Only unchanged, live roots have a corresponding discord.py object.
+    return Projection(tuple(roots), MappingProxyType(owners), tuple(included), tuple(left_out), payload)
 
 
 def admin_payload(client, keys):
@@ -149,17 +146,6 @@ def guild_set(client, keys):
     current = project(client, (k for k in keys if k in client.started or k in client.failed))
     payload = [admin, *current.payload]
     owners = dict(current.owners, bot="bot")
-    conflicts = {}
-    for key in current.left_out:
-        for root in client.known_roots.get(key, ()):
-            name = root["name"]
-            if name in owners:
-                conflicts[name] = (*conflicts.get(name, (owners[name],)), key)
-                continue
-            owners[name] = key
-            payload.append(root)
-    if conflicts:
-        raise MergeNeeded(conflicts)
     if len(payload) > MAX_ROOTS:
         raise TooManyCommands(f"Server has {len(payload)} commands (limit {MAX_ROOTS}).")
     return sorted(payload, key=lambda root: root["name"]), owners, current.included
