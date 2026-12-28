@@ -31,8 +31,14 @@ def test_game_markers():
 
 def _run(case):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("COC_", "DISCORD_"))}
-    subprocess.run([sys.executable, "-I", "-B", __file__, case], cwd=Path(__file__).resolve().parents[1],
-                   env=env, check=True, timeout=15)
+    args = [sys.executable, "-I", "-B", __file__, case]
+    if case == "startup":
+        args.append("prove-exit")
+    child = subprocess.run(args, cwd=Path(__file__).resolve().parents[1], env=env,
+                           capture_output=case == "startup", check=case != "startup", timeout=15)
+    if case == "startup":
+        assert child.returncode == 1 and child.stdout.strip().endswith(b"detached memory failure"), child.stderr
+        assert b"Traceback" not in child.stderr and b"never retrieved" not in child.stderr, child.stderr
 
 
 def test_launch_orders():
@@ -339,6 +345,10 @@ async def _failed_games(first, second, root):
     empty = client.projection([])
     assert not (empty.roots or empty.owners or empty.included or empty.left_out or empty.payload)
     await _unavailable(client, second)
+    assert second.title + " is off on this bot: its start-up failed" in await _press(
+        client, None, None, 2, name="patron")
+    await _press(client, None, None, 4, name="patron")
+    assert "Mothership" in await _press(client, None, third, 2, name="help")
     await client.close()
 
     free = replace(cogs, key="free", env_prefix="FREE_", env_file="free", db_default=str(root / "second/free.db"),
@@ -372,7 +382,7 @@ def _enable(client, *games):
         db.executemany("INSERT INTO server_games VALUES ('81', ?, 'owner', 'then')", [(g,) for g in games])
 
 
-def _payload(custom, kind=3, *, guild=True, locale="en-US"):
+def _payload(custom, kind=3, *, guild=81, locale="en-US", name="check", options=(), channel=82, parent=None):
     from datetime import timedelta
     from discord.utils import time_snowflake, utcnow
 
@@ -381,8 +391,13 @@ def _payload(custom, kind=3, *, guild=True, locale="en-US"):
     payload = dict(id=str(time_snowflake(now)), application_id="432", type=kind, token="offline", version=1,
                    locale=locale, attachment_size_limit=8388608, user=user)
     if guild:
-        payload.update(guild_id="81", channel_id="82", channel=dict(id="82", type=0, name="table", position=0),
+        payload.update(guild_id=str(guild), channel_id=str(channel),
+                       channel=dict(id=str(channel), type=0, name="table", position=0),
                        member=dict(user=user, roles=[], joined_at=now.isoformat(), deaf=False, mute=False, flags=0))
+        if parent:
+            payload["channel"].update(type=11, parent_id=str(parent), owner_id="7", message_count=0, member_count=1,
+                                      thread_metadata=dict(archived=False, auto_archive_duration=60,
+                                                           archive_timestamp=now.isoformat()))
     if kind == 3:
         old = now - timedelta(minutes=5)
         payload.update(data=dict(custom_id=custom, component_type=2),
@@ -394,7 +409,9 @@ def _payload(custom, kind=3, *, guild=True, locale="en-US"):
     elif kind == 5:
         payload.update(data=dict(custom_id=custom, components=[]))
     else:
-        payload.update(data=dict(name="check", type=1, id="83", guild_id="81"))
+        payload.update(data=dict(name=name, type=1, id="83", options=list(options)))
+        if guild:
+            payload["data"]["guild_id"] = str(guild)
     return payload
 
 
@@ -410,6 +427,8 @@ def _responses(client):
     async def record(sender, content=None, **kwargs):
         if isinstance(sender, discord.InteractionResponse):
             sender._response_type = discord.InteractionResponseType.channel_message
+        if content is None and kwargs.get("embed"):
+            content = kwargs["embed"].title
         calls.append((launch.peek(), content, kwargs.get("ephemeral")))
         return object()  # A successful send returns a receipt. None means delivery failed.
 
@@ -440,7 +459,7 @@ async def _press(client, custom, expected, kind=3, **options):
         assert all(path in (str(allowed), allowed.as_uri() + "?mode=ro") for path in _opens[start:])
     assert calls and all(game is expected for game, _, _ in calls)
     if kind == 4:
-        assert calls == [(None, [], None)]
+        assert calls == [(expected, [], None)]
         return
     assert calls[-1][2] is True
     return calls[-1][1]
@@ -458,13 +477,267 @@ async def _unavailable(client, second):
         it = discord.Interaction(data=_payload("x", locale="zh-CN"), state=client._connection)
         recovery.refuse(it, "control_failed")
         await asyncio.gather(*tasks.pending)
-        assert calls == [(None, "无法处理此请求，请联系机器人管理员。", True)]
+        assert calls == [(None, "无法处理此请求，请联系负责运行此机器人的人。", True)]
+
+
+def _snapshot(client):
+    result = {}
+    for key, filename in client.database_paths.items():
+        path = Path(filename)
+        result[key] = {p.name: p.read_bytes() for p in (path, *path.parent.glob(path.name + "-*"))}
+    return result
+
+
+def _campaign(client, key, name, *channels, role=None):
+    with closing(sqlite3.connect(client.database_paths[key])) as db, db:
+        campaign = db.execute("INSERT INTO campaign_records(name, created_by) VALUES (?, '7')", (name,)).lastrowid
+        db.execute("INSERT INTO campaign_people(campaign_id, user_id, role, status) VALUES (?, '7', ?, 'active')",
+                   (campaign, role or client.started[key].campaign_gm_role))
+        db.executemany("INSERT INTO campaign_links(channel_id, campaign_id, guild_id, added_by) VALUES (?, ?, '81', '7')",
+                       [(str(channel), campaign) for channel in channels])
+        return campaign
+
+
+async def _drain():
+    from engine.discord import tasks
+
+    while tasks.pending:
+        await asyncio.gather(*tasks.pending)
+        await asyncio.sleep(0)  # A completed gather need not run the queued discard callback.
+
+
+async def _suspended_child():
+    from engine.discord import tasks
+
+    async def route():
+        tasks.schedule(asyncio.sleep(0))
+
+    tasks.schedule(route())
+    await _drain()
+
+
+async def _request(client, expected, *, name="help", kind=2, shared=True, **kwargs):
+    """Separate resolver reads from handler reads at discord.py's invocation boundary."""
+    from engine import launch
+
+    start = len(_opens)
+    calls_at_entry = []
+    invoke = client.tree._call
+
+    async def entered(it):
+        calls_at_entry.append((launch.peek(), it.extras.get("routed_game"), len(_opens)))
+        await invoke(it)
+
+    with _responses(client) as calls, patch.object(client.tree, "_call", entered):
+        client._connection.parse_interaction_create(_payload(None, kind, name=name, **kwargs))
+        assert launch.peek() is None and len(_opens) == start
+        await _drain()
+    reads = [Path(client.database_paths[k]).as_uri() + "?mode=ro" for k in client.started] if shared else []
+    assert sorted(_opens[start:start + len(reads)]) == sorted(reads)
+    if expected is None:
+        assert not calls_at_entry and len(_opens) == start + len(reads)
+    else:
+        assert calls_at_entry == [(expected, expected.key, start + len(reads))]
+        path = Path(client.database_paths[expected.key])
+        assert all(p in (str(path), path.as_uri() + "?mode=ro") for p in _opens[start + len(reads):])
+    (game, result, private), = calls
+    assert game is expected and private is (None if kind == 4 else True)
+    return result
+
+
+def _ranks():
+    from engine.discord.resolver import Link, decide
+
+    owners = ("coc", "im")
+    keys = {"coc": "First", "im": "Second", "other": "Third"}
+    link = Link("other", 3, "North")
+
+    def choose(enabled=owners, started=keys, failed=(), links=None):
+        return decide("1", "2", links=links or {}, preferences={"1": "other", "2": "im"},
+                      default="coc", enabled=enabled, started=started, failed=failed, owners=owners)
+
+    refusal = choose(links={"1": [link]})
+    assert refusal.reason == "link_disabled" and refusal.links[0].name == "North"
+    assert choose().reason == "disabled"
+    missing = choose(keys)
+    assert missing.reason == "not_here" and keys[missing.key] == "Third"
+    assert choose(keys, owners, ("other",)).reason == "failed"
+    linked = choose(keys, owners, ("other",), {"1": [Link("im", 5, "West")]})
+    assert linked.key == "im" and linked.reason is None
+
+
+async def _commands(client):
+    from time import perf_counter
+    from engine import launch
+    from engine.discord import help, replies, routing
+    from engine.discord.campaign_commands import CampaignCogBase
+
+    _ranks()
+    await _suspended_child()
+    first, second = client.started["coc"], client.started["im"]
+    a = _campaign(client, "coc", "North", 83, 85)
+    b = _campaign(client, "im", "South", 82, 85, role="assistant")
+    before = _snapshot(client)
+    assert "display language" in await _request(client, first, name="language", shared=False)
+    assert await _request(client, second) == "Imperium Maledictum"
+    assert _snapshot(client) == before
+
+    with patch.object(client, "fetch_channel", side_effect=AssertionError) as fetch:
+        with _responses(client) as calls, TestCase().assertLogs(level="WARNING") as warnings:
+            data = _payload(None, 2, name="help")
+            del data["channel"]
+            client._connection.parse_interaction_create(data)
+            await _drain()
+        assert len(warnings.records) == 1 and len(calls) == 1
+        assert calls[0][0] is None and "couldn't route" in calls[0][1] and calls[0][2]
+        assert await _request(client, second, channel=84, parent=82) == "Imperium Maledictum"
+        with closing(sqlite3.connect(client.database_paths["coc"])) as db, db:
+            db.execute("INSERT INTO campaign_links(channel_id, campaign_id, guild_id, added_by) "
+                       "VALUES ('84', ?, '81', '7')", (a,))
+        assert "How to use" in await _request(client, first, channel=84, parent=82)
+        fetch.assert_not_called()
+
+    before = _snapshot(client)
+    assert "No game is chosen" in await _request(client, None, channel=87)
+    assert "How to use" in await _request(client, first, channel=86)
+    assert await _request(client, second, channel=88, guild=92) == "Imperium Maledictum"
+    with TestCase().assertLogs(level="ERROR") as logs:
+        line = await _request(client, None, channel=85)
+    assert all(word in line for word in ("North", "South", first.title, second.title))
+    log, = logs.output
+    assert "coc" in log and "im" in log and "North" not in log and "South" not in log
+    assert second.title + " is off on this server" in await _request(client, None, name="patron", guild=91, shared=False)
+    assert "How to use" in await _request(client, first, guild=91, shared=False)
+    assert "only in a server" in await _request(client, None, guild=False, shared=False)
+    assert await _request(client, None, guild=False, kind=4, shared=False) == []
+
+    # /campaign leave is shared. The common GM callback lives under the two games' own groups.
+    focused = dict(name="campaign", type=3, value="", focused=True)
+    leave = [dict(name="leave", type=1, options=[focused])]
+    panel = [dict(name="panel", type=1, options=[focused])]
+    for game, channel, group, choice in ((first, 83, "keeper", f"North (#{a})"), (second, 82, "gm", f"South (#{b})")):
+        choices = await _request(client, game, channel=channel, name="campaign", kind=4, options=leave)
+        assert [item.name for item in choices] == [choice]
+        choices = await _request(client, game, name=group, kind=4, options=panel, shared=False)
+        assert [item.name for item in choices] == [choice]
+    assert await _request(client, None, channel=87, name="campaign", kind=4, options=leave) == []
+    for command, option in (("leave", "removed"), ("create", "name"), ("absent", "campaign")):
+        stale = [dict(name=command, type=1, options=[dict(focused, name=option)])]
+        assert await _request(client, second, name="campaign", kind=4, options=stale) == []
+    with patch.object(CampaignCogBase, "_campaign_choices", side_effect=LookupError), TestCase().assertLogs(level="ERROR"):
+        assert await _request(client, second, name="campaign", kind=4, options=leave) == []
+
+    assert _snapshot(client) == before
+    await _concurrent(client)
+    await _cached(client, second)
+    for error, phrase in ((LookupError(), "Something went wrong"), (launch.NoGame(), "couldn't route")):
+        with patch.object(help, "open_page", side_effect=error), TestCase().assertLogs(level="ERROR") as logs:
+            assert phrase in await _request(client, second)
+        assert len(logs.records) == 1
+    with patch.object(help, "open_page", side_effect=RecursionError), TestCase().assertLogs(level="CRITICAL") as logs:
+        assert "couldn't route" in await _request(client, second)
+    assert len(logs.records) == 1 and "game im " in logs.output[0]
+    with patch.object(help, "open_page", side_effect=LookupError), \
+            patch.object(routing, "replies", wraps=replies) as renderer, TestCase().assertLogs(level="ERROR") as logs:
+        renderer.reply_error.side_effect = ValueError
+        assert "couldn't route" in await _request(client, second)
+    assert "Error reply failed" in logs.output[0]
+    absent = [dict(name="absent", type=1)]
+    assert "being updated" in await _request(client, second, name="campaign", options=absent)
+    with closing(sqlite3.connect(client.database_paths["im"])) as db, TestCase().assertLogs(level="WARNING"):
+        db.execute("BEGIN EXCLUSIVE")
+        line = await _request(client, None, channel=87)
+        assert second.title + " could not be checked" in line
+        # Reserve half Discord's three seconds for travel and delivery, even after eight keystrokes.
+        with _responses(client) as calls:
+            burst = [_payload(None, 4, name="campaign", options=leave) for _ in range(8)]
+            burst.append(_payload(None, 2, name="language"))
+            start = perf_counter()
+            for i, data in enumerate(burst):
+                data["id"] = str(int(data["id"]) + i)
+                client._connection.parse_interaction_create(data)
+            await _drain()
+            assert perf_counter() - start < 1.5
+        assert calls.count((None, [], None)) == 8 and len(calls) == 9
+        assert any(game is first and "display language" in text and private for game, text, private in calls)
+
+
+async def _concurrent(client):
+    from engine import launch
+
+    before = _snapshot(client)
+    expected = {}
+    seen = {}
+    invoke = client.tree._call
+
+    async def remember(it):
+        seen[it.id] = launch.peek().key
+        await invoke(it)
+
+    with patch.object(client.tree, "_call", remember), _responses(client) as calls:
+        for key, name, channel in [("im", "help", 82), ("coc", "help", 83), ("coc", "language", 82)] * 2:
+            data = _payload(None, 2, name=name, channel=channel)
+            data["id"] = str(int(data["id"]) + len(expected))
+            expected[int(data["id"])] = key
+            client._connection.parse_interaction_create(data)
+        await _drain()
+    assert seen == expected and _snapshot(client) == before
+    assert len(calls) == len(expected)
+    for game, line, private in calls:
+        assert private and game is client.started["im" if line == "Imperium Maledictum" else "coc"]
+        assert any(text in line for text in ("Imperium Maledictum", "How to use", "display language"))
+
+
+async def _cached(client, game):
+    import discord
+    from engine.discord import help
+
+    observed = []
+    original = help.open_page
+
+    async def inspect(it):
+        observed.append((it.command, it.namespace))
+        await original(it)
+
+    with patch.object(help, "open_page", inspect), _responses(client) as calls:
+        it = discord.Interaction(data=_payload(None, 2, name="help"), state=client._connection)
+        assert it.command is None
+        empty = it.namespace
+        client.tree._from_interaction(it)
+        await _drain()
+        (root, namespace), = observed
+        assert root is client.game_commands[game.key].roots["help"]
+        assert namespace is not empty and isinstance(namespace, discord.app_commands.Namespace)
+        assert calls[0][0] is game
+
+    # A first read before _call must not be necessary, including on the shared route.
+    entered = False
+    invoke = client.tree._call
+
+    async def mark(it):
+        nonlocal entered
+        entered = True
+        await invoke(it)
+
+    def guard(descriptor):
+        def read(it):
+            assert entered
+            return descriptor.__get__(it, type(it))
+        return property(read)
+
+    cls = discord.Interaction
+    with patch.object(cls, "command", guard(vars(cls)["command"])), \
+            patch.object(cls, "namespace", guard(vars(cls)["namespace"])), \
+            patch.object(client.tree, "_call", mark), _responses(client) as calls:
+        client._connection.parse_interaction_create(_payload(None, 2, name="help"))
+        await _drain()
+        assert entered and calls[0][0] is game
 
 
 async def _presses(client):
     import discord
     from engine import launch
-    from engine.discord import announcer, controls, recovery
+    from engine.discord import announcer, bot, controls, recovery
 
     first, second = client.started["coc"], client.started["im"]
 
@@ -502,14 +775,19 @@ async def _presses(client):
     assert snapshot(first) == before
     assert "only in a server" in await _press(client, other, None, guild=False)
     assert "not on this bot" in await _press(client, "~00x", None)
-    assert "couldn't route" in await _press(client, None, None, 2)
-    await _press(client, None, None, 4)
+    assert "Commands here are being updated" in await _press(client, None, first, 2)
+    await _press(client, None, first, 4)
 
     with _responses(client) as calls, launch.using(second), TestCase().assertLogs(level="ERROR") as errors:
         it.extras["routed_game"] = "coc"
         await announcer.run(it, TestCase().fail)
     assert len(errors.records) == 1 and str(it.id) in errors.output[0]
     assert len(calls) == 1 and "couldn't route" in calls[0][1] and calls[0][2]
+
+    with patch.object(bot, "recovery", wraps=recovery) as admission, TestCase().assertLogs(level="CRITICAL") as logs:
+        admission.admit.side_effect = RecursionError
+        assert "couldn't route" in await _press(client, other, None)
+    assert len(logs.records) == 1 and "game im " in logs.output[0]
 
     with launch.using(first):
         assert "couldn't route" in await _press(client, other, None)
@@ -636,6 +914,10 @@ async def _startup(root):
         original, = db.execute("SELECT lineage FROM control_generation").fetchone()
     with closing(sqlite3.connect(client.store.path)) as db, db:
         db.execute("INSERT INTO legacy VALUES ('432', 'im', ?, 'then')", (original,))
+        db.executemany("INSERT INTO server_games VALUES (?, ?, 'owner', 'then')",
+                       [("91", "coc"), ("92", "coc"), ("92", "im")])
+        db.execute("INSERT INTO channel_games VALUES ('86', '81', 'coc', 'owner', 'then')")
+        db.execute("INSERT INTO server_default VALUES ('92', 'im', 'owner', 'then')")
     with patch.object(startup, "inspect_read_only", inspect_neighbour), TestCase().assertLogs(level="WARNING"):
         client.open_games()
     assert "Unknown control" in await _press(client, "★00x", None)
@@ -702,9 +984,22 @@ async def _startup(root):
         await client.login("offline")
     with TestCase().assertRaisesRegex(RuntimeError, "stage 16"):
         await client.login("offline")
+    await _commands(client)
     await _presses(client)
     await _ready(client)
     await client.close()
+    if "prove-exit" in sys.argv:
+        # Last action in this child. No gather may observe or propagate the callback's error.
+        from engine.discord import help
+
+        async def exhausted(*args):
+            print("detached memory failure", flush=True)
+            raise MemoryError
+
+        with patch.object(help, "open_page", exhausted), _responses(client):
+            client._connection.parse_interaction_create(_payload(None, 2, name="help", guild=92))
+            await asyncio.sleep(0.5)
+            raise AssertionError("The loop survived a detached MemoryError")
 
 
 def _storage_refusals(first, second, first_db, second_db):

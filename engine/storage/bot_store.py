@@ -57,19 +57,22 @@ class BotStore:
             raise SystemExit("Cannot verify bot store paths.") from None
 
     def initialize(self) -> None:
-        """A crash before the first commit can leave an empty file."""
+        """Let SQLite roll back an interrupted first commit before checking the schema."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=0.2)) as db:
-            if self.path.stat().st_size == 0:
+            version, = db.execute("PRAGMA user_version").fetchone()
+            if version == 0 and db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
                 db.executescript(_SCHEMA)
-            if db.execute("PRAGMA user_version").fetchone() != (1,):
+            elif version != 1:
                 raise RuntimeError("Unsupported bot store schema version (expected 1).")
 
     def load(self, application_id: str | None):
-        """Snapshot enablement before the gateway opens. Only this process may change it."""
+        """Snapshot server and channel choices before the gateway opens."""
         games: dict[str, set[str]] = {}
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=0.2)) as db:
             for guild, game in db.execute("SELECT guild_id, game FROM server_games"):
                 games.setdefault(guild, set()).add(game)
+            channels = dict(db.execute("SELECT channel_id, game FROM channel_games"))
+            defaults = dict(db.execute("SELECT guild_id, game FROM server_default"))
             legacy = db.execute("SELECT game, lineage FROM legacy WHERE application_id=?", (application_id,)).fetchone()
-        return {guild: frozenset(keys) for guild, keys in games.items()}, legacy
+        return {guild: frozenset(keys) for guild, keys in games.items()}, channels, defaults, legacy

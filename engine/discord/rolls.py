@@ -14,7 +14,7 @@ from discord import app_commands
 from engine.config import GAME
 from engine.launch import logger
 from engine.errors import CharacterError
-from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts
+from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts, tasks
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience, contracts, prompts, results
@@ -153,7 +153,8 @@ async def _saved(it, result, new, confirm, place="channel", about=None):
     try:
         posts = roll_posts.Posts(it, press)
         return await posts.committed(result, new=new, confirm=confirm, place=place, about=about)
-    except Exception:
+    except Exception as exc:
+        tasks.propagate(exc)
         log.exception("Could not prepare committed roll for request %s", it.id)
         number = result.tests[0] if result.tests else about.id if about and about.kind == "test" else None
         return await replies.delivery_problem(it, number, partial=delivery.seen(it))
@@ -166,6 +167,7 @@ async def _run(it, operation, resume, about, *, new, confirm, place, terms, repl
     try:
         result = operation()
     except Exception as error:
+        tasks.propagate(error)
         delivery.record(it).status = delivery.Status.REFUSED
         if not isinstance(error, TooLate):
             log.exception("Roll failed before commit for request %s", it.id)
@@ -304,7 +306,8 @@ async def follower(it, button, place):
             declined, withheld, owner_only = [], set(), set()
             offers = results.offers_for(tx, button.about, Viewer(str(it.user.id)), place, int(time.time()),
                                         str(it.channel_id), declined=declined, withheld=withheld, owner_only=owner_only)
-        except Exception:
+        except Exception as exc:
+            tasks.propagate(exc)
             return None  # the runner reads it again and says why
         if button.key in withheld:
             await replies.refuse(it, "not_yours", it.client.db_path, hidden=True)
@@ -464,7 +467,8 @@ async def press(it, custom):
     request = _request(it, Action("inspect", character))
     try:
         result = actions.inspect_button(it.client.db_path, request, button, place, clock=time.time)
-    except Exception:
+    except Exception as exc:
+        tasks.propagate(exc)
         log.exception("Could not read roll control for request %s", it.id)
         return await replies.private(it, render("jr_unknown", replies.language(it.client.db_path, it)))
     if isinstance(result, Offer):

@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 
 from engine import launch
-from engine.discord import cards, controls, delivery, game_free, menu_reset, open_build, replies
+from engine.discord import cards, controls, delivery, game_free, menu_reset, open_build, replies, tasks
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.launch import logger
@@ -360,7 +360,8 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False):
                     await channel.send(part, allowed_mentions=mentions)
                 else:
                     await _announce(it, rows[0]["channel_id"], part, allowed_mentions=mentions)
-            except Exception:
+            except Exception as exc:
+                tasks.propagate(exc)
                 if late or (channel is not None and targets is None):
                     raise  # Leave it pending. A private reply is not its destination.
                 destination = "private"
@@ -406,7 +407,8 @@ async def sweep(path, *, it=None, bot=None):
             if it is None:
                 target = bot.get_channel(cid) or await bot.fetch_channel(cid)
             await deliver(path, batch, it=it, channel=target, late=True)
-        except Exception:
+        except Exception as exc:
+            tasks.propagate(exc)
             log.warning("Could not deliver delayed sheet changes", exc_info=True)
         finally:
             _active.discard(key)
@@ -487,7 +489,10 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                     await it.response.defer()
                 if ended:
                     await open_build.ended(it, ended)
-            except Exception:
+            except Exception as exc:
+                if tasks.critical(it, exc):
+                    _active.discard(req.key)
+                    raise
                 log.exception("Could not end the shared card after interaction %s", getattr(it, "id", None))
             outbox = not req.private_only and bool(req.path and announce and GAME.facilities.outbox)
             try:
@@ -499,7 +504,10 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()
                     if rows:
                         await deliver(req.path, rows, it=it)
-            except Exception:
+            except Exception as exc:
+                if tasks.critical(it, exc):
+                    _active.discard(req.key)
+                    raise
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")
             try:
                 if settle and (control or rec.reserved):
@@ -508,11 +516,13 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 if control and rec.form:
                     try:
                         await menu_reset.redraw(it, source_view)
-                    except Exception:
+                    except Exception as exc:
+                        tasks.propagate(exc)
                         log.exception("Menu edit failed after interaction %s", it.id)
                 if outbox:
                     await sweep(req.path, it=it)
-            except Exception:
+            except Exception as exc:
+                tasks.propagate(exc)
                 log.exception("Delivery after interaction %s failed", getattr(it, "id", None))
             finally:
                 _active.discard(req.key)

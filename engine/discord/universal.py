@@ -131,6 +131,8 @@ class UniversalBot(bot.DiscordBot):
         self.store = BotStore(store) if store is not None else None
         self.markers: dict[str, str] = {}
         self.server_games: dict[str, frozenset[str]] = {}
+        self.channel_games: dict[str, str] = {}
+        self.server_default: dict[str, str] = {}
         self.titles: dict[str, str] = {}
         self.database_paths: dict[str, str] = {}
         self.started: dict[str, Game] = {}
@@ -158,7 +160,7 @@ class UniversalBot(bot.DiscordBot):
                 with launch.using(selected):
                     return super().dispatch(event_name, *args, **kwargs)
         except (Exception, SystemExit) as exc:
-            log.error("Routing failed for interaction %s (%s)", it.id, type(exc).__name__)
+            routing.failure(it, exc)
             selected = routing.Refusal("unrouted")
         kwargs.pop("_gateway", None)
         response_watch.watch_response(it)
@@ -277,7 +279,7 @@ class UniversalBot(bot.DiscordBot):
         application = (config._universal_values or {}).get("BOT_APPLICATION_ID")
         try:
             self.store.initialize()
-            self.server_games, legacy = self.store.load(application)
+            self.server_games, self.channel_games, self.server_default, legacy = self.store.load(application)
             return legacy
         except (OSError, sqlite3.Error, ValueError) as exc:
             raise RuntimeError(f"Cannot open the bot store ({type(exc).__name__}).") from None
@@ -301,7 +303,9 @@ class UniversalBot(bot.DiscordBot):
                 for path in item.content:
                     if not path.exists():
                         log.warning("%s", config.startup_message(f"Missing content file: {path}"))
-                self.game_commands[game.key] = bot.open_game(self, item.path, universal=progress, marker=item.marker)
+                commands = bot.open_game(self, item.path, universal=progress, marker=item.marker)
+                routing.guard_autocomplete(commands)
+                self.game_commands[game.key] = commands
                 # Settings.DB_PATH is already folded and resolved during preparation.
                 self.database_paths[game.key] = str(config.settings_for(game).DB_PATH)
                 self.started[game.key] = game

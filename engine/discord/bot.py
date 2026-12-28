@@ -21,7 +21,7 @@ from engine.storage import connection, migrate
 from engine.storage.generation import read_generation
 from engine.game import resolve
 from engine.text.i18n import render
-from engine.discord import announcer, command_sets, controls, help, language, recovery, replies, report, response_watch
+from engine.discord import announcer, command_sets, controls, help, language, recovery, replies, report, response_watch, tasks
 
 log = logger(__name__)
 
@@ -100,7 +100,9 @@ class DiscordBot(commands.Bot):
                 try:
                     response_watch.watch_response(it)
                     accepted = recovery.admit(it, gateway=gateway)
-                except Exception:
+                except Exception as exc:
+                    if tasks.critical(it, exc):
+                        raise
                     log.exception("Control admission failed for interaction %s", it.id)
                     recovery.refuse(it, "control_failed")
                     return
@@ -109,7 +111,9 @@ class DiscordBot(commands.Bot):
                     return
                 try:
                     recovery.dispatch_control(self, it, gateway=gateway)
-                except Exception:
+                except Exception as exc:
+                    if tasks.critical(it, exc):
+                        raise
                     # The store or recovery may already have scheduled a callback.
                     log.exception("Control dispatch failed for interaction %s", it.id)
                     return

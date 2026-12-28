@@ -9,7 +9,7 @@ import discord
 
 from engine.config import GAME
 from engine.launch import logger
-from engine.discord import delivery
+from engine.discord import delivery, game_free, tasks
 from engine.game import resolve
 from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
@@ -54,12 +54,23 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
             try:
                 with get_conn(db_path) as conn:
                     names = localized_names(conn)
-            except Exception:
+            except Exception as exc:
+                tasks.propagate(exc)
                 log.exception("Could not look up localized skill names")
     return f"⚠️ {localize(payload, lang, names)}"
 
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
+    # Library-owned views, forms and game-specific recovery also end up here.
+    if tasks.critical(interaction, err):
+        return await game_free.reply(interaction)
+    answer = _reply_error(interaction, err, db_path)
+    if launch._universal:
+        return await game_free.guard(interaction, answer)
+    await answer
+
+
+async def _reply_error(interaction, err, db_path):
     rec = delivery.record(interaction)
     if rec.reserved and rec.noted:
         log.warning("Private answer already attempted for interaction %s", interaction.id, exc_info=err)
@@ -76,7 +87,8 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
     if isinstance(err, CharacterError):
         try:
             lang = presser_language(db_path, interaction)
-        except Exception:
+        except Exception as exc:
+            tasks.propagate(exc)
             log.exception("Could not look up the presser's language")
             lang = language_from_locale(getattr(interaction, "locale", None))
             db_path = None  # Don't retry the failed database for skill names.
@@ -113,7 +125,8 @@ def presser_language(db_path: PathLike | None, interaction: discord.Interaction)
             with get_conn(db_path) as conn:
                 return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         return language(db_path, interaction)
-    except Exception:
+    except Exception as exc:
+        tasks.propagate(exc)
         log.exception("Could not look up the presser's language")
         return language_from_locale(getattr(interaction, "locale", None))
 
@@ -174,6 +187,7 @@ async def delivery_problem(it, number=None, *, partial=False, saved=True, path=N
         if await private(it, text, log_failure=False, allowed_mentions=discord.AllowedMentions.none()) is None:
             log.warning("Delivery notice refused for request %s", it.id)
     except Exception as error:
+        tasks.propagate(error)
         delivery.refused(it, error)
         log.exception("Delivery notice failed for request %s", getattr(it, "id", None))
         return rec.status
@@ -191,7 +205,8 @@ async def committed(it, send, *, number=None, path=None, stage="send"):
         status = await send
         if not delivery.seen(it) and not rec.noted:
             return await delivery_problem(it, number, path=path, stage=stage)
-    except Exception:
+    except Exception as exc:
+        tasks.propagate(exc)
         log.exception("Display failed for committed request %s", getattr(it, "id", None))
         return await delivery_problem(it, number, partial=rec.sent > start, path=path, stage=stage)
     if not rec.noted and rec.status is not delivery.Status.PARTIAL:

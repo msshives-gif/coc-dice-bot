@@ -21,7 +21,7 @@ import discord
 from engine import launch
 from engine.discord.registry import PerGame
 from engine.discord.tasks import pending as _TASKS, schedule as _schedule
-from engine.discord import game_free, menu_reset, open_build
+from engine.discord import game_free, menu_reset, open_build, tasks
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, help, history, picker, replies, roll_posts, rolls,
@@ -41,7 +41,8 @@ def refuse(it, code):
     # Even a language preference or an announcement sweep would touch the new database.
     if launch._universal and launch.peek() is None:
         return game_free.schedule(it)
-    _schedule(replies.private(it, render(code, replies.language(None, it))))
+    answer = replies.private(it, render(code, replies.language(None, it)))
+    _schedule(game_free.guard(it, answer) if launch._universal else answer)
 
 
 def admit(it, *, gateway):
@@ -319,7 +320,9 @@ def catch(bot, it):
     custom = (it.data or {}).get("custom_id", "")
     try:
         taken = claimed(bot, it, custom)
-    except Exception:
+    except Exception as exc:
+        if tasks.critical(it, exc):
+            raise
         log.exception("Failed to identify control for interaction %s", it.id)
         refuse(it, "control_failed")
         return True

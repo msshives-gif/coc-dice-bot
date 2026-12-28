@@ -25,6 +25,14 @@ def linked(tx, channel):
         "WHERE channel_id=? AND status='active'", (str(channel),)).fetchone()
 
 
+def active_links(tx, here, parent):
+    """Return both ranks in one indexed read, including names for a private conflict reply."""
+    return tx.execute(
+        "SELECT l.channel_id, l.campaign_id, r.name FROM campaign_links l "
+        "JOIN campaign_records r USING(campaign_id) WHERE l.channel_id IN (?, ?) AND r.status='active'",
+        (here, parent)).fetchall()
+
+
 def may_inherit(tx, guild):
     """An unknown parent can only matter where an active link could be on this server."""
     return tx.execute(

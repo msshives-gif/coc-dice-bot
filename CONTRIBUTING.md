@@ -81,6 +81,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Universal launcher and per-game startup | | `apps/universal/__init__.py`, `apps/universal/main.py`, `engine/discord/universal.py` |
 | Server enablement and legacy controls | `engine/storage/bot_store.py` | |
 | Routing controls and finding a game's command | | `engine/discord/routing.py` |
+| Choosing a channel's game for a shared command | | `engine/discord/resolver.py` |
 | Private answers before a game is selected | | `engine/discord/game_free.py` |
 | Keeping scheduled interaction tasks alive | | `engine/discord/tasks.py` |
 | Building each game's commands and selecting the commands for a server | | `engine/discord/command_sets.py` |
