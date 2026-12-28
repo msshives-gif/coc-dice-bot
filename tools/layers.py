@@ -30,7 +30,7 @@ from pathlib import Path
 
 from imports import Index, boundary
 from moved import destination, read_moves
-from packages import ENGINE_ORDER, FIRST, GAMES, INTENDED, MOMENTS, ORDER
+from packages import ENGINE_ORDER, FIRST, GAMES, INTENDED, MOMENTS, ORDER, UNIVERSAL_APP
 
 ALLOWED = Path(__file__).with_name("layers_allowed.txt")
 PLAY = {"play/" + m for m in MOMENTS}
@@ -45,6 +45,8 @@ def package_for(path, *, report_redundant=False):
                 return "rules." + key
     if path == "apps/__init__.py":
         return "apps"
+    if path.startswith(UNIVERSAL_APP + "/"):
+        return "discord.main"
     discord = path.startswith("apps/")
     if discord and not path.startswith(FIRST.app + "/"):
         raise ValueError(f"unknown app: {path}")

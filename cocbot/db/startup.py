@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 
 from engine.launch import RETIRED_MIGRATION
-from engine.storage.connection import connect_for_recovery, connect_read_only
+from engine.storage.connection import check_neighbour, connect_for_recovery, inspect_read_only
 
 log = logging.getLogger(__name__)
 OLD_DEFAULT = "coc_bot.sqlite3"
@@ -17,10 +17,10 @@ def _inspect(path, *, chosen=False):
     if not path.is_file():
         return None, None
     if not chosen and path.name.lower() != OLD_DEFAULT:
-        with path.open("rb") as source:
+        with check_neighbour(path).open("rb") as source:
             if source.read(16) != b"SQLite format 3\x00":
                 return None, None
-    opener = connect_for_recovery if chosen else connect_read_only
+    opener = connect_for_recovery if chosen else inspect_read_only
     with closing(opener(path)) as db:
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "schema_migrations" not in tables:

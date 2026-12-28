@@ -25,8 +25,8 @@ def _run(case):
 
 def test_launch_orders():
     # Independent processes can load Discord concurrently without sharing a game.
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        list(pool.map(_run, ("universal", "choose", "promote")))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(_run, ("universal", "choose", "promote", "startup")))
 
 
 def _texts(first, second):
@@ -135,9 +135,264 @@ async def _requests():
         await outside
     with launch.using(second):
         assert await asyncio.to_thread(launch.current) is second
+    log = launch.logger("engine.discord.bot")
+    with TestCase().assertLogs(level="INFO") as logs:
+        logging.getLogger().handlers[0].addFilter(launch.GameKey())
+        log.info("outside")
+        with launch.using(first):
+            log.info("inside")
+            await asyncio.get_running_loop().run_in_executor(None, log.info, "executor")
+    assert [(r.game, r.name) for r in logs.records] == [
+        ("-", "engine.discord.bot"), ("coc", "cocbot"), ("-", "engine.discord.bot")]
     with TemporaryDirectory() as folder:
-        _storage(first, second, Path(folder).resolve())
+        root = Path(folder).resolve()
+        first = replace(first, data_dir=str(root))
+        second = replace(second, data_dir=str(root / "second"))
+        _storage(first, second, root)
         _discord(first, second)
+        (root / "alias").unlink()
+        await _failed_games(first, second, root)
+
+
+def _broken_group(client, path):
+    raise TypeError("invented")
+
+
+def _collisions(first, second, root):
+    from engine import config
+    from engine.discord import universal
+    from tools.packages import GAMES
+
+    # Try the same collision with the owner disabled and with its settings broken.
+    reserved = root / "second-input"
+    inventory = dict(GAMES, im=GAMES["im"]._replace(settings=str(reserved)))
+    for enabled in ({"coc": lambda: first}, {"coc": lambda: first, "im": lambda: second}):
+        with patch.object(universal, "_attempted", False), patch.dict(config._settings, clear=True), \
+                patch.dict(config._files, clear=True), patch.dict(config._universal_values,
+                    COC_DB_PATH=str(reserved), IM_SHEETS_DIR=str(root / "outside")):
+            client = universal.UniversalBot()
+            with TestCase().assertRaisesRegex(SystemExit, "database.*im settings"):
+                client.prepare(enabled, bot_settings=root / "installation", inventory=inventory)
+            if "im" in enabled:
+                assert "ConfigurationError" in client.failed["im"]
+            with TestCase().assertRaises(RuntimeError):
+                client.open_games()
+
+
+async def _fatal(client, game, root):
+    from engine import game as declarations, launch
+    from engine.discord import bot, universal
+    from tools.packages import GAMES
+
+    raises = TestCase().assertRaises
+    for error in (MemoryError, RecursionError):
+        # resolve_target wraps the failing import with SystemExit from None.
+        with patch.object(universal, "_attempted", False), \
+                patch.object(declarations, "import_module", side_effect=error), raises(error):
+            client.prepare({game.key: lambda: game}, bot_settings=root / "input", inventory=GAMES)
+        with patch.object(bot, "before_open", side_effect=error), raises(error):
+            client._open(client._prepared[game.key])
+        with patch.object(bot, "ledger", side_effect=error), raises(error):
+            universal._applied("unused", bot.Startup(before=set()))
+        with launch.using(game), patch.object(bot, "after_ready", side_effect=error), raises(error):
+            await client._game_ready(game.key)
+
+
+async def _failed_games(first, second, root):
+    from engine import bootstrap, launch
+    from engine.discord import controls
+    from engine.discord.universal import UniversalBot
+    from engine.storage import migrate
+    from moshbot.game import GAME as third
+    from tools.packages import GAMES
+
+    _collisions(first, second, root)
+
+    third = replace(third, data_dir=str(root / "third"), db_default=str(root / "third/table.db"))
+    (root / "third").mkdir()
+    (root / "third/mosh-content.json").write_bytes(Path("tests/mosh_fixture.json").read_bytes())
+    with closing(sqlite3.connect(root / "old.backup")) as db, db:
+        db.execute("CREATE TABLE schema_migrations(version, name)")
+        db.execute("INSERT INTO schema_migrations VALUES(1, '001_core_schema.sql')")
+    bad = replace(second, key="bad", env_prefix="BAD_", db_default=str(root / "second/table.db"))
+    missing = replace(second, key="missing", help="__main__:absent")
+    partial = replace(second, key="partial", env_file="unused", env_prefix="PARTIAL_",
+                      db_default=str(root / "second/partial.db"))
+    cogs = replace(partial, key="cogs", env_file="groups", db_default=str(root / "second/groups.db"),
+                   load_content=None, commands=replace(partial.commands, groups=("__main__:_broken_group",)))
+    inventory = dict(GAMES, **{g.key: GAMES["im"]._replace(settings=g.env_file, content_paths=())
+                               for g in (partial, cogs)})
+
+    def fail_batch(conn, log):
+        if launch.current() is partial:
+            migrate.migrate(conn, through=1)
+            raise launch.NoGame("invented")
+        return migrate.migrate(conn, log=log)
+
+    client = UniversalBot()
+    enabled = {g.key: lambda g=g: g for g in (bad, missing, partial, cogs, first, second, third)}
+    with TestCase().assertLogs("engine.discord.universal", "ERROR") as errors:
+        passed = client.prepare(enabled, bot_settings=root / "installation", inventory=inventory)
+        assert passed == ("partial", "cogs", "coc", "im", "mosh"), client.failed
+        await _fatal(client, third, root)
+        with patch.object(bootstrap, "migrate", fail_batch):
+            client.open_games()
+    assert tuple(client.started) == ("mosh",), client.failed
+    assert len(errors.records) == 6
+    assert client.is_started("mosh") and not client.is_started("cogs")
+    with launch.using(cogs):
+        assert "command groups failed (TypeError)" in client.failed["cogs"] and not controls.active
+    assert any("Traceback" in line and "_broken_group" in line for line in errors.output)
+    assert "settings failed (ConfigurationError)" in client.failed["bad"]
+    assert "resolve_startup failed (SystemExit)" in client.failed["missing"] and "field help" in client.failed["missing"]
+    assert "before_open failed (SystemExit)" in client.failed["coc"]
+    assert "NoGame" in client.failed["partial"] and "001_im_sheet.sql" in client.failed["partial"]
+    assert "bootstrap" in client.failed["im"] and "Migrations applied: none" in client.failed["im"]
+    assert str(root / "second/alternate") in client.failed["im"]
+    for record in errors.records:
+        assert client.failed[record.game] in record.getMessage()
+        assert "invented" not in record.getMessage() and "\n" not in client.failed[record.game]
+    with launch.using(second):
+        for name in ("db_path", "dead_press"):
+            with TestCase().assertRaisesRegex(RuntimeError, "im"):
+                getattr(client, name)
+    await client.close()
+
+
+async def _pause(client):
+    from engine import launch
+    client.events.append(launch.current().key)
+    await client.resume.wait()
+
+
+async def _finish(client):
+    from engine import launch
+    client.events.append(launch.current().key + " done")
+
+
+async def _fail(client):
+    from engine import config
+    refusal = " ".join(config._universal_values.values())
+    if client.resume.is_set():
+        raise TypeError(refusal)
+    raise SystemExit(refusal)
+
+
+async def _ready(client):
+    client.events, client.resume = [], asyncio.Event()
+    with TestCase().assertLogs("engine.discord.universal", "INFO") as logs:
+        await client.on_ready()
+        await client.ready_tasks["im"]
+        await client.on_ready()
+        client.resume.set()
+        await asyncio.gather(*client.ready_tasks.values())
+        assert client.events == ["coc", "coc done"]
+        await client.on_ready()
+        await asyncio.gather(*client.ready_tasks.values())
+    assert client.events == ["coc", "coc done"] * 2
+    assert any("Skipping READY for coc" in line for line in logs.output)
+    assert any("failed for im" in line and "SystemExit" in line for line in logs.output)
+    assert any("Traceback" in line and "TypeError" in line and "_fail" in line for line in logs.output)
+    assert not any(value in line for line in logs.output for value in ("NDMy.test", "432", "918273645", "marker", "pulp"))
+
+
+async def _startup(root):
+    # A second fresh process is necessary: a failed game cannot be retried, and
+    # the registry tests have already installed a sheet change under the same key.
+    from apps.universal import main
+    assert not any(m.startswith(("engine.config", "engine.text", "engine.discord")) for m in sys.modules)
+    from engine import launch
+    launch.universal()
+    from engine import config
+    from engine.discord import controls, recovery, registry
+    from engine.discord.universal import UniversalBot
+    from engine.game import resolve
+    from engine.storage import connection
+    from tools.packages import GAMES, LAUNCHERS
+    from types import SimpleNamespace
+    import discord
+
+    path = root / "installation"
+    path.write_text("DISCORD_TOKEN=NDMy.test\nBOT_APPLICATION_ID=123\n", encoding="utf8")
+    with TestCase().assertRaisesRegex(SystemExit, "BOT_APPLICATION_ID") as mismatch:
+        config.read_universal(path)
+    message = str(mismatch.exception).replace(str(path), "")
+    assert all(value not in message for value in ("NDMy", "432", "123"))
+    path.write_text("DISCORD_TOKEN=NDMy.test\nBOT_APPLICATION_ID=432\nGAMES=coc,im\nNO_VALUE\n"
+                    "COC_ISSUES_URL=https://marker.invalid\nIM_DISCORD_GUILD_ID=918273645\n"
+                    f"COC_DEFAULT_RULESET=pulp\nCOC_DB_PATH={root / 'one.db'}\nIM_DB_PATH={root / 'two.db'}\n"
+                    f"IM_CONTENT_FILE={Path('tests/im_fixture.json').resolve()}\n", encoding="utf8")
+    values = config.read_universal(path)
+    assert "NO_VALUE" not in values
+    config.configure_universal(values)
+    actions = dict(coc=("__main__:_pause", "__main__:_finish"), im=("__main__:_fail", "__main__:_finish"))
+
+    def local(load):
+        game = load()
+        return replace(game, data_dir=str(root), commands=replace(game.commands, after_ready=actions[game.key]))
+
+    loads = main.descriptions(values, path, GAMES)
+    client = UniversalBot()
+    with closing(sqlite3.connect(root / "neighbour")) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("CREATE TABLE harmless(x)")
+    with patch.object(sqlite3, "connect", side_effect=AssertionError):
+        enabled = {k: lambda f=f: local(f) for k, f in loads.items()}
+        assert client.prepare(enabled, bot_settings=path, inventory=GAMES) == ("coc", "im"), client.failed
+    from contextvars import copy_context
+    from cocbot.db import startup
+    inspect = startup.inspect_read_only
+    handles = []
+
+    def inspect_neighbour(file):
+        with patch.object(Path, "is_symlink", return_value=True), TestCase().assertRaises(config.ConfigurationError):
+            inspect(file)
+        with TestCase().assertRaises(config.ConfigurationError):
+            inspect(Path("tests/im_fixture.json"))
+        db = inspect(file)
+        handles.append((db, copy_context()))
+        with TestCase().assertRaises(sqlite3.DatabaseError):
+            db.execute("INSERT INTO harmless VALUES (1)")
+        with TestCase().assertRaises(RuntimeError), connection.using_connection(None, db):
+            pass
+        return db
+
+    with patch.object(startup, "inspect_read_only", inspect_neighbour):
+        client.open_games()
+    assert handles
+    assert not list(root.glob("neighbour-*"))
+    for db, context in handles:
+        with TestCase().assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+        with TestCase().assertRaises(RuntimeError):
+            context.run(inspect, root / "neighbour")
+    assert tuple(client.started) == ("coc", "im"), client.failed
+    assert not any(m.startswith(("moshbot", "apps.mosh_bot")) for m in sys.modules)
+    assert LAUNCHERS.intersection(sys.modules) == {main.__name__}
+    assert not client.tree.get_commands() and not client.cogs and not hasattr(client, "sheet_changes")
+    for name in ("db_path", "dead_press"):
+        with TestCase().assertRaises(launch.NoGame):
+            getattr(client, name)
+    for key, game in client.started.items():
+        with launch.using(game):
+            assert client.db_path == str(config.settings_for(game).DB_PATH)
+            assert client.dead_press is resolve(game.commands.dead_press)
+            assert ("session" in registry.sheet_changes(client)) == (key == "im")
+            with closing(connection.connect_read_only(Path(client.db_path))) as db:
+                lineage, = db.execute("SELECT lineage FROM control_generation").fetchone()
+            assert controls.active.lineage == lineage
+            press = SimpleNamespace(type=discord.InteractionType.component,
+                                    data={"custom_id": controls.stamped("x"), "component_type": 2})
+            assert recovery.admit(press, gateway=True)
+    with launch.using(client.started["coc"]):
+        from cocbot.rulesets import default_ruleset
+        assert default_ruleset() == "pulp"
+        with TestCase().assertRaises(RuntimeError):
+            connection.inspect_read_only(root / "neighbour")
+    with TestCase().assertRaisesRegex(RuntimeError, "does not connect"):
+        await client.login("offline")
+    await _ready(client)
+    await client.close()
 
 
 def _storage_refusals(first, second, first_db, second_db):
@@ -452,8 +707,12 @@ def _separate(case):
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd()))
-    sys.modules["dotenv"] = None
+    if sys.argv[1] != "startup":
+        sys.modules["dotenv"] = None
     if sys.argv[1] == "universal":
         asyncio.run(_requests())
+    elif sys.argv[1] == "startup":
+        with TemporaryDirectory() as folder:
+            asyncio.run(_startup(Path(folder).resolve()))
     else:
         _separate(sys.argv[1])

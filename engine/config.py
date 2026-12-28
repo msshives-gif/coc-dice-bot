@@ -95,8 +95,9 @@ def checked_input_path(path: Path, field: str) -> Path:
         if (not _reserved_file(target) and not resolved.is_relative_to((repo_root() / RESERVED.data_dir).resolve())
                 and (not resolved.is_file() or resolved.stat().st_nlink == 1)):
             return resolved
-    except (OSError, RuntimeError, ValueError):
-        pass
+    except (OSError, RuntimeError, ValueError) as exc:
+        if launch._universal:
+            launch.raise_if_fatal(exc)
     message = f"Choose a separate file for {field} outside the first installation’s private files."
     if launch._universal:
         raise ConfigurationError(f"{GAME.title}: {message}")
@@ -154,12 +155,47 @@ if not launch._universal:
     _files[current().key] = _load_dotenv()
 
 
+def read_universal(path: Path) -> dict[str, str]:
+    """Read the installation file without search, interpolation or inherited credentials."""
+    try:
+        target = os_path(path)
+        if (target.is_symlink() or _reserved_file(target)
+                or target.resolve().is_relative_to((repo_root() / RESERVED.data_dir).resolve())
+                or not target.is_file() or target.stat().st_nlink != 1):
+            raise SystemExit(f"Use a separate regular settings file for DISCORD_TOKEN: {path}")
+        if dotenv_values is None:
+            raise SystemExit(f"Install python-dotenv to read DISCORD_TOKEN in {path}.")
+        with target.open(encoding="utf-8") as stream:
+            values = dotenv_values(stream=stream, interpolate=False)
+    except (OSError, RuntimeError, ValueError) as exc:
+        launch.raise_if_fatal(exc)
+        raise SystemExit(f"Cannot read DISCORD_TOKEN in {path}.") from None
+    token = values.get("DISCORD_TOKEN") or ""
+    if "DISCORD_TOKEN" in os.environ or not token.strip() or "${" in token:
+        raise SystemExit(f"Set DISCORD_TOKEN directly in {path} and remove it from the environment.")
+    expected = values.get("BOT_APPLICATION_ID") or ""
+    if not valid_id(expected):
+        raise SystemExit(f"Set a numeric BOT_APPLICATION_ID in {path}.")
+    actual = token_bot_id(token)
+    if actual and actual != expected:
+        raise SystemExit(f"DISCORD_TOKEN does not match BOT_APPLICATION_ID in {path}.")
+    return {key: value for key, value in values.items() if value is not None}
+
+
 def configure_universal(values: Mapping[str, str | None]) -> None:
     """Supply the single launcher's parsed file once, before building any game settings."""
     global _universal_values
     if not launch._universal or _universal_values is not None:
         raise RuntimeError("Supply universal settings before loading games.")
     _universal_values = {key: value for key, value in values.items() if value is not None}
+
+
+def startup_message(message: str) -> str:
+    """Only filenames are diagnostic values. Never echo credentials or other settings."""
+    for key, value in (_universal_values or {}).items():
+        if value.strip() and key != "GAMES" and not key.endswith(("_FILE", "_PATH", "_DIR")):
+            message = message.replace(value.strip(), "[redacted]")
+    return " ".join(message.split())
 
 
 def _file() -> dict[str, str]:
@@ -348,6 +384,7 @@ if not launch._universal:
 
 def check_distinct(games: Iterable[Game], *, content_files: Iterable[Path] | None = None,
                    bot_store: Path | None = None, bot_settings: Path | None = None,
+                   game_settings: Mapping[str, Path] | None = None,
                    live_paths: Iterable[Path] = (), test_paths: Iterable[Path] = ()) -> None:
     """Check before opening any store. With just descriptions we can check explicit
     CONTENT_FILE overrides. Supply the full resolved content list for games with
@@ -356,26 +393,36 @@ def check_distinct(games: Iterable[Game], *, content_files: Iterable[Path] | Non
     """
     root = repo_root()
     databases = [("bot store", bot_store or root / "bot-data/bot.sqlite3")]
-    paths = [("bot settings", bot_settings or root / "bot.settings")]
+    reserved = [("bot settings", bot_settings or root / "bot.settings")]
+    reserved.extend((f"{key} settings", path) for key, path in (game_settings or {}).items())
+    paths, settings_checks = [], []
     for role, files in (("content", content_files or ()), ("live", live_paths), ("test", test_paths)):
         paths.extend((f"{role} file {i}", path) for i, path in enumerate(files, 1))
     for game in games:
         with launch.using(game):
             selected = settings_for(game)
             databases.append((f"{game.title} database", selected.DB_PATH))
-            paths.append((f"{game.title} settings", root / game.env_file))
-            if content_files is None and (override := setting(game.env_prefix + "CONTENT_FILE").strip()):
-                paths.append((f"{game.title} content", selected.DATA_DIR / override))
+            declared = root / game.env_file
+            if declared != (game_settings or {}).get(game.key):
+                reserved.append((f"{game.title} settings", declared))
+            settings_checks.extend(((f"{game.title} data folder", selected.DATA_DIR),
+                                    (f"{game.title} sheets folder", selected.SHEETS_DIR)))
+            if override := setting(game.env_prefix + "CONTENT_FILE").strip():
+                # Check even an unused override. The resolved list may already include it.
+                checks = paths if content_files is None else settings_checks
+                checks.append((f"{game.title} content", selected.DATA_DIR / override))
     # This startup-only check stops the installation before any database opens.
     # Reserve SQLite's companion names even if neither file exists yet.
-    paths.extend(databases)
+    paths = reserved + paths + databases
     try:
         for role, database in databases:
             base = os_path(database).resolve()
             paths.extend((f"{role} sidecar", Path(str(base) + suffix)) for suffix in _SIDECARS)
-        for index, (role, path) in enumerate(paths):
-            for other_role, other in paths[:index]:
+        # Folders may be shared. They still must never name a settings file.
+        for index, (role, path) in enumerate(paths + settings_checks):
+            for other_role, other in (paths[:index] if index < len(paths) else reserved):
                 if same_file(path, other):
                     raise SystemExit(f"File collision between {role} ({path}) and {other_role} ({other}).")
-    except (OSError, RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError) as exc:
+        launch.raise_if_fatal(exc)
         raise SystemExit(f"Cannot verify installation paths for {role}.") from None

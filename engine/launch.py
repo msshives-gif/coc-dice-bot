@@ -76,6 +76,26 @@ def peek() -> Game | None:
     return game if game is not None else _game
 
 
+class GameKey(logging.Filter):
+    """Tag records on the emitting thread, including diagnostics outside a game."""
+
+    def filter(self, record):
+        if not hasattr(record, "game"):
+            game = peek()
+            record.game = game.key if game is not None else "-"
+        return True
+
+
+def raise_if_fatal(error: BaseException) -> None:
+    """A startup refusal can wrap an import or parser failure, even with 'from None'."""
+    seen = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, (MemoryError, RecursionError)):
+            raise error
+        seen.add(id(error))
+        error = error.__cause__ or error.__context__
+
+
 class _RequestLogger(logging.LoggerAdapter):
     def _target(self) -> logging.Logger:
         # Even a bound method can travel to an executor with no request.
@@ -85,8 +105,8 @@ class _RequestLogger(logging.LoggerAdapter):
                 name = game.logger_name(self.logger.name)
                 if isinstance(name, str) and name and name != self.logger.name:
                     return logging.getLogger(name)
-            except (Exception, SystemExit):
-                pass  # A broken startup declaration still needs a working diagnostic.
+            except (Exception, SystemExit) as exc:
+                raise_if_fatal(exc)  # A broken startup declaration still needs a diagnostic.
         return self.logger
 
     def isEnabledFor(self, level):
@@ -103,8 +123,8 @@ class _RequestLogger(logging.LoggerAdapter):
             target = self._target()
             if target.isEnabledFor(level):
                 target.log(level, msg, *args, stacklevel=stacklevel + 1, **kwargs)
-        except (Exception, SystemExit):
-            pass  # A failed sink must not break the request.
+        except (Exception, SystemExit) as exc:
+            raise_if_fatal(exc)  # A failed sink must not break the request.
 
 
 def logger(module: str) -> logging.Logger | logging.LoggerAdapter:

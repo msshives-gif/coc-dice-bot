@@ -6,7 +6,7 @@ import re
 import tempfile
 import tokenize
 
-from tools.packages import APPS, FIRST, LARGE, RULES
+from tools.packages import APPS, FIRST, LARGE, RULES, UNIVERSAL_APP
 from tools.selfcheck import answer, run, tree
 
 
@@ -43,7 +43,7 @@ def test_package_order():
 def test_discord_file_size():
     root = Path(__file__).resolve().parents[1]
     sizes = {path.relative_to(root).as_posix(): len(path.read_text(encoding="utf8").splitlines())
-             for folder in (*APPS, "engine") for path in (root / folder).rglob("*.py")}
+             for folder in (*APPS, UNIVERSAL_APP, "engine") for path in (root / folder).rglob("*.py")}
     table = (root / "CONTRIBUTING.md").read_text(encoding="utf8").split("## Where each moment of play lives")[1].split("\n## ")[0]
     listed = set(re.findall(r"(?:apps|engine)/[\w/]+\.py", table))
     assert not (missing := sizes.keys() - listed), sorted(missing)

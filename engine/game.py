@@ -137,6 +137,14 @@ def check_migration(name: str, engine: bool):
         raise RuntimeError(f"Invalid migration {name}. Expected version {allowed}.")
 
 
+class TargetError(SystemExit):
+    """A startup refusal tied to a field in the game description."""
+
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.field = field
+
+
 def resolve(name: str):
     """Load one module:thing at its point of use."""
     module, attr = name.split(":")
@@ -380,12 +388,12 @@ class Game:
             target = resolve(name)
         except Exception as exc:
             cause = " ".join(str(exc).split())
-            raise SystemExit(f"{source} could not be resolved ({type(exc).__name__}: {cause}).") from None
+            raise TargetError(path, f"{source} could not be resolved ({type(exc).__name__}: {cause}).") from None
         if path in ("texts.entries", "texts.defaults", "loggers"):
             if not isinstance(target, Mapping):
-                raise SystemExit(f"{source} must name a mapping.")
+                raise TargetError(path, f"{source} must name a mapping.")
         elif not callable(target):
-            raise SystemExit(f"{source} must name a callable.")
+            raise TargetError(path, f"{source} must name a callable.")
         return target
 
     def logger_name(self, module: str) -> str:
@@ -433,7 +441,7 @@ class Game:
                 for name in sorted(listdir(paths.join(root, folder))):
                     check_migration(name, engine)
             except (OSError, RuntimeError) as exc:
-                raise SystemExit(f"{self.title} field schema.folders: {exc}") from None
+                raise TargetError("schema.folders", f"{self.title} field schema.folders: {exc}") from None
 
     def resolve_startup(self) -> None:
         """Fail before login if any part of the selected installation is missing."""

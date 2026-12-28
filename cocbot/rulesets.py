@@ -37,7 +37,8 @@ def normalize(value: Optional[object]) -> str:
 
 def default_ruleset() -> str:
     """Ruleset for new investigators and campaigns (``COC_DEFAULT_RULESET``, read at call time)."""
-    raw = os.getenv(ENV_DEFAULT, "").strip()
+    from engine.config import setting  # Importing rules must not load settings.
+    raw = setting(ENV_DEFAULT, "").strip()
     return normalize(raw) if raw else COC7E
 
 

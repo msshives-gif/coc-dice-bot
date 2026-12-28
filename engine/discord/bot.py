@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
-from contextlib import suppress
+from contextlib import closing, nullcontext, suppress
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 import discord
@@ -12,9 +14,10 @@ from discord.state import ConnectionState
 
 # Settings load the chosen texts before any Discord feature builds labels.
 from engine.config import GAME, kit_bot_id, setting, settings
-from engine.launch import logger
+from engine.launch import current, logger
 from engine.bootstrap import bootstrap
 from engine.storage.connection import get_conn
+from engine.storage import connection, migrate
 from engine.storage.generation import read_generation
 from engine.game import resolve
 from engine.text.i18n import render
@@ -41,25 +44,20 @@ class _State(ConnectionState):
             log.exception("Failed to process a gateway control")
 
 
-class GameBot(commands.Bot):
+class DiscordBot(commands.Bot):
     def _get_state(self, **options):
         return _State(dispatch=self.dispatch, handlers=self._handlers, hooks=self._hooks, http=self.http, **options)
 
-    def __init__(self, db_path: Optional[str] = None) -> None:
-        GAME.resolve_startup()
-        recovery.prepare_decisions()
-        if GAME.help:  # a guide that could not answer as declared stops here, before login and any migration
-            help.check(resolve(GAME.help)())
-        self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
-        self.sheet_changes = set()
+    def __init__(self, *, separate=False, db_path=None) -> None:
         intents = discord.Intents.default()
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
         super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
                          http_trace=response_watch.http_trace(),
-                         activity=discord.Game(render("kit_activity")) if kit_bot_id() is not None else None,
+                         activity=discord.Game(render("kit_activity")) if separate and kit_bot_id() is not None else None,
                          allowed_mentions=discord.AllowedMentions.none())
-        self.db_path = str(db_path or settings.DB_PATH)
+        if separate:
+            self.db_path = str(db_path or settings.DB_PATH)
         self.started_at = discord.utils.utcnow()     # posts made before this are a restart's
         self._dns = None
         self._owns_connector = False
@@ -117,6 +115,117 @@ class GameBot(commands.Bot):
                 response_watch.watch_response(it)
         super().dispatch(event_name, *args, **kwargs)
 
+    def keep_gateway(self) -> None:
+        if self._dns is not None:
+            with suppress(Exception):
+                gateway = self.ws.gateway
+                self._dns.keep_gateway(gateway.raw_host, gateway.port, self.http.connector.family)
+
+
+@dataclass
+class Startup:
+    """The universal wall reports the last step and any committed migrations."""
+    step: str = "description"
+    before: set[int] | None = None
+    applied: list[str] | None = None
+
+
+def prepare_game(*, universal: Startup | None = None):
+    progress = universal or Startup()
+    progress.step = "resolve_startup"
+    GAME.resolve_startup()
+    if universal:
+        # Separate launches already validate these at import and in main.
+        from engine import config
+        from engine.text import i18n, preferences
+
+        progress.step = "texts"
+        i18n._load_texts(current())
+        progress.step = "preferences"
+        preferences._available()
+        progress.step = "settings"
+        config.settings_for(current())
+        progress.step = "default variant"
+        check_default_variant()
+    progress.step = "prepare_decisions"
+    recovery.prepare_decisions()
+    progress.step = "help"
+    if GAME.help:
+        help.check(resolve(GAME.help)())
+    progress.step = "dead_press"
+    return resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
+
+
+def before_open(path):
+    if GAME.schema.before_open:
+        resolve(GAME.schema.before_open)(path, settings.DATA_DIR)
+
+
+def ledger(filename: str) -> set[int]:
+    path = Path(filename)
+    if not path.exists():
+        return set()
+    with closing(connection.connect_read_only(path)) as conn:
+        return migrate.applied_versions(conn)
+
+
+def open_game(client, path, *, universal: Startup | None = None):
+    """Separate launches add each group before building the next. Shared clients keep detached groups."""
+    progress = universal or Startup()
+    progress.step = "before_open"
+    with connection._startup_inspection() if universal else nullcontext():
+        before_open(path)
+    if universal:
+        progress.step = "migration ledger"
+        progress.before = ledger(path)
+    progress.step = "bootstrap and control generation"
+    with get_conn(path) as conn:
+        # Content loaders can include file names in their progress messages.
+        progress.applied = bootstrap(conn, log=None if universal else log.info)
+        generation = read_generation(conn)
+        if not universal:
+            controls.install(generation)
+    progress.step = "startup logging"
+    log_start(path, progress.applied, separate=not universal)
+    progress.step = "command groups"
+    groups = (build_group(group, client, path) for group in GAME.commands.groups)
+    if not universal:
+        return groups
+    # Only a complete set of detached groups can admit controls.
+    built = tuple(groups)
+    progress.step = "control generation"
+    controls.install(generation)
+    return built
+
+
+def log_start(path, applied, *, separate=True):
+    if separate:
+        log.info("Database ready at %s (%d migration(s) applied)", path, len(applied))
+    else:
+        log.info("Database ready (%d migration(s) applied)", len(applied))
+    if GAME.reports:
+        link, message = report.issue_link(settings.ISSUES_URL)
+        log.info(message if separate or not link else "Issue reporting enabled")
+
+
+def build_group(group, bot, path):
+    return resolve(group)(bot, path)
+
+
+async def after_ready(bot):
+    for action in GAME.commands.after_ready:
+        await resolve(action)(bot)
+
+
+class GameBot(DiscordBot):
+    # The restart guide links directly to this entry point by class and method.
+    dispatch = DiscordBot.dispatch
+
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        self.dead_press = prepare_game()
+        self.sheet_changes = set()
+        super().__init__(separate=True, db_path=db_path)
+
     async def setup_hook(self) -> None:
         # login() has set self.user. The gateway is still closed, and sync would affect the logged-in app.
         expected = kit_bot_id() if GAME.first_install else settings.APPLICATION_ID
@@ -136,16 +245,8 @@ class GameBot(commands.Bot):
                 log.info(render("kit_start", path=self.db_path))
 
         # Schema is always brought up to date before any command can run.
-        if GAME.schema.before_open:
-            resolve(GAME.schema.before_open)(self.db_path, settings.DATA_DIR)
-        with get_conn(self.db_path) as conn:
-            applied = bootstrap(conn, log=log.info)
-            controls.install(read_generation(conn))
-        log.info("Database ready at %s (%d migration(s) applied)", self.db_path, len(applied))
-        if GAME.reports:
-            log.info(report.issue_link(settings.ISSUES_URL)[1])
-        for group in GAME.commands.groups:
-            await self.add_cog(resolve(group)(self, self.db_path))
+        for cog in open_game(self, self.db_path):
+            await self.add_cog(cog)
         register_commands(self)
 
         # Commands are registered globally, so they show in every server the bot is invited to. A server named in
@@ -172,12 +273,8 @@ class GameBot(commands.Bot):
         response_watch.watch_loop(self.is_closed)
 
     async def on_ready(self) -> None:
-        if self._dns is not None:
-            with suppress(Exception):
-                gateway = self.ws.gateway
-                self._dns.keep_gateway(gateway.raw_host, gateway.port, self.http.connector.family)
-        for action in GAME.commands.after_ready:
-            await resolve(action)(self)
+        self.keep_gateway()
+        await after_ready(self)
         log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")
 
 

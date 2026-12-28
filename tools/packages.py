@@ -19,11 +19,19 @@ class Packages(NamedTuple):
     data: str
     settings: str
     adapter: str      # module in tools/proof
+    content_paths: tuple[str, ...]  # path readers only, resolved inside the enabled game's wall
 
     def choose(self):
         """Scripts must select the game before importing storage or settings."""
         from engine.launch import choose
         choose(import_module(self.description).GAME)
+
+    def content_files(self, settings):
+        # Resolve only inside an enabled game's context. The original installation
+        # has two zero-argument readers, the others take the settings snapshot.
+        from engine.game import resolve
+        args = () if self.description == FIRST.description else (settings,)
+        return [path for name in self.content_paths if (path := resolve(name)(*args)) is not None]
 
     @property
     def app(self):
@@ -33,18 +41,21 @@ class Packages(NamedTuple):
 # Keep this inventory importable without choosing a game or reading settings.
 GAMES = {
     "coc": Packages("cocbot", "apps.discord_bot", "apps.discord_bot.main", "cocbot.coc",
-                    "data", ".env", "game_coc"),
+                    "data", ".env", "game_coc",
+                    ("cocbot.occupations.catalogue:configured_catalogue_path",
+                     "cocbot.occupations.catalogue:configured_pulp_catalogue_path")),
     "im": Packages("imbot", "apps.im_bot", "apps.im_bot.main", "imbot.game",
-                   "im-data", "im.settings", "game_im"),
+                   "im-data", "im.settings", "game_im", ("imbot.content:content_path",)),
     "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
-                     "mosh-data", "mosh.settings", "game_mosh"),
+                     "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",)),
 }
 DEFAULT = "coc"
 FIRST = GAMES[DEFAULT]
 RULES = tuple(game.rules for game in GAMES.values())
 APPS = tuple(game.app for game in GAMES.values())
 GAME_FOLDERS = tuple(folder for game in GAMES.values() for folder in (game.rules, game.app))
-LAUNCHERS = {game.launcher for game in GAMES.values()}
+UNIVERSAL_APP = "apps/universal"
+LAUNCHERS = {game.launcher for game in GAMES.values()} | {"apps.universal.main"}
 
 
 def game_for(module):
