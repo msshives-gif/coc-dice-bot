@@ -56,6 +56,10 @@ def pending(tx, campaign, character=None):
 
 
 def delete_refusal(tx, character):
+    if tx.execute("SELECT 1 FROM mosh_contractors k JOIN campaign_records r USING(campaign_id) "
+                  "WHERE character_id=? AND r.status='active' AND k.status='serving' AND wounds<max_wounds",
+                  (character,)).fetchone():
+        return Msg("contract_keep")
     if tx.execute("SELECT 1 FROM mosh_horrors JOIN campaign_records USING(campaign_id) "
                   "WHERE character_id=? AND status='active'", (character,)).fetchone():
         return Msg("horror_keep")
@@ -81,7 +85,12 @@ def deny(key, **params):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
-    if action.kind == "horror" or (action.kind == "start_test" and "attack_id" in action.data.get("options", {})):
+    attack = action.kind == "start_test" and "attack_id" in action.data.get("options", {})
+    if action.kind == "contractor" or attack and tx.execute(
+            "SELECT 1 FROM mosh_contractors WHERE character_id=?", (action.character,)).fetchone():
+        from moshbot import contractors  # cards use campaign checks
+        return contractors.scope(tx, request)
+    if action.kind == "horror" or attack:
         from moshbot import horrors  # cards use campaign checks
         return horrors.scope(tx, request)
     if action.kind == "vitals":

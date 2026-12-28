@@ -45,7 +45,7 @@ def _problems(cmd, path, out, tree=None):
 GUIDES = {"coc": ("README.md", "docs/GUIDE.md", "docs/PLAYER_GUIDE.md", "docs/KEEPER_GUIDE.md"),
           "im": ("docs/im-setup.md",), "mosh": ("docs/mothership-setup.md",)}
 ROUTE = re.compile(r"(?<![a-zA-Z0-9_./}])/(?P<name>[a-zA-Z][a-zA-Z0-9_-]*)")
-OPTION = re.compile(r"(?<![\w{<])([a-z][a-z0-9_-]*)[:：]")
+OPTION = re.compile(r"(?<![\w{<:：])([a-zA-Z][a-zA-Z0-9_-]*)[:：]")
 
 
 def instructions(game):
@@ -68,6 +68,8 @@ def instructions(game):
 # One inline route at a time. Separate markup spans, bold subcommands, line breaks, periods and slashes
 # can split an instruction. Prose colons, options touching CJK text, omitted subcommands that look like
 # options, other templates, runtime-built strings and installation notes are outside this check.
+# Standalone routes catch unknown words before lowercase prose and option names are case-sensitive.
+# A stray word after a group's leaf still passes.
 def check_routes(tree, out):
     from engine.config import GAME
     roots = {cmd.name: cmd for cmd in tree.get_commands()}
@@ -93,21 +95,35 @@ def check_routes(tree, out):
                     out.append((where, route))
                     continue
                 options = {p.display_name for p in getattr(cmd, "parameters", ())}
-                # A lone word on a leaf looks like a subcommand. Allow shorthand for a real option.
-                word = re.match(r"\s+([a-z][a-z0-9_-]*)(?=\s*$|\s+[a-z][\w-]*[:：])", tail)
-                prose = {"and", "or", "here", "first"}
-                examples = {("/check", "embed"), ("/check", "dodge"), ("/roll", "d20")}
+                # A first word even before lowercase prose can look like a subcommand. Allow shorthand for a real option.
+                word = re.match(r"\s+([a-z][a-z0-9_-]*)(?=\s*$|\s+[a-z][\w-]*\b|\s+[A-Z][\w-]*[:：])", tail)
+                prose = {"and", "or", "here", "first", "again", "for", "to", "with", "in", "once",
+                         "privately", "before", "there", "after", "without"}
+                verbs = {("/rolls", "reopens"), ("/treat", "name"), ("/rest", "enter"), ("/sheet", "go"),
+                         ("/sheet", "hold"), ("/reload", "refills"), ("/test", "uses"), ("/fumble", "rolls")}
+                examples = {("/check", "spot"), ("/check", "embed"), ("/check", "dodge"), ("/roll", "d20")}
                 if (cmd is root and word and word[1] not in options | prose
-                        and not (source == "README.md" and (route, word[1]) in examples)):
+                        and (route, word[1]) not in verbs and not (source == "README.md" and (route, word[1]) in examples)):
                     out.append((where, f"{route} {word[1]}"))
+                supplied = set()
                 for option in OPTION.finditer(tail):
                     # A colon in running prose ("take it off: the ...") ends a clause.
                     prefix = tail[:option.start()]
                     if (tail[option.end():].startswith(" ") and ":" not in prefix
                             and re.search(r"\b[a-z]+ [a-z]+ $", prefix)):
                         continue
+                    if option[1] == "Warden" and tail[option.start()-1:option.start()] == "(":
+                        continue  # role label introducing a second route
+                    supplied.add(option[1])
                     if option[1] not in options:
                         out.append((where, f"{route} {option[1]}:"))
+                # A bare command is also a topic reference. Inline option examples must be executable.
+                # CoC and IM still print partial option examples. Keep their unknown-option guard
+                # until those examples can be completed in the respective games.
+                if supplied and GAME.key == "mosh":
+                    for parameter in getattr(cmd, "parameters", ()):
+                        if parameter.required and parameter.display_name not in supplied:
+                            out.append((where, f"{route} missing {parameter.display_name}:"))
     print(f"{GAME.key}: {count} routes")
 
 

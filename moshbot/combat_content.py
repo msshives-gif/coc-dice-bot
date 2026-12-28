@@ -5,7 +5,7 @@ from engine.storage.content import boolean, entries, fields, integer, reference,
 
 DICE = re.compile(r"([1-9]|10)d([2-9]|[1-9][0-9]|100)(?:\+([0-9]{1,3}))?")
 WEAPON = "name range damage shots wound"
-OPTIONS = "special manual aa minus far far_damage"
+OPTIONS = "special manual aa minus plus far far_damage"
 KEYS = {
     "root.combat": "stat strength ranges weapons armour cover wounds",
     "root.combat.weapons[]": WEAPON + " " + OPTIONS,
@@ -29,7 +29,7 @@ def weapon(row, path, data):
     label(row["name"], path + ".name")
     if "special" in row:
         label(row["special"], path + ".special", 160)
-    for key in ("range", "minus", "far"):
+    for key in ("range", "minus", "plus", "far"):
         if key in row:
             reference(row[key], data["ranges"], path + "." + key, "unknown range")
     require(("far" in row) == ("far_damage" in row), path, "supply both far and far_damage")

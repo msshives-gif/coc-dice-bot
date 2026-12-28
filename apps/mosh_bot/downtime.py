@@ -14,7 +14,7 @@ from engine.table.contracts import Change
 from apps.mosh_bot import death
 from apps.mosh_bot.commands import sheets as choices, skills as learned
 from engine.text.i18n import render
-from moshbot import campaigns, crew, downtime, sheet as records
+from moshbot import campaigns, contractors, crew, downtime, sheet as records
 from moshbot.content import content
 
 
@@ -108,7 +108,10 @@ async def press(it, custom):
         row = tx.execute("SELECT character_id,owner FROM mosh_projects JOIN characters USING(character_id) "
                          "WHERE event_id=?", (event,)).fetchone()
         if not row:
-            return await replies.private(it, render("dock_stale"))
+            source = tx.execute("SELECT character_id FROM events JOIN characters USING(character_id) "
+                                "WHERE event_id=? AND owner=?", (event, str(it.user.id))).fetchone()
+            key = downtime.settled(tx, source[0], event) if source else "dock_stale"
+            return await replies.private(it, render(key))
         if row[1] != str(it.user.id) and move in ("above", "current"):
             link = linked_channel(tx, it.channel_id)
             if not link or not audience.is_gm(tx, link[0], it.user.id):
@@ -128,6 +131,9 @@ async def submit(it, sheet, move, **data):
     n = await sheet_command.owned_sheet(it, sheet, missing="roll_sheet", denied="dock_owner")
     if not n:
         return
+    with get_conn(it.client.db_path) as tx:
+        if contractors.card(tx, n):
+            return await replies.private(it, render("contract_character"))
     if move == "grants":
         with get_conn(it.client.db_path) as tx:
             row = tx.execute("SELECT event_id FROM mosh_projects WHERE character_id=? AND stage='choose'",
@@ -221,6 +227,8 @@ class Downtime(GroupCog, group_name="downtime", group_description="Shore leave, 
         view = announcer.View(timeout=900)
         lines = []
         with get_conn(interaction.client.db_path) as tx:
+            if contractors.card(tx, n):
+                return await replies.private(interaction, render("contract_character"))
             code = downtime.skill_code(skill) if skill is not None else None
             if skill is not None and (not code or code not in records.learned(tx, n).values()):
                 return await replies.private(interaction, render("roll_skill"))

@@ -9,7 +9,7 @@ from engine.table.contracts import Change
 from engine.table.records import Subject
 from engine.text.i18n import render
 from apps.mosh_bot import combat
-from moshbot import horrors
+from moshbot import cards as profiles, horrors
 
 
 Number = combat.Number
@@ -35,7 +35,7 @@ async def attacks(it, current: str):
     with get_conn(it.client.db_path) as tx:
         if not n or not horrors.manager(tx, it.channel_id, it.user.id, n):
             return []
-        return combat.choices(((horrors.weapon_line(w), w["attack_id"]) for w in horrors.weapons(tx, n)), current)
+        return combat.choices(((profiles.weapon_line(w), w["attack_id"]) for w in profiles.weapons(tx, n)), current)
 
 
 def campaign(it, n=None):

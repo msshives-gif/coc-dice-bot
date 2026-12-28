@@ -16,7 +16,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience, results
 from engine.table.contracts import Change
 from engine.text.i18n import Msg, render
-from apps.mosh_bot import care, death, downtime
+from apps.mosh_bot import care, contractors, death, downtime
 from moshbot import care as procedures, campaigns, crew, gear, sheet
 from moshbot.content import content
 
@@ -109,7 +109,7 @@ async def refresh_post(it, channel, message, *, roll=None):
                 if not (data := posts.draw(roll, public=True, page=page)):
                     raise LookupError("Roll no longer visible")
                 await target.edit(**data)
-    except (discord.HTTPException, OSError, LookupError, AttributeError):
+    except (discord.HTTPException, OSError, LookupError):
         logging.getLogger(__name__).warning("Could not refresh completed controls on %s in %s", message, channel)
 
 
@@ -134,6 +134,8 @@ def called(it, outcome):
     with get_conn(path) as tx:
         for event in outcome.events:
             retire(tx, it, event)
+            if view := contractors.on_event(tx, event):
+                return view
             if view := downtime.on_event(tx, event):
                 return view
             if view := care.on_event(tx, event):
@@ -208,6 +210,8 @@ def button(label, code, *, disabled=False):
 
 
 def controls(tx, test, viewer=None):
+    if button_override := contractors.override(tx, test):
+        yield button_override
     yield from downtime.on_roll(tx, test)
     if offer := tx.execute("SELECT * FROM mosh_care WHERE test_id=?", (test.id,)).fetchone():
         yield from care.controls(tx, offer, viewer)
@@ -219,12 +223,16 @@ def controls(tx, test, viewer=None):
 
 
 def private_controls(tx, state, viewer, place, buttons):
+    if place == "private" and state.test and state.test.visibility == "concealed":
+        return contractors.secret_controls(tx, state.test, viewer, buttons)
     if place == "private" and state.test and state.test.visibility == "public":
         buttons.extend(controls(tx, state.test, viewer))
 
 
 def dead_press(bot, it):
     custom = it.data.get("custom_id", "")
+    if custom.startswith("hire:"):
+        return recovery.recover(it, contractors.press, custom)
     if custom.startswith("dock:"):
         return recovery.recover(it, downtime.press, custom)
     if custom.startswith(("care:", "air:")):

@@ -50,7 +50,7 @@ def ledger(tx, n):
     entries = []
     for actor, when, raw in tx.execute(
             "SELECT actor,created_at,lines FROM events WHERE character_id=? AND kind IN "
-            "('finish','funds','pay','booking','study') ORDER BY event_id DESC", (n,)):
+            "('finish','funds','pay','booking','study','wage_charge') ORDER BY event_id DESC", (n,)):
         for item in json.loads(raw):
             if item["key"] == "credits":
                 label = credit_text(Line(**item))

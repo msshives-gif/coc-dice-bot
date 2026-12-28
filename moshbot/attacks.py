@@ -31,17 +31,48 @@ def prepare(call, subject, supplied):
         return refuse("gear_choose")
     if item["loaded"] == 0 and not item["hand"]:
         return refuse("gear_empty")
+    shot = at_range(item, values)
+    if not isinstance(shot, dict):
+        return shot
+    return dict(shot, weapon_id=wid, profile=item)
+
+
+def at_range(item, values):
+    """Resolve the profile before rolling, for characters and contractors alike (PSG 2, 19, 41)."""
+    data = content().combat
+    if not data:
+        return refuse("gear_missing")
     bands = data["ranges"]
-    band = gear.find(bands, values["distance"])
-    cover = data["cover"].get(gear.find(data["cover"], values["cover"])) if values["cover"] else None
-    if not band or values["cover"] and not cover:
+    band = gear.find(bands, values.get("distance"))
+    cover = data["cover"].get(gear.find(data["cover"], values.get("cover"))) if values.get("cover") else None
+    if not band or values.get("cover") and not cover:
         return refuse("hit_range", bands=", ".join(bands), covers=", ".join(data["cover"]))
+    if any(item.get(key) and item[key] not in bands for key in ("far", "minus", "plus")):
+        return refuse("gear_missing")
     expr = item["damage"]
     if item.get("far") and bands.index(band) >= bands.index(item["far"]):
         expr = item["far_damage"]
-    return dict(weapon_id=wid, profile=item, band=band, cover=cover, damage=expr,
-                edge=int(values["damage_plus"]) - int(values["damage_minus"]),
+    return dict(band=band, cover=cover, damage=expr, edge=int(values["damage_plus"]) - int(values["damage_minus"]),
                 cancel=values["damage_plus"] and values["damage_minus"])
+
+
+def difficulty(shot, plus, minus, applied):
+    item = shot["profile"]
+    if item.get("minus") == shot["band"]:
+        applied.append(render("effect_minus", name=escape(item["name"])))
+        minus = True
+    if item.get("plus") == shot["band"]:
+        applied.append(render("hit_plus_band", name=escape(item["name"])))
+        plus = True
+    return plus, minus
+
+
+def range_lines(shot):
+    item = shot["profile"]
+    yield render("hit_attack", weapon=escape(item["name"]), rated=item["range"], band=shot["band"],
+                 cover=gear.describe(shot["cover"]) if shot["cover"] else "—")
+    if item.get("far") and shot["damage"] == item["far_damage"] and shot["damage"] != item["damage"]:
+        yield render("hit_far", band=item["far"], old=item["damage"], new=shot["damage"])
 
 
 def fire(call, attack, success, scores):
@@ -90,10 +121,7 @@ def damage_dice(attack):
 def lines(roll):
     a = roll["attack"]
     item = a["profile"]
-    yield render("hit_attack", weapon=escape(item["name"]), rated=item["range"], band=a["band"],
-                 cover=gear.describe(a["cover"]) if a["cover"] else "—")
-    if item.get("far") and a["damage"] == item["far_damage"] and a["damage"] != item["damage"]:
-        yield render("hit_far", band=item["far"], old=item["damage"], new=a["damage"])
+    yield from range_lines(a)
     if a.get("left") is not None:
         yield render("gear_loaded", n=a["left"], capacity=item["shots"])
         if not a["left"]:

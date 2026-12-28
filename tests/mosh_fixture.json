@@ -1371,5 +1371,467 @@
       "failure": 1,
       "expert": 1
     }
+  },
+  "contractors": {
+    "hire": [
+      {
+        "from": 0,
+        "to": 14,
+        "name": "Kite mender",
+        "salary": 7,
+        "combat": 52,
+        "instinct": 64,
+        "wounds": 2
+      },
+      {
+        "from": 15,
+        "to": 50,
+        "name": "Pond keeper",
+        "salary": 11,
+        "combat": 63,
+        "instinct": 45,
+        "wounds": 3
+      },
+      {
+        "from": 51,
+        "to": 87,
+        "name": "Cloud painter",
+        "salary": 9,
+        "combat": 44,
+        "instinct": 56,
+        "wounds": 4
+      },
+      {
+        "from": 88,
+        "to": 99,
+        "name": "Reed weaver",
+        "salary": 5,
+        "combat": 38,
+        "instinct": 71,
+        "wounds": 2
+      }
+    ],
+    "motivations": [
+      {
+        "face": 0,
+        "name": "Wish 00"
+      },
+      {
+        "face": 1,
+        "name": "Wish 01"
+      },
+      {
+        "face": 2,
+        "name": "Wish 02"
+      },
+      {
+        "face": 3,
+        "name": "Wish 03"
+      },
+      {
+        "face": 4,
+        "name": "Wish 04"
+      },
+      {
+        "face": 5,
+        "name": "Wish 05"
+      },
+      {
+        "face": 6,
+        "name": "Wish 06"
+      },
+      {
+        "face": 7,
+        "name": "Wish 07"
+      },
+      {
+        "face": 8,
+        "name": "Wish 08"
+      },
+      {
+        "face": 9,
+        "name": "Wish 09"
+      },
+      {
+        "face": 10,
+        "name": "Wish 10"
+      },
+      {
+        "face": 11,
+        "name": "Wish 11"
+      },
+      {
+        "face": 12,
+        "name": "Wish 12"
+      },
+      {
+        "face": 13,
+        "name": "Wish 13"
+      },
+      {
+        "face": 14,
+        "name": "Wish 14"
+      },
+      {
+        "face": 15,
+        "name": "Wish 15"
+      },
+      {
+        "face": 16,
+        "name": "Wish 16"
+      },
+      {
+        "face": 17,
+        "name": "Wish 17"
+      },
+      {
+        "face": 18,
+        "name": "Wish 18"
+      },
+      {
+        "face": 19,
+        "name": "Wish 19"
+      },
+      {
+        "face": 20,
+        "name": "Wish 20"
+      },
+      {
+        "face": 21,
+        "name": "Wish 21"
+      },
+      {
+        "face": 22,
+        "name": "Wish 22"
+      },
+      {
+        "face": 23,
+        "name": "Wish 23"
+      },
+      {
+        "face": 24,
+        "name": "Wish 24"
+      },
+      {
+        "face": 25,
+        "name": "Wish 25"
+      },
+      {
+        "face": 26,
+        "name": "Wish 26"
+      },
+      {
+        "face": 27,
+        "name": "Wish 27"
+      },
+      {
+        "face": 28,
+        "name": "Wish 28"
+      },
+      {
+        "face": 29,
+        "name": "Wish 29"
+      },
+      {
+        "face": 30,
+        "name": "Wish 30"
+      },
+      {
+        "face": 31,
+        "name": "Wish 31"
+      },
+      {
+        "face": 32,
+        "name": "Wish 32"
+      },
+      {
+        "face": 33,
+        "name": "Wish 33"
+      },
+      {
+        "face": 34,
+        "name": "Wish 34"
+      },
+      {
+        "face": 35,
+        "name": "Wish 35"
+      },
+      {
+        "face": 36,
+        "name": "Wish 36"
+      },
+      {
+        "face": 37,
+        "name": "Wish 37"
+      },
+      {
+        "face": 38,
+        "name": "Wish 38"
+      },
+      {
+        "face": 39,
+        "name": "Wish 39"
+      },
+      {
+        "face": 40,
+        "name": "Wish 40"
+      },
+      {
+        "face": 41,
+        "name": "Wish 41"
+      },
+      {
+        "face": 42,
+        "name": "Wish 42"
+      },
+      {
+        "face": 43,
+        "name": "Wish 43"
+      },
+      {
+        "face": 44,
+        "name": "Wish 44"
+      },
+      {
+        "face": 45,
+        "name": "Wish 45"
+      },
+      {
+        "face": 46,
+        "name": "Wish 46"
+      },
+      {
+        "face": 47,
+        "name": "Wish 47"
+      },
+      {
+        "face": 48,
+        "name": "Wish 48"
+      },
+      {
+        "face": 49,
+        "name": "Wish 49"
+      },
+      {
+        "face": 50,
+        "name": "Wish 50"
+      },
+      {
+        "face": 51,
+        "name": "Wish 51"
+      },
+      {
+        "face": 52,
+        "name": "Wish 52"
+      },
+      {
+        "face": 53,
+        "name": "Wish 53"
+      },
+      {
+        "face": 54,
+        "name": "Wish 54"
+      },
+      {
+        "face": 55,
+        "name": "Wish 55"
+      },
+      {
+        "face": 56,
+        "name": "Wish 56"
+      },
+      {
+        "face": 57,
+        "name": "Wish 57"
+      },
+      {
+        "face": 58,
+        "name": "Wish 58"
+      },
+      {
+        "face": 59,
+        "name": "Wish 59"
+      },
+      {
+        "face": 60,
+        "name": "Wish 60"
+      },
+      {
+        "face": 61,
+        "name": "Wish 61"
+      },
+      {
+        "face": 62,
+        "name": "Wish 62"
+      },
+      {
+        "face": 63,
+        "name": "Wish 63"
+      },
+      {
+        "face": 64,
+        "name": "Wish 64"
+      },
+      {
+        "face": 65,
+        "name": "Wish 65"
+      },
+      {
+        "face": 66,
+        "name": "Wish 66"
+      },
+      {
+        "face": 67,
+        "name": "Wish 67"
+      },
+      {
+        "face": 68,
+        "name": "Wish 68"
+      },
+      {
+        "face": 69,
+        "name": "Wish 69"
+      },
+      {
+        "face": 70,
+        "name": "Wish 70"
+      },
+      {
+        "face": 71,
+        "name": "Wish 71"
+      },
+      {
+        "face": 72,
+        "name": "Wish 72"
+      },
+      {
+        "face": 73,
+        "name": "Wish 73"
+      },
+      {
+        "face": 74,
+        "name": "Wish 74"
+      },
+      {
+        "face": 75,
+        "name": "Wish 75"
+      },
+      {
+        "face": 76,
+        "name": "Wish 76"
+      },
+      {
+        "face": 77,
+        "name": "Wish 77"
+      },
+      {
+        "face": 78,
+        "name": "Wish 78"
+      },
+      {
+        "face": 79,
+        "name": "Wish 79"
+      },
+      {
+        "face": 80,
+        "name": "Wish 80"
+      },
+      {
+        "face": 81,
+        "name": "Wish 81"
+      },
+      {
+        "face": 82,
+        "name": "Wish 82"
+      },
+      {
+        "face": 83,
+        "name": "Wish 83"
+      },
+      {
+        "face": 84,
+        "name": "Wish 84"
+      },
+      {
+        "face": 85,
+        "name": "Wish 85"
+      },
+      {
+        "face": 86,
+        "name": "Wish 86"
+      },
+      {
+        "face": 87,
+        "name": "Wish 87"
+      },
+      {
+        "face": 88,
+        "name": "Wish 88"
+      },
+      {
+        "face": 89,
+        "name": "Wish 89"
+      },
+      {
+        "face": 90,
+        "name": "Wish 90"
+      },
+      {
+        "face": 91,
+        "name": "Wish 91"
+      },
+      {
+        "face": 92,
+        "name": "Wish 92"
+      },
+      {
+        "face": 93,
+        "name": "Wish 93"
+      },
+      {
+        "face": 94,
+        "name": "Wish 94"
+      },
+      {
+        "face": 95,
+        "name": "Wish 95"
+      },
+      {
+        "face": 96,
+        "name": "Wish 96"
+      },
+      {
+        "face": 97,
+        "name": "Wish 97"
+      },
+      {
+        "face": 98,
+        "name": "Wish 98"
+      },
+      {
+        "face": 99,
+        "name": "Wish 99"
+      }
+    ],
+    "loyalty": {
+      "dice": 2,
+      "sides": 4,
+      "add": 3
+    },
+    "hazard": {
+      "dice": 1,
+      "sides": 3
+    },
+    "raise": 1,
+    "extreme": [
+      {
+        "dice": 1,
+        "sides": 2
+      },
+      {
+        "dice": 1,
+        "sides": 6
+      }
+    ]
   }
 }

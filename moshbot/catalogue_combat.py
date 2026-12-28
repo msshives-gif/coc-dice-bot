@@ -75,6 +75,7 @@ COMBAT = {
     "hit_minus": "Roll damage twice and keep less",
     "hit_range": "Choose a range ({bands}) and applicable cover ({covers}) or omit cover.",
     "hit_label": "Attack · {name}",
+    "hit_plus_band": "[+] applied because of {name}.",
     "hit_attack": "**{weapon}** · rated {rated} · at {band} · target cover {cover}",
     "hit_special": "Special · {note} Handle any remaining effects by hand.",
     "hit_position": "Judge reach and signs by hand. Shooting from cover exposes you until your next turn. Track supplies.",
@@ -212,6 +213,7 @@ COMBAT = {
     "death_more": "Owner or Warden can finish the rolls with /vitals sheet:{sheet}. Choose a separate sign for any loss.",
     "death_recover": "Death Save for #{sheet} {name} · {step}",
     "death_none": "No available save here. Check the original channel and membership. Use /rolls for public results.",
+    "hit_solo_death": "Maximum Wounds reached. Press Death Save once. Recover with /vitals sheet:{sheet} where the hit was taken.",
     "hit_death": "Maximum Wounds reached. Owner or Warden presses Death Save once. Recover with /vitals sheet:{sheet} in the play channel.",
     "hit_waiting": "{kind} · Agree whose sign applies. The owner chooses the better [+] or worse [−] row in Armour & Bleeding "
                    "before another hit. Warden can use /warden gear with keep and the face.",

@@ -9,7 +9,7 @@ from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, 
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import accounts, attacks, care, changes, crew, death, downtime, horrors, oxygen, rules, sheet
+from moshbot import accounts, attacks, cards, care, changes, contractors, crew, death, downtime, horrors, oxygen, rules, sheet
 from moshbot.content import content
 
 
@@ -20,7 +20,6 @@ def rules_in_force(tx, campaign, character):
     # PSG 20 is the base rule. WOM 52's optional rule can replace this policy later.
     return Rules({"automatic_stress": True}, VERSION)
 
-
 def check_options(tx=None, character=None):
     return (
         Option("advantage", render("roll_advantage"), "toggle", False),
@@ -30,14 +29,14 @@ def check_options(tx=None, character=None):
         Option("reason", render("roll_reason"), "text", None),
     )
 
-
 def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
     values = sheet.scores(tx, character) if character else {}
     return tuple(c.Suggestion(k, name, values.get(k)) for k, name in content().scores.items()
                  if text.casefold() in f"{name} {k}".casefold())
 
-
 def resolve_subject(call, text, character, number, purpose):
+    if character and contractors.card(call.tx, character):
+        return refuse("contract_character")
     if not character or number is not None or horrors.card(call.tx, character):
         return refuse("roll_sheet")
     row = sheet.sheet(call.tx, character)
@@ -58,8 +57,9 @@ def resolve_subject(call, text, character, number, purpose):
             return Subject(kind, code, render("roll_" + kind, score=name), values[code], {})
     return refuse("roll_unknown")
 
-
 def start_test(call, subject, options, contest, replaces):
+    if subject.kind == "contractor":
+        return contractors.roll(call, subject, options)
     if subject.kind == "horror":
         return horrors.roll(call, options)
     options = dict(options)
@@ -175,9 +175,8 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
     plus, minus = options.get("advantage", False), options.get("disadvantage", False)
     bonus = options.get("bonus") or 0
     applied, manual = [], []
-    if attack and attack["profile"].get("minus") == attack["band"]:
-        applied.append(render("effect_minus", name=escape_markdown(attack["profile"]["name"])))
-        minus = True
+    if attack:
+        plus, minus = attacks.difficulty(attack, plus, minus, applied)
     if spend:
         crew.spend(call, row)
         plus = True
@@ -222,6 +221,7 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
     if attack:
         attacks.fire(call, attack, roll["passed"], sheet.scores(call.tx, call.character))
         roll["attack"] = attack
+        cards.mark_targets(call, roll)
     if secret:
         roll.update(overflow=0, changes=[], automatic=False)
         call.journal.reading(test, roll, (), (), source="thrown")
@@ -243,7 +243,6 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
 def duration_text(item):
     d = item["duration"]
     return render("duration", dice=", ".join(map(str, item["time"])), amount=sum(item["time"]), unit=d["unit"])
-
 
 def apply_roll(call, test, row, roll, project=None):
     before = row.copy()
@@ -311,6 +310,8 @@ def read_result(tx, record, now, sides):
     first = record.history[0].record
     if record.visibility == "sealed":
         return Result(record.id, record.version, "waiting", render("death_title"), False, (), None)
+    if first["kind"] == "contractor" and contractors.ruled(tx, record):
+        first = dict(first, passed=False, critical=False)
     passed = first["passed"]
     return Result(record.id, record.version, passed, rules.verdict(first), not passed, (), first)
 
@@ -354,10 +355,9 @@ def loss_key(code):
 RELIEF = {"ordinary": 0, "better": 1, "worse": -1}
 DRAWS = {"draw": 0, "draw_plus": 1, "draw_minus": -1}
 
-
 def offers_for(tx, position, viewer, place, now):
     test = position.test
-    if not test or test.visibility != "public" or test.history[0].record["kind"] == "horror" or not test.character or not tx.execute(
+    if not test or test.visibility != "public" or test.history[0].record["kind"] in ("horror", "contractor") or not test.character or not tx.execute(
             "SELECT 1 FROM characters WHERE character_id=?", (test.character,)).fetchone():
         return ()
     panic, loss, choices, waiting = required(test)
@@ -644,6 +644,8 @@ def show_result(tx, position, viewer, place, size):
     if test.visibility == "sealed":
         return death.display(tx, test, size)
     first = test.history[0].record
+    if first["kind"] == "contractor":
+        return contractors.display(tx, test, position.result, size)
     if first["kind"] == "horror":
         return horrors.display(tx, test, viewer, place, size, rules.verdict(first))
     if size == "line":
@@ -662,6 +664,7 @@ def show_result(tx, position, viewer, place, size):
             lines.append(render("roll_undo_closed"))
         if warning := oxygen.reminder(tx, test.campaign):
             lines.append(warning)
+        lines.extend(cards.targets(test))
         lines.extend(chain_lines(test.history))
         lines.extend(notes)
         if test.visibility == "concealed":

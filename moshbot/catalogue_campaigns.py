@@ -67,11 +67,11 @@ CAMPAIGNS = {
     "camp_info_none": "No campaign is linked here. To join one, add `campaign` with its number to /campaign join. "
                       "A primary Warden can link this place with /warden channel.",
     "camp_quiet": "Until you link a place with /warden channel, nothing is announced. "
-                  "Tell players to use `/campaign join campaign:{id}` with a finished sheet.",
+                  "Tell players to use `/campaign join campaign:{id} sheet:<number>` with a finished sheet.",
     "camp_no_post": "No place is linked to this campaign, so nothing was announced.",
     "camp_posted_in": "The signed announcement was posted in <#{channel}>.",
     "camp_invite_quiet": "No place is linked to this campaign, so nothing was announced. "
-                         "Tell the player to use `/campaign join campaign:{id}` with a finished sheet.",
+                         "Tell the player to use `/campaign join campaign:{id} sheet:<number>` with a finished sheet.",
     "camp_info_title": "{name}",
     "camp_info_body": "Warden {gm} · Campaign #{id} · Session {number}\n**Players**\n{players}",
     "camp_info_channels": "**Linked places**\n{channels}",

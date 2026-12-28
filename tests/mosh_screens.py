@@ -161,6 +161,12 @@ async def make(bot):
         await press(bot, course, "Confirm")
         finish = reply(await command(bot, "downtime complete", sheet=second, skill="cloud_pleating"))
         (folder / "course.json").write_text(json.dumps([second, key(finish, "Confirm")]), encoding="utf-8")
+    if bot.tree.get_command("contractor"):
+        hire = reply(await command(bot, "contractor hire", name="Reed", sheet=caller, occupation="Kite mender"))
+        await press(bot, hire, "Confirm")
+        card, = query("SELECT character_id FROM mosh_contractors")[0]
+        quote, = (await command(bot, "contractor pay", card=card, hazard=True)).sent
+        (folder / "wage.json").write_text(json.dumps([quote.id, key(quote.data, "Not paid")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -292,6 +298,8 @@ async def check():
         await bot.setup_hook()
         if phase == "press" and (folder / "damage.json").exists() and bot.tree.get_command("damage"):
             faces = iter([*faces, 1])
+        if phase == "make" and bot.tree.get_command("contractor"):
+            faces = iter([*faces, 2, 3, 2])
         await (make(bot) if phase == "make" else resume(bot))
         assert next(faces, None) is None
         if phase == "press" and (folder / "draft.json").exists():
@@ -300,6 +308,16 @@ async def check():
             assert next(faces, None) is None
         if phase == "press" and (folder / "vitals.json").exists():
             await resume_vitals(bot)
+        if phase == "press" and (folder / "wage.json").exists():
+            mid, custom = json.loads((folder / "wage.json").read_text(encoding="utf-8"))
+            await click(bot, custom, message=mid, user=A)
+            await click(bot, custom, message=mid, user=A)
+            # Old readers leave the new quote open. A current reader settles it once.
+            supported = bool(bot.tree.get_command("contractor"))
+            expected = [("quote", 14)] + ([("unpaid", 14)] if supported else [])
+            assert query("SELECT stage,due FROM mosh_wages ORDER BY event_id") == expected
+            assert query("SELECT owed FROM mosh_contractors") == [(int(supported),)]
+            assert query("SELECT closed_by IS NULL FROM mosh_wages WHERE stage='quote'") == [(int(not supported),)]
         bot.http.request.assert_not_awaited()
         print("Mothership mixed", phase, "OK")
     finally:

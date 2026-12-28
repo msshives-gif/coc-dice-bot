@@ -26,11 +26,11 @@ QUESTIONS = ("sheet/delete//delete/False/delete:",)
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
-shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions", "mosh_weapons", "mosh_attacks"))
+shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions", "mosh_weapons", "mosh_attacks", "mosh_contractor_attacks"))
 
 
 class Hooks:
-    LAST_TABLES = ("mosh_attacks",)
+    LAST_TABLES = ("mosh_attacks", "mosh_contractor_attacks")
 
     @staticmethod
     def populate(r):
@@ -57,7 +57,7 @@ def open_tree(root, install):
 
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
-absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_records", "campaign_id"),
+absent = partial(adapter.absent, adapter.TABLES | {"weapon": ("mosh_weapons", "weapon_id"), "campaign": ("campaign_records", "campaign_id"),
                                                  "condition": ("mosh_conditions", "condition_id")}, problem="Use a small number for an absent record")
 
 
@@ -107,6 +107,13 @@ SCHEMA = journal.SCHEMA | {
     "mosh_projects": ("project", "character_id track event_id test_id stage terms"),
     "mosh_survivors": ("survivor", "event_id character_id claimed"),
     "mosh_deaths": ("vitals", "event_id character_id campaign_id channel test_id seal_event duration_event loss_event"),
+    "mosh_contractors": ("contractors","character_id campaign_id hirer occupation face salary combat instinct loyalty wounds max_wounds armour ap dr controller beneficiary notes owed status"),
+    "mosh_contractor_attacks": ("contractor_attacks","attack_id character_id name damage special"),
+    "mosh_contract_terms": ("contract_terms", "character_id supplied armour_note"),
+    "mosh_contract_weapons": ("contract_weapons", "attack_id character_id profile"),
+    "mosh_loyalty": ("loyalty", "test_id character_id used cleared publication"),
+    "mosh_motivations": ("motivations","character_id face note shown"),
+    "mosh_wages": ("wages","event_id character_id kind stage months amount due reading closed_by"),
     "mosh_horrors": ("horror", "character_id campaign_id combat instinct ap wounds max_wounds health max_health notes"),
     "mosh_attacks": ("armament", "attack_id character_id name damage special"),
     "mosh_drafts": ("draft", "character_id revision version answers manual"),
@@ -120,17 +127,18 @@ SCHEMA = journal.SCHEMA | {
     "mosh_skills": ("skill", "skill_id character_id code"),
     "mosh_conditions": ("condition", "condition_id character_id code note"),
 }
-LINKS = journal.LINKS | {"seal_event": "event", "duration_event": "event", "loss_event": "event",
+LINKS = journal.LINKS | {"closed_by": "event", "hirer": "sheet", "seal_event": "event", "duration_event": "event", "loss_event": "event",
                          "attack_id": "armament", "source_id": "sheet", "last_event": "event", "weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
 KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
          ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"),
-         ("mosh_weapons", "weapon_id", "weapon"), ("mosh_attacks", "attack_id", "armament"))
+         ("mosh_weapons", "weapon_id", "weapon"), ("mosh_attacks", "attack_id", "armament"),
+         ("mosh_contractor_attacks", "attack_id", "armament"))
 
 
 class Handles(journal.Handles):
     ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"hirer": "sheet", "attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",
                                              "cid": "campaign", "request_event": "event", "seat": "event",
                                              "remove": "condition", "patient": "sheet", "care_event": "event", "condition": "condition"}
@@ -142,20 +150,24 @@ class Handles(journal.Handles):
                     if handle := self.numbers.get(group, {}).get(int(match[2])):
                         return f"{match[1]}⟨{handle}⟩"
                 return match[0]
-            return re.sub(r"(#|roll:|number:|sheet:|campaign:)(\d{4,})", label, value)
+            return re.sub(r"(#|card:|roll:|number:|sheet:|campaign:)(\d{4,})", label, value)
         return super().text(value)
 
     def field(self, table, column, value, raw, messages, links, interactions=None):
+        if table == "mosh_loyalty" and column == "publication" and value:
+            return messages[value]
         fact = super().field(table, column, value, raw, messages, links, interactions)
         if table == "mosh_care" and column == "snapshot" and "care_post" in fact:
             fact["care_post"] = messages[fact["care_post"]]
         return fact
 
     def nested(self, obj, key="", table=""):
+        if isinstance(obj, dict) and obj.get("key") == "contract" and obj.get("old"):
+            obj = dict(obj, old=self.get("roll", obj["old"]))
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
@@ -185,7 +197,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime", "catalogue_contractors")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
@@ -200,6 +212,8 @@ class Inventory(scan.Inventory):
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         if fn == "event" and target.endswith(".journal.event"):
             dynamic = {
+                ("moshbot/contractors.py", "'contract_' + kind"): tuple("contract_" + k for k in (
+                    "weapon", "gear", "kit", "control", "adjust", "damage", "dismiss", "job", "extreme", "rename")),
                 ("moshbot/warden.py", "op"): ("adjust", "condition", "crew", "call", "withdraw"),
                 ("moshbot/accounts.py", "data.get('operation', op)"): ("funds", "debtors", "pay", "debt", "score"),
                 ("moshbot/downtime.py", "data.get('operation', 'course')"): ("course", "graduate"),

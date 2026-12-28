@@ -10,12 +10,12 @@ from moshbot import gear, rules
 from moshbot.content import content
 
 
-def protection(suit, amount, cover, aa, breaks, lines):
+def protection(suit, amount, cover, aa, breaks, lines, *, block="hit_block"):
     dr = suit["dr"] + cover.get("dr", 0)
     armour, barrier = suit["ap"], cover.get("ap", 0)
     after = max(0, amount - dr)
     ap = barrier + (0 if aa else armour)
-    lines.append(render("hit_block", damage=amount, dr=dr, after=after, ap=ap, net=max(0, after-ap)))
+    lines.append(render(block, damage=amount, dr=dr, after=after, ap=ap, net=max(0, after-ap)))
     if cover:
         lines.append(render("hit_barrier", cover=gear.describe(cover)))
     if aa:
@@ -93,7 +93,7 @@ def draw(call, code, lines):
     return dict(kind=code, items=items)
 
 
-def settle(row, suit, pending, lines):
+def settle(call, row, suit, pending, lines):
     """Keep the next unresolved choice in the existing sheet slot."""
     while pending.get("more"):
         result = pending["more"].pop(0)
@@ -110,7 +110,7 @@ def settle(row, suit, pending, lines):
     if pending.pop("maximum", False) and not pending.get("fatal"):
         if content().death:
             suit["death_due"] = True
-            lines.append(render("hit_death", sheet=row["character_id"]))
+            lines.append(render("hit_death" if call.campaign else "hit_solo_death", sheet=row["character_id"]))
         else:
             lines.append(render("hit_death_manual"))
     if pending.get("effects"):
@@ -140,7 +140,7 @@ def prepare(call, row, suit, scores, data):
 
         def keep(lines):
             apply_effect(row, suit, choice, lines, pending)
-            settle(row, suit, pending, lines)
+            settle(call, row, suit, pending, lines)
         return [gear.choice_text(choice), render("hit_manual")], keep
     if pending.get("items"):
         return refuse("hit_waiting", kind=escape(pending["kind"]))
@@ -151,7 +151,7 @@ def prepare(call, row, suit, scores, data):
 
         def effect(lines):
             roll_effect(call, row, scores, pending, move, lines)
-            settle(row, suit, pending, lines)
+            settle(call, row, suit, pending, lines)
         return [render("hit_cost_preview", label=render("hit_" + move), cost=cost)], effect
     if move in gear.EFFECTS:
         return refuse("hit_gone")
@@ -248,5 +248,5 @@ def prepare(call, row, suit, scores, data):
     def finish(notes):
         results = [draw(call, code, notes) for _ in range(gained) for code in codes]
         notes.append(render("hit_manual"))
-        settle(row, suit, dict(more=results, maximum=row["wounds"] == row["max_wounds"]), notes)
+        settle(call, row, suit, dict(more=results, maximum=row["wounds"] == row["max_wounds"]), notes)
     return lines, finish

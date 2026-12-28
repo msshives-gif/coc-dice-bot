@@ -97,6 +97,10 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   protect the part of the Stress floor due to debt. Save the newer pair
   separately and restore the pre-upgrade pair before rolling back.
 
+- Contractor cards use `107_mosh_contractors.sql` and `108_mosh_contract_terms.sql`. Back up
+  content and database together. An older reader leaves a pending wage quote
+  untouched but cannot administer cards. Restore the earlier pair before play.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -576,7 +580,10 @@ press **Check vitals** in the original channel. On a solo sheet the owner perfor
 both steps. The result becomes public there once. A second press points to
 `/rolls`. Recover missing controls with `/vitals sheet:` and the sheet number.
 A numbered `/rolls` lookup in the original channel also gives this route while
-the save is sealed. Only that channel can open it.
+the save is sealed. Only that channel can open it. If the release was saved
+but its announcement was interrupted, recover the result with `/rolls number:N`
+there. Older messages can retain buttons. Each press checks current permission
+and whether the step is still open. Review changed terms before confirming again.
 
 - Ending a campaign makes its pending seals permanently unreadable. Leaving or
   removing a player prevents opening that character's seals while away. The
@@ -898,3 +905,97 @@ In `service` supply career, years, zero cost, fixed skill codes starting
 with the class’s training code, stat, shift, and the success, failure
 and expert pick counts. Keep skill codes, tiers and class links stable.
 The saved course retains its price and duration across content updates.
+
+## Contractors
+
+In a linked campaign channel use `/contractor hire` with a name and your active,
+finished sheet. Add a beneficiary. Pick an occupation or leave it blank for a
+random job. A chosen job previews its numbers. With no choice, Confirm rolls
+d100 for the job. In either case Confirm rolls Loyalty and publishes the hire. **Pay first month** charges your character.
+The Warden omits the sheet to place employer-supplied staff and may supply a
+custom occupation with Combat, Instinct, Maximum Wounds and salary together.
+Solo players keep contractors in Notes.
+
+- Open `/contractor list` for the roster. Select a card for equipment, payment
+  controls. Open **Contractor history** to page through earlier events. Its maker can also open it through `/sheet`. The hirer's
+  sheet lists their hires. Use `/contractor control` to let another player roll
+  and handle hits. The maker or Warden can assign control. Omit the player to
+  return it, including when handing it back yourself. The table judges who has
+  a character in the scene (PSG 41). The maker, controller or Warden can use
+  `/contractor rename` to correct the name or select an occupation label.
+  The numbers stay unchanged. Use `/contractor adjust` for numeric corrections.
+- Use `/contractor check` for Combat, Instinct for other tests and Loyalty when
+  interests clash. A successful Save favours the crew. Failure favours the
+  contractor. The Warden can conceal a roll and use Reveal. Critical doubles
+  leave the effect to the Warden. The four scores leave no Stress or Panic
+  track (PSG 19–21, 40).
+- A Warden can use `/contractor motivation` to type a motive, roll separately
+  for a notable hire or clear it. PSG 40–41 leaves disclosure open. We default
+  to Warden-only. Set shown to share it privately with the hirer and controller.
+  Use **Override Loyalty** on a success when a motive conflicts. Even a critical
+  success becomes a plain failure. The dice stay visible. A Warden can also
+  use `/rolls number:N` in the original channel. The reason stays private.
+  A concealed Save spends the penalty immediately. Its public reminder stays
+  until Reveal adds the use to history. Before this card's next Loyalty Save,
+  reveal the roll or press **Clear owed reminder**. Otherwise a public roll
+  without the displayed [−] could give away the concealed Save. Clearing
+  posts a public notice that the reminder was cleared. The result stays private.
+- Enter kit using `/contractor gear` and `/contractor weapon`. Choose a class
+  for a random loadout or use the job's basic gear. PSG 7 and 41 leave class
+  selection to the table. A loadout replaces armour and attacks. Record other
+  gear in Notes. The armour reminder identifies traits to apply by hand.
+  Give distance for an installed weapon on `/contractor attack`. Its range
+  rules select damage and check signs as for characters (PSG 2, 41). Judge
+  reach, ammunition, armour signs and other effects at the table. For typed
+  weapons agree range effects by hand. Choose damage signs separately. Opposite
+  signs cancel and like signs give no extra dice (PSG 19).
+- Apply each hit separately with `/contractor damage`. Armour, reduction, cover
+  and Anti-Armour work before counting one Wound for any penetration. A direct
+  Wound skips protection. Reaching the limit kills the contractor outright
+  (PSG 28–29, 40–41). The Warden describes the injury, decides care and uses
+  `/contractor adjust` for signed corrections. We find no contractor injury or
+  treatment procedure in PSG 34–35, 40. Settle arrears with the beneficiary.
+- Use `/contractor pay` at each month's start. There is no clock. Use hazard
+  for dangerous work. Roll extra months (PSG 40) or enter the agreed number
+  from the job terms (WOM 48). The cap is the installed pool's maximum,
+  normally five months. For a larger job multiplier calculate the total
+  by hand, use `/credits change` or `/warden pay` and put the settlement in
+  Notes. The hirer's sheet pays. To split costs, transfer each crew share
+  with a matching debit and credit via `/credits change` or `/warden pay`.
+  The Warden must choose covered for employer payment, even for a supplied
+  hire. If the paying sheet is deleted, the Warden can still record coverage
+  or enter zero. There is no reassignment of the payer. Otherwise press
+  **Pay** or **Not paid** on the quote.
+  Recover it with `/contractor list` and the card number. Enter amount for a
+  partial payment against the open quote or one salary month. Zero records
+  refusal. Multiple shortfalls still give just one [−] on the next Loyalty Save.
+  Resolve any creditor consequences separately with `/credits debtors` if the
+  party qualifies (WOM 50). Correct charges with `/credits change` or `/warden pay`.
+- After a job use `/contractor loyalty`. Review the pay record and judge survival
+  and full payment at the table. A job adds one. We reserve the two exceptional
+  dice options for Wardens (PSG 41). The bot refuses an award before rolling
+  if its maximum could take Loyalty past 99. Agree a correction by hand if needed.
+- Before leaving or ending play, settle pay and transfer control or use
+  `/contractor dismiss`. Cards remain in the campaign when a hirer dies or leaves.
+  Ending closes open quotes without payment. The maker and the campaign's
+  Wardens can still read archived cards with `/contractor list`. Give the
+  campaign number to find an older roster or supply the card number directly.
+  For a replacement start `/sheet name:<name> guided:True`,
+  roll fresh character stats including Combat, choose skills and dismiss the
+  original card (PSG 41). Nothing converts automatically.
+
+The table handles collection, job offers and character pay (WOM 48), ship crew,
+ship finances, Morale and optional difficulty rules separately.
+
+### Optional contractor data
+
+Add `contractors` following the invented fixture. Without it keep hires in Notes.
+Supply up to 100 inclusive `hire` ranges covering 00–99 once each, with distinct
+single-line names up to 32 characters, salary in whole credits, combat and
+instinct from 0 to 99 and wounds from 1 to 99. Use no @ in names or motives.
+Provide `motivations` as an empty list for typed motives only or one name per
+face, up to 100 characters each. Supply dice and sides for `loyalty` with an
+addend that keeps results in 0–99, for `hazard` and for up to two `extreme`
+pools. The hazard maximum cannot exceed 999 and exceptional pools must
+be distinct. Supply `raise` as an integer from 1 to 99. Loadout rolls require
+both creation and combat data.

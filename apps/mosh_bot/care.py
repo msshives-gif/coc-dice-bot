@@ -12,6 +12,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change
 from engine.text.i18n import render
+from moshbot import contractors
 from moshbot import care, combat, gear, oxygen, sheet, wounds
 from moshbot.content import content
 
@@ -28,6 +29,9 @@ def entries(group):
 
 
 async def start(it, sheet, group, item=None, subject=None, skill=None, advantage=False, disadvantage=False, **kwargs):
+    with get_conn(it.client.db_path) as tx:
+        if any(k and contractors.card(tx, k) for k in (sheet, kwargs.get("patient"))):
+            return await replies.private(it, render("contract_character"))
     n = await sheet_command.owned_sheet(it, sheet, missing="roll_sheet", denied="roll_sheet")
     if not n:
         return

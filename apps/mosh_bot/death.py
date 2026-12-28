@@ -87,6 +87,9 @@ def available(tx, it, sheet=None):
         if not death.eligible(tx, row, it.channel_id, it.user.id, check=True):
             continue
         moves = death.pending(tx, row)
+        if moves == ("seal",) and (not content().death or death.existing_save(
+                tx, row["character_id"], row["campaign_id"])):
+            continue
         if moves == ("check",):
             yield row, moves
         elif moves and death.eligible(tx, row, it.channel_id, it.user.id):

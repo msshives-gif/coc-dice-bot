@@ -97,6 +97,8 @@ def receipts(tx, events, place):
         if row and (row[0] in ("booking", "study", "course", "port", "conversion", "allocation", "grants", "basis")
                     or row[0] == "debtors" and (place == "private" or row[4])
                     or place == "private" and row[0] in ("funds", "survived")):
+            if row[0] == "funds":
+                yield render("sheet_saved")
             yield render("hit_receipt", sheet=row[1], name=escape(row[2]),
                          body=warden.summary([Line(**item) for item in json.loads(row[3])]))
 
@@ -133,7 +135,17 @@ def change(call, data):
             return booking(call, item, move)
         if move == "pool" and item["stage"] == "pool":
             return convert(call, item, data["edge"])
-    return refuse("dock_stale")
+    return refuse(settled(tx, n, data.get("event")))
+
+
+def settled(tx, n, event):
+    row = tx.execute("SELECT kind,reason FROM events WHERE character_id=? AND follows=? "
+                     "AND kind IN ('booking','downtime','close')", (n, event)).fetchone()
+    if not row:
+        return "dock_stale"
+    if row[0] == "booking":
+        return "dock_already_paid" if row[1] == "pay" else "dock_already_cancel"
+    return "dock_already_closed" if row[0] == "close" else "dock_already_used"
 
 
 def study(call, data):
@@ -192,7 +204,7 @@ def close(call, data):
     lines = [note(render("dock_close", name=item["name"], cost=item["cost"]))]
     if not call.confirmed:
         return accounts.preview(call, data, [(sheet.sheet(tx, n), lines)])
-    call.journal.event("close", n, lines=tuple(lines))
+    call.journal.event("close", n, lines=tuple(lines), follows=item["event"])
     save(tx, n, None, track, None, item)
     contracts.revise(tx, n)
     return Outcome("done")
@@ -203,6 +215,9 @@ def complete(call, data):
     code = skill_code(data["skill"])
     item = project(tx, n, track=code)
     if not item or item["stage"] != "study":
+        if code and tx.execute("SELECT 1 FROM events WHERE character_id=? AND kind IN ('course','graduate') "
+                               "AND reason=?", (n, code)).fetchone():
+            return refuse("dock_already_finished")
         return refuse("dock_stale")
     service = item.get("service")
     lines = [note(render("dock_finish", name=item["name"], years=item["years"]))]
@@ -214,7 +229,7 @@ def complete(call, data):
         return accounts.preview(call, data, [(sheet.sheet(tx, n), lines)])
     if not service:
         lines.extend(learn(tx, n, [code]))
-    event = call.journal.event(data.get("operation", "course"), n, lines=tuple(lines))
+    event = call.journal.event(data.get("operation", "course"), n, lines=tuple(lines), reason=code, follows=item["event"])
     save(tx, n, event, code, "service" if service else None, item)
     contracts.revise(tx, n)
     return Outcome("done")
@@ -314,7 +329,7 @@ def booking(call, item, move):
         lines = [line, note(instruction(stage, item))]
     else:
         lines = [note(render("dock_cancel", name=item["name"], cost=item["cost"]))]
-    event = call.journal.event("booking", n, lines=tuple(lines), reason=move)
+    event = call.journal.event("booking", n, lines=tuple(lines), reason=move, follows=item["event"])
     save(tx, n, event, "leave:", stage, item)
     contracts.revise(tx, n)
     return Outcome("done")
@@ -323,7 +338,7 @@ def booking(call, item, move):
 def prepare(call, event, subject):
     item = project(call.tx, call.character, event=event)
     if not item or item["stage"] not in ("check", "service") or item["subject"] != subject.key:
-        return refuse("dock_stale")
+        return refuse(settled(call.tx, call.character, event))
     return item
 
 
@@ -389,7 +404,7 @@ def choose_basis(call, data):
 
 
 def record(call, test, version, item, stage, lines):
-    event = call.journal.event("downtime", call.character, lines=tuple(lines), reads=(Version("test", test, version),))
+    event = call.journal.event("downtime", call.character, lines=tuple(lines), follows=item["event"], reads=(Version("test", test, version),))
     item["test"] = test
     save(call.tx, call.character, event, item["track"], stage, item)
 

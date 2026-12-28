@@ -37,7 +37,8 @@ def guide():
                  Topic("care", "help_care", (Page("help_medical", params=lambda: dict(aid=procedures.aid())),
                                                       Page("help_survival"))),
                  Topic("creation", "build_help", (Page("build_intro"),), when="creation"),
-                 Topic("dock", "dock_help", (Page("dock_guide"), Page("dock_guide_leave")))))
+                 Topic("dock", "dock_help", (Page("dock_guide"), Page("dock_guide_leave"))),
+                 Topic("contractors", "contract_title", (Page("contract_help"),))))
 
 
 async def sheets(it, current: str):

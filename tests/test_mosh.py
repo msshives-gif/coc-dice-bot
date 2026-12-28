@@ -35,6 +35,7 @@ async def check_views():
     # Share one isolated game and fixed clock. Each scenario gets a fresh database.
     game, world = offline_world()
     from cases.mosh_table import carry, covered
+    from cases.mosh_contractors import confidence, SECRET, WARDEN
 
     spec = game.spec("mosh_table.ceiling", False, False)
 
@@ -51,6 +52,17 @@ async def check_views():
 
     assert await views(10) == await views(1)
     await world.scenario(game.spec("mosh_table.carry", False, False), lambda _: None, carry)
+
+    def private_only(step):
+        action = step.get("input", {})
+        concealed = action.get("command") == "contractor check" and action["options"].get("secret")
+        for message in step.get("messages", ()):
+            if concealed and message["kind"] != "defer":
+                assert message.get("private") and message["to"] == WARDEN
+            if SECRET in str(message):
+                assert message.get("private") and message["to"] == WARDEN
+
+    await world.scenario(game.spec("mosh_contractors.confidence", False, False), private_only, confidence)
 
 
 async def check_lists():

@@ -8,7 +8,7 @@ from engine.table.records import Display, Footer, Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import campaigns, rules
+from moshbot import campaigns, contractors, rules
 from moshbot.content import content
 
 READ = """SELECT d.*, c.owner,c.name FROM mosh_deaths d JOIN characters c USING(character_id) """
@@ -108,6 +108,15 @@ def pending(tx, row):
     return tuple(moves)
 
 
+def existing_save(tx, n, campaign, later=False):
+    return tx.execute("""
+            SELECT test_id,channel FROM mosh_deaths d WHERE character_id=? AND campaign_id IS ?
+            AND (test_id IS NOT NULL OR ?)
+            AND NOT EXISTS (SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=d.test_id
+                            AND side=0 AND part=0 AND private=0)
+            ORDER BY test_id IS NULL, event_id LIMIT 1""", (n, campaign, later)).fetchone()
+
+
 def change(call, data):
     tx, n, move = call.tx, call.character, data["move"]
     if move == "later":
@@ -121,12 +130,7 @@ def change(call, data):
         if not content().death:
             return refuse("death_missing")
         # An ordinary offer can wait behind a covered save. Never seal two, even on competing presses.
-        existing = tx.execute("""
-            SELECT test_id,channel FROM mosh_deaths d WHERE character_id=? AND campaign_id IS ?
-            AND (test_id IS NOT NULL OR ?)
-            AND NOT EXISTS (SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=d.test_id
-                            AND side=0 AND part=0 AND private=0)
-            ORDER BY test_id IS NULL, event_id LIMIT 1""", (n, call.campaign, move == "later")).fetchone()
+        existing = existing_save(tx, n, call.campaign, move == "later")
         if existing:
             # Only an unrolled campaign offer can move to another linked channel.
             channel = call.channel if call.campaign and not existing["test_id"] else existing["channel"]
@@ -192,6 +196,11 @@ def display(tx, test, size):
         return Display(render("death_title"), 0, (escape(saved["name"]) + " · " + lines[0],), (), "")
     row = tx.execute(READ + "WHERE test_id=?", (test.id,)).fetchone()
     if row:
+        if saved["effect"] == "dead":
+            hires = [contractors.title(k) for k in contractors.hired(tx, test.character)
+                     if k["campaign_id"] == test.campaign and contractors.status(k) == "serving"]
+            if hires:
+                lines.append(render("contract_orphan", roster=", ".join(hires)))
         for event in (row["duration_event"], row["loss_event"]):
             if event:
                 lines.extend(receipts(tx, (event,)))

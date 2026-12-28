@@ -1,5 +1,6 @@
 """English interface. The installation supplies game lists and individual effects."""
 
+from moshbot.catalogue_contractors import CONTRACTORS
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.catalogue_combat import COMBAT
 from moshbot.catalogue_care import CARE
@@ -9,6 +10,7 @@ from moshbot.catalogue_downtime import DOWNTIME
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
+    **CONTRACTORS,
     **CAMPAIGNS,
     **COMBAT,
     **CARE,
@@ -61,7 +63,7 @@ ENGLISH = {
     "crew_log": "Your crew actions",
     "crew_gone": "That call is no longer pending here. Check /warden waiting.",
     "crew_withdraw_prompt": "Withdraw call #{key} · {label} in <#{channel}>? No roll or sheet change.",
-    "crew_withdraw_unlinked": "The original buttons remain because this channel is unlinked. They now refuse the cancelled call.",
+    "crew_withdraw_unlinked": "The original buttons remain because the withdrawal was outside the linked channels. They now refuse the cancelled call.",
     "crew_withdraw": "Call #{key} withdrawn · {label} in <#{channel}>. No roll or sheet change.",
     "crew_form": "{label} Save",
     "crew_skill": "Relevant learned skill",

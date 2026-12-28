@@ -6,11 +6,13 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import accounts, campaigns, care, combat, creation, creation_changes, death, downtime, gear, horrors, sheet, warden
+from moshbot import accounts, campaigns, care, combat, contractors, creation, creation_changes, death, downtime, gear, horrors, sheet, warden
 from moshbot.content import content
 
 
 def start_sheet(call, name, variant):
+    if variant == "contractor":
+        return contractors.start(call, name)
     if variant == "horror":
         return horrors.start(call, name)
     if not valid_name(name) or variant != "mosh":
@@ -46,6 +48,8 @@ def finish_sheet(call):
 
 
 def copy_sheet(call, source, target):
+    if contractors.card(call.tx, source):
+        return refuse("contract_copy")
     if horrors.card(call.tx, source):
         return refuse("horror_copy")
     if creation.draft(call.tx, source) is not None:
@@ -81,7 +85,7 @@ def copy_sheet(call, source, target):
 def forget_sheet(call, character):
     if why := campaigns.delete_refusal(call.tx, character):
         return Outcome("refused", why)
-    name = (horrors.card(call.tx, character) or sheet.sheet(call.tx, character))["name"]
+    name = (contractors.card(call.tx, character) or horrors.card(call.tx, character) or sheet.sheet(call.tx, character))["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
     return sheet_deleted(name, "sheet_deleted")
 
@@ -160,6 +164,12 @@ def edit(call, change):
 
 
 def make_change(call, change):
+    if change.kind == "hire":
+        return contractors.hire(call, change.data)
+    if change.kind == "contractor":
+        return contractors.change(call, change.data)
+    if change.target and contractors.card(call.tx, change.target):
+        return refuse("contract_character")
     if change.kind == "horror":
         return horrors.change(call, change.data)
     if change.target and horrors.card(call.tx, change.target):
@@ -227,6 +237,8 @@ def tell(tx, result, viewer, place):
     if (lines := direct_message(result, place)) is not None:
         return lines
     events = result.events if isinstance(result, Outcome) else result
+    if (notice := contractors.receipts(tx, events, place)) is not None:
+        return notice
     if rolls := tuple(creation_changes.receipts(tx, events)):
         return rolls
     if lines := tuple(death.receipts(tx, events)):
