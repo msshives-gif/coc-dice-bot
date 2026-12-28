@@ -1,7 +1,7 @@
 """Authority at the table, checked again under the same lock as the write."""
 from engine.errors import InvalidState, NotFound
 from engine.storage import questions
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, authority, campaign_actions, contracts, results
 from engine.table.outcomes import refuse
 from engine.table.roster import CampaignRoster
@@ -79,11 +79,6 @@ def delete_refusal(tx, character):
         return Msg("camp_delete", campaign=escape_markdown(camp.name), id=camp.id)
 
 
-def here(tx, channel, campaign):
-    link = linked_channel(tx, channel)
-    return bool(link and link[0] == campaign)
-
-
 def seat_for(tx, cid, user):
     return next((p for p in Roster(tx).active_participants(cid) if p.user_id == str(user)), None)
 
@@ -127,7 +122,7 @@ def event_scope(tx, request):
     gm = audience.is_gm(tx, cid, request.actor)
     if not gm and action.kind != "crew":
         deny("refuse_gm")
-    linked = here(tx, request.channel, cid)
+    linked = linked_to_campaign(tx, request.channel, cid)
     if secret:
         if not linked or action.data["options"]["concealed"] is not True or action.contest or action.test:
             deny("secret_place")

@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from engine import launch
-from engine.discord import replies
+from engine.discord import campaign_requests, replies
 from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
 from engine.discord.channels import LINKABLE, THREADS, gm_mention
@@ -37,7 +37,14 @@ class CampaignCogBase(commands.GroupCog):
     def ctx(self, interaction):
         return screen().context(self.db_path, interaction)
 
-    def _resolve(self, interaction, campaign, roles=None):
+    @staticmethod
+    def parse_campaign(value: str | None) -> str | None:
+        """Receive the raw campaign option for join, leave and GM selection. The default passes it through."""
+        return value
+
+    def resolve(self, interaction, campaign, roles=None):
+        """Resolve the raw campaign option using this group's parser and the caller's roles."""
+        campaign = self.parse_campaign(campaign)
         with get_conn(self.db_path) as conn:
             return resolve_campaign(roster(conn), interaction.user.id, getattr(interaction, "channel_id", None),
                                     campaign, audience.gm_roles() if roles is None else roles,
@@ -58,6 +65,19 @@ class CampaignCogBase(commands.GroupCog):
 
     async def any_campaigns(self, interaction: discord.Interaction, current: str):
         return await self._campaign_choices(interaction, current, _all_roles())
+
+    async def invited_campaigns(self, interaction: discord.Interaction, current: str):
+        """Suggest campaigns with an invitation or a pending request from this player."""
+        player = launch.current().campaign_player_role
+        return await self._campaign_choices(interaction, current, (player,), statuses=("invited", "requested"))
+
+    async def member_campaigns(self, interaction: discord.Interaction, current: str):
+        """Suggest campaigns the caller can leave as a player or assistant."""
+        game = launch.current()
+        roles = (game.campaign_player_role,)
+        if game.campaign_assistant_role:
+            roles += (game.campaign_assistant_role,)
+        return await self._campaign_choices(interaction, current, roles)
 
     async def join_characters(self, interaction: discord.Interaction, current: str):
         with get_conn(self.db_path) as conn:
@@ -166,6 +186,7 @@ async def info(cog, interaction):
 
 
 async def join(cog, interaction, character, campaign=None):
+    campaign = cog.parse_campaign(campaign)
     ctx = cog.ctx(interaction)
     try:
         with get_conn(cog.db_path) as conn:
@@ -189,10 +210,24 @@ async def join(cog, interaction, character, campaign=None):
     await screen().announce_join(interaction, ctx, cid, post, offers)
 
 
+async def panel(cog, interaction, player=None, campaign=None):
+    """Open a single player's request or the current game's roster for the GM."""
+    ctx = cog.ctx(interaction)
+    try:
+        camp = cog.resolve(interaction, campaign)
+        if player:
+            card, view = campaign_requests.render_request(ctx, camp.id, str(player.id))
+        else:
+            card, view = screen().roster(ctx, camp.id)
+    except CharacterError as exc:
+        return await replies.reply_error(interaction, exc, cog.db_path)
+    await replies.private(interaction, "", view, embed=card)
+
+
 async def invite(cog, interaction, user, campaign=None):
     ctx = cog.ctx(interaction)
     try:
-        camp = cog._resolve(interaction, campaign)
+        camp = cog.resolve(interaction, campaign)
 
         def invite_player(conn):
             svc = roster(conn)
@@ -224,6 +259,7 @@ async def invite(cog, interaction, user, campaign=None):
 
 
 async def leave(cog, interaction, campaign=None):
+    campaign = cog.parse_campaign(campaign)
     ctx = cog.ctx(interaction)
     try:
         with get_conn(cog.db_path) as conn:
@@ -238,7 +274,7 @@ async def leave(cog, interaction, campaign=None):
 async def remove(cog, interaction, user, reason=None, campaign=None):
     ctx = cog.ctx(interaction)
     try:
-        camp = cog._resolve(interaction, campaign)
+        camp = cog.resolve(interaction, campaign)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
@@ -249,7 +285,7 @@ async def remove(cog, interaction, user, reason=None, campaign=None):
 async def assistant(cog, interaction, user, enabled, campaign=None):
     ctx = cog.ctx(interaction)
     try:
-        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        camp = cog.resolve(interaction, campaign, (primary_role(),))
         with get_conn(cog.db_path) as conn:
             roster(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
     except CharacterError as e:
@@ -273,7 +309,7 @@ async def channel(cog, interaction, link, campaign=None, target=None):
     inherited = None
     removed = False
     try:
-        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        camp = cog.resolve(interaction, campaign, (primary_role(),))
         with get_conn(cog.db_path) as conn:
             svc = roster(conn)
             if link:
@@ -310,7 +346,7 @@ async def channel(cog, interaction, link, campaign=None, target=None):
 async def rename(cog, interaction, name, campaign=None):
     ctx = cog.ctx(interaction)
     try:
-        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        camp = cog.resolve(interaction, campaign, (primary_role(),))
         with get_conn(cog.db_path) as conn:
             old, camp = lifecycle.rename(conn, interaction.user.id, camp.id, name,
                                          getattr(interaction, "guild_id", None))
@@ -326,7 +362,7 @@ async def rename(cog, interaction, name, campaign=None):
 async def end(cog, interaction, campaign=None):
     ctx = cog.ctx(interaction)
     try:
-        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        camp = cog.resolve(interaction, campaign, (primary_role(),))
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return

@@ -56,7 +56,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     async def panel(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         try:
-            camp = self._resolve(interaction, campaign)
+            camp = self.resolve(interaction, campaign)
             embed, view = render_roster(ctx, camp.id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
@@ -151,7 +151,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         if changing:
             await replies.defer_private(interaction)
         try:
-            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
+            camp = self.resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
                 before, removed, unfit = None, (), []
@@ -228,7 +228,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     async def luck_recovery(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         try:
-            camp = self._resolve(interaction, campaign)
+            camp = self.resolve(interaction, campaign)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
@@ -239,7 +239,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     async def development(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
         try:
-            camp = self._resolve(interaction, campaign)
+            camp = self.resolve(interaction, campaign)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
@@ -281,7 +281,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         ctx = self.ctx(interaction)
         channel = getattr(interaction, "channel_id", None)
         try:
-            camp = self._resolve(interaction, campaign, KEEPER_ROLES)
+            camp = self.resolve(interaction, campaign, KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
                 svc = CampaignService(conn)
                 iid = find_investigator(svc, interaction.user.id, camp.id, investigator)

@@ -155,12 +155,7 @@ def register(bot):
                            guided="True for guided creation. Otherwise enter a finished sheet.")
     @app_commands.autocomplete(sheet=_sheets)
     async def sheet_command(interaction, sheet: PositiveID = None, name: str = None, guided: bool = False):
-        if guided:
-            if sheet is not None or not name:
-                return await replies.private(interaction, render("build_start"))
-            await replies.defer_private(interaction)
-            return await sheets.start(interaction, name, "im", limit=100, data={"guided": True})
-        return await entry.typed_sheet(interaction, sheet, name, "im", limit=100)
+        return await entry.guided_sheet(interaction, sheet, name, guided, "im", usage="build_start")
 
     @bot.tree.command(name="test", description=render("npc_test_hint"))
     @app_commands.describe(opposed="Open a contest in this channel.", task=render("ext_task"))

@@ -1,6 +1,7 @@
 """PSG 10–11, 18–21, 26–29, 32–35. One offer per procedure, one press per throw."""
 import json
 
+from engine.storage.channel_links import linked_to_campaign
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome
@@ -19,7 +20,7 @@ def lookup(group, text):
 
 
 def eligible(tx, source, patient, cid, channel, actor):
-    return (patient == source or cid and campaigns.here(tx, channel, cid)
+    return (patient == source or cid and linked_to_campaign(tx, channel, cid)
             and campaigns.player(tx, cid, source) == str(actor) and campaigns.player(tx, cid, patient))
 
 
@@ -336,7 +337,7 @@ def hit_amounts(item):
 
 def live(tx, offer, cid, channel, n):
     return (offer and offer["campaign_id"] == cid and offer["channel"] == str(channel) and offer["character_id"] == n
-            and (not cid or campaigns.here(tx, channel, cid) and campaigns.player(tx, cid, n)
+            and (not cid or linked_to_campaign(tx, channel, cid) and campaigns.player(tx, cid, n)
                  and campaigns.player(tx, cid, offer["source_id"])))
 
 

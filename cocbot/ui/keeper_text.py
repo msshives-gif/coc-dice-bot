@@ -180,6 +180,8 @@ def _request_fields(count, requests, after, room, lang):
     for shown in range(len(requests), -1, -1):
         unlisted = [render("kp_requests_unlisted", lang, count=len(requests) - shown)] if shown < len(requests) else []
         parts = split_message("\n".join((*requests[:shown], *unlisted, *after)), limits.FIELD_VALUE)
+        if not parts:
+            return ((count, "\u200b"),)
         fields = ((count, parts[0]), *(("\u200b", part) for part in parts[1:]))
         later = limits.FIELDS - len(fields)
         if sum(len(name) + len(value) for name, value in fields) + 2 * later <= room or not shown:

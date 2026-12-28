@@ -14,7 +14,7 @@ from engine.discord import (
 from engine.errors import InvalidState
 from engine.storage import questions
 from engine.storage.one_tx import one_tx
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.connection import get_conn
 from engine.table import audience, results
 from engine.table.contracts import Change
@@ -46,7 +46,8 @@ def draw(ask, viewer, lang):
 
 
 def validate(tx, ask, channel):
-    if not campaigns.here(tx, channel, ask.campaign) or campaigns.player(tx, ask.campaign, ask.character) != ask.user:
+    if (not linked_to_campaign(tx, channel, ask.campaign)
+            or campaigns.player(tx, ask.campaign, ask.character) != ask.user):
         raise InvalidState(Msg("crew_closed"))
 
 

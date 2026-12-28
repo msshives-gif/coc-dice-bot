@@ -163,6 +163,14 @@ class CampaignRoster(Membership):
         if expect_rev is not None and character.revision != int(expect_rev):
             raise StaleScreen(character.id, int(expect_rev), character.revision)
 
+    def find(self, user, ref):
+        """Resolve a numbered join option to an eligible sheet owned by the user."""
+        raise NotImplementedError("The game's roster must implement find(user, ref) for numbered joins.")
+
+    def choices(self, user, campaign):
+        """Offer eligible sheets with id and name, allowing a campaign ID of None."""
+        raise NotImplementedError("The game's roster must implement choices(user, campaign) for join suggestions.")
+
     def _available(self, character, *, owner=False):
         """The sheet eligible to play. The game can explain a refusal privately to its owner."""
         return character

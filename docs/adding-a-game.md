@@ -119,8 +119,8 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   `roll_screens`. The typed editor also requires copy, delete and Finish callbacks.
   A draft needs no guided steps. For optional guidance see `moshbot/game.py` and
   `moshbot/creation.py`. Supply ordered steps, panels and an owner-checked step writer.
-  Use `engine/discord/sheet_command.py` for a typed
-  command and owner choices. Its `selected_sheet` handles the one-sheet default and
+  Use `engine/discord/sheet_command.py` for typed entry and owner choices. Its `guided_sheet`
+  adds guided starts with the game's variant and usage key. `selected_sheet` handles the one-sheet default and
   `owned_sheet` also checks ownership, silently for suggestions. Use
   `engine/table/contracts.py::indexed_screen` for standard
   page restoration and `engine/table/contracts.py::revise` after sheet writes.
@@ -191,7 +191,14 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   History and help exist in `engine/discord/` (`picker.py`, `confirm.py`, `decisions.py` and more).
   A game supplies only what is its own; a second copy of a shared basic inside a game is a defect.
 - **Campaigns.** Follow `moshbot/game.py` for `campaign_roster`, `Commands.campaign_screen`
-  and `campaign_answering`. Use `engine/table/campaign_actions.py::membership_scope`
+  and `campaign_answering`. In `engine/discord/campaign_screen.py`, use `NumberedSheetScreen`
+  with `campaign_words` and roster methods `find` and `choices` for numbered joins. Use `Screen`
+  for other lookups or a review without the campaign and sheet line.
+  In `engine/discord/campaign_commands.py`, use `panel` for GM review and bind
+  `CampaignCogBase.invited_campaigns` and `member_campaigns` for join and leave suggestions.
+  For `#number` options set each group's `parse_campaign` to a static method using
+  `engine/table/campaigns.py::campaign_reference`. Check a channel's effective link with
+  `engine/storage/channel_links.py::linked_to_campaign`. Use `engine/table/campaign_actions.py::membership_scope`
   from the game’s event scope, `review` when opening a request and `answering` to settle it.
   Map campaign_question_closed and campaign_request_replaced in `Texts.refusals` for
   game-specific wording. Draw the GM's request panel with

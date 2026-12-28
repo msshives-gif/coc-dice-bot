@@ -209,6 +209,16 @@ class Membership:
         return campaigns.channels(self.conn, campaign_id)
 
 
+def campaign_reference(value: str | None) -> str | None:
+    """Accept the displayed #number. An invalid choice must never select the local campaign by default."""
+    if value is None:
+        return None
+    number = value.strip().removeprefix("#")
+    if number.isdecimal() and len(number) <= 19 and int(number) < 2**63:
+        return number
+    return "?"  # the shared resolver's non-numeric refusal
+
+
 def resolve_campaign(svc: Membership, user_id: object, channel_id: object | None, ref: str | None,
                      roles: Sequence[str], *, linked_refusal=None) -> Campaign:
     """Select a campaign. The action checks its own roles even for an explicit choice."""

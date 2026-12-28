@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from engine.storage import campaigns
 from engine.table.records import Post
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.table import audience, authority, contracts
 from engine.table.results import reveal_address
 from engine.table.campaigns import Membership
@@ -31,11 +31,6 @@ def sheets(tx, campaign):
         WHERE p.campaign_id=? AND p.status='active' ORDER BY p.character_id""", (campaign,)).fetchall()
 
 
-def here(tx, channel, campaign):
-    link = linked_channel(tx, channel)
-    return bool(link and link[0] == campaign)
-
-
 def _refuse(key, **params):
     raise authority.Cancel(Outcome("refused", Msg(key, **params)))
 
@@ -47,7 +42,7 @@ def test_scope(tx, request):
         _refuse("secret_gm")
     if campaigns.record(tx, cid)[2] != "active":
         _refuse("camp_inactive")
-    if request.in_place or not here(tx, request.channel, cid):
+    if request.in_place or not linked_to_campaign(tx, request.channel, cid):
         _refuse("secret_place")
     if not secret_target(tx, cid, action.character):
         _refuse("cast_target")
@@ -79,7 +74,7 @@ def scope(tx, request):
     if campaigns.record(tx, cid)[2] != "active":
         _refuse("camp_inactive")
     data = action.data["data"]
-    if data.get("linked") != here(tx, request.channel, cid):
+    if data.get("linked") != linked_to_campaign(tx, request.channel, cid):
         _refuse("standing_link")
     if not data.get("explicit"):
         link = linked_channel(tx, request.channel)

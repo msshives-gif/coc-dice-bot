@@ -1,6 +1,7 @@
 """PSG 6, 18 and WOM 48–50. The journal is also the credit ledger."""
 import json
 
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import contracts as c, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
@@ -187,7 +188,7 @@ def claim(call, event):
         return refuse("dock_member")
     cid = source[0]
     seat = tx.execute("SELECT claimed FROM mosh_survivors WHERE event_id=? AND character_id=?", (event, n)).fetchone()
-    if (not results.active(tx, cid) or not campaigns.here(tx, call.channel, cid)
+    if (not results.active(tx, cid) or not linked_to_campaign(tx, call.channel, cid)
             or campaigns.player(tx, cid, n) != call.actor or crew.session(tx, cid)[1] != event or not seat):
         return refuse("dock_member")
     if seat[0]:

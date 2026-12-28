@@ -1,6 +1,7 @@
 """Explicit follow-ups. Every button rechecks its source inside the journal transaction."""
 import json
 
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import results
 from engine.table.journal import Line, closed
 from engine.table.outcomes import refuse
@@ -97,7 +98,7 @@ def prepare(call, subject, options):
         return options, {"difficulty": task.get("difficulty", content().default)}
     data = options["care"]
     patient, wound = data["patient"], data["wound"]
-    if not rules or patient == character or not (call.campaign and cast.here(tx, call.channel, call.campaign)
+    if not rules or patient == character or not (call.campaign and linked_to_campaign(tx, call.channel, call.campaign)
             and cast.eligible(tx, call.campaign, character) and cast.eligible(tx, call.campaign, patient)):
         return refuse("care_table")
     if subject.key != "skill:"+rules["skill"] and subject.parts.get("parent") != rules["skill"]:
@@ -164,7 +165,8 @@ def recover(call, data):
         test = results.recorded_test(tx, number)
         info = test.history[0].record.get("care")
         if (not info or info["patient"] != character or test.channel != call.channel or not test.campaign
-                or not cast.here(tx, call.channel, test.campaign) or not cast.eligible(tx, test.campaign, character)
+                or not linked_to_campaign(tx, call.channel, test.campaign)
+                or not cast.eligible(tx, test.campaign, character)
                 or call.campaign not in (None, test.campaign) or test.version != data["version"]):
             return refuse("state_changed")
         if closed(tx, number):

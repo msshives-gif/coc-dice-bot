@@ -1,6 +1,7 @@
 """Encounter state and roll choices (Core pp. 187, 196–199). The table tracks turns."""
 from typing import NamedTuple
 
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import results
 from engine.table.journal import Line
 from engine.table.records import Need, Offer, Outcome, Post
@@ -96,7 +97,7 @@ def used(test):
 
 
 def _eligible(tx, test):
-    if not cast.here(tx, test.channel, test.campaign):
+    if not linked_to_campaign(tx, test.channel, test.campaign):
         return False
     return any(n == test.character and owner == player == test.roller and finished and variant == "im"
                for n, _, owner, player, finished, variant in cast.sheets(tx, test.campaign))
@@ -260,7 +261,8 @@ def notes(tx, histories, sides, attack, viewer, place):
         else:
             # A standalone opener has no encounter snapshot. Show the private caveat
             # only for a card in a fight at the table where the roll was made.
-            if not first.campaign and (not cast.here(tx, first.channel, cid) or current(tx, cid).phase != "fight"):
+            if not first.campaign and (not linked_to_campaign(tx, first.channel, cid)
+                                       or current(tx, cid).phase != "fight"):
                 continue
             check = render("sup_unknown")
         yield render("sup_private", name=escape_markdown(name), score=score, check=check)

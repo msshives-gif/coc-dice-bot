@@ -1,6 +1,7 @@
 """PSG 27–29. One covered reading per injury, one release, independent signed costs."""
 import json
 
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, contracts, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
@@ -26,7 +27,7 @@ def eligible(tx, row, channel, user, *, check=False):
         return False
     if cid is None:
         return row["owner"] == str(user) and row["channel"] == str(channel)
-    if not (results.active(tx, cid) and campaigns.here(tx, channel, cid)
+    if not (results.active(tx, cid) and linked_to_campaign(tx, channel, cid)
             and campaigns.player(tx, cid, row["character_id"])):
         return False
     rule = audience.MEMBER if check else audience.NAMED_OR_GM
@@ -67,7 +68,7 @@ def character(tx, n):
 
 def outside_play(tx, sheet, channel):
     cid = sheet["campaign_id"]
-    return cid is not None and not campaigns.here(tx, channel, cid)
+    return cid is not None and not linked_to_campaign(tx, channel, cid)
 
 
 def scope(tx, request):

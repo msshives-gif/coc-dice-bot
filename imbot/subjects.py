@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import replace
 
 from engine.storage.campaigns import latest_settings
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.table.contracts import Suggestion
 from engine.table.results import PUBLIC_TEST
 from engine.table.records import Outcome, Rules, Subject, Viewer
@@ -234,7 +234,7 @@ def target_problem(call, character, target):
                 return why
             if combatants.card(call.tx, character) and call.campaign:
                 from imbot import cast  # cast uses the roll history
-                if cast.here(call.tx, call.channel, call.campaign) and (
+                if linked_to_campaign(call.tx, call.channel, call.campaign) and (
                         combatants.campaign(call.tx, target) == call.campaign if card else
                         cast.eligible(call.tx, call.campaign, target)):
                     return None

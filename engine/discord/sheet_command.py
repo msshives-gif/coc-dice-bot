@@ -49,6 +49,16 @@ async def owned_choices(it, current: str, label=None):
         return sheet_choices(rows, current, label)
 
 
+async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=100):
+    """Offer a guided start alongside the usual typed sheet operations."""
+    if guided:
+        if sheet is not None or not name:
+            return await replies.private(it, render(usage))
+        await replies.defer_private(it)
+        return await sheets.start(it, name, variant, limit=limit, data={"guided": True})
+    return await typed_sheet(it, sheet, name, variant, limit=limit)
+
+
 async def typed_sheet(interaction, sheet, name, variant, *, limit):
     """List, view, start or copy an owned sheet from one command."""
     if sheet is not None and not owned(interaction, sheet):

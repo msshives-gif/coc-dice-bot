@@ -1,7 +1,7 @@
 """Slash signatures for the shared sheet, roll, history and help screens."""
 from discord import app_commands
 
-from engine.discord import replies, rolls, roll_options, sheet_command as entry, sheets as sheet_screens
+from engine.discord import replies, rolls, roll_options, sheet_command as entry
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.connection import get_conn
 from engine.table import audience
@@ -88,12 +88,7 @@ def register(bot):
     @app_commands.describe(guided="Start a guided draft. Its working name and rolls are public.")
     @app_commands.autocomplete(sheet=sheets)
     async def sheet_command(interaction, sheet: Sheet = None, name: str = None, guided: bool = False):
-        if guided:
-            if sheet is not None or not name:
-                return await replies.private(interaction, render("build_usage"))
-            await replies.defer_private(interaction)
-            return await sheet_screens.start(interaction, name, "mosh", limit=100, data={"guided": True})
-        return await typed(interaction, sheet, name)
+        return await entry.guided_sheet(interaction, sheet, name, guided, "mosh", usage="build_usage")
 
     bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")(
         sheet_command if content().creation else typed)

@@ -8,13 +8,13 @@ from engine.discord import (
     announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheet_open, sheets,
 )
 from engine.discord.campaign_commands import CampaignCogBase
-from engine.discord.campaign_screen import Screen
+from engine.discord.campaign_screen import NumberedSheetScreen, campaign_words
 from engine.discord.channels import LinkTarget, at_channel
 from engine.errors import CharacterError, InvalidState
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.connection import get_conn
 from engine.table import audience
-from engine.table.campaign_actions import review
+from engine.table.campaigns import campaign_reference
 from engine.table.console_text import mention
 from engine.table.contracts import Change
 from engine.table.roster import roster
@@ -34,17 +34,9 @@ SHEET = "Choose a character in this campaign’s cast."
 SheetID = app_commands.Range[int, 1]
 
 
-def _reference(value):
-    """Accept the displayed #number. An invalid choice must never select the local campaign by default."""
-    if value is None:
-        return None
-    number = value.strip().removeprefix("#")
-    if number.isdecimal() and len(number) <= 19 and int(number) < 2**63:
-        return number
-    return "?"  # the shared resolver's non-numeric refusal
-
-
 class Campaign(CampaignCogBase, group_name="campaign", group_description="Start a campaign or play a character in one."):
+    parse_campaign = staticmethod(campaign_reference)
+
     @announcer.command(name="create", description="Start a campaign here as its Warden.")
     @app_commands.describe(name="Campaign name.", link_channel="Link this channel or thread. Defaults to True.")
     async def create(self, interaction, name: str, link_channel: bool = True):
@@ -57,12 +49,12 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     @announcer.command(name="join", description="Join with an invitation or ask a Warden to admit your character.")
     @app_commands.describe(sheet="Your finished sheet number.", campaign="Campaign number. Omit to join here.")
     async def join(self, interaction, sheet: str, campaign: str = None):
-        await campaign_commands.join(self, interaction, sheet, _reference(campaign))
+        await campaign_commands.join(self, interaction, sheet, campaign)
 
     @announcer.command(name="leave", description="Leave a campaign and keep your sheet.")
     @app_commands.describe(campaign="Campaign number. Omit to leave here or your only campaign in an unlinked place.")
     async def leave(self, interaction, campaign: str = None):
-        await campaign_commands.leave(self, interaction, _reference(campaign))
+        await campaign_commands.leave(self, interaction, campaign)
 
     @announcer.command(name="required", description="Reopen your first unanswered check here.")
     async def required(self, interaction):
@@ -73,34 +65,18 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     async def sheets(self, interaction, current: str):
         return await self.join_characters(interaction, current)
 
-    @join.autocomplete("campaign")
-    async def invitations(self, interaction, current: str):
-        return await self._campaign_choices(interaction, current, ("player",), statuses=("invited", "requested"))
-
-    @leave.autocomplete("campaign")
-    async def memberships(self, interaction, current: str):
-        return await self._campaign_choices(interaction, current, ("player", "assistant"))
+    join.autocomplete("campaign")(CampaignCogBase.invited_campaigns)
+    leave.autocomplete("campaign")(CampaignCogBase.member_campaigns)
 
 
 class Warden(CampaignCogBase, group_name="warden", group_description="Manage a campaign and its players."):
     linked_refusal = "camp_linked_role"
-
-    def _resolve(self, interaction, campaign, roles=None):
-        return super()._resolve(interaction, _reference(campaign), roles)
+    parse_campaign = staticmethod(campaign_reference)
 
     @announcer.command(name="panel", description="Review requests to join your campaign.")
     @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
     async def panel(self, interaction, player: discord.User = None, campaign: str = None):
-        ctx = self.ctx(interaction)
-        try:
-            camp = self._resolve(interaction, campaign)
-            if player:
-                card, view = campaign_requests.render_request(ctx, camp.id, str(player.id))
-            else:
-                card, view = _panel(ctx, camp.id)
-        except CharacterError as exc:
-            return await replies.reply_error(interaction, exc, self.db_path)
-        await replies.private(interaction, "", view, embed=card)
+        return await campaign_commands.panel(self, interaction, player, campaign)
 
     @announcer.command(name="invite", description="Invite a player. If they’ve already applied, approve their request.")
     @app_commands.describe(player="Who to invite.", campaign=CAMPAIGN)
@@ -144,9 +120,9 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                         raise InvalidState(Msg("crew_wrong_place"))
                     cid = link[0]
                 else:
-                    cid = self._resolve(it, campaign).id
+                    cid = self.resolve(it, campaign).id
                 roster(tx).require_gm(it.user.id, cid)
-                linked = campaigns.here(tx, it.channel_id, cid)
+                linked = linked_to_campaign(tx, it.channel_id, cid)
                 if operation == "oxygen" and values["move"] in ("use", "effort"):
                     values["version"] = oxygen.current(tx, cid)[0]
                 if operation == "fight" and values.get("move") in ("damage", "bleed"):
@@ -282,7 +258,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     @announcer.command(name="waiting", description="See called checks and sealed Death Saves, with their channels.")
     async def waiting(self, interaction, campaign: str = None):
         try:
-            cid = self._resolve(interaction, campaign).id
+            cid = self.resolve(interaction, campaign).id
             with get_conn(self.db_path) as tx:
                 roster(tx).require_gm(interaction.user.id, cid)
                 lines = []
@@ -336,7 +312,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     @at_channel(1)
     async def cast(self, interaction, current: str):
         try:
-            cid = self._resolve(interaction, getattr(interaction.namespace, "campaign", None)).id
+            cid = self.resolve(interaction, getattr(interaction.namespace, "campaign", None)).id
             with get_conn(self.db_path) as tx:
                 return self._choices(tx, cid, interaction.user.id, current)
         except CharacterError:
@@ -368,13 +344,12 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     del cmd
 
 
-class CampaignScreen(Screen):
+class CampaignScreen(NumberedSheetScreen):
     warn_secrets = True
     report_ended_channels = True
     standalone_posts = True
     require_request_sheet = True
-    words = {key.removeprefix("camp_"): key for key in CAMPAIGNS}
-    words.update(channel_unresolved="channel_unresolved", cancel="action_cancel", cancelled="action_cancelled")
+    words = campaign_words(CAMPAIGNS)
 
     def confirmation_warning(self, tx, campaign, kind, target):
         leaving = target if kind != "end" else None
@@ -386,17 +361,6 @@ class CampaignScreen(Screen):
             return render("camp_end_secrets", n=count)
         return ""
 
-    def check_denial(self, tx, original, actor, channel):
-        row, data = review(tx, original.question_id, actor, channel)
-        if (row["kind"] != "join" or row["campaign_id"] != original.campaign_id
-                or row["character_id"] != original.character_id or data != original.question_data):
-            raise InvalidState(Msg("camp_replaced"))
-
-    def request_context(self, svc, campaign, character, lang):
-        sheet = escape_markdown(character.name) if character else render("camp_missing_sheet", lang)
-        return render("camp_review", lang, name=escape_markdown(svc._campaign(campaign).name),
-                      id=campaign, sheet=sheet)
-
     def info(self, svc, campaign, gm, role, lang):
         players = [f"{mention(p.user_id)} · #{p.character_id} {escape_markdown(svc.sheet_name(p.character_id))}"
                    for p in svc.active_participants(campaign, roster=True)]
@@ -406,21 +370,6 @@ class CampaignScreen(Screen):
         if role and content().care and (air := oxygen.current(svc.conn, campaign)[1].get("oxygen")):
             body += "\n" + oxygen.summary(air)
         return body if role else body + "\n" + render("camp_info_join", lang)
-
-    def find(self, svc, user, ref):
-        return svc.find(user, ref)
-
-    def join_choices(self, svc, interaction):
-        ref = _reference(interaction.namespace.campaign)
-        if ref == "?":
-            return []
-        here = svc.campaign_for_channel(interaction.channel_id) if ref is None else None
-        return svc.choices(interaction.user.id, int(ref) if ref else here.id if here else None)
-
-    def created(self, svc, campaign, lang):
-        if not svc.linked_channels(campaign):
-            return render("camp_quiet", lang, id=campaign)
-        return ""
 
     def roster(self, ctx, campaign):
         return _panel(ctx, campaign)

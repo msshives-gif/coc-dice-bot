@@ -1,6 +1,7 @@
 """Options, first readings and subsequent decisions inside the engine's lock."""
 from dataclasses import asdict, replace
 
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience
 from engine.table.records import NUMBER, Need, Offer, Option, Outcome, Version, number_choice, option_values
 from engine.table.results import position, reveal_address, secret_visible
@@ -274,7 +275,8 @@ def offers_for(tx, position, viewer, place, now):
         test = position.test
         if (place == "private" and viewer.user == test.roller and not reveal_address(tx, test.id)
                 and secret_visible(tx, test.id, test.campaign, viewer.user, place)
-                and cast.here(tx, test.channel, test.campaign) and cast.secret_target(tx, test.campaign, test.character)):
+                and linked_to_campaign(tx, test.channel, test.campaign)
+                and cast.secret_target(tx, test.campaign, test.character)):
             return tuple(replace(o, may=audience.NAMED_OR_GM, sheet=test.character)
                          for o in effects.offers(test, position.reads, position.last_roll_or_choice_at + PROFILE["R24"]))
         return ()

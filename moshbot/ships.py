@@ -2,7 +2,7 @@
 from dataclasses import replace
 import json
 
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.table import audience, contracts as c, results
 from engine.table.changes import valid_name
 from engine.table.journal import Line
@@ -536,7 +536,7 @@ def waiting(tx, cid):
                                  "WHERE t.subject='ship' AND t.campaign_id=? "
                                  "AND o.status='open' ORDER BY o.test_id", (cid,)):
         roll = results.recorded_test(tx, test)
-        linked = campaigns.here(tx, roll.channel, cid)
+        linked = linked_to_campaign(tx, roll.channel, cid)
         yield render("ship_wait" if linked else "ship_relink", roll=test, channel=roll.channel)
         yield from crew.status_lines(tx, roll, crew.effects(roll)[0], history=True)
 

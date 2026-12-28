@@ -4,6 +4,7 @@ import json
 from typing import NamedTuple
 
 from engine.errors import InvalidState, NotFound
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, campaign_actions, results
 from engine.table.contracts import EventPermit, EventScope, TestPermit
 from engine.table.records import Rules
@@ -93,12 +94,12 @@ def named_campaign(tx, sheet, test=None, contest=None, key=""):
         row = tx.execute("SELECT campaign_id, channel FROM tests WHERE test_id=? AND character_id=?",
                          (test, sheet)).fetchone()
         cid = combatants.campaign(tx, sheet)
-        if cid and row and row[0] in (None, cid) and cast.here(tx, row[1], cid):
+        if cid and row and row[0] in (None, cid) and linked_to_campaign(tx, row[1], cid):
             return cid
     if test and key.startswith("effect_"):
         row = tx.execute("SELECT campaign_id, channel FROM tests WHERE test_id=? AND character_id=? "
                          "AND visibility='concealed'", (test, sheet)).fetchone()
-        return row[0] if row and cast.here(tx, row[1], row[0]) and cast.eligible(tx, row[0], sheet) else None
+        return row[0] if row and linked_to_campaign(tx, row[1], row[0]) and cast.eligible(tx, row[0], sheet) else None
     if isinstance(contest, int):
         attack = attack_records.of_contest(tx, contest)
         if not attack or attack.target != sheet:
@@ -111,7 +112,7 @@ def named_campaign(tx, sheet, test=None, contest=None, key=""):
         return None
     cid, channel = tx.execute("SELECT campaign_id,channel FROM tests WHERE test_id=?", (attack.first,)).fetchone()
     card = combatants.campaign(tx, sheet)
-    if card and cid in (None, card) and cast.here(tx, channel, card):
+    if card and cid in (None, card) and linked_to_campaign(tx, channel, card):
         return card
     if not contest:
         if cid is None and sheet == attack.target:
@@ -123,7 +124,7 @@ def named_campaign(tx, sheet, test=None, contest=None, key=""):
                 cid = answer and answer[0]
         if not cid:
             return None
-        if cast.here(tx, channel, cid):
+        if linked_to_campaign(tx, channel, cid):
             if any(n == sheet and owner == player and finished and variant == "im"
                    for n, _, owner, player, finished, variant in cast.sheets(tx, cid)):
                 return cid
@@ -139,15 +140,17 @@ def _delegate(tx, request):
     if not (cid and a.character and audience.is_gm(tx, cid, request.actor)):
         return None
     if a.kind == "card":
-        if combatants.manager(tx, a.character, request.actor) != cid or not cast.here(tx, request.channel, cid):
+        if (combatants.manager(tx, a.character, request.actor) != cid
+                or not linked_to_campaign(tx, request.channel, cid)):
             cast._refuse("cast_card")
         return EventScope("anyone", (EventPermit("card", a.character),), may=audience.GM, record_campaign=True)
     if (a.kind == "start_test" and request.in_place and not a.offer and not a.test
-            and cast.here(tx, request.channel, cid) and combatants.manager(tx, a.character, request.actor) == cid
+            and linked_to_campaign(tx, request.channel, cid)
+            and combatants.manager(tx, a.character, request.actor) == cid
             and not {"due", "care"}.intersection(a.data.get("options", {}))):
         fired = (EventPermit("attack_fired", a.character),) if "weapon" in a.data.get("options", {}) else ()
         return EventScope("anyone", (), optional=fired, may=audience.GM, versions=(TestPermit(),))
-    if (not request.in_place or not a.offer or not cast.here(tx, request.channel, cid)
+    if (not request.in_place or not a.offer or not linked_to_campaign(tx, request.channel, cid)
             or named_campaign(tx, a.character, a.test, a.contest, a.offer) != cid):
         return None
     if tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
@@ -171,7 +174,7 @@ def event_scope(tx, request):
     kind, data, cid = request.action.kind, request.action.data, request.campaign
     if kind == "start_test" and "corruption" in data.get("options", {}) and cid and not request.in_place:
         character = request.action.character
-        if (not audience.is_gm(tx, cid, request.actor) or not cast.here(tx, request.channel, cid)
+        if (not audience.is_gm(tx, cid, request.actor) or not linked_to_campaign(tx, request.channel, cid)
                 or not cast.eligible(tx, cid, character) or set(data["options"]) != {"corruption"}):
             cast._refuse("corr_denied")
         return EventScope("anyone", (EventPermit("corruption", character),), may=audience.GM,
@@ -179,7 +182,7 @@ def event_scope(tx, request):
     due = kind == "start_test" and "due" in data.get("options", {})
     if (due or kind in ("recover", "ongoing")) and cid and not request.in_place:
         character = request.action.character
-        if not (audience.is_gm(tx, cid, request.actor) and cast.here(tx, request.channel, cid)
+        if not (audience.is_gm(tx, cid, request.actor) and linked_to_campaign(tx, request.channel, cid)
                 and (cast.eligible(tx, cid, character) or combatants.manager(tx, character, request.actor) == cid)):
             cast._refuse("state_denied")
         choices = ("condition",) if due else ("heal", "treated") if kind == "recover" else ("damage", "condition")
@@ -191,7 +194,7 @@ def event_scope(tx, request):
         if source:
             if source[0] != request.actor:
                 cast._refuse("sup_roller")
-            if not source[1] or not cast.here(tx, request.channel, source[1]):
+            if not source[1] or not linked_to_campaign(tx, request.channel, source[1]):
                 cast._refuse("sup_outside")
             test = results.recorded_test(tx, request.action.test)
             if why := superiority.encounter_issue(test, superiority.current(tx, source[1])):

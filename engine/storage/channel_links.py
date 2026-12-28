@@ -33,6 +33,12 @@ def in_thread():
     return _place.get()[2]
 
 
+def linked_to_campaign(tx, channel, campaign) -> bool:
+    """Is the channel linked to this campaign, directly or through its parent?"""
+    link = linked_channel(tx, channel)
+    return bool(link and link[0] == campaign)
+
+
 def linked_channel(conn, channel_id, parent_id=None):
     """Return the active link (campaign, channel, guild), preferring an explicit thread link.
 

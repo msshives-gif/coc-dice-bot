@@ -7,7 +7,7 @@ from discord.ext.commands import GroupCog
 
 from engine.discord import announcer, interactions, replies, sheets
 from engine.discord.channels import at_channel
-from engine.storage.channel_links import linked_channel
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change, make_change
@@ -15,7 +15,7 @@ from engine.text.i18n import render
 from engine.text.limits import MESSAGE, OPTIONS, fit
 from engine.text.post_text import escape_markdown
 
-from imbot import card_profiles, cast, combatants, gear_sheet
+from imbot import card_profiles, combatants, gear_sheet
 from imbot.combatants import NUMBER_LIMIT, VARIANT
 from imbot.content import content
 
@@ -44,7 +44,7 @@ def _managed(tx, it):
 
 
 def _announce(tx, it, card):
-    return cast.here(tx, it.channel_id, combatants.campaign(tx, card))
+    return linked_to_campaign(tx, it.channel_id, combatants.campaign(tx, card))
 
 
 class Profile(announcer.Modal):

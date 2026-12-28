@@ -6,11 +6,21 @@ from uuid import uuid4
 
 from engine import launch
 from engine.discord import replies
+from engine.errors import InvalidState
 from engine.game import resolve
 from engine.storage import builds
 from engine.table import campaign_actions
+from engine.table.campaigns import campaign_reference
 from engine.table.console_text import mention
-from engine.text.i18n import render
+from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_markdown
+
+
+def campaign_words(catalogue) -> dict[str, str]:
+    """Map screen words to camp_ keys plus channel_unresolved, action_cancel and action_cancelled."""
+    words = {key.removeprefix("camp_"): key for key in catalogue}
+    words.update(channel_unresolved="channel_unresolved", cancel="action_cancel", cancelled="action_cancelled")
+    return words
 
 
 @dataclass(frozen=True)
@@ -114,6 +124,53 @@ class Screen:
 
     def end_lines(self, tx, campaign, lang):
         return ()
+
+
+class NumberedSheetScreen(Screen):
+    """Join by sheet number with a roster providing find(user, ref) and choices(user, campaign).
+
+    The game's catalogue must supply camp_replaced, camp_missing_sheet, camp_review
+    and camp_quiet for the review, denial and creation messages.
+    """
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        words = getattr(cls, "words", {})
+        required = ("replaced", "missing_sheet", "review", "quiet")
+        missing = [name for name in required if not words.get(name)]
+        if missing:
+            raise TypeError(f"{cls.__name__} needs campaign words for {', '.join(missing)}")
+
+    def check_denial(self, tx, original, actor, channel):
+        """Reject a denial if the reviewed application changed or closed."""
+        row, data = campaign_actions.review(tx, original.question_id, actor, channel)
+        if (row["kind"] != "join" or row["campaign_id"] != original.campaign_id
+                or row["character_id"] != original.character_id or data != original.question_data):
+            raise InvalidState(Msg(self.words["replaced"]))
+
+    def request_context(self, svc, campaign, character, lang):
+        """Identify the campaign and requested sheet on a review or its confirmation."""
+        sheet = escape_markdown(character.name) if character else render(self.words["missing_sheet"], lang)
+        return render(self.words["review"], lang, name=escape_markdown(svc._campaign(campaign).name),
+                      id=campaign, sheet=sheet)
+
+    def find(self, svc, user, ref):
+        """Ask the game's roster for the player's numbered sheet."""
+        return svc.find(user, ref)
+
+    def join_choices(self, svc, interaction):
+        """Offer sheets for the selected campaign, using the channel link only when omitted."""
+        ref = campaign_reference(interaction.namespace.campaign)
+        if ref == "?":
+            return []
+        here = svc.campaign_for_channel(interaction.channel_id) if ref is None else None
+        return svc.choices(interaction.user.id, int(ref) if ref else here.id if here else None)
+
+    def created(self, svc, campaign, lang):
+        """Explain where announcements go when a new campaign has no linked channel."""
+        if not svc.linked_channels(campaign):
+            return render(self.words["quiet"], lang, id=campaign)
+        return ""
 
 
 def screen() -> Screen:

@@ -2,6 +2,7 @@
 import json
 
 from engine.storage import questions
+from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, journal, results
 from engine.table.journal import Line
 from engine.text.i18n import render
@@ -23,7 +24,7 @@ def available(tx, campaign, character):
 
 
 def can_spend(tx, cid, channel, character, actor):
-    return (bool(cid) and results.active(tx, cid) and campaigns.here(tx, channel, cid)
+    return (bool(cid) and results.active(tx, cid) and linked_to_campaign(tx, channel, cid)
             and campaigns.player(tx, cid, character) == actor and available(tx, cid, character))
 
 
@@ -126,7 +127,7 @@ def offer(call, test, row, roll):
             career = content().classes[acquired]
     class_save = roll["kind"] == "panic" and not roll["passed"] and "crew_save" in career
     class_stress = failed_save and career.get("trigger") == "failed:" + roll.get("code", "") and "crew_stress" in career
-    if (not cid or not results.active(tx, cid) or not campaigns.here(tx, call.channel, cid)
+    if (not cid or not results.active(tx, cid) or not linked_to_campaign(tx, call.channel, cid)
             or campaigns.player(tx, cid, call.character) != call.actor):
         if class_save or class_stress:
             roll["manual_crew"] = True
@@ -173,7 +174,7 @@ def open_for(tx, test, effect):
 
 
 def offer_available(tx, test, effect, viewer=None):
-    if not results.active(tx, test.campaign) or not campaigns.here(tx, test.channel, test.campaign):
+    if not results.active(tx, test.campaign) or not linked_to_campaign(tx, test.channel, test.campaign):
         return False
     eligible = open_for(tx, test.id, effect)
     if viewer and not audience.is_gm(tx, test.campaign, viewer.user):
@@ -215,7 +216,7 @@ def lookup(tx, cid, channel, number, slot):
     except results.Unreadable:
         return None
     if (test and test.campaign == cid and test.channel == str(channel) and test.visibility == "public"
-            and results.active(tx, cid) and campaigns.here(tx, channel, cid)):
+            and results.active(tx, cid) and linked_to_campaign(tx, channel, cid)):
         return next((item for item in effects(test) if item["slot"] == slot), None)
 
 
@@ -258,7 +259,7 @@ def status_lines(tx, test, effect, *, history=False):
         else:
             note = render("ship_expired")
         yield f"#{n} {name} · {note}"
-    if active and not history and effect["panic"] and campaigns.here(tx, test.channel, test.campaign):
+    if active and not history and effect["panic"] and linked_to_campaign(tx, test.channel, test.campaign):
         yield render("ship_calls")
 
 
