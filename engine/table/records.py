@@ -428,11 +428,12 @@ class Post:
     campaign: int
     targets: tuple[str, ...] | None = None
     prior_links: frozenset[tuple[int, str]] = frozenset()
+    notify: tuple[str, ...] = ()
 
     @classmethod
-    def capture(cls, tx, campaign, channel, text):
+    def capture(cls, tx, campaign, channel, text, *, notify=()):
         from engine.storage.requests import destinations
-        return cls(text, campaign, tuple(target for target, _ in destinations(tx, campaign, channel)))
+        return cls(text, campaign, tuple(target for target, _ in destinations(tx, campaign, channel)), notify=notify)
 
 
 @dataclass(frozen=True)
@@ -453,6 +454,7 @@ class Outcome:
     # Post-commit presentation only, never returned on a duplicate delivery.
     detail: object = None
     announcements: tuple[Post, ...] = ()
+    notify: tuple[str, ...] = ()  # First public receipt or roll only. Never saved in the request receipt.
 
 
 @dataclass(frozen=True)

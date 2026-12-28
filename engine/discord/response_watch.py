@@ -8,6 +8,8 @@ from time import monotonic
 
 import discord
 
+from engine.discord import notifications
+
 log = logging.getLogger(__name__)
 
 
@@ -153,6 +155,8 @@ def _http_trace():
         for name in reversed(tuple(ctx.phases)):
             finish(ctx, name)
 
+    trace.on_request_start.append(notifications.before_request)
+    trace.on_request_end.append(notifications.after_request)
     trace.on_request_start.append(_quiet(start))
     trace.on_request_end.append(_quiet(headers))
     trace.on_response_chunk_received.append(_quiet(body))

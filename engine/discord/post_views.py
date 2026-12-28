@@ -35,7 +35,7 @@ async def _destination(interaction, targets, screen):
 
 
 async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
-                   view: Optional[discord.ui.View] = None) -> bool:
+                   view: Optional[discord.ui.View] = None, *, notify=()) -> bool:
     """Post one public line in the campaign's channel after the action has answered. The action
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
@@ -49,7 +49,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
         channel = await _destination(interaction, targets, screen)
         # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         if channel is None:
-            status = await announcer.post(interaction, text, view, signed=True)
+            status = await announcer.post(interaction, text, view, signed=True, notify=notify)
             return status is delivery.Status.DELIVERED
         else:
             standalone = screen and screen.standalone_posts
@@ -61,7 +61,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
                         sheet_receipts.guard_link(conn, here, campaign=campaign_id, require_link=True)
 
                 send = sheet_receipts.campaign_sender(interaction, send, check)
-            await replies.send_parts(send, send, text, view, **options)
+            await replies.send_parts(send, send, text, view, notify=notify, **options)
             delivery.shown(interaction)   # the public line is what the press shows
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
@@ -77,8 +77,9 @@ class _Reassigned(Exception):
     """The original link was claimed by a different campaign before this part was sent."""
 
 
-async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset(), *, receipt=None) -> bool:
-    """Publish once to a captured destination, without pinging. After a definite refusal
+async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset(), *,
+                  receipt=None, notify=()) -> bool:
+    """Publish once to a captured destination. After a definite refusal
     before the first part, try the next eligible link. Never retry an ambiguous send."""
     sent = False
     screen = campaign_screen.screen() if GAME.commands.campaign_screen else None
@@ -120,7 +121,7 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
             delivery.shown(interaction)
 
         try:
-            await replies.send_parts(send, send, text, None, allowed_mentions=discord.AllowedMentions.none())
+            await replies.send_parts(send, send, text, None, notify=notify, allowed_mentions=discord.AllowedMentions.none())
         except Exception as exc:
             log.info("Public line not posted to %s", target, exc_info=True)
             if sent or not (isinstance(exc, _Reassigned)

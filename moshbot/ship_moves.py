@@ -6,7 +6,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import attacks, cards, combat_content, crew, rules, ships, wounds
+from moshbot import attacks, campaigns, cards, combat_content, crew, rules, ships, wounds
 from moshbot.content import content
 
 
@@ -66,13 +66,17 @@ def adjust(call, row, data):
 
 def retire(call, row, data):
     players, hires = ships.aboard(call.tx, row)
-    call.tx.execute("DELETE FROM mosh_ship_crew WHERE ship_id=?", (call.character,))
-    call.tx.execute("UPDATE mosh_ships SET status='retired',retired_reason=?,others=0 WHERE character_id=?",
-                    (data["reason"], call.character))
     names = ships.names(players | hires)
     if row["others"]:
         names = " · ".join(filter(None, (names, render("ship_other_people", n=row["others"]))))
-    return render("ship_release", reason=data["reason"], roster=names or "—")
+    text = render("ship_release" if call.confirmed else "ship_release_preview",
+                  reason=data["reason"], roster=names or "—")
+    if not call.confirmed:
+        return preview(row, text, aboard=list(players | hires), others=row["others"])
+    call.tx.execute("DELETE FROM mosh_ship_crew WHERE ship_id=?", (call.character,))
+    call.tx.execute("UPDATE mosh_ships SET status='retired',retired_reason=?,others=0 WHERE character_id=?",
+                    (data["reason"], call.character))
+    return text
 
 
 def throw(call, pool):
@@ -157,7 +161,7 @@ def damage(call, row, data):
             amount = hit["amount"]
             lines.append(f'{dice} {mark} · {attacks.damage_dice(hit)} = {amount}')
         else:
-            lines.append(render("ship_throw", dice=dice, mark=mark, **ships.values(row)))
+            lines.append(render("ship_throw", dice=" ".join(filter(None, (dice, mark))), **ships.values(row)))
             count, sides, add = combat_content.DICE.fullmatch(dice).groups()
             ceiling = len(content().ships["megadamage"])-1
             low = int(add or 0) + (0 if sides == "100" else int(count))
@@ -181,12 +185,16 @@ def damage(call, row, data):
         return preview(row, "\n".join(lines), aboard=list(players | hires), tracker=content().ships["megadamage"])
     update(call, "hull", left)
     update(call, "mdmg", total)
+    owners = []
     if total > row["mdmg"]:
-        consequences(call, row, item, lines, players, hires)
-    return "\n".join(lines)
+        consequences(call, row, item, lines, players, hires, owners)
+    if warning := crew.call_overflow(owners):
+        lines.append(warning)
+    ships.record(call, row, "damage", "\n".join(lines))
+    return Outcome("done", notify=tuple(owners))
 
 
-def consequences(call, row, item, lines, players, hires):
+def consequences(call, row, item, lines, players, hires, owners):
     code = item.get("code")
     if "chance" in item:
         face = call.dice(1, 100)[0] % 100
@@ -211,7 +219,9 @@ def consequences(call, row, item, lines, players, hires):
                           save=content().saves[save], kind=kind)
             event = call.journal.event("call", n, lines=(Line("call", None, note),))
             crew.ask(call, event, save, character=n, note=note)
-            lines.append(note)
+            owner = campaigns.player(call.tx, call.campaign, n)
+            owners.append(owner)
+            lines.append(render("ship_breach_for", owner=owner, note=note))
         if not players:
             lines.append(render("ship_no_calls"))
         if hires or row["others"]:

@@ -90,8 +90,35 @@ async def check_views():
 
     await world.scenario(game.spec("mosh_contractors.confidence", False, False), private_only, confidence)
 
-    from cases.mosh_ships import board, make, shares
-    from cases.mosh_table import cast
+    from cases.mosh_ships import ALL, board, make, shares
+    from cases.mosh_table import cast, enter, person
+
+    async def long_receipt(g):
+        install_death(g)
+        n = await cast(g, mate=True, stress="2")
+        owners = [g.uid("hero"), g.uid("peer"), *range(902, 913)]
+        for i, user in enumerate(owners[2:], 2):
+            name = {2: "Early <@912>", 12: "XX <@872>"}.get(i, f"Crew {i}")
+            await enter(g, name=name, who=user, stress="2")
+            await g.cmd("warden invite", player=person(g, user), who=WARDEN)
+            await g.cmd("campaign join", sheet=str(n+i), who=user)
+        ship = await make(g)
+        for user in owners:
+            await board(g, ship, user)
+        post = await g.cmd("ship check", ship=ship, subject="systems", feed=[99])
+        await g.press(post, ALL, who=WARDEN)
+        parts = [m for m in g.line["messages"] if "must roll here" in (m.get("content") or "")]
+        assert len(parts) == 2 and parts[1]["kind"] == "followup" and "XX " in parts[1]["content"]
+        edit, = [m for m in g.line["messages"] if m["kind"] == "edit"]
+        assert edit["mentions"] == {"parse": []}
+        assert "Early " in parts[0]["content"] and "<@912>" not in parts[0]["tags"]
+        assert "<@872>" not in parts[1]["tags"]
+        assert [u for part in parts for u in part["mentions"]["users"]] == owners
+        for part in parts:
+            for user in part["mentions"]["users"]:
+                assert f"<@{user}> must roll here" in part["content"]
+
+    await world.scenario(game.spec("mosh_ships.long_receipt", False, False), lambda _: None, long_receipt)
 
     async def suspended(g):
         install_death(g)

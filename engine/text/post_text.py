@@ -86,6 +86,11 @@ def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Seq
 _MARKDOWN = re.compile(r"([\\*_~`|])")
 
 
+def escape_mentions(text: str) -> str:
+    """Keep typed text from supplying a user tag on an addressed post."""
+    return text.replace("<@", "<@\u200b")
+
+
 def escape_markdown(text: str) -> str:
     """A typed reason shown as it was typed (Discord markdown characters escaped)."""
     return _MARKDOWN.sub(r"\\\1", text)

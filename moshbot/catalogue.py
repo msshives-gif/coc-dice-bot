@@ -104,6 +104,7 @@ ENGLISH = {
     "crew_from": "Roll #{number} · {effect}",
     "crew_waiting": "Call #{key} · <@{user}> · {name} · {label} in <#{channel}> · /warden withdraw",
     "crew_none": "No called checks waiting.",
+    "crew_settled": "Call #{key} · {label} · {state}.",
     "crew_save": "Make a {save} Save",
     "crew_ally": "Close allies · {label}",
     "crew_close": "Close crew · {label}",

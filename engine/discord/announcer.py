@@ -10,7 +10,9 @@ import discord
 from discord import app_commands
 
 from engine import launch
-from engine.discord import controls, delivery, game_free, menu_reset, open_build, replies, sheet_receipts, tasks
+from engine.discord import (
+    controls, delivery, game_free, menu_reset, notifications, open_build, replies, sheet_receipts, tasks,
+)
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.launch import logger
@@ -31,25 +33,25 @@ log = logger(__name__)
 _active = set()
 
 
-async def announce(it, channel_id, *args, check, fallback_on_forbidden=False, **options):
+async def announce(it, channel_id, *args, check, fallback_on_forbidden=False, notify=(), **options):
     """A public result of a control, including one with no sheet receipt."""
     check()
     if not it.response.is_done() and hasattr(it, "channel"):
         await it.response.defer()
         check()
-    return await _announce(it, channel_id, *args, check=check, standalone=True,
+    return await _announce(it, channel_id, *args, check=check, standalone=True, notify=notify,
                            fallback_on_forbidden=fallback_on_forbidden, **options)
 
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False,
-               fallback_view=False, check=None, parts=None, standalone=False):
+               fallback_view=False, check=None, parts=None, standalone=False, notify=()):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
     req = current.get()
-    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone)
+    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone, notify)
     return await replies.committed(it, send, number=req.roll_id if req else None, path=req.path if req else None)
 
 
-async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone):
+async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone, notify):
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)
@@ -74,7 +76,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
 
     try:
         sent = await replies.send_parts(send, send, body, view, ephemeral=quiet, parts=parts,
-                         allowed_mentions=discord.AllowedMentions.none())
+                                        notify=() if quiet else notify, allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise OSError("No post delivered")
     except (discord.HTTPException, OSError) as error:
@@ -115,7 +117,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
         return delivery.Status.DELIVERED
 
 
-async def deliver(path, rows=None, *, it=None, channel=None, late=False):
+async def deliver(path, rows=None, *, it=None, channel=None, late=False, notify=()):
     """With no batch supplied, publish this guarded press's own standalone changes only."""
     guarded = rows is None
     targets = None
@@ -165,6 +167,7 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False):
             for part in split_message(fallback + "\n" + "\n".join(body for body, _ in groups)):
                 await replies.private(it, part, allowed_mentions=discord.AllowedMentions.none())
             return
+    recipients = notifications.Recipients(() if late else notify)
     for body, ids in groups:
         destination = "public"
         for part in split_message(body):
@@ -175,11 +178,12 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False):
                             sheet_receipts.guard_link(conn, it.channel_id)
                         else:
                             sheet_receipts.guard_link(conn, target, expected=expected)
-                mentions = discord.AllowedMentions.none()
+                options = dict(allowed_mentions=recipients.part(part))
                 if channel is not None:
-                    await channel.send(part, allowed_mentions=mentions)
+                    with notifications.attempt(options):
+                        await channel.send(part, **options)
                 else:
-                    await _announce(it, rows[0]["channel_id"], part, allowed_mentions=mentions)
+                    await _announce(it, rows[0]["channel_id"], part, **options)
             except Exception as exc:
                 tasks.propagate(exc)
                 if late or (channel is not None and targets is None):

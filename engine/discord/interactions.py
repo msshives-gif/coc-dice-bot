@@ -11,7 +11,7 @@ from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
 from engine.discord import (
-    sheet_receipts, campaign_screen, confirm as confirmation, controls, delivery, post_views, replies,
+    sheet_receipts, campaign_screen, confirm as confirmation, controls, delivery, notifications, post_views, replies,
 )
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
@@ -45,8 +45,9 @@ def _destination(it):
         sheet_receipts.guard_link(tx, it.channel_id)
 
 
-async def send_public(it, *args, from_private=False, channel_only=False, **data):
+async def send_public(it, *args, from_private=False, channel_only=False, notify=(), **data):
     """Avoid a reply to a message that only the presser can see."""
+    notifications.address(notify, args, data)
     flags = getattr(getattr(it, "message", None), "flags", None)
     if from_private or getattr(flags, "ephemeral", False):
         if not it.response.is_done():
@@ -60,19 +61,23 @@ async def send_public(it, *args, from_private=False, channel_only=False, **data)
         if hasattr(channel, "send") and str(channel.id) == str(it.channel_id):
             _destination(it)
             try:
-                sent = await channel.send(*args, **data)
+                with notifications.attempt(data):
+                    sent = await channel.send(*args, **data)
                 delivery.shown(it)
                 return sent
-            except (discord.HTTPException, PermissionError):
+            except (discord.HTTPException, OSError) as error:
                 # A deferred private answer cannot stand in for a shared channel card.
-                if channel_only:
+                if channel_only or (not notifications.addressed(data)
+                                    and not isinstance(error, (discord.HTTPException, PermissionError))):
                     raise
+                notifications.fallback(data, error)
         elif channel_only:
             raise PermissionError("Channel unavailable")
     _destination(it)
-    if it.response.is_done():
-        return await it.followup.send(*args, wait=True, **data)
-    return await it.response.send_message(*args, **data)
+    with notifications.attempt(data):
+        if it.response.is_done():
+            return await it.followup.send(*args, wait=True, **data)
+        return await it.response.send_message(*args, **data)
 
 
 def _channel_lines(it, outcome, viewer, lang):
@@ -94,7 +99,8 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
         send = sheet_receipts.campaign_sender(it, send, partial(_destination, it))
     try:
         view = resolve(GAME.commands.event_controls)(it, outcome) if GAME.commands.event_controls else None
-        sent = await replies.send_parts(send, send, body, view, allowed_mentions=discord.AllowedMentions.none())
+        sent = await replies.send_parts(send, send, body, view, notify=outcome.notify,
+                                        allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise RuntimeError("No public response")
         return
@@ -186,8 +192,12 @@ def _saved(result, lang):
 async def announcements(it, result, *, receipt=None):
     path = it.client.db_path
     for post in result.announcements:
-        await post_views.publish(it, path, post.campaign, post.targets, post.text, replies.language(path, it),
-                                 receipt=receipt)
+        lang = replies.language(path, it)
+        if post.targets is None:
+            await post_views.announce(it, path, post.campaign, post.text, lang, notify=post.notify)
+        else:
+            await post_views.publish(it, path, post.campaign, post.targets, post.text, lang,
+                                     receipt=receipt, notify=post.notify)
 
 
 async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False, unlinked=False):

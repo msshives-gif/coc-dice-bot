@@ -1046,11 +1046,13 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
 
 1. In a linked campaign a Warden previews `/ship new`. Pick a model or give
    three Stats for a custom ship. Unspecified custom numbers start at zero.
-   Typed Battle uses your score. The table checks for working weapons
+   Give `crew` for a custom ship's capacity. Without it the manifest shows
+   capacity as not set and never warns about crowding. Typed Battle uses your score. The table checks for working weapons
    before rolling. Without them Battle fails automatically (SBT p. 35).
    For custom fuel the starting amount also sets capacity. Use `/ship adjust`
    to change a maximum before raising its current value. Wardens can rename
-   with `/ship set` and retire with `/ship retire`. Retirement clears the crew.
+   with `/ship set`. `/ship retire` previews retirement and its cleared crew
+   before Confirm.
 2. Members read `/ship list` privately. Select a ship for history. Its maker
    can also use `/sheet`. Use `/ship crew ship:N move:board` or
    `/ship crew ship:N move:leave` for your seated character. Boarding
@@ -1069,6 +1071,9 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
    Decide proximity individually for Close effects (PSG p. 21). Excess
    waits for an individual Stat or Save selection.
    The recipients are fixed at the roll. Leaving the campaign closes a share.
+   The first post tags and notifies up to 50 owners with shares. Edits show open shares
+   silently. Check receipts, including breach Saves, can notify up to 100 owners.
+   Above either limit the post tells the Warden how many others to alert.
    On a critical failure each acceptance calls Panic for that character.
    Reopen calls with `/campaign required`, also after restarting. Wardens
    use `/warden waiting` to find calls and offers and `/warden withdraw` to
@@ -1082,8 +1087,10 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
    restoration keep the total unchanged (SBT p. 37). Resolve affected
    checks by hand, including Stress for everyone aboard on failure and
    Panic on critical failure. The tracker still enforces the current row.
-6. Leaving removes your berth. When play ends, the maker and campaign
-   Wardens can use `/ship list campaign:N`, including after a relink.
+6. Leaving removes your berth. Ending the campaign closes open ship offers
+   and called checks. Its confirmation counts them. When play ends, the
+   maker and campaign Wardens can use `/ship list campaign:N`, including
+   after a relink.
 
 ### Readings and manual steps
 

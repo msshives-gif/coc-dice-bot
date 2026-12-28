@@ -7,7 +7,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome, Version
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_markdown, escape_mentions
 
 from moshbot import accounts, campaigns, care, combat, crew, downtime, oxygen, rules, sheet
 from moshbot.content import content
@@ -82,13 +82,22 @@ def change(call, change):
         data = change.data
         ready, excess = crew.group_targets(call.tx, call.campaign, call.channel, data["test"], data["slot"])
         if not ready:
-            return refuse("ship_choices" if excess else "crew_closed")
+            if excess:
+                return refuse("ship_choices", button=crew.take_button(call.tx, data["test"], data["slot"]))
+            return refuse("crew_closed")
+        owners = []
         for target in ready:
             result = individual(call, change, target, excess if target == ready[-1] else ())
             if result.status != "done":
                 return result
-        return Outcome("done")
+            owners.extend(result.notify)
+        return Outcome("done", notify=tuple(owners))
     return individual(call, change, call.character)
+
+
+def remaining(tx, test, slot, owners):
+    owed = ", ".join(f"<@{owner}> #{n}" for n, owner in owners)
+    return render("ship_remaining", sheets=owed, button=crew.take_button(tx, test, slot))
 
 
 def individual(call, change, n, pending=()):
@@ -130,7 +139,8 @@ def individual(call, change, n, pending=()):
         text = render("crew_from", number=test, effect=crew.description(effect))
         lines.append(Line("crew", None, text, asked=test if aboard else None, row=slot if aboard else None))
         if pending:
-            lines.append(Line("crew", None, render("ship_remaining", sheets=", ".join(f"#{k}" for k in pending))))
+            owners = [(k, campaigns.player(tx, cid, k)) for k in pending]
+            lines.append(Line("crew", None, remaining(tx, test, slot, owners)))
         save = effect["save"]
         if save and save not in content().saves:
             return refuse("crew_closed")
@@ -178,9 +188,12 @@ def individual(call, change, n, pending=()):
         if call.confirmed:
             accounts.protect(tx, n, accounts.account(tx, n)["debtors"], row["minimum"])
     panic = op == "crew" and effect.get("panic")
+    notify = ()
     if save or panic:
         prompt = "crew_due" if panic or save == "panic" else "crew_save_due"
-        lines.append(Line("call", None, render(prompt, owner=campaigns.player(tx, cid, n))))
+        owner = campaigns.player(tx, cid, n)
+        notify = (owner,)
+        lines.append(Line("call", None, render(prompt, owner=owner)))
     if row["health"] == 0 or row["wounds"] >= row["max_wounds"]:
         lines.append(Line("call", None, render("sheet_danger")))
     if (call.authority in audience.gm_roles() and not call.confirmed
@@ -219,36 +232,63 @@ def individual(call, change, n, pending=()):
     event = call.journal.event(op, n, lines=tuple(lines), follows=source, reads=reads)
     if save or panic:
         crew.ask(call, event, "panic" if panic else save, character=n)
-    return Outcome("done")
+    return Outcome("done", notify=notify)
 
 
 SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
-def notice(tx, event):
-    n, name, actor, when, cid, kind, raw, request = event
+def notice(tx, event, settled=False, *, addressed=False):
+    n, name, actor, when, cid, kind, raw, request, key = event
     if kind == "secret_test":
         text = render("secret_notice", name=escape_markdown(name))
         number, = tx.execute("SELECT test_id FROM tests WHERE request=?", (request,)).fetchone()
         if address := results.reveal_address(tx, number):
             text += " " + render("secret_shared", number=number, channel=address[0])
     else:
-        text = summary([Line(**line) for line in json.loads(raw)])
+        lines = [Line(**line) for line in json.loads(raw)]
+        if settled and kind == "crew":
+            prefix = render("ship_remaining", sheets="\0", button="").split("\0")[0]
+            offer = next((line for line in lines if line.key == "crew" and isinstance(line.asked, int)
+                          and line.row is not None), None)
+            for i, line in enumerate(lines):
+                if line.key == "crew" and line.new.startswith(prefix):
+                    owners = offer and crew.open_shares(tx, cid, offer.asked, offer.row)
+                    if owners:
+                        lines[i] = Line("crew", None, remaining(tx, offer.asked, offer.row, owners))
+                    else:
+                        lines.pop(i)
+                    break
+        call = settled and tx.execute("SELECT question_id,status,snapshot FROM question_records "
+                                      "WHERE event_id=? AND kind='crew_check'", (key,)).fetchone()
+        if call and (call[1] != "open" or not results.active(tx, cid)):
+            # A required check that was answered or closed no longer reads as outstanding.
+            lines = [line for line in lines if line.key != "call" or (
+                line.new != render("warden_due") and "/campaign required" not in line.new)]
+            state = call[1] if call[1] in ("answered", "withdrawn") else "closed"
+            lines.append(Line("call", None, render("crew_settled", key=call[0], state=state,
+                                                   label=json.loads(call[2])["label"])))
+        text = summary(lines)
     heading = render("warden_by", actor=actor, when=when, campaign=cid)
     if n:
+        if addressed:
+            name = escape_mentions(name)
         heading += f" · #{n} {escape_markdown(name)}"
     return heading + "\n" + text
 
 
-EVENTS = ("SELECT e.character_id,coalesce(c.name,'—'),e.actor,e.created_at,e.campaign_id,e.kind,e.lines,e.request "
+EVENTS = ("SELECT e.character_id,coalesce(c.name,'—'),e.actor,e.created_at,e.campaign_id,e.kind,e.lines,e.request,"
+          "e.event_id "
           "FROM events e LEFT JOIN characters c USING(character_id) WHERE e.campaign_id IS NOT NULL ")
 
 
-def receipts(tx, events):
+def receipts(tx, events, notify=()):
     for number in events:
         row = tx.execute(EVENTS + "AND e.event_id=?", (number,)).fetchone()
         if row and row[5] in SIGNED:
-            yield notice(tx, row)
+            yield notice(tx, row, addressed=bool(notify))
+    if warning := crew.call_overflow(notify):
+        yield warning
 
 
 def log(tx, n, owner):
@@ -257,7 +297,7 @@ def log(tx, n, owner):
         if event[5] in SIGNED:
             key = "crew" if event[5] in ("crew", "care") and event[2] == owner else "warden"
             rows = groups.setdefault(key, [])
-            text = notice(tx, event)
+            text = notice(tx, event, settled=True)
             rows.append(contracts.Row(len(rows)+1, text.split("\n")[1][:75], text))
     for key, rows in groups.items():
         heading = render("crew_log" if key == "crew" else "warden_log")

@@ -34,8 +34,8 @@ SHIPS = {
     "ship_mixed": "Use the listed specifications or a different model name for typed Stats.",
     "ship_custom": "For an unlisted model give thrusters, battle and systems.",
     "ship_range": "{field} must be between 0 and {maximum}.",
-    "ship_start": "{name} · {source} {model}\nThrusters {thrusters} · Battle {battle} · Systems {systems} · Hull {hull} · "
-                  "capacity {capacity}\nFuel {fuel}/{maximum} · Warp Cores {cores}. Starting stores are unspecified. "
+    "ship_start": "{name} · {kind}\nThrusters {thrusters} · Battle {battle} · Systems {systems} · Hull {hull} · "
+                  "{capacity}\nFuel {fuel}/{maximum} · Warp Cores {cores}. Starting stores are unspecified. "
                   "Defaults are full fuel and no cores.\nRoll initial repairs by hand (SBT 38). Record them in Notes.",
     "ship_target": "Choose one active, finished crew sheet here. Only a Warden can move someone else’s sheet.",
     "ship_hire": "Choose a serving contractor here. Only its maker, controller or a Warden can place it.",
@@ -47,6 +47,16 @@ SHIPS = {
     "ship_leave": "#{n} {name} left {ship}.",
     "ship_move": "#{n} {name} moved from {old} to {ship}.",
     "ship_release": "Retired · {reason}. Cleared crew · {roster}.",
+    "ship_release_preview": "Confirm to retire this ship ({reason}) and clear its crew · {roster}.",
+    "ship_capacity_set": "capacity {n}",
+    "ship_capacity_unset": "capacity not set",
+    "ship_capacity_none": "Aboard {count} · capacity not set · cryopods {cryopods} · escape pods {escape_pods}",
+    "ship_summon": "{users} · the ship needs your answer on this post.",
+    "ship_summon_more": "{users} · the ship needs your answer on this post. "
+                        "Warden, alert the {n} other owners with open shares. They are not tagged here.",
+    "ship_call_more": "Warden, alert the last {n} owners listed. Only the first {limit} get a notification.",
+    "ship_breach_for": "<@{owner}> · {note}",
+    "ship_open_calls": "Open ship offers · {offers} · open called checks · {calls}. Ending closes them without a roll.",
     "ship_check": "{stat} Check",
     "ship_skill": "Choose a learned skill on your sheet aboard. Wardens must name its helper aboard too.",
     "ship_helper": "#{sheet} {name} · {skill} +{bonus}",
@@ -79,8 +89,8 @@ SHIPS = {
     "ship_next": " · Panic after acceptance",
     "ship_called": " · Panic called",
     "ship_calls": "After accepting, reopen your call here with /campaign required. Wardens · /warden waiting.",
-    "ship_remaining": "Still open · {sheets}. Choose a Stat or Save for each on the original offer.",
-    "ship_choices": "Only excess choices remain. On the offer select a sheet and a Stat or Save.",
+    "ship_remaining": "Still open · {sheets}. Press {button} on the offer, pick the sheet, then a Stat or Save.",
+    "ship_choices": "Only excess choices remain. Press {button} on the offer, pick the sheet, then a Stat or Save.",
     "ship_wait": "Open ship offer · <#{channel}> · reopen there with /rolls number:{roll}.",
     "ship_contractors": "Contractors · {roster}",
     "ship_signed": "Ship #{ship} · <@{actor}> · <t:{when}:f>\n{body}",
@@ -89,7 +99,7 @@ SHIPS = {
     "ship_stats": "Thrusters {thrusters} · Battle {battle} (base {battle_base}) · Systems {systems}",
     "ship_capacity": "Aboard {count}/{crew_capacity} · capacity counts humans · cryopods {cryopods} · escape pods {escape_pods}",
     "ship_crowded": "Above nominal capacity. Check how many need life support.",
-    "ship_equipment": "{kind} · {count}/{maximum} {items}",
+    "ship_equipment": "{kind} · {count}/{maximum}",
     "ship_switch_off": "Switch transponder off",
     "ship_switch_on": "Switch transponder on",
     "ship_relink": "Offer from roll #{roll} in <#{channel}>. Link that channel again before settling.",
@@ -115,7 +125,7 @@ SHIPS = {
     "ship_through": "No Hull · {net} MDMG taken.",
     "ship_total": "MDMG {old} → {new}",
     "ship_hit": "Give a positive amount or dice (1–10 dice, 2–100 sides, optional +0 to +999). Signs need dice.",
-    "ship_throw": "{dice} {mark} at Confirm · Hull {hull} · starting MDMG {mdmg}. Possible totals and effects",
+    "ship_throw": "{dice} at Confirm · Hull {hull} · starting MDMG {mdmg}. Possible totals and effects",
     "ship_zero": "If Hull absorbs everything, no new effect.",
     "ship_wipe": "{chance}% · d100 {face} · navigation data wiped.",
     "ship_kept": "{chance}% · d100 {face} · navigation data intact.",
@@ -142,9 +152,9 @@ SHIPS = {
                  "Keep stations in Notes. On typed ships the table checks weapons before rolling Battle.",
     "ship_manual": "No clock. Pay travel fuel up front and again to change course. Choose starting stores. Count breathers "
                    "for oxygen. Track evacuation, fire and radiation, breach injuries and ejection by hand. Decide Stress "
-                   "on automatic Battle failures. Handle combat, detection, bids, boarding, Morale and weapon effects manually "
-                   "until S2. Annual maintenance uses /ship check ship:<number> subject:systems. Until S3 roll issues and starting repairs "
-                   "by hand. Keep repairs and deck notes in Notes. For temporary fixes keep MDMG and resolve "
+                   "on automatic Battle failures. For now handle combat, detection, bids, boarding, Morale and weapon effects "
+                   "by hand. Annual maintenance uses /ship check ship:<number> subject:systems. For now roll issues and starting "
+                   "repairs by hand. Keep repairs and deck notes in Notes. For temporary fixes keep MDMG and resolve "
                    "restored systems manually, including crew Stress on failure and Panic on critical failure. "
                    "Handle medical upgrades to Rest and other upgrades, equipment, "
                    "resupply, travel costs and times, distress, employer bills and bankruptcy by hand.",

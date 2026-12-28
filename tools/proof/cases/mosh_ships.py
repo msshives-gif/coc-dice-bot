@@ -8,7 +8,7 @@ TAKE = "Take my Stress"
 
 
 def register(add):
-    for case in (shares, voyage, manifest, boundaries, summons, panic_groups):
+    for case in (shares, voyage, manifest, boundaries, summons, panic_groups, endings):
         add(case.__name__, case)
 
 
@@ -41,6 +41,7 @@ async def shares(g):
     await board(g, ship, card=k)
     assert scalar(g, "SELECT count(*) FROM mosh_ship_crew") == 3, g.line
     post = await g.cmd("ship check", ship=ship, subject="systems", feed=[93])
+    assert f"<@{g.uid('hero')}> <@{g.uid('peer')}> · the ship" in str(g.line["messages"]), g.line
     assert list(map(tuple, g.db.execute("SELECT character_id,status FROM mosh_offers ORDER BY character_id"))) == [
         (n, "open"), (n+1, "open")]
     await g.cmd("warden waiting", who=WARDEN)
@@ -53,6 +54,7 @@ async def shares(g):
     assert scalar(g, "SELECT count(*) FROM mosh_offers WHERE status='open'") == 0
     critical = await g.cmd("ship check", ship=ship, subject="battle", feed=[99])
     await g.press(critical, ALL, who=WARDEN)
+    assert f"Still open · <@{g.uid('peer')}> #{n+1}. Press {TAKE}" in str(g.line["messages"]), g.line
     assert scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check'") == 1, g.line
     pick = await g.press(critical, TAKE, who=WARDEN)
     loss = await g.press(pick, f"#{n+1} Ash", who=WARDEN)
@@ -129,6 +131,7 @@ async def voyage(g):
     assert "automatically" in str(g.line["messages"])
     preview = await g.cmd("ship damage", ship=ship, dice="1d6", disadvantage=True, who=WARDEN)
     await g.restart(preview, "Confirm", who=WARDEN, feed=[5, 1])
+    assert all(f"<@{g.uid(who)}> · #" in str(g.line["messages"]) for who in ("hero", "peer")), g.line
     await g.cmd("warden waiting", who=WARDEN)
     assert scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check'") == 2
     form = await g.press(await g.cmd("campaign required"), "Hush required")
@@ -188,6 +191,8 @@ async def manifest(g):
     await g.cmd("ship crew", ship=other, move="leave")
     await board(g, other, "peer")
     await g.cmd("ship retire", ship=other, reason="sold", who=WARDEN)
+    assert scalar(g, f"SELECT status FROM mosh_ships WHERE character_id={other}") == "active"
+    await confirmed(g, "ship retire", WARDEN, ship=other, reason="sold")
     await g.cmd("ship list", ship=other)
     await board(g, ship)
     await board(g, ship, "peer")
@@ -231,3 +236,34 @@ async def boundaries(g):
     await g.cmd("contractor list", who=WARDEN, card=ship)
     assert "/ship" in str(g.line["messages"])
 
+
+
+async def endings(g):
+    """A typed ship without capacity, who a ship asks, what ending closes and the archive for a former player."""
+    install_death(g)
+    n = await cast(g, mate=True, stress="2", other="6")
+    await confirmed(g, "ship new", WARDEN, name="Reed", thrusters=30, battle=20, systems=25)
+    text = "\n".join(m["content"] for m in g.line["messages"])
+    assert "Reed · custom\n" in text and "capacity not set" in text, text
+    ship = scalar(g, "SELECT max(character_id) FROM mosh_ships")
+    await board(g, ship)
+    await board(g, ship, "peer")
+    await g.cmd("ship list", ship=ship)
+    text = "\n".join(m["content"] for m in g.line["messages"])
+    assert "Aboard 2 · capacity not set" in text and "Above nominal" not in text and "Weapon · 0/0\n" in text, text
+    post = await g.cmd("ship check", ship=ship, subject="systems", feed=[99])
+    assert f"<@{g.uid('hero')}> <@{g.uid('peer')}> · the ship" in str(g.line["messages"]), g.line
+    await g.press(post, ALL, who=WARDEN)
+    assert f"<@{g.uid('hero')}> must roll here" in str(g.line["messages"]), g.line
+    await g.press(post, ALL, who=WARDEN)
+    assert f"Press {TAKE} on the offer" in str(g.line["messages"]), g.line
+    cid = scalar(g, "SELECT campaign_id FROM mosh_ships")
+    end = await g.cmd("warden end", who=WARDEN)
+    assert "Open ship offers · 1 · open called checks · 1." in str(g.line["messages"]), g.line
+    await g.press(end, "Confirm", who=WARDEN)
+    await g.cmd("ship list", campaign=cid, who="peer")
+    assert "Only the maker and its Wardens" in str(g.line["messages"]), g.line
+    await g.press(post, TAKE, who="peer")
+    await g.cmd("sheet", sheet=n)
+    text = str(g.line["messages"])
+    assert "Panic Check · closed." in text and "must roll here" not in text and "Still open" not in text, text

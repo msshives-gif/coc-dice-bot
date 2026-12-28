@@ -190,6 +190,11 @@ launched bots working. Replay each game's recorded reference unchanged, includin
 - **Shared screens first.** A sheet page, a pick list, a confirmation, a decision post, a roll post,
   History and help exist in `engine/discord/` (`picker.py`, `confirm.py`, `decisions.py` and more).
   A game supplies only what is its own; a second copy of a shared basic inside a game is a defect.
+- **Public posts.** Put the game's own `<@id>` tags in the text and pass the players' IDs in
+  `notify` on the outcome or post. Use `engine.text.post_text.escape_mentions` on typed text.
+  Each of the first 100 distinct IDs can notify on its first tagged part. Edits, reposts and
+  recovery stay silent. A Post with no targets specified uses the live campaign links.
+  Outbox rows store no list. Only an explicit initial `deliver(..., notify=...)` can notify.
 - **Campaigns.** Follow `moshbot/game.py` for `campaign_roster`, `Commands.campaign_screen`
   and `campaign_answering`. In `engine/discord/campaign_screen.py`, use `NumberedSheetScreen`
   with `campaign_words` and roster methods `find` and `choices` for numbered joins. Use `Screen`

@@ -231,6 +231,67 @@ def test_sheet_press_after_restart(sheet_press, route):
         press.channel.send.assert_not_awaited()
 
 
+def test_deferred_announcement_keeps_only_named_users_on_forbidden_fallback():
+    discord = pytest.importorskip("discord")
+    press = it(ALICE)
+    refused = discord.Forbidden(SimpleNamespace(status=403, reason="refused"), "channel refused")
+    press.channel = SimpleNamespace(id=press.channel_id, send=AsyncMock(side_effect=refused))
+    text = " ".join(f"<@{i}>" for i in range(101, 202)) + " <@999> @everyone <@&42>"
+    asyncio.run(announcer.announce(press, str(press.channel_id), text, check=lambda: None,
+                                   notify=["101", 101, *range(102, 202)], fallback_on_forbidden=True))
+    assert press.response.calls[0][0] == "defer"
+    (args, fallback), = press.followup.calls
+    assert args == (text,)
+    for payload in (press.channel.send.await_args.kwargs, fallback):
+        assert payload["allowed_mentions"].to_dict() == {"parse": [], "users": list(range(101, 201))}
+
+
+def test_only_definite_refusals_keep_notifications_on_public_fallback():
+    discord = pytest.importorskip("discord")
+    from yarl import URL
+    from engine.discord import interactions, response_watch
+
+    async def exercise(path, route, failure):
+        press = it(ALICE, TABLE)
+        press.client = SimpleNamespace(db_path=path)
+        await press.response.defer()
+        text = "<@101> please answer"
+
+        async def attempt(*args, **kwargs):
+            if failure == "retry":
+                # Simulate discord.py retrying the same serialized POST on a reset.
+                trace = response_watch.http_trace()
+                params = SimpleNamespace(method="POST", url=URL("https://example.invalid/messages"))
+                for _ in range(2):
+                    for callback in trace.on_request_start:
+                        await callback(None, SimpleNamespace(), params)
+                pytest.fail("A second addressed request reached the wire")
+            if failure == "timeout":
+                raise TimeoutError
+            if failure == "reset":
+                raise ConnectionResetError
+            raise discord.HTTPException(SimpleNamespace(status=failure, reason="failed"), "failed")
+
+        press.channel = SimpleNamespace(id=TABLE, send=AsyncMock(side_effect=attempt))
+        if route == "reply":
+            await interactions.send_public(press, content=text, from_private=True, notify=[101])
+        elif route == "receipt":
+            await sheet_receipts._announce(press, str(TABLE), text, notify=[101])
+        else:
+            with patch.object(announcer, "_lines", return_value=[(text, [1])]), patch.object(announcer, "_mark"):
+                await announcer.deliver(path, [{"channel_id": str(TABLE)}], it=press, notify=[101])
+        first = press.channel.send.await_args.kwargs["allowed_mentions"].to_dict()
+        assert first == {"parse": [], "users": [101]}
+        (_, fallback), = press.followup.calls
+        expected = first if failure in (403, 404) else {"parse": []}
+        assert fallback["allowed_mentions"].to_dict() == expected
+
+    with prepared_db(in_memory=True) as (path, _):
+        for route in ("reply", "receipt", "outbox"):
+            for failure in (403, 404, 503, "timeout", "reset", "retry"):
+                asyncio.run(exercise(path, route, failure))
+
+
 @pytest.mark.parametrize("status", [403, 404])
 @pytest.mark.parametrize("both_refused", [False, True])
 @pytest.mark.parametrize("route", ["gear", "set", "history", "contest", "recovery"])

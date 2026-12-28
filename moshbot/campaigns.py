@@ -140,7 +140,9 @@ def event_scope(tx, request):
             deny("refuse_gm")
         targets, excess = crew.group_targets(tx, cid, request.channel, data["test"], data["slot"])
         if not targets:
-            deny("ship_choices" if excess else "crew_closed")
+            if excess:
+                deny("ship_choices", button=crew.take_button(tx, data["test"], data["slot"]))
+            deny("crew_closed")
         return contracts.EventScope("anyone", tuple(contracts.EventPermit(event, n) for n in targets),
                                     may=audience.GM, record_campaign=True)
     if event == "pay" and action.character is None:

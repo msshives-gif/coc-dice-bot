@@ -463,7 +463,7 @@ class Posts:
                 return await replies.private(self.it, text + "\n" + campaign_text("secret_retry", self.lang), view)
         return await replies.private(self.it, text)
 
-    async def publish(self, number, match, *, from_private):
+    async def publish(self, number, match, *, from_private, notify=()):
         data = self.draw(number, public=True)
         if not data:
             raise ValueError("Missing committed result")
@@ -471,7 +471,7 @@ class Posts:
         if data["view"] is None:
             del data["view"]
         try:
-            sent = await interactions.send_public(it, from_private=from_private, **data)
+            sent = await interactions.send_public(it, from_private=from_private, notify=notify, **data)
         except (discord.HTTPException, OSError):
             notice = render("jr_private", self.lang, id=number)
             if await self.private(number, notice, saved=True) is None:
@@ -595,7 +595,8 @@ class Posts:
             match = outcome.contests[0] if outcome.contests else None
             failed = None
             try:
-                status = await self.publish(number, match, from_private=bool(confirm) or place == "private")
+                status = await self.publish(number, match, from_private=bool(confirm) or place == "private",
+                                            notify=outcome.notify)
             finally:
                 if match:
                     failed = await self.redraw(number, saved=True)
@@ -624,6 +625,6 @@ class Posts:
         finally:
             try:
                 await announcer.announce(self.it, self.channel, text, check=check, fallback_on_forbidden=True,
-                                         allowed_mentions=discord.AllowedMentions.none())
+                                         notify=outcome.notify, allowed_mentions=discord.AllowedMentions.none())
             except (discord.HTTPException, OSError):
                 await replies.private(self.it, campaign_text("secret_unannounced", self.lang))

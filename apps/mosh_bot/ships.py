@@ -145,7 +145,10 @@ async def listing(it, ship=None, campaign=None, index=None):
             if content().ships and (active := ships.membership(tx, it.channel_id, it.user.id)) and not ship and (
                     campaign is None or campaign == active):
                 return await replies.private(it, render("ship_none"))
-            return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, ships.card(tx, ship)))
+            # An archive asked for by campaign answers as its own ships would, not with a channel to use.
+            row = ships.card(tx, ship) or campaign and tx.execute(
+                ships.READ + "WHERE campaign_id=? ORDER BY character_id LIMIT 1", (campaign,)).fetchone()
+            return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, row))
         if not ship:
             lines = [ships.summary(row) for row in rows]
         else:
@@ -185,6 +188,7 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
 
     @announcer.command(name="new", description="Warden · preview a ship from the list or type the three Stats.")
     @app_commands.autocomplete(model=models)
+    @app_commands.describe(crew="Typed ship · crew capacity. Leave it out if not known yet.")
     @app_commands.rename(level="class")
     async def new(self, interaction, name: str, model: str = None, make: str = None, thrusters: Score = None,
                   battle: Score = None, systems: Score = None, hull: Rating = None, crew: Count = None,
@@ -239,7 +243,7 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
     async def adjust(self, interaction, ship: Number, field: str, amount: app_commands.Range[int, -999999999, 999999999]):
         await change(interaction, ship, "adjust", field=field, amount=amount)
 
-    @announcer.command(name="retire", description="Warden · clear the crew and keep the ship as a record.")
+    @announcer.command(name="retire", description="Warden · preview clearing the crew and keeping the ship as a record.")
     @app_commands.autocomplete(ship=names)
     async def retire(self, interaction, ship: Number, reason: Literal["sold", "lost", "abandoned", "other"]):
         await change(interaction, ship, "retire", reason=reason)

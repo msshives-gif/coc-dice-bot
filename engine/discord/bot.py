@@ -52,8 +52,7 @@ class DiscordBot(commands.Bot):
 
     def __init__(self, *, separate=False, db_path=None) -> None:
         intents = discord.Intents.default()
-        # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
-        # hero named "@everyone", are shown as text only)
+        # Public posts opt in per recipient. Everything else stays silent.
         super().__init__(tree_cls=self.tree_class, command_prefix=commands.when_mentioned, intents=intents,
                          http_trace=response_watch.http_trace(),
                          activity=discord.Game(render("kit_activity")) if separate and kit_bot_id() is not None else None,

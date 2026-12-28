@@ -481,9 +481,10 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
         await confirm.deliver(it, done.lines, standalone=False)
     for post in done.follow_ups:
         if post.targets is None:
-            await post_views.announce(it, path, post.campaign, post.text, lang)
+            await post_views.announce(it, path, post.campaign, post.text, lang, notify=post.notify)
         else:
-            await post_views.publish(it, path, post.campaign, post.targets, post.text, lang, post.prior_links)
+            await post_views.publish(it, path, post.campaign, post.targets, post.text, lang, post.prior_links,
+                                     notify=post.notify)
     return None
 
 

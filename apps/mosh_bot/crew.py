@@ -241,13 +241,9 @@ def controls(tx, test, viewer=None):
     for i, effect in enumerate(crew.effects(test), 1):
         slot = effect["slot"]
         active = crew.offer_available(tx, test, effect, viewer)
-        if effect["scope"] == "aboard":
-            label = render("ship_accept" if effect["amount"] else "ship_call")
-            if not viewer or audience.is_gm(tx, test.campaign, viewer.user):
-                yield button(render("ship_everyone"), f"crew:{test.id}:{slot}:all", disabled=not active)
-        else:
-            label = render("crew_take_all" if effect["scope"] == "all" else "crew_take", i=i)
-        yield button(label, f"crew:{test.id}:{slot}", disabled=not active)
+        if effect["scope"] == "aboard" and (not viewer or audience.is_gm(tx, test.campaign, viewer.user)):
+            yield button(render("ship_everyone"), f"crew:{test.id}:{slot}:all", disabled=not active)
+        yield button(crew.take_label(effect, i), f"crew:{test.id}:{slot}", disabled=not active)
 
 
 def private_controls(tx, state, viewer, place, buttons):

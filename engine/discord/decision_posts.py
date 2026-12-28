@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 import discord
 
-from engine.discord import announcer, sheet_receipts, controls, delivery, post_views, replies
+from engine.discord import announcer, sheet_receipts, controls, delivery, notifications, post_views, replies
 from engine.discord.decision_types import TIMEOUT, available, read_in
 from engine.discord.decisions import View, _ID, kind_for, legacy, read
 from engine.storage import questions
@@ -11,22 +11,25 @@ from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 
 
-async def publish(it, path, ask, lang, channel, link):
+async def publish(it, path, ask, lang, channel, link, *, notify=()):
     """One verified public copy of a stored decision. Never retry an uncertain send."""
     view = View(path, [ask], lang)
     text = kind_for(ask).draw(ask, None, lang).text
     with get_conn(path) as tx:
         sheet_receipts.guard_link(tx, ask.channel, expected=link)
-        if read_in(tx, ask.key).status != "open":
+        current = read_in(tx, ask.key)
+        if current.status != "open":
             return
     target = channel or getattr(it, "channel", None)
-    options = dict(view=view, allowed_mentions=discord.AllowedMentions.none())
-    if target is None and not hasattr(it, "channel") and str(it.channel_id) == ask.channel:
-        sent = await it.followup.send(text, wait=True, **options)
-    elif str(getattr(target, "id", None)) == ask.channel:
-        sent = await target.send(text, **options)
-    else:
-        raise sheet_receipts.DestinationChanged
+    mentions = notifications.Recipients(() if current.message else notify).part(text)
+    options = dict(view=view, allowed_mentions=mentions)
+    with notifications.attempt(options):
+        if target is None and not hasattr(it, "channel") and str(it.channel_id) == ask.channel:
+            sent = await it.followup.send(text, wait=True, **options)
+        elif str(getattr(target, "id", None)) == ask.channel:
+            sent = await target.send(text, **options)
+        else:
+            raise sheet_receipts.DestinationChanged
     with get_conn(path) as conn, one_tx(conn) as tx:
         questions.posted(tx, ask.key, str(sent.id), ask.channel, delivery=("public", None))
     post_views.hold(view, sent)

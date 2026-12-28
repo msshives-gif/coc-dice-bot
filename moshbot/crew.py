@@ -5,6 +5,7 @@ from engine.storage import questions
 from engine.storage.channel_links import linked_to_campaign
 from engine.table import audience, journal, results
 from engine.table.journal import Line
+from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
@@ -163,6 +164,20 @@ def description(effect):
     return line
 
 
+def call_overflow(owners):
+    extra = len(set(owners)) - limits.MENTION_USERS
+    if extra > 0:
+        return render("ship_call_more", n=extra, limit=limits.MENTION_USERS)
+
+
+def open_shares(tx, campaign, test, slot):
+    if not results.active(tx, campaign):
+        return []
+    return tx.execute("SELECT character_id,owner FROM mosh_offers JOIN characters USING(character_id) "
+                      "WHERE test_id=? AND slot=? AND status='open' ORDER BY character_id",
+                      (test, slot)).fetchall()
+
+
 def open_for(tx, test, effect):
     # Older offers have only their single original ID and no effect code.
     return [n for n, in tx.execute(
@@ -266,6 +281,18 @@ def status_lines(tx, test, effect, *, history=False):
 def collective(effect):
     # PSG 21. A Close row needs an individual decision about proximity.
     return effect["scope"] in ("all", "aboard")
+
+
+def take_label(effect, i):
+    """The button an owner, or a Warden choosing a sheet, presses to take this effect."""
+    if effect["scope"] == "aboard":
+        return render("ship_accept" if effect["amount"] else "ship_call")
+    return render("crew_take_all" if effect["scope"] == "all" else "crew_take", i=i)
+
+
+def take_button(tx, test, slot):
+    roll = results.recorded_test(tx, test)
+    return next((take_label(item, i) for i, item in enumerate(effects(roll), 1) if item["slot"] == slot), "")
 
 
 def group_targets(tx, cid, channel, test, slot):

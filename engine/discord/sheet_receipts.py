@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from engine.discord import cards, delivery, replies
+from engine.discord import cards, delivery, notifications, replies
 from engine.discord.channels import FORUMS, destination
 from engine.config import GAME
 from engine.game import resolve
@@ -81,11 +81,14 @@ class Receipt:
     def with_text(self, text):
         return "\n".join(filter(None, (self.text, text.strip())))
 
-    async def followup(self, it, **options):
+    async def followup(self, it, *, notify=(), **options):
         """A new public roll post after the answer, with its message for later edits."""
+        if notify and not (self.req and self.req.quiet):
+            notifications.address(notify, (), options)
         if self.text and not self.req.quiet:
             return await _announce(it, self.req.channel, wait=True, **options)
-        return await it.followup.send(wait=True, **options)
+        with notifications.attempt(options):
+            return await it.followup.send(wait=True, **options)
 
     def attach(self, embed):
         if self.text and not cards.with_receipt(embed, self.text):
@@ -135,8 +138,10 @@ def campaign_sender(it, send, check):
         if not followup:
             try:
                 result = await send(*args, **options)
-            except discord.Forbidden:
-                if not first or not it.response.is_done():
+            except discord.HTTPException as error:
+                refused = isinstance(error, discord.Forbidden) or (
+                    notifications.addressed(options) and error.status in (403, 404))
+                if not refused or not first or not it.response.is_done():
                     raise
                 followup = True
             else:
@@ -149,22 +154,32 @@ def campaign_sender(it, send, check):
     return part
 
 
-async def _announce(it, channel_id, *args, check=None, standalone=False, fallback_on_forbidden=False, **options):
+async def _announce(it, channel_id, *args, check=None, standalone=False, fallback_on_forbidden=False,
+                    notify=(), **options):
     """Prefer a standalone post. Only an explicit HTTP refusal is safe to send again."""
+    notifications.address(notify, args, options)
     if not it.response.is_done():
         if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
             raise DestinationChanged
-        return await it.response.send_message(*args, **options)
+        with notifications.attempt(options):
+            return await it.response.send_message(*args, **options)
     channel = _announcement_channel(it, channel_id)
     if channel is None:
-        return await replies.sender(it)(*args, **options)
+        with notifications.attempt(options):
+            return await replies.sender(it)(*args, **options)
     payload = {k: v for k, v in options.items() if k not in ("ephemeral", "wait")}
     try:
-        sent = await channel.send(*args, **payload)
-    except discord.HTTPException as error:
+        with notifications.attempt(payload):
+            sent = await channel.send(*args, **payload)
+    except (discord.HTTPException, OSError) as error:
         # The failed await can outlive the link or the presser's authority.
-        if standalone and not (fallback_on_forbidden and error.status == 403):
+        status = getattr(error, "status", None)
+        if status is None and not notifications.addressed(options):
             raise
+        if standalone and not (fallback_on_forbidden and (
+                status == 403 or status == 404 and notifications.addressed(options))):
+            raise
+        notifications.fallback(options, error)
         req = current.get()
         if delivery.record(it).reserved or (req and (req.quiet or req.private_only)):
             raise
@@ -177,7 +192,8 @@ async def _announce(it, channel_id, *args, check=None, standalone=False, fallbac
                 guard_link(conn, it.channel_id)
         # The watched webhook counts its own success.
         options.setdefault("wait", True)
-        return await it.followup.send(*args, **options)
+        with notifications.attempt(options):
+            return await it.followup.send(*args, **options)
     delivery.shown(it)
     return sent
 

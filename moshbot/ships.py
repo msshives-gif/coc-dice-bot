@@ -107,7 +107,9 @@ def unavailable(tx, channel, actor, row=None):
     if row and not results.active(tx, row["campaign_id"]):
         if authority(tx, row, actor):
             return Msg("ship_archive", campaign=row["campaign_id"])
-        return Msg("ship_closed")
+        if tx.execute("SELECT 1 FROM campaign_cast WHERE campaign_id=? AND user_id=?",
+                      (row["campaign_id"], str(actor))).fetchone():
+            return Msg("ship_closed")
     link = linked_channel(tx, channel) if channel else None
     if link and not audience.role(tx, link[0], actor):
         return Msg("ship_members")
@@ -216,14 +218,19 @@ def new(call, data):
     p = profile
     fuel = p["fuel"] if data["fuel"] is None else data["fuel"]
     source = "list" if p["name"] else "custom"
-    text = render("ship_start", name=escape(name), model=escape(model), source=source, fuel=fuel, maximum=p["fuel"],
-                  cores=data["cores"], thrusters=p["thrusters"], battle=p["battle"], systems=p["systems"],
-                  hull=p["hull"], capacity=p["crew"])
+    text = render("ship_start", name=escape(name), kind=" ".join(filter(None, (source, escape(model)))), fuel=fuel,
+                  maximum=p["fuel"], cores=data["cores"], thrusters=p["thrusters"], battle=p["battle"],
+                  systems=p["systems"], hull=p["hull"], capacity=capacity(p["crew"]))
     if source == "custom":
         text += "\n" + render("ship_typed")
     if not call.confirmed:
         return Outcome("needs", need=Need(("ship_new",), text, dict(profile=p, fuel=fuel, text=text)))
     return c.start_sheet(call, name, "ship", limit=100)
+
+
+def capacity(n):
+    """Zero is how a typed ship without a stated capacity is stored. It never warns about crowding."""
+    return render("ship_capacity_set", n=n) if n else render("ship_capacity_unset")
 
 
 def make_model(profile):
@@ -382,10 +389,12 @@ def roll(call, subject, options):
         amount = stress if call.rules.values["automatic_stress"] else 0
         if players and (amount or reading["critical"]):
             crew.ship_offer(call, test, reading, players, amount)
+            # Keep the full order for redraws. The initial tag list is bounded below.
+            reading["summon"] = list(dict.fromkeys(campaigns.player(call.tx, call.campaign, n) for n in players))
         if players and not amount:
             decision.append(render("ship_manual_stress"))
     call.journal.reading(test, reading, (), (), source="thrown")
-    return Outcome("done")
+    return Outcome("done", notify=tuple(reading.get("summon", ())[:SUMMONS]))
 
 
 def display(tx, test, result, size):
@@ -422,7 +431,24 @@ def display(tx, test, result, size):
             chunks = [render("ship_closed")]
     pages = limits.pages(chunks, len(chunks), measure=lambda line: len(line)+1, limit=limits.FIELD_VALUE)
     sections = (Section(render("ship_signs"), tuple(modifiers)),) if modifiers else ()
-    return replace(post, sections=sections + tuple(Section(render("ship_crew"), page) for page in pages))
+    users = saved.get("summon")
+    if users:
+        open_owners = {owner for _, owner in crew.open_shares(tx, test.campaign, test.id, saved["crew"][0]["slot"])}
+        users = [user for user in users if user in open_owners]
+    return replace(post, sections=sections + tuple(Section(render("ship_crew"), page) for page in pages),
+                   content=summon(users))
+
+
+SUMMONS = 50  # Discord notifies at most 100 listed users. Fifty mentions keep the post's text well inside its limit.
+
+
+def summon(users):
+    if not users:
+        return None
+    shown = " ".join(f"<@{user}>" for user in users[:SUMMONS])
+    if len(users) > SUMMONS:
+        return render("ship_summon_more", users=shown, n=len(users) - SUMMONS)
+    return render("ship_summon", users=shown)
 
 
 def title(row):
@@ -496,9 +522,12 @@ def page(tx, row, user, place):
     lines = [escape(row["make"]), state(row), render("ship_stats", **values(row)), render("ship_summary", **values(row))]
     if content().ships:
         lines.append(effect_text(effect(row["mdmg"])))
-    lines.append(render("ship_capacity", count=count, **values(row)))
-    if count > row["crew_capacity"]:
-        lines.append(render("ship_crowded"))
+    if row["crew_capacity"]:
+        lines.append(render("ship_capacity", count=count, **values(row)))
+        if count > row["crew_capacity"]:
+            lines.append(render("ship_crowded"))
+    else:
+        lines.append(render("ship_capacity_none", count=count, **values(row)))
     if players:
         lines.append(names(players))
     if hires:
@@ -509,8 +538,8 @@ def page(tx, row, user, place):
         lines.append(oxygen.summary(air))
     for kind, maximum in (("weapon", "hardpoints"), ("upgrade", "upgrade_slots")):
         installed = items(tx, n, kind)
-        lines.append(render("ship_equipment", kind=kind, count=len(installed), maximum=row[maximum],
-                            items=", ".join(installed)))
+        lines.append(" ".join(filter(None, (render("ship_equipment", kind=kind.capitalize(), count=len(installed),
+                                                   maximum=row[maximum]), ", ".join(installed)))))
     lines.append(render("ship_on" if row["transponder"] else "ship_offline"))
     for key in ("captain", "cargo", "notes"):
         if row[key]:
@@ -541,10 +570,21 @@ def waiting(tx, cid):
         yield from crew.status_lines(tx, roll, crew.effects(roll)[0], history=True)
 
 
+def open_calls(tx, cid):
+    offers, = tx.execute("SELECT count(*) FROM (SELECT DISTINCT o.test_id,o.slot FROM mosh_offers o "
+                         "JOIN tests t USING(test_id) WHERE t.subject='ship' AND t.campaign_id=? "
+                         "AND o.status='open')", (cid,)).fetchone()
+    calls, = tx.execute("SELECT count(*) FROM question_records WHERE campaign_id=? AND kind='crew_check' "
+                        "AND status='open'", (cid,)).fetchone()
+    return render("ship_open_calls", offers=offers, calls=calls) if offers or calls else ""
+
+
 def warning(tx, cid, leaving):
     if leaving is None:
+        lines = [open_calls(tx, cid)]
         if tx.execute("SELECT 1 FROM mosh_ships WHERE campaign_id=?", (cid,)).fetchone():
-            return render("ship_ending", campaign=cid)
+            lines.insert(0, render("ship_ending", campaign=cid))
+        return "\n".join(filter(None, lines))
     elif seat := campaigns.seat_for(tx, cid, leaving):
         if (row := berth(tx, seat.character_id)) and row["campaign_id"] == cid:
             return render("ship_depart", ship=title(row))

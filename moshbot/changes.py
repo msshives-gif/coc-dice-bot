@@ -253,7 +253,8 @@ def tell(tx, result, viewer, place):
         return rolls
     if lines := tuple(death.receipts(tx, events)):
         return lines
-    if signed := tuple(warden.receipts(tx, events)):
+    notify = result.notify if place == "channel" and isinstance(result, Outcome) else ()
+    if signed := tuple(warden.receipts(tx, events, notify)):
         return signed
     if lines := tuple(downtime.receipts(tx, events, place)):
         return lines

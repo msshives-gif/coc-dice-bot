@@ -9,7 +9,7 @@ import discord
 
 from engine.config import GAME
 from engine.launch import logger
-from engine.discord import delivery, game_free, tasks
+from engine.discord import delivery, game_free, notifications, tasks
 from engine.game import resolve
 from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
@@ -431,7 +431,7 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
 
 
 async def send_parts(first, rest, text: str | None, view: discord.ui.View | None, *, parts=None, track=True,
-                     log_failure=True, **options):
+                     log_failure=True, notify=(), **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
@@ -440,10 +440,13 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
         parts = [None if text is None else ""]    # a card with nothing above it
     if not parts:
         return None
+    recipients = notifications.Recipients(notify) if notify else None
     earlier = []
     for n, part in enumerate(parts):
         last = n == len(parts) - 1
         extra = dict(options)
+        if recipients:
+            extra["allowed_mentions"] = recipients.part(part)
         quote = extra.pop("quote", None)
         if last and quote:
             extra["file"] = quote_file(quote)
@@ -453,7 +456,8 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
         elif view is not None:
             extra["view"] = view
         try:
-            sent = await (first if n == 0 else rest)(part, **extra)
+            with notifications.attempt(extra):
+                sent = await (first if n == 0 else rest)(part, **extra)
         except discord.HTTPException:
             if not options.get("ephemeral"):
                 raise
