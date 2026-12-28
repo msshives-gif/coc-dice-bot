@@ -30,7 +30,7 @@ def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Invest
     if here is None or playing_campaign(conn, inv.id) is not None:
         return []
     found = [here]
-    made_for = svc._campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
+    made_for = svc.campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
     if made_for is not None and made_for.status == "active" and made_for.id != here.id:
         found.append(made_for)
     return [c for c in found if not audience.is_gm(svc.conn, c.id, user_id)]

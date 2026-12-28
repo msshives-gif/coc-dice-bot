@@ -89,7 +89,7 @@ class HeroTalents(HeroCreation):
         for camp in self.campaigns.participations(inv.id):
             if camp is None or camp.status != "active":
                 continue
-            event = self.campaigns._log(camp.id, actor_id, ek.PULP_TALENT_ADD if added else ek.PULP_TALENT_REMOVE,
+            event = self.campaigns.log_event(camp.id, actor_id, ek.PULP_TALENT_ADD if added else ek.PULP_TALENT_REMOVE,
                                         inv.id, "talent", None if added else name, name if added else None)
             if award:
                 from cocbot.campaigns.keeper_talents import record_effects
@@ -240,7 +240,7 @@ class HeroTalents(HeroCreation):
             if inv.status != STATUS_DRAFT:
                 for camp in self.campaigns.participations(inv.id):
                     if camp is not None and camp.status == "active":
-                        self.campaigns._log(camp.id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
+                        self.campaigns.log_event(camp.id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
                                             talent_display(held[key]) if before else t.name, talent_display(now))
         return fresh, key, before, now.shown or text
 

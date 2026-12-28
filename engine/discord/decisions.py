@@ -166,9 +166,6 @@ def form(path, ask, choice, lang, host=None):
     return _Form(path, ask, next(c for c in drawn.choices if c.key == choice and c.form), host)
 
 
-_typed = form_values
-
-
 class _Form(announcer.Modal):
     def __init__(self, path, ask: Ask, choice: Choice, host):
         self.host = host

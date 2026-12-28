@@ -50,7 +50,7 @@ def _take(tx, viewer, entry, kind, revision):
 
 async def _taken(interaction, character, weapon, *, place=PLACE):
     ctx = context(interaction)
-    _, view = sheets._draw(interaction, character, "rows", place=place._replace(row=weapon.id))
+    _, view = sheets.draw(interaction, character, "rows", place=place._replace(row=weapon.id))
     text = render("sw_d_list_added", ctx.lang, name=weapon.name)
     if weapon.skill_key == "throw" and (weapon.ammo_capacity or 0) > 1:
         text += "\n" + render("fx18p_carried", ctx.lang)
@@ -70,7 +70,7 @@ async def _reload(interaction, *, character, place, revision, row):
     ctx = context(interaction)
     view = ReloadView(ctx.db_path, ctx.owner_id, character, row.id, row.label, ctx.lang,
                       sheet=SheetReload(place, revision, interaction.channel_id))
-    sheet_navigation._tag(view, interaction, "sec", character, 0, place)
+    sheet_navigation.tag(view, interaction, "sec", character, 0, place)
     await view.ask(interaction)
 
 

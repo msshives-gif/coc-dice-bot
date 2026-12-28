@@ -429,7 +429,7 @@ def rebuild(conn, db_path, q, lang):
                           False, [], [], lang, data["creature"], saved=saved)
     if kind == "join.offer":
         from apps.discord_bot.campaigns.join_views import JoinOfferView
-        camp = CampaignService(conn)._campaign(data["campaign"])
+        camp = CampaignService(conn).campaign(data["campaign"])
         return JoinOfferView(ctx, iid, [camp]) if camp else None
     if kind in ("typed.zero", "typed.resist") or kind == "bout" and data and "typed" in data:
         from apps.discord_bot.keeper.adjust_commands import restore_adjustment
@@ -533,7 +533,7 @@ def rebuild(conn, db_path, q, lang):
         return None
     if kind == "campaign.luck":
         from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
-        camp = CampaignService(conn)._campaign(cid)
+        camp = CampaignService(conn).campaign(cid)
         return resume(db_path, q, lang, lambda it: keeper_luck_recovery(it, ctx, camp, data["request"]))
     if kind == "bout" and data and "spend" in data:
         from apps.discord_bot.play.luck.pulp_views import restore_sanity_bout
@@ -638,7 +638,7 @@ def rebuild(conn, db_path, q, lang):
     if kind == "magic":
         from apps.discord_bot.keeper.magic_point_shortfall import MagicChoice
         svc = CampaignService(conn)
-        p = svc._participant(q["campaign_id"], q["investigator_id"])
+        p = svc.participant(q["campaign_id"], q["investigator_id"])
         if p and p.status == "active":
             ctx = Ctx(db_path, int(q["user_id"]), data["guild"], data["lang"], data["channel"])
             return MagicChoice(ctx, q["campaign_id"], svc._view(p), **data["args"])

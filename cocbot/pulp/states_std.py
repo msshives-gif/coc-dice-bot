@@ -64,7 +64,7 @@ def half_of(maximum: int) -> int:
 
 def _max_hp(svc, campaign_id: int, investigator_id: int) -> Optional[int]:
     from cocbot.campaigns.records import resource_max
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     return None if p is None else resource_max(svc._view(p), "hp")
 
 
@@ -73,7 +73,7 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
     cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, state_key, "
                            "state_source) VALUES (?, ?, ?, ?, ?, ?)",
                            (int(campaign_id), int(investigator_id), S.LABELS[key], str(actor_id), key, source))
-    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, S.LABELS[key], None,
+    svc.log_event(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, S.LABELS[key], None,
              ref_id=int(cur.lastrowid))
     return StdChange(key, True, int(campaign_id), int(investigator_id), *who, **kw)
 
@@ -84,7 +84,7 @@ def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: obje
     reverting that change puts back only what it removed (S.removed_by)."""
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), h.condition_id))
-    svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", S.LABELS[h.key], by, None,
+    svc.log_event(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", S.LABELS[h.key], by, None,
              ref_id=h.condition_id)
     return StdChange(h.key, False, int(campaign_id), int(investigator_id), *who, **kw)
 
@@ -322,7 +322,7 @@ def stabilised_failed(svc, campaign_id: int, investigator_id: int, actor_id: obj
     from cocbot.campaigns.records import resource_value
     if STABILISED not in held(svc.conn, campaign_id, investigator_id):
         return (), None, None
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     old = (resource_value(svc._view(p), "hp") if p is not None else None) or 0
     from cocbot.campaigns.hits import change
     receipt = change(svc, campaign_id, investigator_id, actor_id, "hourly", old, max(0, old - 1), reason=reason)

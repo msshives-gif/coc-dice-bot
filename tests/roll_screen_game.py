@@ -885,7 +885,7 @@ async def pages(bot):
         number = int(kit.query("SELECT max(test_id) FROM tests")[0][0])
         assert len(post.data["view"].children) == 24 and names(post.data)[-2:] == ["Tag 22", "Next"]
         # A turn waits for the channel's redraws: its read and its edit can't land between another's.
-        async with roll_posts.Posts(interaction(bot), rolls.press)._lock(post.id):
+        async with roll_posts.Posts(interaction(bot), rolls.press).lock(post.id):
             waiting = asyncio.ensure_future(click(bot, key(post.data, "Next"), message=post.id))
             await asyncio.sleep(0.05)
             assert not waiting.done()

@@ -172,7 +172,7 @@ def log_bout(svc, actor_id: object, campaign_id: int, investigator_id: int, tabl
     """Record a bout rolled for a participant (inside the caller's transaction, or committed by the caller). ref_id:
     the loss (or reverted change) whose insanity the bout is for, so one horror gets one bout whichever
     post's buttons are pressed."""
-    return svc._log(campaign_id, actor_id, BOUT_EVENT, investigator_id, "bout", None, f"{table_key}: {entry_name}",
+    return svc.log_event(campaign_id, actor_id, BOUT_EVENT, investigator_id, "bout", None, f"{table_key}: {entry_name}",
                     ref_id=None if ref_id is None else int(ref_id))
 
 
@@ -291,7 +291,7 @@ def typed_loss_bout(conn: sqlite3.Connection, campaign_id: int, investigator_id:
     if not text:
         return None
     svc = CampaignService(conn)
-    p = svc._participant(int(campaign_id), int(investigator_id))
+    p = svc.participant(int(campaign_id), int(investigator_id))
     if p is None or p.status != "active":
         return None
     current = resource_value(svc._view(p), "san")
@@ -314,7 +314,7 @@ def end_bout(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inves
         if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                         (BOUT_OVER, int(bout_event))).fetchone() is not None:
             return False
-        svc._log(campaign_id, actor_id, BOUT_OVER, investigator_id, "bout", None, None, ref_id=int(bout_event))
+        svc.log_event(campaign_id, actor_id, BOUT_OVER, investigator_id, "bout", None, None, ref_id=int(bout_event))
     return True
 
 

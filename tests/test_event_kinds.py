@@ -185,7 +185,7 @@ def test_luck_actions_have_history_kinds():
 
 def record_event(conn, campaign, investigator, kind, **values):
     with conn:
-        return CampaignService(conn)._log(campaign, 7, kind, investigator, **values)
+        return CampaignService(conn).log_event(campaign, 7, kind, investigator, **values)
 
 
 class HistoryTests(unittest.TestCase):
@@ -200,7 +200,7 @@ class HistoryTests(unittest.TestCase):
         db.create_function("strftime", 2, lambda fmt, now: "2026-01-15T12:00:00Z")
         svc = CampaignService(db)
         for kind, field, a, b, *_ in CASES:
-            svc._log(1, 7, kind, field=field, old=a, new=b, ref_id=23)
+            svc.log_event(1, 7, kind, field=field, old=a, new=b, ref_id=23)
         db.execute("""INSERT INTO keeper_talent_changes VALUES (9,'brave','pulp','award',NULL,'{"SAN":[60,50]}')""")
         db.commit()
         self.check_guards(db)

@@ -159,7 +159,7 @@ class FatalPickView(Question, OwnedView):
                 event = ek.FIRST_AID_SPARED
                 if dies:
                     event = FATAL_EVENT if self.kind in ("push", "fumble") else ek.FIRST_AID_DIED
-                ruling = svc._log(cid, actor, event, iid, roll.subject_key, None, name, ref_id=self.roll_id)
+                ruling = svc.log_event(cid, actor, event, iid, roll.subject_key, None, name, ref_id=self.roll_id)
                 if dies:
                     changes = fatal_ruling(svc, cid, iid, actor, ruling, mark)
         except CharacterError as e:

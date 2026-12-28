@@ -292,7 +292,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decis
             if ruling and ruling[0] == "still":
                 raise InvalidState(Msg("fx13z_bout_still_closed", name=roll.investigator_name or "?"))
             raise InvalidState(Msg("rs3_expired"))
-    p = svc._participant(roll.campaign_id, roll.investigator_id)
+    p = svc.participant(roll.campaign_id, roll.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=roll.investigator_name or "?"))
 
@@ -362,7 +362,7 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
 
     def resolve(svc: CampaignService):
         _gate(svc, keeper_id, _roll(svc.conn, roll_id), now)    # again, under the write lock
-        camp = svc._campaign(roll.campaign_id)
+        camp = svc.campaign(roll.campaign_id)
         return camp, svc.entry(keeper_id, roll.campaign_id, roll.investigator_id).investigator
 
     def after(svc: CampaignService, camp, inv, changes) -> None:

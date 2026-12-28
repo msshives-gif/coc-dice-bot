@@ -200,7 +200,7 @@ def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit:
                    want: tuple = (), up: bool = False, switch=False):
     """Return the reason a wound button no longer applies, or None, in the caller's transaction."""
     svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         return Msg("rs3_left", name=name)
     if not switch and svc.channel_rules(campaign_id)[1].ruleset != PULP:
@@ -380,7 +380,7 @@ def con_view(db_path: str, campaign_id: Optional[int], investigator_id: Optional
         return None
     with get_conn(db_path) as conn:
         svc = CampaignService(conn)
-        p = svc._participant(campaign_id, investigator_id)
+        p = svc.participant(campaign_id, investigator_id)
         if p is None:
             return None
         if svc.channel_rules(campaign_id)[1].ruleset != PULP:

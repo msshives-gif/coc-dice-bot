@@ -119,7 +119,7 @@ def record(svc, roll, kind: str, campaign_id: int, investigator_id: int, start: 
         (int(start), int(campaign_id), int(investigator_id))).fetchall()
     passed = outcome(roll).regular_passed
     lines = [] if passed else [int(r[0]) for r in rows]
-    svc._log(campaign_id, roll.user_id, JUDGED, investigator_id, kind, json.dumps(lines), HELD if passed else FAILED,
+    svc.log_event(campaign_id, roll.user_id, JUDGED, investigator_id, kind, json.dumps(lines), HELD if passed else FAILED,
              ref_id=int(roll.id))
 
 
@@ -193,9 +193,9 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
             n = conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ',"
                              "'now') WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(ref))).rowcount
             if not n:                               # removed since: nothing to take back; a round of staying
-                svc._log(cid, actor_id, ek.CONSCIOUS_FALL, iid, None, None, "gone", ref_id=int(ref))
+                svc.log_event(cid, actor_id, ek.CONSCIOUS_FALL, iid, None, None, "gone", ref_id=int(ref))
                 continue
-            back = svc._log(cid, actor_id, ek.REVERT, iid, "condition", new, None, None, ref_id=int(ref), reverts=line)
+            back = svc.log_event(cid, actor_id, ek.REVERT, iid, "condition", new, None, None, ref_id=int(ref), reverts=line)
         elif kind == ek.CONDITION_REMOVE:
             k = conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=? AND removed_at IS NOT NULL",
                              (int(ref),)).fetchone()
@@ -208,9 +208,9 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
                 continue
             conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?",
                          (int(ref),))
-            back = svc._log(cid, actor_id, ek.REVERT, iid, "condition", None, old, None, ref_id=int(ref), reverts=line)
+            back = svc.log_event(cid, actor_id, ek.REVERT, iid, "condition", None, old, None, ref_id=int(ref), reverts=line)
         elif kind == ek.RESOURCE and field == "hp":
-            p = svc._participant(cid, iid)
+            p = svc.participant(cid, iid)
             if p is None or str(p.hp) != str(new) or old in (None, "None"):
                 partial = True
                 continue
@@ -219,7 +219,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
         else:
             continue
         history.reverse(conn, back, int(line))
-    svc._log(cid, actor_id, UNDONE, iid, j.kind, how, str(int(roll.id)), "partial" if partial else None,
+    svc.log_event(cid, actor_id, UNDONE, iid, j.kind, how, str(int(roll.id)), "partial" if partial else None,
              ref_id=int(rid))
     name, user = S._who(conn, cid, iid)
     return Undone(j.kind, int(rid), int(roll.id), how, cid, iid, name, user, partial)

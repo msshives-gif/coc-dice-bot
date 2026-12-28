@@ -145,7 +145,7 @@ def suspend(svc, actor_id: object, campaign_id: int, investigator_id: int, round
     text = label_for(rounds)
     cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
                            "VALUES (?, ?, ?, ?, ?)", (int(campaign_id), int(investigator_id), text, str(actor_id), KEY))
-    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, text, None,
+    svc.log_event(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, text, None,
              ref_id=int(cur.lastrowid))
     return Suspension(int(cur.lastrowid), int(campaign_id), int(investigator_id), rounds)
 
@@ -158,7 +158,7 @@ def lift(svc, actor_id: object, s: Suspension) -> bool:
         return False
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(s.condition_id)))
-    svc._log(s.campaign_id, actor_id, ek.CONDITION_REMOVE, s.investigator_id, "condition", r[0], None, None,
+    svc.log_event(s.campaign_id, actor_id, ek.CONDITION_REMOVE, s.investigator_id, "condition", r[0], None, None,
              ref_id=int(s.condition_id))
     return True
 
@@ -196,7 +196,7 @@ def crisis_roll(conn, actor_id: object, condition_id: int, roll_id: int, success
     s = _suspension(r)
     svc = CampaignService(conn)
     with one_tx(conn):
-        svc._log(s.campaign_id, actor_id, LUCK_EVENT, s.investigator_id, "luck", None,
+        svc.log_event(s.campaign_id, actor_id, LUCK_EVENT, s.investigator_id, "luck", None,
                  "success" if success else "failure", None, ref_id=int(roll_id))
         removed = lift(svc, actor_id, s) if success else False
     return removed

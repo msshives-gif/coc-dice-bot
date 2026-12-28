@@ -136,7 +136,7 @@ class EditorForm(announcer.Modal):
 
     async def interaction_check(self, interaction):
         capture(self, interaction)
-        return await sheet_viewer._allowed(interaction, int(self.viewer.user), self.viewer.channel)
+        return await sheet_viewer.allowed(interaction, int(self.viewer.user), self.viewer.channel)
 
     @at_channel(1, autocomplete=False)
     async def on_error(self, interaction, error):
@@ -232,8 +232,8 @@ def _back(it, terms):
         except CharacterError:
             pass  # no longer at that step
     if terms.get("listing"):
-        return sheets._draw(it, key="list", listing=terms["listing"])
-    return sheets._draw(it, terms["character"], "edit", terms["index"])
+        return sheets.draw(it, key="list", listing=terms["listing"])
+    return sheets.draw(it, terms["character"], "edit", terms["index"])
 
 
 async def _again(it, button, asked):

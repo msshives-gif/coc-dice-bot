@@ -381,8 +381,8 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             here = svc.campaign_for_channel(channel_id)
             if here is None or here.id != int(campaign_id):     # the channel was unlinked since the post
                 raise InvalidState(Msg("b3_dev_unlinked"))
-            camp = svc._campaign(campaign_id)
-            p = svc._participant(campaign_id, inv.id)
+            camp = svc.campaign(campaign_id)
+            p = svc.participant(campaign_id, inv.id)
             if camp is None or camp.status != "active" or p is None or p.status != "active":
                 raise InvalidState(Msg("not_in_campaign"))
             if inv.owner_user_id != str(actor_id) and not audience.is_gm(svc.conn, campaign_id, actor_id):
@@ -430,7 +430,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             after = min(maximum, before + total) if maximum is not None else before + total
             if after != before:
                 if svc is not None:
-                    ev = svc._log(campaign_id, actor_id, ek.RESOURCE, inv.id, "san", before, after)
+                    ev = svc.log_event(campaign_id, actor_id, ek.RESOURCE, inv.id, "san", before, after)
                     svc._set_value(campaign_id, inv.id, "san", after, actor_id, source=ev)
                 else:
                     repo.update(conn, inv.id, {"san_current": after})

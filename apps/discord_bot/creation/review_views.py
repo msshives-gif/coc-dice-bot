@@ -487,7 +487,7 @@ class ReviewStepView(StepView):
                              back=ReviewReturn(self.ctx, self.investigator_id, self.pages()))
         elif kind == "weapons":
             from engine.discord import sheets, sheet_viewer
-            if not await sheet_viewer._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
+            if not await sheet_viewer.allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
                 return
             from apps.discord_bot.sheet.weapon_list_views import REVIEW, from_review
             from_review(interaction, self.investigator_id, self.pages())     # Back returns to these pages

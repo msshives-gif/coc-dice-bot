@@ -57,7 +57,7 @@ def draw_insane_talent(db_path, lang, target, actor, channel, rng, roll=None):
             return None
         require_insane_offer(conn, cid, iid, channel, event)
         svc = CampaignService(conn)
-        inv = svc._view(svc._participant(cid, iid))
+        inv = svc._view(svc.participant(cid, iid))
         receipt = talent_receipt(conn, event)
         if not receipt:
             if target.insanity_event is None and (held := legacy_award(conn, event)):

@@ -49,7 +49,7 @@ def panel(tx, character, key, detail):
 
 
 def editor(it, link):
-    text, view = sheets._draw(it, link.at.character)
+    text, view = sheets.draw(it, link.at.character)
     if link.at.step == "review":
         assert link.target.detail == BOX
     link.attach(view, "Back to card")

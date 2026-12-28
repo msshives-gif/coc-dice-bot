@@ -124,8 +124,8 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
     from cocbot.campaigns.sanity_day import INDEFINITE
     svc = CampaignService(conn)
     with one_tx(conn):
-        camp = svc._campaign(campaign_id)
-        p = svc._participant(campaign_id, investigator_id)
+        camp = svc.campaign(campaign_id)
+        p = svc.participant(campaign_id, investigator_id)
         if camp is not None and camp.status != "active":
             raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
         if camp is None or p is None or p.status != "active":
@@ -154,7 +154,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
             raise InvalidState(Msg("cs_p_sh_key_changed", name=inv.name))
         rules = svc.channel_rules(campaign_id)[1]
         if skip:
-            svc._log(campaign_id, actor_id, SKIPPED, investigator_id)
+            svc.log_event(campaign_id, actor_id, SKIPPED, investigator_id)
             return SelfHelp(camp.name, inv.id, inv.name, rules.ruleset, key, skipped=True)
         san = int(inv.san or 0)
         maximum = inv.derived().san_max
@@ -171,7 +171,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
         permanent = cleared = hardened_set = False
         if new != san:
             from engine.text.i18n import render
-            ev = svc._log(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
+            ev = svc.log_event(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY, investigator_id, "san", san, new,
                           render("fx13k_sh_reason", "en"))
             svc._set_value(campaign_id, investigator_id, "san", new, actor_id, source=ev)
             hardened_set = H.check(svc, campaign_id, investigator_id, actor_id)
@@ -184,7 +184,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
             touch(conn, int(investigator_id))
             repo.update(conn, int(investigator_id), {"key_connection": None})
             cleared = True
-        svc._log(campaign_id, actor_id, DONE if success else FAILED, investigator_id, "key" if key else "entry",
+        svc.log_event(campaign_id, actor_id, DONE if success else FAILED, investigator_id, "key" if key else "entry",
                  check.roll, None if gained is None else gained)
         ended = None
         if key and success:                 # the key connection ends an indefinite insanity (both rulesets)
@@ -193,7 +193,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
                     conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                                  "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=?",
                                  (str(actor_id), c.id))
-                    svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", c.label, None,
+                    svc.log_event(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", c.label, None,
                              None, ref_id=c.id)
                     ended = c.shown("en")
     return SelfHelp(camp.name, inv.id, inv.name, rules.ruleset, key, False, check.roll, tuple(candidates or ()),

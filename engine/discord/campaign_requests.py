@@ -138,7 +138,7 @@ class RequestView(_Review):
             character = self.pending(svc, interaction.user.id)
             svc.approve(interaction.user.id, cid, self.user_id)
             notes = screen().notes(svc, cid, character, ctx.lang) if character else Notes()
-            return character, notes, svc._campaign(cid)
+            return character, notes, svc.campaign(cid)
 
         try:
             character, notes, camp = press(ctx, interaction, cid, "approve", approve,
@@ -213,7 +213,7 @@ class Denial(_Review):
                     svc = roster(tx)
                     character = self.pending(svc, actor)
                     svc.deny(actor, cid, self.user_id)
-                    camp = svc._campaign(cid)
+                    camp = svc.campaign(cid)
         except CharacterError as exc:
             return await replies.reply_error(interaction, exc, ctx.db_path)
         await self.refresh(interaction, text("cancelled" if cancel else "denied", ctx.lang))

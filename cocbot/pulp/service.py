@@ -201,7 +201,7 @@ class PulpService(LuckPreview):
                 states = tuple(states) + tuple(lift(self.campaigns, campaign_id, inv.id, actor_id,  # type: ignore[arg-type]
                                                     int(outcome.get("round_number") or 1)))
             if san_changes:       # the event /adjust writes (player as actor), so the Keeper can revert it
-                ev = self.campaigns._log(campaign_id, actor_id, ek.RESOURCE, inv.id, "san", san_before, san_after,
+                ev = self.campaigns.log_event(campaign_id, actor_id, ek.RESOURCE, inv.id, "san", san_before, san_after,
                                          None, ref_id=event_id)
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id, source=ev)
         else:

@@ -415,7 +415,7 @@ class RollTalentService:
             return
         from cocbot.pulp.spend_warnings import psychic_untalented
         if psychic_untalented(self.conn, roll):
-            self.rolls.campaigns._log(roll.campaign_id, user_id, ek.PULP_PSYCHIC_UNTALENTED, roll.investigator_id, "skill",
+            self.rolls.campaigns.log_event(roll.campaign_id, user_id, ek.PULP_PSYCHIC_UNTALENTED, roll.investigator_id, "skill",
                                       None, roll.subject_label, ref_id=roll.id)
 
     def _pay(self, user_id, guild_id, channel_id, inv, key: str, request_id, expect_rev: Optional[int] = None) -> int:

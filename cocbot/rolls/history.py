@@ -40,7 +40,7 @@ from cocbot.rolls.improvement import opposed_earns
 def campaign_name(conn, roll: Roll) -> Optional[str]:
     if roll.campaign_id is None:
         return None
-    camp = CampaignService(conn)._campaign(roll.campaign_id)
+    camp = CampaignService(conn).campaign(roll.campaign_id)
     return camp.name if camp else None
 
 
@@ -50,7 +50,7 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     if roll.campaign_id is None or roll.luck_scope != "none":
         return None
     svc = CampaignService(conn)
-    camp = svc._campaign(roll.campaign_id)
+    camp = svc.campaign(roll.campaign_id)
     if camp is None:
         return None
     if audience.is_gm(svc.conn, camp.id, roll.user_id):
@@ -58,9 +58,9 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
         if skill and outcome(skill).passed and not roll.replaced_by and not concealed_campaign(conn, roll.id):
             return render("check_keeper_heal", lang)
         return None
-    member = svc._member(camp.id, roll.user_id)
+    member = svc.member(camp.id, roll.user_id)
     # the hint (how to join, or the waiting request) only while it is still true when drawn
-    if svc._active_participant_of_user(camp.id, roll.user_id) is not None:
+    if svc.seat(camp.id, roll.user_id) is not None:
         code = "un_check_outsider_was"
     elif member is not None and member.status == "requested":
         code = "un_check_pending"

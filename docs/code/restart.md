@@ -54,7 +54,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   `_contest_posts` and deletion listeners on demand. Concealed publication locks (`sheet_and_check._posting`),
   recovery tasks (`dead_buttons._TASKS`) and timing counters (`response_watch._late_count` and `_next_late`) reset.
   Per-request context also ends, including `questions.restoring_question` and `_parent`, `engine/storage/requests.py::current`
-  and `_copy`, and the connection borrowed through `connection.using_connection`.
+  and `copying_sheet`, and the connection borrowed through `connection.using_connection`.
 - **Older fight-back menus** carry only a roll number. Their reply names the roll to reopen.
 
 ## The time windows

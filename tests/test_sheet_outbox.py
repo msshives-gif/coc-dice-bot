@@ -135,7 +135,7 @@ def sheet_press(request, route):
         thread = fake_thread(TABLE + 2, TABLE)
         open_list = table.it(channel=thread.id)
         open_list.channel = thread
-        page = sections.sheets._draw(open_list, table.ada_id, "rows", place=sheet_viewer.Place("story", "gear"))[1]
+        page = sections.sheets.draw(open_list, table.ada_id, "rows", place=sheet_viewer.Place("story", "gear"))[1]
         table.arun(table.labelled(page, "Add").callback(open_list))
         form = open_list.response.calls[-1][1][0]
         set_input(getattr(form.children[0], "component", form.children[0]), "Map; Rope")
@@ -393,7 +393,7 @@ def test_pending_public_line_never_fills_another_players_private_list(drawing_er
         cog = CharacterCog(bob.client, path)
         error = discord.HTTPException(SimpleNamespace(status=503, reason="busy"), "unavailable")
         bob.edit_original_response = AsyncMock(side_effect=error)
-        with patch.object(sheets, "_draw", side_effect=ValueError("private detail") if drawing_error else sheets._draw):
+        with patch.object(sheets, "draw", side_effect=ValueError("private detail") if drawing_error else sheets.draw):
             try:
                 await cog.app_command.get_command("list").callback(cog, bob)
             except ValueError as exc:

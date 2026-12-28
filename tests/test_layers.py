@@ -6,8 +6,111 @@ import re
 import tempfile
 import tokenize
 
+from tools.imports import Index
 from tools.packages import APPS, FIRST, GAMES, LARGE, RULES, UNIVERSAL_APP
 from tools.selfcheck import answer, run, tree
+
+
+def _private_engine_reads(source, engine, classes):
+    nodes = list(ast.walk(ast.parse(source)))
+    bindings = {}
+    declared = set()
+    problems = []
+
+    def member(module, name):
+        # A module can expose another module or a class under a different name.
+        if name in engine.bindings.get(module, {}):
+            return engine.resolve(f"{module}::{name}")
+        child = f"{module}.{name}"
+        if child in engine.paths or child in declared:
+            return child
+
+    def owner(expr):
+        if isinstance(expr, ast.Name):
+            return bindings.get(expr.id)
+        if isinstance(expr, ast.Attribute):
+            return member(owner(expr.value), expr.attr)
+
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            module = None
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            module = node.module
+        else:
+            continue
+        for item in node.names:
+            path = f"{module}.{item.name}" if module else item.name
+            parts = path.split(".")
+            if parts[0] != "engine":
+                continue
+            if any(part.startswith("_") for part in parts):
+                problems.append((item.lineno, path))
+            if module:
+                bindings[item.asname or item.name] = member(module, item.name)
+            else:
+                # An explicit import declares its path, even for a module yet to be added.
+                declared.update(".".join(parts[:i]) for i in range(1, len(parts) + 1))
+                bindings[item.asname or "engine"] = path if item.asname else "engine"
+
+    for node in nodes:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and node.value.id in bindings:
+                    bindings[target.id] = bindings[node.value.id]
+    for node in nodes:
+        if isinstance(node, ast.Attribute):
+            expr, name = node.value, node.attr
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
+              and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant)):
+            expr, name = node.args[0], node.args[1].value
+        else:
+            continue
+        if isinstance(name, str) and name.startswith("_"):
+            origin = owner(expr)
+            if origin in engine.paths or origin in declared or origin in classes:
+                problems.append((node.lineno, ast.unparse(node)))
+    return problems
+
+
+def test_games_use_public_engine_names():
+    """Check engine modules and classes through imports and re-exports, including local imports.
+
+    This file-level scan sees simple name copies and literal getattr calls. It cannot
+    follow general assignment aliases, dynamic lookups, instance attributes or shadowing.
+    """
+    root = Path(__file__).resolve().parents[1]
+    engine = Index(root, folders=("engine",))
+    classes = {f"{module}::{node.name}" for module, parsed in engine.trees.items()
+               for node in parsed.body if isinstance(node, ast.ClassDef)}
+    for plant in (
+        "from engine.x import _y",
+        "def local(): from engine.x import _y as public",
+        "import engine.x as m; m._y",
+        "import engine.x; engine.x._y",
+        "from engine.discord import sheets; sheets._y",
+        "from engine.discord.recovery import tasks as m; m._resource_error",
+        "from engine.discord import recovery; recovery.tasks._resource_error",
+        "from engine.discord.roll_posts import Posts; Posts._commit",
+        "from engine.discord import roll_posts; roll_posts.Posts._commit",
+        'from engine.discord import sheet_viewer as m; getattr(m, "_find")',
+        "from engine.discord import sheet_viewer; x = sheet_viewer; x._pages",
+    ):
+        assert _private_engine_reads(plant, engine, classes), plant
+    for valid in (
+        "from engine.table.outcomes import refuse as _refuse",
+        "from engine.discord.recovery import tasks as _tasks; _tasks.schedule",
+        "from engine.discord.roll_posts import Posts; Posts.lock",
+    ):
+        assert not _private_engine_reads(valid, engine, classes), valid
+
+    problems = []
+    for folder in ("apps", *RULES):
+        for path in (root / folder).rglob("*.py"):
+            source = path.read_bytes()
+            if b"engine" in source:
+                for line, read in _private_engine_reads(source, engine, classes):
+                    problems.append(f"{path.relative_to(root)}:{line} {read}")
+    assert not problems, problems
 
 
 def test_engine_names():

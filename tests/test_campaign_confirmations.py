@@ -169,7 +169,7 @@ class CampaignConfirmations(KeeperAdjustBase):
     def test_leave_does_not_follow_a_second_join(self):
         ask = self.pressed(ALICE, "button")
         ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
-        self.arun(confirm_leave(ask, ctx, self.svc._campaign(self.cid)))
+        self.arun(confirm_leave(ask, ctx, self.svc.campaign(self.cid)))
         self.svc.leave(ALICE, self.cid)
         self.svc.join(ALICE, self.cid, self.ada_id)
         self.svc.approve(KEEPER, self.cid, ALICE)
@@ -341,13 +341,13 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.svc.join(ALICE, self.cid, self.ada_id)
         copy, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(request.children[0].custom_id))
         self.arun(copy.children[0].callback(play.it(KEEPER, TABLE)))
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, "requested")
 
     def test_an_old_remove_with_no_terms_must_name_the_request_first(self):
         self.request_again()
         ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
         ask = self.pressed(KEEPER, "button")
-        self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
+        self.arun(confirm_remove(ask, ctx, self.svc.campaign(self.cid), SimpleNamespace(id=ALICE), None))
         # A confirmation saved before revisions were recorded had no active participant.
         self.reader.execute("UPDATE question_records SET snapshot=json_remove(snapshot,'$.terms','$.roster') "
                             "WHERE kind='campaign.remove'")
@@ -363,7 +363,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.request_again()
         ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
         ask = self.pressed(KEEPER, "button")
-        self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
+        self.arun(confirm_remove(ask, ctx, self.svc.campaign(self.cid), SimpleNamespace(id=ALICE), None))
         self.svc.join(ALICE, self.cid, alex.id)
         self.live_confirm(KEEPER, ask.response.calls[0][2]["view"])
         self.assertEqual([inv.name for _, inv in self.svc.pending(KEEPER, self.cid)], ["Alex"])
@@ -375,7 +375,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.svc.deny(KEEPER, self.cid, ALICE)
         self.svc.join(ALICE, self.cid, self.ada_id)
         self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, "requested")
 
     def test_old_denial_after_approval_has_nothing_to_resume(self):
         request = self.request_again()
@@ -414,14 +414,14 @@ class CampaignConfirmations(KeeperAdjustBase):
         for restart in (False, True):
             it = self.pressed(KEEPER, custom, private_message(other))
             self.arun(decisions.restore(it, custom) if restart else end.confirm_button.callback(it))
-            self.assertEqual(self.svc._campaign(self.cid).status, "active")
+            self.assertEqual(self.svc.campaign(self.cid).status, "active")
             self.assertEqual(it.response.calls[0][0], "send_message")
             self.assertTrue(it.response.calls[0][2]["ephemeral"])
             self.assertFalse(it.followup.calls)
 
     def test_a_campaign_confirmation_answers_alike_live_and_after_a_restart(self):
         ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
-        camp = self.svc._campaign(self.cid)
+        camp = self.svc.campaign(self.cid)
         ask = self.pressed(ALICE, "button")
         self.arun(confirm_leave(ask, ctx, camp))
         view = ask.response.calls[0][2]["view"]
@@ -554,7 +554,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.request_again()
         ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
         ask = self.pressed(KEEPER, "button")
-        self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
+        self.arun(confirm_remove(ask, ctx, self.svc.campaign(self.cid), SimpleNamespace(id=ALICE), None))
         self.svc.deny(KEEPER, self.cid, ALICE)
         press = self.live_confirm(KEEPER, ask.response.calls[0][2]["view"])
         kind, _, said = press.response.calls[0]
@@ -590,7 +590,7 @@ class CampaignConfirmations(KeeperAdjustBase):
     def decision(self, kind, actor=KEEPER):
         it = play.it(actor, TABLE)
         ctx = Ctx(self.db, actor, GUILD, "en", TABLE)
-        camp = self.svc._campaign(self.cid)
+        camp = self.svc.campaign(self.cid)
         if kind == "end":
             self.arun(confirm_end(it, ctx, camp, ["Outdated"]))
         elif kind == "leave":
@@ -619,13 +619,13 @@ class CampaignConfirmations(KeeperAdjustBase):
         changed = self.restored(request[2]["view"]).response.calls[0]
         self.assertIn("new invitation", play.text_of(changed))
         self.assertIn("Withdraw the invitation", play.text_of(changed))
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, "invited")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, "invited")
         self.svc.remove_player(CAROL, self.cid, ALICE)
         self.svc.invite(CAROL, self.cid, ALICE)
         fresh = self.restored(changed[2]["view"]).response.calls[0]
         self.assertIn("new invitation", play.text_of(fresh))
         self.restored(fresh[2]["view"])
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, "removed")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, "removed")
 
     def test_end_asks_again_after_an_invitation(self):
         self.check_new_pending("invited", "invitation for")
@@ -648,11 +648,11 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertIn("Something changed. Check the new details.", play.text_of(fresh))
         self.assertIn(f"There is now a new {detail} <@{ALICE}>.", play.text_of(fresh))
         self.assertFalse(old.followup.calls)
-        self.assertEqual(self.svc._campaign(self.cid).status, "active")
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, state)
+        self.assertEqual(self.svc.campaign(self.cid).status, "active")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, state)
         ended = self.restored(fresh[2]["view"])
-        self.assertEqual(self.svc._campaign(self.cid).status, "archived")
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, "removed")
+        self.assertEqual(self.svc.campaign(self.cid).status, "archived")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, "removed")
         ((post,), kw), = ended.followup.calls
         self.assertFalse(kw.get("ephemeral"))
         self.assertIn("1 pending request(s) or invitation(s) were closed.", post)
@@ -663,7 +663,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         ask = self.decision("end")
         self.assertIn(f"1 pending invitation(s) for <@{ALICE}>", play.text_of(ask))
         self.restored(ask[2]["view"])
-        self.assertEqual(self.svc._campaign(self.cid).status, "archived")
+        self.assertEqual(self.svc.campaign(self.cid).status, "archived")
 
     def test_end_rechecks_a_remade_then_denied_request(self):
         self.svc.leave(ALICE, self.cid)
@@ -678,7 +678,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         gone = self.restored(fresh[2]["view"]).response.calls[0]
         self.assertIn(f"The request from <@{ALICE}> is no longer pending.", play.text_of(gone))
         self.assertNotIn("1 pending request", play.text_of(gone))
-        self.assertEqual(self.svc._campaign(self.cid).status, "active")
+        self.assertEqual(self.svc.campaign(self.cid).status, "active")
 
     def test_end_requires_the_name_roster_and_ticks_shown_together(self):
         from cocbot.campaigns.lifecycle import rename
@@ -792,7 +792,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         with self.reader:
             self.reader.execute("DELETE FROM coc_sheets WHERE investigator_id=?", (self.ada_id,))
         press = self.restored(ask[2]["view"])
-        self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
+        self.assertEqual(self.svc.member(self.cid, ALICE).status, "requested")
         self.assertFalse(press.followup.calls)
         self.assertNotIn("Ada", play.text_of(press.response.calls[0]))
         rows = self.q("SELECT status, answer, snapshot FROM questions WHERE kind='campaign.remove' ORDER BY question_id")
@@ -820,7 +820,7 @@ class CampaignConfirmations(KeeperAdjustBase):
             with self.assertRaisesRegex(NotFound, "Investigator not found"):
                 lifecycle.end(self.reader, KEEPER, self.cid)
             self.assertEqual(self.svc.role_of(self.cid, ERIN), "player")
-            self.assertIsNotNone(self.svc._active_participant_of_user(self.cid, ERIN))
+            self.assertIsNotNone(self.svc.seat(self.cid, ERIN))
         for actor, view in prompts:
             with self.subTest(view.confirm_button.custom_id):
                 reply = self.restored(view, actor).response.calls[0]
@@ -890,7 +890,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.svc.unlink_channel(KEEPER, cid, own)
         ask = play.it(KEEPER, TABLE)
         ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
-        self.arun(confirm_end(ask, ctx, self.svc._campaign(cid)))
+        self.arun(confirm_end(ask, ctx, self.svc.campaign(cid)))
         view = ask.response.calls[0][2]["view"]
         it = self.pressed(KEEPER, bare(view.confirm_button.custom_id), private_message(view))
         target = SimpleNamespace(send=mock.AsyncMock(), parent_id=parent, type=None, id=thread)

@@ -50,7 +50,7 @@ class Name(announcer.Modal):
 
     async def interaction_check(self, interaction):
         sheet_fields.capture(self, interaction)
-        return await sheet_viewer._allowed(interaction, self.owner, self.channel)
+        return await sheet_viewer.allowed(interaction, self.owner, self.channel)
 
     async def on_submit(self, interaction):
         name = sheet_fields.submitted(interaction, self.name)
@@ -63,7 +63,7 @@ async def expired_start(it, custom):
     m = re.fullmatch(r"screen:jbegin:(\d+):0:(\d+):[a-f0-9]+", custom)
     if not m:
         return await replies.refuse(it, "gone", it.client.db_path)
-    if await sheet_viewer._allowed(it, int(m[2]), int(m[1])):
+    if await sheet_viewer.allowed(it, int(m[2]), int(m[1])):
         lang = replies.language(it.client.db_path, it)
         hint = render("sheets_unsaved", lang)+" " if it.type is discord.InteractionType.modal_submit else ""
         await replies.private(it, hint+render("steps_open", lang))
@@ -492,7 +492,7 @@ def _screen(it, at, **options):
         page = draw(tx, it, at.character, at, **options)
     if isinstance(page, EditorLink):
         return resolve(launch.current().commands.step_editor)(it, page)
-    return page or sheets._draw(it, at.character)
+    return page or sheets.draw(it, at.character)
 
 
 def _fresh(it, at):

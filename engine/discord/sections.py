@@ -157,5 +157,5 @@ def draw(tx, it, viewer, place, lang, opened=None):
     view.add(render("sheets_view", lang), partial(sheets.show, character=character, place=here, campaign=viewer.campaign,
                                                   opener=view.user))
     text = "\n".join(localize(line, lang) for line in lines if line)
-    return text, sheet_navigation._tag(view, it, "sec" if section.heading else "rows", character, 0, here,
+    return text, sheet_navigation.tag(view, it, "sec" if section.heading else "rows", character, 0, here,
                              viewer.campaign, opened=binding)

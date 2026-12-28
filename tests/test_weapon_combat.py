@@ -460,7 +460,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual((WL.get("flare_gun")["range"], WL.get("m79")["range"]), ("10 yards", "20 yards"))
         it = play.it(ALICE, TABLE)
         it.client = SimpleNamespace(db_path=self.db)
-        _, view = sheets._draw(it, self.ada_id, "rows", place=sheet_viewer.Place("story", "weapons"))
+        _, view = sheets.draw(it, self.ada_id, "rows", place=sheet_viewer.Place("story", "weapons"))
         # the weapons page opens the shared picker: a kind, a weapon, its card, Add to sheet
         text, lv = self.picked(next(b for b in view.children if getattr(b, "label", "") == "Pick from list").callback)
         text, lv = self.picked(self.choosing(lv, "c:handgun"))

@@ -50,7 +50,7 @@ def _state(spot):
 
 
 async def _move(it, there):
-    return await replies.screen(it, *sheets._draw(it, key="list", listing=_state(there)))
+    return await replies.screen(it, *sheets.draw(it, key="list", listing=_state(there)))
 
 
 def _detail(it, view, spot, entry, lang):
@@ -106,7 +106,7 @@ def draw(tx, it, viewer, index, listing):
         lines = _detail(it, view, spot, entry, lang)
     else:
         if entry:
-            return sheets._draw(it, int(entry.key))
+            return sheets.draw(it, int(entry.key))
         notes = (render("browse_gone", lang),) if spot.entry else ()
 
         def buttons(shown, count, page):
@@ -121,7 +121,7 @@ def draw(tx, it, viewer, index, listing):
         if starts:
             steps.starts(it, view, lang, starts)
     if not menu:
-        return title, sheet_navigation._tag(view, it, "list", None, spot.page)
+        return title, sheet_navigation.tag(view, it, "list", None, spot.page)
     code = pick_listing.code(spot.category, 10**4)
     # Even the longest user/channel pair keeps the category. Drop the selection before the page.
     head = f"{it.user.id}.{code}"
@@ -140,7 +140,7 @@ async def reopen(it, text, view):
 
 async def restore(it, channel, user, code, page, number):
     """Follow a category or sheet selection. An ambiguous old button only reopens its screen."""
-    if not await sheet_viewer._allowed(it, user, channel):
+    if not await sheet_viewer.allowed(it, user, channel):
         return None
     lang = replies.language(it.client.db_path, it)
     kind = it.data.get("component_type")
@@ -159,7 +159,7 @@ async def restore(it, channel, user, code, page, number):
             state["entry"] = value[2:]
         else:
             return await replies.private(it, render("action_gone", lang))
-    text, view = sheets._draw(it, key="list", listing=state, restore=True)
+    text, view = sheets.draw(it, key="list", listing=state, restore=True)
     if kind == 2:
         return await reopen(it, text, view)
     return await replies.private(it, text, view)

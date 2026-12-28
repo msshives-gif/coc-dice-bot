@@ -413,7 +413,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
         # Ending a fight and choosing a damage target still work after the roller leaves.
         needs_roller = kind != "run.end" and not (q["kind"] in DAMAGE_OFFERS and not q["investigator_id"])
         if q["stored_roll"] and q["subject_id"] and needs_roller:
-            participant = Membership(conn)._participant(campaign_id, q["subject_id"])
+            participant = Membership(conn).participant(campaign_id, q["subject_id"])
             reopen = bool(participant and participant.status == "active")
         if q["stored_roll"] and kind in ("bonus", "npc"):
             from cocbot.campaigns.standing import may_roll_damage

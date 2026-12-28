@@ -39,7 +39,7 @@ async def ask_magic(interaction, ctx, cid, inv, raw, reason, *, keeper=False, qu
         target = parse_adjust(given, seen)
         if target["mp"] >= 0:
             return False
-        reason = CampaignService._clean_reason(reason)
+        reason = CampaignService.clean_reason(reason)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return True

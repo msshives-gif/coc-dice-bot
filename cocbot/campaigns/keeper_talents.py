@@ -95,7 +95,7 @@ def change(svc, actor, camp, inv, key, value, reason):
     changes = {k: [before.get(k), after.get(k)] for k in before.keys() | after.keys()
                if before.get(k) != after.get(k)}
     old, new = (None, shown) if adding else (shown, None)
-    event = svc._log(camp.id, actor, ek.KEEPER_TALENT, iid, "talent", old, new, reason)
+    event = svc.log_event(camp.id, actor, ek.KEEPER_TALENT, iid, "talent", old, new, reason)
     record_effects(conn, event, row, changes)
 
     def number(key, val):
@@ -152,4 +152,4 @@ def revert(svc, actor, ev, reason):
         removed = hardened.undo_source(svc, ev.campaign_id, iid, actor, ev.id)
         marked = hardened.check(svc, ev.campaign_id, iid, actor)
         svc.last_hardened_withdrawn = removed and not marked
-    return svc._log(ev.campaign_id, actor, ek.REVERT, iid, "talent", ev.new_value, ev.old_value, reason, reverts=ev.id)
+    return svc.log_event(ev.campaign_id, actor, ek.REVERT, iid, "talent", ev.new_value, ev.old_value, reason, reverts=ev.id)

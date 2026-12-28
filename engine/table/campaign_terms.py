@@ -13,7 +13,7 @@ def roster(conn, cid, target):
     snapshot = [list(r) for r in rows]
     if target is not None:
         svc = Membership(conn)
-        member = svc._member(cid, target)
+        member = svc.member(cid, target)
         if member and member.status == "requested":
             revision = svc.membership_revision(cid, target, request=True)
             if revision is not None:
@@ -46,7 +46,7 @@ def campaign_terms(conn, camp, target, character_key, extra):
         participants = [(str(target), None, None)]
     members = []
     for user, iid, name in participants:
-        member = svc._member(camp.id, user)
+        member = svc.member(camp.id, user)
         state = member.status if member and member.status != "removed" else "none"
         pending = None
         if member and member.pending_character_id:

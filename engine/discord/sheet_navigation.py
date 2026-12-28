@@ -11,7 +11,7 @@ from engine.discord import screen_tags
 EDITOR_ORIGIN = "ed15"
 
 
-def _tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):
+def tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):
     """A section screen carries its place's code instead of an index, its window and the selected row; a GM's page
     the campaign it was opened for, when it fits."""
     if not 0 <= index < 10**8:

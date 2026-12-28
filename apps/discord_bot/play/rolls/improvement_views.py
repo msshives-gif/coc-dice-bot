@@ -267,7 +267,7 @@ BUTTONS_PER_MESSAGE = 25                        # Discord's limit: a phase with 
 def participant_question(question, db, kind, cid, iid, data):
     with get_conn(db) as conn:
         svc = CampaignService(conn)
-        person = svc._participant(cid, iid)
+        person = svc.participant(cid, iid)
         inv = svc._view(person)
     question.ask(db, kind, "either", user=person.user_id, campaign=cid, investigator=iid,
                  data=data, amounts={"san": inv.san})
@@ -298,7 +298,7 @@ class DevelopmentView(QuestionView):
             from apps.discord_bot.play.luck.pulp_cog import send_result
             lang = replies.language(self.db_path, interaction)
             with get_conn(self.db_path) as conn:            # the campaign has ended since
-                camp = CampaignService(conn)._campaign(self.campaign_id)
+                camp = CampaignService(conn).campaign(self.campaign_id)
             if camp is not None and camp.status != "active":
                 await replies.private(interaction, render("cs_k_dev_ended", lang, campaign=camp.name))
                 return

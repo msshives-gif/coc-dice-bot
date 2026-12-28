@@ -898,7 +898,7 @@ class WeaponListRepairTests(SheetControlsBase):
         for key, row in (("weapons", gun.id), ("gear", 2), ("possessions", 1), ("talents", 1)):
             with self.subTest(key):
                 place = sheet_viewer.Place("story", key, row=row)
-                _, view = sheets._draw(self.it(), self.ada_id, "rows", place=place)
+                _, view = sheets.draw(self.it(), self.ada_id, "rows", place=place)
                 i = self.it()
                 edit = self.labelled(view, "Edit")
                 self.assertFalse(edit.disabled)
@@ -929,7 +929,7 @@ class WeaponListRepairTests(SheetControlsBase):
         for key in ("weapons", "gear", "possessions", "talents"):
             with self.subTest(key):
                 i = self.it(KEEPER)
-                _, view = sheets._draw(i, self.ada_id, "rows", place=sheet_viewer.Place("story", key), campaign=self.cid)
+                _, view = sheets.draw(i, self.ada_id, "rows", place=sheet_viewer.Place("story", key), campaign=self.cid)
                 menu = view.children[0]
                 i.data = {"component_type": 3, "values": [menu.options[0].value]}
                 self.arun(sheet_open.restore(i, controls.bare(menu.custom_id)))

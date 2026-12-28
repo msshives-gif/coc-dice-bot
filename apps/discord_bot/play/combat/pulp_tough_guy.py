@@ -137,7 +137,7 @@ class ToughGuyButtons:
         from apps.discord_bot.posts.questions import Decision
         with get_conn(self.db_path) as conn:
             svc = CampaignService(conn)
-            participant = svc._participant(self.about.campaign_id, iid)
+            participant = svc.participant(self.about.campaign_id, iid)
             inv = svc._view(participant)
         action, drawn, left = now
         question = Decision()
@@ -189,7 +189,7 @@ class ToughGuyButtons:
         cid = self.about.campaign_id
         user = interaction.user.id
         may = [self.fixed] if self.fixed is not None else heroes(conn, self.about)
-        own = svc._active_participant_of_user(cid, user)
+        own = svc.seat(cid, user)
         if own is not None and own.investigator_id in may:
             return own.investigator_id, user, True
         if audience.is_gm(svc.conn, cid, user):

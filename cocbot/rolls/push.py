@@ -140,7 +140,7 @@ def _psychic_line(svc: RollService, user_id: object, roll_id: int) -> None:
     from cocbot.pulp.spend_warnings import psychic_untalented
     roll = svc._get(roll_id)
     if roll is not None and roll.campaign_id is not None and psychic_untalented(svc.conn, roll):
-        svc.campaigns._log(roll.campaign_id, user_id, ek.PULP_PSYCHIC_UNTALENTED, roll.investigator_id, "skill", None,
+        svc.campaigns.log_event(roll.campaign_id, user_id, ek.PULP_PSYCHIC_UNTALENTED, roll.investigator_id, "skill", None,
                            roll.subject_label, ref_id=roll.id)
 
 

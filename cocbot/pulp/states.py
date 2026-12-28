@@ -102,7 +102,7 @@ def _add(svc, campaign_id: int, investigator_id: int, key: str, actor_id: object
     cur = svc.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, state_key, "
                            "state_source) VALUES (?, ?, ?, ?, ?, ?)",
                            (int(campaign_id), int(investigator_id), LABELS[key], str(actor_id), key, source))
-    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, LABELS[key], None,
+    svc.log_event(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, LABELS[key], None,
              ref_id=int(cur.lastrowid))
     if key == DEAD:
         from cocbot.pulp.psychic import close_pending
@@ -116,7 +116,7 @@ def _remove(svc, campaign_id: int, investigator_id: int, h: Held, actor_id: obje
     """by: the change (its campaign event) that removes the mark, as the removal line's new_value (removed_by)."""
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), h.condition_id))
-    svc._log(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", LABELS[h.key], by, None,
+    svc.log_event(campaign_id, actor_id, ek.CONDITION_REMOVE, investigator_id, "condition", LABELS[h.key], by, None,
              ref_id=h.condition_id)
     return StateChange(h.key, False, int(campaign_id), int(investigator_id), *who, reverted=reverted, avoided=avoided)
 
@@ -206,7 +206,7 @@ def con_zero_refusal(svc, campaign_id: int, investigator_id: Optional[int]):
     removal brings them back. A Msg naming the way out (set CON back first), or None."""
     if investigator_id is None:
         return None
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None:
         return None
     inv = svc._view(p)
@@ -307,7 +307,7 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
                 or not fits(svc, campaign_id, investigator_id, key, hp, h, pulp)):
             continue
         conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
-        back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, LABELS[key], None,
+        back = svc.log_event(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, LABELS[key], None,
                         ref_id=cond, reverts=ev_id)
         history.reverse(conn, back, ev_id)
         out.append(make(key, True, int(campaign_id), int(investigator_id), *who, restored=True))
@@ -353,7 +353,7 @@ def later_lines(conn, campaign_id: int, investigator_id: int, event: int) -> Lis
 
 
 def _hp(svc, campaign_id: int, investigator_id: int) -> Optional[int]:
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     return None if p is None or p.hp is None else int(p.hp)
 
 
@@ -362,7 +362,7 @@ def avoid_offered(conn, campaign_id: int, investigator_id: int) -> bool:
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp import rules
     svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     return p is not None and rules.avoid_death_eligible(p.luck) and svc.channel_rules(campaign_id)[1].pulp_avoid_death
 
 
@@ -385,7 +385,7 @@ def fits(svc, campaign_id: int, investigator_id: int, key: str, hp: Optional[int
     if key == STABILISED:
         from cocbot.campaigns.records import resource_max
         from cocbot.pulp.states_std import half_of
-        p = svc._participant(campaign_id, investigator_id)
+        p = svc.participant(campaign_id, investigator_id)
         top = None if p is None else resource_max(svc._view(p), "hp")
         return top is None or top < 1 or hp < half_of(top)
     return True

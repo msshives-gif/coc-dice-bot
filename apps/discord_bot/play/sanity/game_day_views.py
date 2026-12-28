@@ -98,7 +98,7 @@ def previous_rest(conn, campaign_id, day):
 
 def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang: str) -> str:
     """/keeper day's post."""
-    camp = CampaignService(conn)._campaign(campaign_id)
+    camp = CampaignService(conn).campaign(campaign_id)
     since = previous_rest(conn, campaign_id, number)
     if since is None:
         lines = [render("s2_day_begin", lang, day=number, campaign=camp.name if camp else "?", keeper=mention(keeper_id))]

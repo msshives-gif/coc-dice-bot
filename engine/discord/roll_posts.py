@@ -54,6 +54,15 @@ class Controls(announcer.View):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
+class RevealRefused(sheet_receipts.DestinationChanged):
+    """Keep the refusal that stopped a send, even if the link changes again."""
+
+    def __init__(self, reason, *, blocked=False):
+        super().__init__(reason)
+        self.reason = reason
+        self.blocked = blocked
+
+
 class Posts:
     def __init__(self, it, press):
         self.it = it
@@ -167,7 +176,7 @@ class Posts:
                     why = results.reveal_refusal(tx, number, campaign, self.channel, self.user, again=again)
                     buttons.append(self._publication(number, campaign, again=again, disabled=bool(why)))
                     note = "secret_retry" if again else "secret_private"
-                    warnings.append(self._publication_text(why or note))
+                    warnings.append(self.publication_text(why or note))
             links = {n[:2] for n in card.notes if isinstance(n, tuple)}
             if replacement:
                 warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
@@ -230,10 +239,10 @@ class Posts:
                 return notice
         return None
 
-    def _lock(self, post):
+    def lock(self, post):
         return delivery.edit_lock(self.path, self.channel, post)
 
-    def _pages(self):
+    def pages(self):
         """The page each turned public post shows, so that a redraw keeps it (kept in memory only)."""
         bot = self.it.client
         if not hasattr(bot, "roll_pages"):
@@ -279,7 +288,7 @@ class Posts:
                 log.exception("Could not turn roll %s", number)
                 return await replies.delivery_problem(self.it, number, saved=False, path=self.path)
             if public:                      # the page a redraw keeps, once the post shows it
-                pages = self._pages()
+                pages = self.pages()
                 pages.pop((self.channel, getattr(message, "id", None)), None)
                 pages[self.channel, getattr(message, "id", None)] = page
                 while len(pages) > _PAGES_KEPT:
@@ -366,7 +375,7 @@ class Posts:
         text, view, fields = screen
         return await confirmation.deliver(self.it, text, view, late=late, **fields)
 
-    def _publication_text(self, key):
+    def publication_text(self, key):
         return render("jr_missing", self.lang) if key == "jr_missing" else campaign_text(key, self.lang)
 
     def _publication(self, number, campaign, *, again=False, disabled=False):
@@ -378,6 +387,44 @@ class Posts:
         item.callback = partial(self.press, custom=custom)
         return item
 
+    def begin_reveal(self, number, campaign, *, again):
+        """Commit before delivery, including before waiting to edit an existing copy."""
+        return results.reveal(self.path, number, campaign, self.channel, self.user,
+                              again=again, parent=thread_parent(self.channel))
+
+    def check_reveal(self, number, campaign):
+        """Recheck the committed publication before each send or edit."""
+        with get_conn(self.path) as tx:
+            if why := results.reveal_refusal(tx, number, campaign, self.channel, self.user, again=True):
+                raise RevealRefused(why, blocked=True)
+            sheet_receipts.guard_link(tx, self.channel, campaign=campaign, require_link=True)
+
+    async def send_reveal(self, number, campaign, *, again, prepared, content=None, view=None, embed=None):
+        """Commit and send, or send a card already prepared under the editor's lock.
+
+        A prepared card has passed begin_reveal before the edit. Both paths
+        recheck the committed result and the destination on every attempt.
+        """
+        if not prepared and (why := self.begin_reveal(number, campaign, again=again)):
+            raise RevealRefused(why)
+        try:
+            data = dict(embed=embed if prepared else self.draw(number, public=True)["embed"])
+            if prepared or content is not None:
+                data["content"] = content
+            if prepared or view is not None:
+                data["view"] = view
+            sent = await announcer.announce(self.it, self.channel, check=partial(self.check_reveal, number, campaign),
+                                            allowed_mentions=discord.AllowedMentions.none(),
+                                            fallback_on_forbidden=True, **data)
+            return public_address(self.channel, sent)
+        except Exception as error:
+            if prepared:
+                raise  # The editor owns its retry.
+            log.warning("Public copy of roll %s not confirmed (%s)", number, type(error).__name__)
+            if isinstance(error, RevealRefused):
+                raise
+            return None
+
     async def reveal(self, number, campaign, *, again=False):
         """The public reading survives a failed send, a lost reply or a restart."""
         args = number, campaign, self.channel, self.user
@@ -386,35 +433,14 @@ class Posts:
                 await self.it.response.defer()
             except (discord.HTTPException, OSError):
                 return await replies.private(self.it, campaign_text("secret_ack", self.lang))
-        if why := results.reveal(self.path, *args, again=again, parent=thread_parent(self.channel)):
-            text = self._publication_text(why)
-            if why == "secret_done":
-                with get_conn(self.path) as tx:
-                    allowed = not results.reveal_refusal(tx, *args, again=True)
-                if allowed:
-                    view = Controls(timeout=900)
-                    view.add_item(self._publication(number, campaign, again=True))
-                    return await replies.private(self.it, text + "\n" + campaign_text("secret_retry", self.lang), view)
-            return await replies.private(self.it, text)
-
         blocked = None
-
-        def check():
-            nonlocal blocked
-            with get_conn(self.path) as tx:
-                blocked = results.reveal_refusal(tx, *args, again=True)
-                if blocked:
-                    raise sheet_receipts.DestinationChanged
-                sheet_receipts.guard_link(tx, self.channel, campaign=campaign, require_link=True)
-
         try:
-            data = self.draw(number, public=True)
-            sent = await announcer.announce(self.it, self.channel, embed=data["embed"], check=check,
-                                            allowed_mentions=discord.AllowedMentions.none(), fallback_on_forbidden=True)
-            if public_address(self.channel, sent):
+            if await self.send_reveal(number, campaign, again=again, prepared=False):
                 return
-        except Exception as error:
-            log.warning("Public copy of roll %s not confirmed (%s)", number, type(error).__name__)
+        except RevealRefused as error:
+            if not error.blocked:
+                return await self._refused_reveal(number, campaign, error.reason)
+            blocked = error.reason
         with get_conn(self.path) as tx:
             why = blocked or results.reveal_refusal(tx, *args, again=True)
         view = Controls(timeout=900)
@@ -422,8 +448,20 @@ class Posts:
         text = (campaign_text("secret_blocked", self.lang) if blocked else
                 campaign_text("secret_failed", self.lang, number=number))
         if why:
-            text += "\n" + self._publication_text(why)
+            text += "\n" + self.publication_text(why)
         return await replies.private(self.it, text, view)
+
+    async def _refused_reveal(self, number, campaign, why):
+        args = number, campaign, self.channel, self.user
+        text = self.publication_text(why)
+        if why == "secret_done":
+            with get_conn(self.path) as tx:
+                allowed = not results.reveal_refusal(tx, *args, again=True)
+            if allowed:
+                view = Controls(timeout=900)
+                view.add_item(self._publication(number, campaign, again=True))
+                return await replies.private(self.it, text + "\n" + campaign_text("secret_retry", self.lang), view)
+        return await replies.private(self.it, text)
 
     async def publish(self, number, match, *, from_private):
         data = self.draw(number, public=True)
@@ -481,9 +519,9 @@ class Posts:
         for side, post in targets:
             if not post or (controls_only and side != number):
                 continue
-            async with self._lock(post):
+            async with self.lock(post):
                 try:
-                    data = self.draw(side, public=True, page=self._pages().get((self.channel, int(post)), 0))
+                    data = self.draw(side, public=True, page=self.pages().get((self.channel, int(post)), 0))
                 except Exception:
                     log.exception("Could not redraw roll %s on post %s for request %s", side, post, self.it.id)
                     failed = True

@@ -238,19 +238,19 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
     if r.policy.wounds and not r.damage:
         # A spent attack still has a reversible receipt. Keep it out of HP
         # chronology and out of the zero-HP rulings shown on a blast.
-        ev = svc._log(cid, actor, ek.HP_HIT, iid, "absorbed", "ignore", 0, receipt_reason(), ref_id=ref)
+        ev = svc.log_event(cid, actor, ek.HP_HIT, iid, "absorbed", "ignore", 0, receipt_reason(), ref_id=ref)
     elif r.ignored and not getattr(conn, "zero_rulings", None):
-        ev = svc._log(cid, actor, ek.HP_HIT, iid, "hp", "ignore", r.damage, receipt_reason(), ref_id=ref)
+        ev = svc.log_event(cid, actor, ek.HP_HIT, iid, "hp", "ignore", r.damage, receipt_reason(), ref_id=ref)
     elif r.policy.wounds and old == 0 and r.damage:
         if pulp:
             if r.hit_roll and r.wound and not any(states._hit_plan(states.held(conn, cid, iid), r.wound.outcome)):
                 reason = receipt_reason()
-            ev = svc._log(cid, actor, ek.HP_HIT, iid, "hp", 0, r.damage, reason, ref_id=ref)
+            ev = svc.log_event(cid, actor, ek.HP_HIT, iid, "hp", 0, r.damage, reason, ref_id=ref)
             if r.wound:
                 marks = states.wound_marks(svc, cid, iid, actor, ev, r.wound)
         else:
             kill, keeper = states_std.take_ruling(svc, cid, iid, r.damage)
-            ev = svc._log(cid, keeper, ek.HP_HIT, iid, "hp", "kill" if kill else "ignore",
+            ev = svc.log_event(cid, keeper, ek.HP_HIT, iid, "hp", "kill" if kill else "ignore",
                           r.damage, reason if kill else receipt_reason(), ref_id=ref)
             if kill:
                 marks = states_std.death_marks(svc, cid, iid, keeper, ev)
@@ -258,7 +258,7 @@ def apply(svc, cid, inv, actor, source, amount, *, expected, reason=None, ref=No
                 r = replace(r, ignored=True)
     elif old != new or reverts:
         kind = ek.REVERT if reverts else ek.PULP_HP if source == "pulp" else ek.RESOURCE
-        ev = svc._log(cid, actor, kind, iid, "hp", old, new, reason, ref_id=ref, reverts=reverts)
+        ev = svc.log_event(cid, actor, kind, iid, "hp", old, new, reason, ref_id=ref, reverts=reverts)
         if columns is None:
             _write(svc, cid, iid, new)
         else:
@@ -345,7 +345,7 @@ def _personal_zero(tx, actor, inv, r, request, kill):
 
 def change(svc, cid, iid, actor, source, old, new, **kwargs):
     """For callers holding the before/after totals, including restoration to NULL."""
-    inv = svc._view(svc._participant(cid, iid))
+    inv = svc._view(svc.participant(cid, iid))
     return apply(svc, cid, inv, actor, source, 0, target=new,
                  expected={"hp": inv.hp if old is None else old}, **kwargs)
 

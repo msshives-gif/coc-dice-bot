@@ -36,10 +36,10 @@ async def check():
     bot = await kit.boot()
     try:
         number = wrap(kit.USER)
-        text, page = sheets._draw(kit.interaction(bot), number)
+        text, page = sheets.draw(kit.interaction(bot), number)
         assert "Hem 1" in text and not kit.game.forget_sheet
         assert not any(getattr(item, "label", None) == "Delete" for item in page.children)
-        _, listing = sheets._draw(kit.interaction(bot), key="list")
+        _, listing = sheets.draw(kit.interaction(bot), key="list")
         assert not any(bare(b.custom_id).startswith("screen:jbegin:") for b in listing.children)
 
         async with delivery.edit_lock(kit.DB, kit.CHANNEL, None):
@@ -48,7 +48,7 @@ async def check():
         assert not any(getattr(item, "label", None) == "Delete" for item in first.children)
         # A host can still offer cleanup elsewhere without enabling draft Delete in steps.
         with patch.object(launch, "_game", replace(kit.game, forget_sheet="__main__:forget")):
-            assert kit.button(sheets._draw(kit.interaction(bot), number)[1], "Delete")
+            assert kit.button(sheets.draw(kit.interaction(bot), number)[1], "Delete")
             _, frame = await enter(bot, number)
             _, review = await kit.press(bot, frame, "Review")
             assert not any(getattr(item, "label", None) == "Delete" for v in (frame, review) for item in v.children)

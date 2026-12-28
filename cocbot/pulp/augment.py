@@ -122,13 +122,13 @@ def settle(conn, roll, actor_id: object):
         svc = CampaignService(conn)
         with one_tx(conn):
             if settled(conn, roll.id) is None:
-                svc._log(cid, actor_id, SAN_EVENT, iid, "san", None, INSANE, ref_id=int(roll.id))
+                svc.log_event(cid, actor_id, SAN_EVENT, iid, "san", None, INSANE, ref_id=int(roll.id))
         return None
 
     def resolve(svc):
         if settled(svc.conn, roll.id) is not None:
             raise InvalidState(Msg("nb_used"))
-        camp, p = svc._campaign(cid), svc._participant(cid, iid)
+        camp, p = svc.campaign(cid), svc.participant(cid, iid)
         if camp is None or p is None or p.status != "active":
             raise InvalidState(Msg("not_in_campaign"))
         return camp, svc._view(p)
@@ -136,7 +136,7 @@ def settle(conn, roll, actor_id: object):
     def after(svc, camp, inv, changes) -> None:
         c = next((c for c in changes if c.field == "san"), None)
         now = inv.san if c is None else None    # Mythos Hardened halved the point to nothing
-        svc._log(cid, actor_id, SAN_EVENT, iid, "san", now if c is None else c.old, now if c is None else c.new,
+        svc.log_event(cid, actor_id, SAN_EVENT, iid, "san", now if c is None else c.old, now if c is None else c.new,
                  ref_id=int(roll.id))
 
     return quick_adjust(conn, actor_id, resolve, {"san": "-1"},      # the bot's own loss (halvable)

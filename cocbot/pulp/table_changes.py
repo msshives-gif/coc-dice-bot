@@ -47,7 +47,7 @@ def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
     svc = CampaignService(conn)
     here = svc.campaign_for_channel(channel_id)
     if (here is None or here.id != campaign_id or svc.channel_rules(campaign_id)[1].ruleset != PULP
-            or not svc._view(svc._participant(campaign_id, iid)).is_pulp):
+            or not svc._view(svc.participant(campaign_id, iid)).is_pulp):
         raise InvalidState(Msg("fx17c_talent_rules"))
     if event_id is not None and not conn.execute(
             "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.old_value=CAST(c.condition_id AS TEXT) "
@@ -216,7 +216,7 @@ def apply_changes(actor_id: object, target: Target, changes: Sequence[TE.Change]
                 isvc.set_characteristics(inv.owner_user_id, inv.id, {"POW": new})
             if target.campaign_id is not None:
                 svc = CampaignService(conn)
-                svc._log(target.campaign_id, actor_id, ek.PULP_POW, inv.id, "pow", old, new, reason[:200])
+                svc.log_event(target.campaign_id, actor_id, ek.PULP_POW, inv.id, "pow", old, new, reason[:200])
                 isvc.follow_in_campaign(actor_id, target.campaign_id, before,
                                     render("fxclp_table_reason", "en", old=old, new=new, reason=reason)[:200])
         if new == old:

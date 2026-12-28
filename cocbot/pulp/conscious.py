@@ -86,7 +86,7 @@ def lift(svc, campaign_id: int, investigator_id: int, actor_id: object, round_nu
         return ()
     who = S._who(svc.conn, campaign_id, investigator_id)
     change = dataclasses.replace(S._remove(svc, campaign_id, investigator_id, h[key], actor_id, who), lifted=True)
-    svc._log(campaign_id, actor_id, LIFT, investigator_id, key, None, str(int(round_number)), ref_id=h[key].condition_id)
+    svc.log_event(campaign_id, actor_id, LIFT, investigator_id, key, None, str(int(round_number)), ref_id=h[key].condition_id)
     return (change,)
 
 
@@ -113,13 +113,13 @@ def fall(svc, campaign_id: int, investigator_id: int, actor_id: object):
     ok = (S.DEAD not in h and not ({S.UNCONSCIOUS_CON, S.UNCONSCIOUS_ZERO} & set(h))
           and S.fits(svc, campaign_id, investigator_id, key, S._hp(svc, campaign_id, investigator_id), h,
                      S._pulp(svc, campaign_id)))
-    svc._log(campaign_id, actor_id, FALL, investigator_id, key, None, "back" if ok else "gone", ref_id=cond)
+    svc.log_event(campaign_id, actor_id, FALL, investigator_id, key, None, "back" if ok else "gone", ref_id=cond)
     if not ok:
         return (), False
     removal = svc.conn.execute(f"SELECT event_id FROM campaign_events WHERE kind='{ek.CONDITION_REMOVE}' AND ref_id=? AND "
                                "reverted_by_event_id IS NULL ORDER BY event_id DESC LIMIT 1", (cond,)).fetchone()
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
-    back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, S.LABELS[key], None,
+    back = svc.log_event(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, S.LABELS[key], None,
                     ref_id=cond, reverts=None if removal is None else int(removal[0]))
     if removal is not None:
         history.reverse(svc.conn, back, int(removal[0]))
@@ -139,7 +139,7 @@ def gone_in(conn, campaign_id: Optional[int], investigator_id: Optional[int], na
     from engine.text.i18n import Msg
     if investigator_id is None or campaign_id is None:
         return None
-    p = CampaignService(conn)._participant(campaign_id, investigator_id)
+    p = CampaignService(conn).participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         return Msg("rs3_left", name=name)
     why = why_not(conn, campaign_id, investigator_id)
@@ -152,7 +152,7 @@ def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name:
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
     from engine.text.i18n import Msg
-    p = CampaignService(conn)._participant(campaign_id, investigator_id)
+    p = CampaignService(conn).participant(campaign_id, investigator_id)
     if (p is None or p.hp is None or int(p.hp) <= 0
             or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
         return Msg("fx16c_wake_down", name=name)

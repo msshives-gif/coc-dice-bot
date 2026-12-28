@@ -43,17 +43,17 @@ class CampaignRoster(Membership):
 
     membership_changes_sheet = True
 
-    def _log(self, campaign_id: int, actor_id: object, kind: str, character_id: Optional[int] = None,
-             field: Optional[str] = None, old: object = None, new: object = None, reason: Optional[str] = None,
-             ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
-        campaign = self._campaign(campaign_id)
+    def log_event(self, campaign_id: int, actor_id: object, kind: str, character_id: Optional[int] = None,
+                  field: Optional[str] = None, old: object = None, new: object = None, reason: Optional[str] = None,
+                  ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
+        campaign = self.campaign(campaign_id)
         if campaign is not None and campaign.status != "active":
             raise InvalidState(Msg(refusals.key("ended"), campaign=campaign.name))
         return history.append_change(self.conn, campaign_id, character_id, actor_id, kind, field, old, new,
                                      reason, ref_id, reverts)
 
     @staticmethod
-    def _clean_reason(reason: Optional[object]) -> Optional[str]:
+    def clean_reason(reason: Optional[object]) -> Optional[str]:
         if reason is None:
             return None
         text = " ".join(str(reason).split())
@@ -61,7 +61,7 @@ class CampaignRoster(Membership):
             raise ValidationError(Msg(refusals.key("reason_too_long"), max=REASON_MAX_LEN))
         return text or None
 
-    def _tx(self):
+    def transaction(self):
         return one_tx(self.conn)
 
     # --- campaigns ---------------------------------------------------------------------
@@ -73,16 +73,16 @@ class CampaignRoster(Membership):
         if channel_id is not None:
             self._check_channel_free(channel_id)
         first = self._first_settings()
-        with self._tx():
+        with self.transaction():
             cid = campaigns.create(self.conn, clean, actor_id)
             campaigns.set_person(self.conn, cid, actor_id, primary_role(), "active")
             if first is not None:
                 campaigns.save_settings(self.conn, cid, 1, first.to_json(), actor_id)
-            self._log(cid, actor_id, ek.CREATED, new=clean)
+            self.log_event(cid, actor_id, ek.CREATED, new=clean)
             self._started(cid, actor_id)
             if channel_id is not None:
                 self._link(cid, actor_id, channel_id, guild_id)
-        return self._campaign(cid)
+        return self.campaign(cid)
 
     def _first_settings(self):
         return None
@@ -99,24 +99,24 @@ class CampaignRoster(Membership):
 
     def _link(self, campaign_id: int, actor_id: object, channel_id: object, guild_id: Optional[object]) -> None:
         campaigns.link(self.conn, campaign_id, channel_id, guild_id, actor_id)
-        self._log(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
+        self.log_event(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
 
     def link_channel(self, actor_id: object, campaign_id: int, channel_id: object,
                      guild_id: Optional[object] = None) -> None:
-        self._require(campaign_id, actor_id, (primary_role(),))
+        self.require_role(campaign_id, actor_id, (primary_role(),))
         self._check_channel_free(channel_id, int(campaign_id))
         if str(channel_id) in self.channels(actor_id, campaign_id):
             return
-        with self._tx():
+        with self.transaction():
             self._link(campaign_id, actor_id, channel_id, guild_id)
 
     def unlink_channel(self, actor_id: object, campaign_id: int, channel_id: object) -> None:
-        self._require(campaign_id, actor_id, (primary_role(),))
-        with self._tx():
+        self.require_role(campaign_id, actor_id, (primary_role(),))
+        with self.transaction():
             n = campaigns.unlink(self.conn, campaign_id, channel_id)
             if not n:
                 raise NotFound(refusals.message("channel_not_linked"))
-            self._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(channel_id))
+            self.log_event(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(channel_id))
 
     # --- membership ----------------------------------------------------------------------
     def _set_member(self, campaign_id: int, user_id: object, role: str, status: str,
@@ -125,17 +125,17 @@ class CampaignRoster(Membership):
 
     def invite(self, actor_id: object, campaign_id: int, user_id: object) -> str:
         """Invite a player, or approve them if they already asked to join. Returns the new status."""
-        self._require(campaign_id, actor_id, audience.gm_roles())
+        self.require_role(campaign_id, actor_id, audience.gm_roles())
         if str(user_id) == str(actor_id):
             raise InvalidState(refusals.message("cannot_invite_self"))
-        m = self._member(campaign_id, user_id)
+        m = self.member(campaign_id, user_id)
         if m and m.status == "active":
             raise InvalidState(refusals.message("already_member"))
         if m and m.status == "requested":
             return self.approve(actor_id, campaign_id, user_id)
-        with self._tx():
+        with self.transaction():
             self._set_member(campaign_id, user_id, current().campaign_player_role, "invited", invited_by=actor_id)
-            self._log(campaign_id, actor_id, ek.INVITE, new=str(user_id))
+            self.log_event(campaign_id, actor_id, ek.INVITE, new=str(user_id))
         return "invited"
 
     def _character(self, character_id):
@@ -186,26 +186,26 @@ class CampaignRoster(Membership):
     def join(self, actor_id: object, campaign_id: int, character_id: int, expect_rev: Optional[int] = None) -> str:
         """Check ownership and revision first. A request alone does not advance the sheet."""
         character = self._owned(actor_id, character_id, expect_rev)
-        camp = self._campaign(campaign_id)
+        camp = self.campaign(campaign_id)
         if camp is None or camp.status != "active":
             raise NotFound(refusals.message("campaign_missing"))
         character = self._available(character, owner=True)
         if character is None:
             raise InvalidState(refusals.message("join_needs_ready"))
-        m = self._member(campaign_id, actor_id)
+        m = self.member(campaign_id, actor_id)
         if m and m.status == "active" and m.role in audience.gm_roles():
             raise InvalidState(refusals.message("campaign_gm_join"))
         self._check_join(campaign_id, actor_id, character, named=True)
         if m and m.status in ("invited", "active"):
             return self._activate(campaign_id, actor_id, character, actor_id, expect_rev)
-        with self._tx():
+        with self.transaction():
             self._set_member(campaign_id, actor_id, current().campaign_player_role, "requested", pending=character.id)
-            self._log(campaign_id, actor_id, ek.REQUEST, character.id)
+            self.log_event(campaign_id, actor_id, ek.REQUEST, character.id)
         return "requested"
 
     def approve(self, actor_id: object, campaign_id: int, user_id: object, expect_rev: Optional[int] = None) -> str:
         self.require_gm(actor_id, campaign_id)
-        m = self._member(campaign_id, user_id)
+        m = self.member(campaign_id, user_id)
         if m is None or m.status != "requested":
             raise NotFound(refusals.message("no_request"))
         character = self._character(m.pending_character_id) if m.pending_character_id else None
@@ -217,7 +217,7 @@ class CampaignRoster(Membership):
         return self._activate(campaign_id, user_id, character, actor_id, expect_rev, invited_by=actor_id)
 
     def _check_join(self, campaign_id, user_id, character, *, named):
-        if self._active_participant_of_user(campaign_id, user_id) is not None:
+        if self.seat(campaign_id, user_id) is not None:
             raise InvalidState(refusals.message("already_participating"))
         other = self.playing_elsewhere(character.id, campaign_id)
         if other is not None:
@@ -231,12 +231,12 @@ class CampaignRoster(Membership):
         """Refuse before a request, activation or revision change."""
 
     def _activate(self, campaign_id, user_id, character, actor_id, expect_rev, *, invited_by=None):
-        with self._tx():
+        with self.transaction():
             self._touch(character.id, expect_rev)
             self._set_member(campaign_id, user_id, current().campaign_player_role, "active", invited_by=invited_by)
             campaigns.activate(self.conn, campaign_id, character.id, user_id)
             reason, previous = self._join_note(campaign_id, character)
-            event = self._log(campaign_id, actor_id, ek.JOIN, character.id, new=str(user_id), reason=reason)
+            event = self.log_event(campaign_id, actor_id, ek.JOIN, character.id, new=str(user_id), reason=reason)
             self._after_join(campaign_id, character, actor_id, event, previous)
         return "active"
 
@@ -251,18 +251,18 @@ class CampaignRoster(Membership):
         """Apply departure effects while the character is still playing."""
 
     def deny(self, actor_id: object, campaign_id: int, user_id: object) -> None:
-        self._require(campaign_id, actor_id, audience.gm_roles())
-        m = self._member(campaign_id, user_id)
+        self.require_role(campaign_id, actor_id, audience.gm_roles())
+        m = self.member(campaign_id, user_id)
         if m is None or m.status != "requested":
             raise NotFound(refusals.message("no_request"))
-        with self._tx():
+        with self.transaction():
             self._set_member(campaign_id, user_id, current().campaign_player_role, "removed")
-            self._log(campaign_id, actor_id, ek.DENY, new=str(user_id))
+            self.log_event(campaign_id, actor_id, ek.DENY, new=str(user_id))
 
     def check_remove(self, actor_id: object, campaign_id: int, user_id: object) -> None:
         """Whether the actor may remove this player now (reads only): the refusal remove_player would give."""
-        self._require(campaign_id, actor_id, audience.gm_roles())
-        m = self._member(campaign_id, user_id)
+        self.require_role(campaign_id, actor_id, audience.gm_roles())
+        m = self.member(campaign_id, user_id)
         if m is None or m.status == "removed":
             raise NotFound(refusals.message("not_a_member"))
         if m.role in audience.gm_roles():
@@ -271,63 +271,63 @@ class CampaignRoster(Membership):
     def remove_player(self, actor_id: object, campaign_id: int, user_id: object,
                       reason: Optional[str] = None, expect_rev: Optional[int] = None) -> None:
         self.check_remove(actor_id, campaign_id, user_id)
-        with self._tx():
-            self._leave(campaign_id, user_id, actor_id, ek.REMOVE, self._clean_reason(reason), expect_rev)
+        with self.transaction():
+            self._leave(campaign_id, user_id, actor_id, ek.REMOVE, self.clean_reason(reason), expect_rev)
 
     def check_leave(self, actor_id: object, campaign_id: int) -> None:
         """Whether the actor may leave now (reads only): the refusal leave would give."""
-        _, m = self._require(campaign_id, actor_id, (*audience.gm_roles(), current().campaign_player_role))
+        _, m = self.require_role(campaign_id, actor_id, (*audience.gm_roles(), current().campaign_player_role))
         if m.role == primary_role():
             raise InvalidState(refusals.message("primary_cannot_leave"))
 
     def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
         self.check_leave(actor_id, campaign_id)
-        with self._tx():
+        with self.transaction():
             self._leave(campaign_id, actor_id, actor_id, ek.LEAVE, None, expect_rev)
 
     def _leave(self, campaign_id: int, user_id: object, actor_id: object, kind: str, reason: Optional[str],
                expect_rev: Optional[int] = None) -> None:
-        p = self._active_participant_of_user(campaign_id, user_id)
+        p = self.seat(campaign_id, user_id)
         if p is not None:
             self._before_leave(campaign_id, p.character_id, actor_id)
             self._touch(p.character_id, expect_rev)
             campaigns.release(self.conn, campaign_id, p.character_id)
-        m = self._member(campaign_id, user_id)
+        m = self.member(campaign_id, user_id)
         self._set_member(campaign_id, user_id, m.role if m else current().campaign_player_role, "removed")
-        self._log(campaign_id, actor_id, kind, character_id=p.character_id if p else None,
+        self.log_event(campaign_id, actor_id, kind, character_id=p.character_id if p else None,
                   old=str(user_id), reason=reason)
 
     def set_assistant(self, actor_id: object, campaign_id: int, user_id: object, enabled: bool) -> None:
-        self._require(campaign_id, actor_id, (primary_role(),))
+        self.require_role(campaign_id, actor_id, (primary_role(),))
         assistant = current().campaign_assistant_role
         if assistant is None or assistant == primary_role() or assistant not in audience.gm_roles():
             raise InvalidState(refusals.message("gone"))
         if str(user_id) == str(actor_id):
             raise InvalidState(refusals.message("cannot_change_own_role"))
-        m = self._member(campaign_id, user_id)
-        with self._tx():
+        m = self.member(campaign_id, user_id)
+        with self.transaction():
             if enabled:
-                if self._active_participant_of_user(campaign_id, user_id) is not None:
+                if self.seat(campaign_id, user_id) is not None:
                     raise InvalidState(refusals.message("assistant_is_player"))
                 self._set_member(campaign_id, user_id, assistant, "active", invited_by=actor_id)
-                self._log(campaign_id, actor_id, ek.ASSISTANT_ADD, new=str(user_id))
+                self.log_event(campaign_id, actor_id, ek.ASSISTANT_ADD, new=str(user_id))
             else:
                 if m is None or m.role != assistant or m.status != "active":
                     raise NotFound(refusals.message("not_an_assistant"))
                 self._set_member(campaign_id, user_id, assistant, "removed")
-                self._log(campaign_id, actor_id, ek.ASSISTANT_REMOVE, old=str(user_id))
+                self.log_event(campaign_id, actor_id, ek.ASSISTANT_REMOVE, old=str(user_id))
 
     def set_rules(self, actor_id: object, campaign_id: int, **changes: object):
         """A game with settings supplies the profile and validates changes before the write."""
-        self._require(campaign_id, actor_id, (primary_role(),))
+        self.require_role(campaign_id, actor_id, (primary_role(),))
         version, current_rules = self._rules(campaign_id)
         new = self._changed_rules(campaign_id, current_rules, {k: v for k, v in changes.items() if v is not None})
         if new == current_rules:
             return version, current_rules
-        with self._tx():
+        with self.transaction():
             reason = self._before_rules(campaign_id, current_rules, new)
             campaigns.save_settings(self.conn, campaign_id, version + 1, new.to_json(), actor_id)
-            self._log(campaign_id, actor_id, ek.RULES, field="rules", old=current_rules.to_json(), new=new.to_json(),
+            self.log_event(campaign_id, actor_id, ek.RULES, field="rules", old=current_rules.to_json(), new=new.to_json(),
                       reason=reason)
             self._after_rules(campaign_id, actor_id, current_rules, new)
         return version + 1, new

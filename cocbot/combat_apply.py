@@ -184,9 +184,9 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     svc = CampaignService(conn)
     def resolve(s):
         if resistance:
-            p = s._participant(d.campaign_id, investigator_id)
+            p = s.participant(d.campaign_id, investigator_id)
             if p and p.status == "active" and str(p.user_id) == str(actor_id):
-                return s._campaign(d.campaign_id), s._view(p)
+                return s.campaign(d.campaign_id), s._view(p)
         return s.require_keeper(actor_id, d.campaign_id), s.entry(actor_id, d.campaign_id, investigator_id).investigator
 
     _, target = resolve(svc)

@@ -62,7 +62,7 @@ def heal_candidates(conn, roll):
                         "ORDER BY utc_epoch(joined_at) NULLS LAST, user_id", (int(roll.campaign_id),)).fetchall()
     out = []
     for (iid,) in rows:
-        inv = svc._view(svc._participant(roll.campaign_id, iid))
+        inv = svc._view(svc.participant(roll.campaign_id, iid))
         hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
         if hp is not None and top is not None and hp < top:
             out.append(inv)

@@ -55,7 +55,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         line = Msg("ks_history", id=roll.id, what=plan.target.label[:60], target=roll.target,
                    difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
                    level=Msg(f"lvl_{outcome(roll).level.name}"))
-        svc._log(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
+        svc.log_event(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
     return roll
 
 
@@ -82,7 +82,7 @@ def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, rec
         roll = RollService(conn)._get(roll_id)
         if not record:
             return roll  # type: ignore[return-value]
-        svc._log(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.id}", ref_id=roll.id)
+        svc.log_event(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.id}", ref_id=roll.id)
         if address:
             results.note_reveal(conn, roll.id, *address, parent=parent)
     return roll  # type: ignore[return-value]

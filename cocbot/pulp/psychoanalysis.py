@@ -100,7 +100,7 @@ def patients(conn, roll) -> list:
     svc = CampaignService(conn)
     rows = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
                         "ORDER BY utc_epoch(joined_at) NULLS LAST, user_id", (int(roll.campaign_id),)).fetchall()
-    return [svc._view(svc._participant(roll.campaign_id, iid)) for (iid,) in rows if int(iid) != roll.investigator_id]
+    return [svc._view(svc.participant(roll.campaign_id, iid)) for (iid,) in rows if int(iid) != roll.investigator_id]
 
 
 def as_psy(roll, fumble: bool = False):
@@ -211,7 +211,7 @@ def record_failure(conn, actor, roll_id, patient_id, confirmed):
     if permanently_insane(conn, cid, patient.id):
         raise InvalidState(Msg("sw_s_psy_permanent", name=patient.name))
     _monthly(svc, cid, patient, confirmed)
-    svc._log(cid, actor, TREAT_EVENT, patient.id, "san", "unchanged", roll.subject_label, ref_id=roll_id)
+    svc.log_event(cid, actor, TREAT_EVENT, patient.id, "san", "unchanged", roll.subject_label, ref_id=roll_id)
     return patient.name
 
 
@@ -247,7 +247,7 @@ def _halve_temporary(svc, actor_id: object, campaign_id: int, patient_id: int) -
     lang = "zh" if _CJK.search(r[1]) else "en"
     label = render("s2_cond_temporary", lang, hours=new)
     svc.conn.execute("UPDATE campaign_conditions SET label=? WHERE condition_id=?", (label, int(r[0])))
-    svc._log(campaign_id, actor_id, HALVED_EVENT, patient_id, "hours", old, new, None, ref_id=int(r[0]))
+    svc.log_event(campaign_id, actor_id, HALVED_EVENT, patient_id, "hours", old, new, None, ref_id=int(r[0]))
     return Halved(old, new)
 
 
@@ -300,7 +300,7 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
             raise InvalidState(Msg("nb_other_hero"))
         if int(patient_id) == roll.investigator_id:
             raise InvalidState(Msg("am_psy_self"))
-        p = svc._participant(roll.campaign_id, int(patient_id))
+        p = svc.participant(roll.campaign_id, int(patient_id))
         if p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         view = svc._view(p)
@@ -317,10 +317,10 @@ def treat(conn, user_id: object, channel_id: object, roll_id: int, patient_id: i
 
     def after(svc, camp, inv, changes) -> None:
         if recorded is not None:
-            svc._log(camp.id, user_id, LUCK_TREAT, inv.id, ref_id=roll.id, new=roll.id)
+            svc.log_event(camp.id, user_id, LUCK_TREAT, inv.id, ref_id=roll.id, new=roll.id)
             return
         # A capped or fully halved result has no resource line to revert.
-        svc._log(camp.id, user_id, TREAT_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
+        svc.log_event(camp.id, user_id, TREAT_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
                  roll.subject_label, ref_id=roll.id)
         if pulp[0]:                 # halving a temporary insanity is Pulp's (p. 38), not standard 7e's
             got[0] = _halve_temporary(svc, user_id, camp.id, inv.id)
@@ -375,9 +375,9 @@ def _fumble(conn, keeper_id, roll_id, patient_id, rng, answer, anyway):
         raise BoutPending(view.name, bout)
 
     def after(svc, camp, inv, changes) -> None:
-        svc._log(camp.id, keeper_id, FUMBLE_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
+        svc.log_event(camp.id, keeper_id, FUMBLE_EVENT, inv.id, "san", None if changes and changes[0].applied else "unchanged",
                  roll.subject_label, ref_id=roll.id)
-        svc._log(camp.id, keeper_id, BARRED_EVENT, inv.id, "healer", roll.investigator_name or "?",
+        svc.log_event(camp.id, keeper_id, BARRED_EVENT, inv.id, "healer", roll.investigator_name or "?",
                  str(int(roll.investigator_id)), None, ref_id=roll.id)
 
     if bout:

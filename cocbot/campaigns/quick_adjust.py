@@ -120,7 +120,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
         if expected:
             check_resources(inv, expected)
         ruleset = svc.channel_rules(camp.id)[1].ruleset
-        clean = svc._clean_reason(reason)
+        clean = svc.clean_reason(reason)
         if quiet:
             typed(clean, quiet=True)
         given = {f: raw.get(f) for f in RESOURCES if (raw.get(f) or "").strip()}
@@ -215,7 +215,7 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 continue
             if not c.applied:
                 continue
-            ev = svc._log(camp.id, actor_id, ek.RESOURCE, inv.id, c.field, c.old, c.new, clean, ref_id=ref)
+            ev = svc.log_event(camp.id, actor_id, ek.RESOURCE, inv.id, c.field, c.old, c.new, clean, ref_id=ref)
             svc._set_value(camp.id, inv.id, c.field, c.new, actor_id, source=ev)
             if c.field == "san":
                 san_event = ev

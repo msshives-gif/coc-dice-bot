@@ -67,7 +67,7 @@ class Screen:
 
     def playing(self, svc, campaign, user, role):
         if role == launch.current().campaign_player_role:
-            member = svc._active_participant_of_user(campaign, user)
+            member = svc.seat(campaign, user)
             if member:
                 return svc._character(member.character_id).name
 
@@ -79,7 +79,10 @@ class Screen:
         """Characters offered by join autocomplete."""
         raise NotImplementedError
 
-    def join_choices(self, svc, interaction):
+    def join_reference(self, value, parse_campaign):
+        return parse_campaign(value)
+
+    def join_choices(self, svc, interaction, parse_campaign):
         return self.choices(svc, interaction.user.id)
 
     def notes(self, svc, campaign, character, lang) -> Notes:
@@ -135,7 +138,17 @@ class NumberedSheetScreen(Screen):
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        words = getattr(cls, "words", {})
+        if "words" in vars(cls):
+            cls._check_words()
+
+    def __init__(self):
+        # An intermediate class can leave words to a subclass, but an instance needs them.
+        if not hasattr(self, "words"):
+            self._check_words()
+
+    @classmethod
+    def _check_words(cls):
+        words = getattr(cls, "words", None) or {}
         required = ("replaced", "missing_sheet", "review", "quiet")
         missing = [name for name in required if not words.get(name)]
         if missing:
@@ -151,16 +164,20 @@ class NumberedSheetScreen(Screen):
     def request_context(self, svc, campaign, character, lang):
         """Identify the campaign and requested sheet on a review or its confirmation."""
         sheet = escape_markdown(character.name) if character else render(self.words["missing_sheet"], lang)
-        return render(self.words["review"], lang, name=escape_markdown(svc._campaign(campaign).name),
+        return render(self.words["review"], lang, name=escape_markdown(svc.campaign(campaign).name),
                       id=campaign, sheet=sheet)
 
     def find(self, svc, user, ref):
         """Ask the game's roster for the player's numbered sheet."""
         return svc.find(user, ref)
 
-    def join_choices(self, svc, interaction):
+    def join_reference(self, value, parse_campaign):
+        """A cog may translate its own spelling or pass through the displayed #number."""
+        return campaign_reference(parse_campaign(value))
+
+    def join_choices(self, svc, interaction, parse_campaign):
         """Offer sheets for the selected campaign, using the channel link only when omitted."""
-        ref = campaign_reference(interaction.namespace.campaign)
+        ref = self.join_reference(interaction.namespace.campaign, parse_campaign)
         if ref == "?":
             return []
         here = svc.campaign_for_channel(interaction.channel_id) if ref is None else None

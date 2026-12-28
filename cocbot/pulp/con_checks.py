@@ -33,19 +33,19 @@ def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
         return None
     with one_tx(conn):
         svc = CampaignService(conn)
-        p = svc._participant(roll.campaign_id, roll.investigator_id)
+        p = svc.participant(roll.campaign_id, roll.investigator_id)
         done = dying_roll_outcome(conn, roll.id)
         if (done is not None or p is None or p.status != "active" or not _pulp(svc, roll.campaign_id)
                 or DYING not in held(conn, roll.campaign_id, roll.investigator_id)):
             return done
         keys, hp, _name = drop_unfit(svc, roll.campaign_id, roll.investigator_id, roll.user_id)
         if DYING in keys:               # Dying above 0 hit points no longer fits; nothing is judged
-            svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", hp, STALE,
+            svc.log_event(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", hp, STALE,
                      ref_id=int(roll.id))
             return STALE
         from cocbot.pulp import judged
         status = "held" if outcome(roll).regular_passed else "died"
-        svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, status,
+        svc.log_event(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, status,
                  ref_id=int(roll.id))
         judged.judge(svc, roll, judged.DYING, roll.campaign_id, roll.investigator_id,
                      lambda: dying_failed(svc, roll.campaign_id, roll.investigator_id, roll.user_id))
@@ -62,7 +62,7 @@ def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp import judged as J
     svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None:
         return None
     top = resource_max(svc._view(p), "hp")
@@ -101,7 +101,7 @@ def con_roll_due(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     above 0 hit points, not marked Unconscious, Dying or Dead. None otherwise."""
     from cocbot.campaigns.service import CampaignService
     svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None or p.status != "active" or not _pulp(svc, campaign_id) or p.hp is None or int(p.hp) <= 0:
         return None
     if {DYING, DEAD, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id)):

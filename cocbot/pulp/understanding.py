@@ -36,7 +36,7 @@ def use(tx, actor, owner, iid, rev, cid, request):
     touch(tx, iid, rev)
     repo.remove_talent(tx, iid, KEY)
     if active:
-        svc._log(active, actor, EVENT, iid, "talent", KEY, None, ref_id=receipt.lastrowid)
+        svc.log_event(active, actor, EVENT, iid, "talent", KEY, None, ref_id=receipt.lastrowid)
 
 
 def restore(svc, actor, event, reason):
@@ -50,5 +50,5 @@ def restore(svc, actor, event, reason):
         raise InvalidState(Msg("pulp_changed"))
     touch(tx, iid)
     repo.add_talent(tx, iid, KEY, "insane", "insanity")
-    return svc._log(event.campaign_id, actor, ek.REVERT, iid, KEY, None, KEY, reason, reverts=event.id)
+    return svc.log_event(event.campaign_id, actor, ek.REVERT, iid, KEY, None, KEY, reason, reverts=event.id)
 

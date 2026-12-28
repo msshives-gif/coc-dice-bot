@@ -29,7 +29,7 @@ class CampaignChanges(CampaignRoster):
         if field == "san":
             from cocbot.campaigns import hardened
             if actor_id is None:
-                p = self._participant(campaign_id, investigator_id)
+                p = self.participant(campaign_id, investigator_id)
                 actor_id = p.user_id if p is not None else None
             hardened.after_change(self, campaign_id, investigator_id, actor_id, source)
         return n
@@ -66,7 +66,7 @@ class CampaignChanges(CampaignRoster):
         drop typed for a field, which is the hit for HP (all of it, where it stopped at 0); a hit on a Pulp hero
         already at 0 is judged by campaigns.hits in either ruleset.
         """
-        reason = self._clean_reason(reason)
+        reason = self.clean_reason(reason)
         from cocbot.campaigns.quick_adjust import keeper_adjust
         with one_tx(self.conn) as tx:
             if expected:
@@ -102,10 +102,10 @@ class CampaignChanges(CampaignRoster):
                     commit: bool = True) -> int:
         """Private rolls are logged (with their roll ID) so the Keepers can see them in the history."""
         if not commit:
-            return self._log(ctx.campaign.id, ctx.participant.user_id, ek.ROLL, ctx.participant.investigator_id,
+            return self.log_event(ctx.campaign.id, ctx.participant.user_id, ek.ROLL, ctx.participant.investigator_id,
                              "roll", None, summary[:200], ref_id=roll_id)
-        with self._tx():
-            return self._log(ctx.campaign.id, ctx.participant.user_id, ek.ROLL, ctx.participant.investigator_id,
+        with self.transaction():
+            return self.log_event(ctx.campaign.id, ctx.participant.user_id, ek.ROLL, ctx.participant.investigator_id,
                              "roll", None, summary[:200], ref_id=roll_id)
 
     def participant_luck(self, campaign_id: int, investigator_id: int, user_id: object) -> Optional[int]:
@@ -128,7 +128,7 @@ class CampaignChanges(CampaignRoster):
         if write_resources(self.conn, investigator_id, {"luck": new}, campaign=int(campaign_id), participant=user_id,
                            expected_luck=int(expected_luck), spend=int(amount)) != 1:
             raise InvalidState(Msg("luck_changed"))
-        self._log(campaign_id, user_id, ek.LUCK_SPEND, investigator_id, "luck", expected_luck, new, reason,
+        self.log_event(campaign_id, user_id, ek.LUCK_SPEND, investigator_id, "luck", expected_luck, new, reason,
                   ref_id=int(roll_id))      # a combined roll's verdict after it, as its post says
         return new
 
@@ -153,7 +153,7 @@ class CampaignChanges(CampaignRoster):
                            expected_luck=int(luck_before)) != 1:
             raise InvalidState(Msg("luck_changed"))
         if luck_after != luck_before:
-            self._log(campaign_id, actor_id, ek.PULP_LUCK[kind], investigator_id, "luck", luck_before, luck_after, None,
+            self.log_event(campaign_id, actor_id, ek.PULP_LUCK[kind], investigator_id, "luck", luck_before, luck_after, None,
                       ref_id=pulp_event_id)
         ev = None
         if hp_after is not None and hp_after != hp_before:

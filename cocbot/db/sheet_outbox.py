@@ -104,7 +104,7 @@ def install(conn, path=None):
             events[(*prefix, field)] = (eid, actor)
 
     def write(table, iid, before, after):
-        if requests._copy.get():
+        if requests.copying_sheet.get():
             return
         req = requests.current.get()
         if req and path:

@@ -176,7 +176,7 @@ class ProofTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unclassified"):
                 inv.scan("apps/discord_bot/new.py", "offer.ask(db, generate_kind(), actor)")
             with self.assertRaisesRegex(ValueError, "unclassified"):
-                inv.scan("cocbot/new.py", "svc._log(campaign, actor, dynamic())")
+                inv.scan("cocbot/new.py", "svc.log_event(campaign, actor, dynamic())")
             with self.assertRaisesRegex(ValueError, "unclassified History writer"):
                 inv.scan("cocbot/new.py", "from cocbot.db import history\nhistory.append(c, 1, 2, 3, 'k', 'f', 0, 1, '')")
 
@@ -186,7 +186,7 @@ class ProofTests(unittest.TestCase):
                  "JOIN = 'local_join'")
         inv.scan("engine/table/campaign_events.py", "JOIN = 'join'\nLEAVE = 'leave'")
         inv.scan("cocbot/play.py", "from cocbot import event_kinds as ek\n"
-                 "self._log(cid, actor, ek.JOIN)\nself._log(cid, actor, ek.EXIT)")
+                 "self.log_event(cid, actor, ek.JOIN)\nself.log_event(cid, actor, ek.EXIT)")
         inv.finish()
         self.assertIn("cocbot/play.py:2", inv.items["event"]["history.local_join"]["at"])
         self.assertNotIn("cocbot/play.py:2", inv.items["event"]["history.join"]["at"])
@@ -200,7 +200,7 @@ class ProofTests(unittest.TestCase):
                 inv.scan("cocbot/event_kinds.py", "GAME_DAY = 'game_day'")
                 inv.scan("engine/table/campaign_events.py", "JOIN = 'join'")
                 with self.assertRaisesRegex(ValueError, missing):
-                    inv.scan("engine/table/write.py", f"from {module} as ek\nself._log(cid, actor, ek.{missing})")
+                    inv.scan("engine/table/write.py", f"from {module} as ek\nself.log_event(cid, actor, ek.{missing})")
                     inv.finish()
 
     def test_owned_sheet_denial_without_another_reply_site(self):

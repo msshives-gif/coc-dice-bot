@@ -880,7 +880,7 @@ async def confirmed_section(bot, number):
 
     it.channel = SimpleNamespace(id=it.channel_id, send=only_private)
     it.followup.send = only_private
-    # The spy sees sheet_receipts lookups including _announce and campaign_target. announcer.deliver has its own binding.
+    # Both delivery and its fallback must recheck the link through sheet_receipts.
     with patch.object(sheet_receipts, "guard_link", wraps=sheet_receipts.guard_link) as guard:
         async with replies.host_lock(it):
             task = asyncio.create_task(yes.callback(it))
@@ -1317,16 +1317,16 @@ async def guided(bot):
                                 (str(user),)).lastrowid
             tx.execute("INSERT INTO hems(owner,fringe,trim,sewn) VALUES (?, '', '', 0)", (number,))
     mine = number - 1
-    text, first = sheets._draw(interaction(bot), mine)
+    text, first = sheets.draw(interaction(bot), mine)
     assert "Step 1 of 11" in text and button(first, "Back").disabled
     assert button(first, "Delete")
     assert [m.disabled for m in first.children if isinstance(m, discord.ui.Select)] == [True, True]
     assert button(first, "Next · Pin 0").disabled
     assert not button(first, "Next").disabled
-    _, listing = sheets._draw(interaction(bot), key="list")
+    _, listing = sheets.draw(interaction(bot), key="list")
     assert bare(button(listing, "Tucked").custom_id).startswith("screen:jbegin:")
     assert button(listing, "Thread")
-    _, second = sheets._draw(interaction(bot, user=412), number)
+    _, second = sheets.draw(interaction(bot, user=412), number)
     assert (await press(bot, second, "Sew"))[1] is None
     text, edge = await press(bot, first, "Sew")
     assert "Add trim" in text and "Step 11" in text
@@ -1651,7 +1651,7 @@ async def carded(bot, number):
     and a text screen replacing it clears it."""
     faults["tone"] = "ready"
     try:
-        text, view = sheets._draw(interaction(bot), number)
+        text, view = sheets.draw(interaction(bot), number)
         assert text == "" and view.card.title == "Hem 2" and [b.label for b in view.children][0] == "Next", text
         live = interaction(bot)
         await button(view, "Next").callback(live)
@@ -1706,7 +1706,7 @@ def spools(tx, viewer):
 async def listed(bot, number):
     first, second = selected(replace(game, sheet_entries="__main__:spools"))
     with first, second:
-        _, view = sheets._draw(interaction(bot), key="list")
+        _, view = sheets.draw(interaction(bot), key="list")
         pick = f"e:{number}"
         assert any(o.label.startswith("✓ ") for o in choice(view, pick).options)
         _, empty = await chosen(bot, view, "c:new")
@@ -1722,10 +1722,10 @@ async def listed(bot, number):
             text, question = await press(bot, detail, "Discard")
         assert text and question is None, "greyed Discard opened a question"
         with patch.dict(faults, mixed=True), raises(ValueError, "own sheets"):
-            sheets._draw(interaction(bot), key="list")
+            sheets.draw(interaction(bot), key="list")
         # The entry stops offering deletion between the question and Confirm.
         with patch.dict(faults, discard=True):
-            _, active = sheets._draw(interaction(bot), key="list", listing={"entry": str(number)})
+            _, active = sheets.draw(interaction(bot), key="list", listing={"entry": str(number)})
             _, question = await press(bot, active, "Discard")
         text, _ = await press(bot, question, "Confirm")
         assert "no longer available" in text
@@ -1734,7 +1734,7 @@ async def listed(bot, number):
         assert button(reopened, "Discard").disabled
         _, back = await press(bot, detail, "Back to the list")
         assert next(o for o in choice(back, "c:used").options if o.default).value == "c:used"
-        _, other = sheets._draw(interaction(bot, user=GM), key="list")
+        _, other = sheets.draw(interaction(bot, user=GM), key="list")
         assert all(o.value != pick for item in other.children for o in getattr(item, "options", ()))
 
     custom = replace(game, operations=("sheet_list", "sheet_view", "confirm", "picker"),
@@ -1742,7 +1742,7 @@ async def listed(bot, number):
     custom.resolve_startup()
     first, second = selected(custom)
     with first, second, patch.dict(faults, discard=True):
-        _, detail = sheets._draw(interaction(bot), key="list", listing={"entry": str(number)})
+        _, detail = sheets.draw(interaction(bot), key="list", listing={"entry": str(number)})
         assert not button(detail, "Discard").disabled
         assert (await press(bot, detail, "Discard"))[0] == "Keep this spool."
 
@@ -1790,15 +1790,15 @@ async def read_only(bot, number):
     snapshot = saved(), query("SELECT * FROM tucks")
     note = "Only you see this sheet; it cannot be changed from here."
     faults["pleat"] = "always"          # a form open to the owner now: the owner's page has Edit, the GM's never
-    assert "Edit" in [b.label for b in sheets._draw(interaction(bot), number, "page", 1)[1].children]
-    text, page = sheets._draw(interaction(bot, user=GM), number, "page", 1, campaign=1)
+    assert "Edit" in [b.label for b in sheets.draw(interaction(bot), number, "page", 1)[1].children]
+    text, page = sheets.draw(interaction(bot, user=GM), number, "page", 1, campaign=1)
     assert text.startswith(note) and [b.label for b in page.children] == ["Previous", "Tucks"], text
-    text, rows = sheets._draw(interaction(bot, user=GM), number, "rows", place=sheet_viewer.Place("seam", "tucks", row=tuck),
+    text, rows = sheets.draw(interaction(bot, user=GM), number, "rows", place=sheet_viewer.Place("seam", "tucks", row=tuck),
                               campaign=1)
     assert text.startswith(note) and [getattr(b, "label", None) for b in rows.children] == [None, "View sheet"]
     for key in ("edit", "form"):
-        assert sheets._draw(interaction(bot, user=GM), number, key, campaign=1)[1] is None
-    assert sheets._draw(interaction(bot, user=GM), number, "page", 1, campaign=1, public=True)[1] is None
+        assert sheets.draw(interaction(bot, user=GM), number, key, campaign=1)[1] is None
+    assert sheets.draw(interaction(bot, user=GM), number, "page", 1, campaign=1, public=True)[1] is None
     for write in (lambda it: sheets.edit(it, number, "tuck", place=sheet_viewer.Place("seam", "tucks")),
                   lambda it: sheets.change(it, c.Change("press", number, (), "", {"section": "tucks", "row": tuck})),
                   lambda it: sheets.finish(it, number), lambda it: sheets.delete(it, number)):
@@ -1842,8 +1842,8 @@ async def view_check():
         tx.execute("INSERT INTO characters(character_id, owner, name, variant) VALUES (1, ?, 'Batiste', 'tucked')",
                    (str(USER),))
         tx.execute("INSERT INTO hems(owner, fringe, trim, sewn) VALUES (1, 'baste', 'tuft', 0)")
-    _, page = sheets._draw(interaction(bot), 1, "page", 1)
-    _, rows = sheets._draw(interaction(bot), 1, "rows", place=sheet_viewer.Place("seam", "tucks"))
+    _, page = sheets.draw(interaction(bot), 1, "page", 1)
+    _, rows = sheets.draw(interaction(bot), 1, "rows", place=sheet_viewer.Place("seam", "tucks"))
     assert [b.label for b in page.children] == ["Previous", "Tucks"], page.children
     assert [b.label for b in rows.children] == ["View sheet"], rows.children
     restart = await boot()          # an arrow's ID names the page it was on, which comes back as it is
@@ -1897,7 +1897,7 @@ def limits():
         rows = key == "rows"
         place = sheet_viewer.Place("seam", next(k for k in map(str, range(10**5))
                                           if sheet_viewer.Place("seam", k).code > 999), 2**40, 2**63-1)
-        sheet_navigation._tag(controls, it, key, 2**63-1, 0 if rows else 99999999, place if rows else None)
+        sheet_navigation.tag(controls, it, key, 2**63-1, 0 if rows else 99999999, place if rows else None)
         custom = controls.children[0].custom_id
         # The longest section ID gives up its row, then its window, and keeps the section.
         assert len(custom) == BARE_LIMIT and (f"{USER}.{place.code}.0.0:" if rows else f"{USER}.99999999:") in custom

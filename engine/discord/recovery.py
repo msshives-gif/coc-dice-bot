@@ -20,7 +20,7 @@ import discord
 
 from engine import launch
 from engine.discord.registry import PerGame
-from engine.discord.tasks import pending as _TASKS, schedule as _schedule
+from engine.discord.tasks import pending as _TASKS
 from engine.discord import game_free, menu_reset, open_build, tasks
 from engine.config import GAME
 from engine.discord import (
@@ -42,7 +42,7 @@ def refuse(it, code):
     if launch._universal and launch.peek() is None:
         return game_free.schedule(it)
     answer = replies.private(it, render(code, replies.language(None, it)))
-    _schedule(game_free.guard(it, answer) if launch._universal else answer)
+    tasks.schedule(game_free.guard(it, answer) if launch._universal else answer)
 
 
 def admit(it, *, gateway):
@@ -179,7 +179,7 @@ async def _decision(it, custom):
 
 def recover(it, callback, *args):
     """Give a game's dead control the same dispatch and private error handling as a shared route."""
-    _schedule(_recover(it, callback, *args))
+    tasks.schedule(_recover(it, callback, *args))
 
 
 async def _recover(it, callback, *args):
@@ -327,7 +327,7 @@ def catch(bot, it):
         refuse(it, "control_failed")
         return True
     if taken:
-        _schedule(_recover(it, taken.answer, custom))
+        tasks.schedule(_recover(it, taken.answer, custom))
         return True
     found = route(custom)
     if found and kind in found.takes and GAME.uses(found.screen):
@@ -344,5 +344,5 @@ def catch(bot, it):
         return True
     else:
         handler = _recover(it, _gone)
-    _schedule(handler)
+    tasks.schedule(handler)
     return True

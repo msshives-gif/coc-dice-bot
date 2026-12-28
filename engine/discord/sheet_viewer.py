@@ -80,7 +80,7 @@ def _uses(screen):
     return launch.current().uses(screen)
 
 
-async def _allowed(it, user, channel, *, public=False):
+async def allowed(it, user, channel, *, public=False):
     if builds.current.get():
         return str(user) == builds.current.get().build.owner and str(channel) == builds.current.get().build.channel
     return await replies.admit(it, audience.ACTOR, audience.About(channel=channel, actor=user, private=not public),

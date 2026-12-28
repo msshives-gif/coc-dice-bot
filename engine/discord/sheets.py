@@ -23,9 +23,9 @@ from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
 from engine.text.preferences import get_language
-from engine.discord.sheet_navigation import _tag, _row_line, _tabs
+from engine.discord.sheet_navigation import tag, _row_line, _tabs
 from engine.discord.sheet_viewer import (
-    Place, _viewing, _owned, _may_see, _name, _uses, _allowed, _forms, _place, _view_page, _pages, _find,
+    Place, _viewing, _owned, _may_see, _name, _uses, allowed, _forms, _place, _view_page, _pages, _find,
 )
 from engine.discord.sheet_questions import _finish_terms, _ask
 
@@ -59,7 +59,7 @@ class Controls(announcer.View):
         self.card = None   # a page drawn as a card goes with its controls
 
     async def interaction_check(self, interaction):
-        return await _allowed(interaction, self.user, self.channel, public=self.public)
+        return await allowed(interaction, self.user, self.channel, public=self.public)
 
     async def on_error(self, interaction, error, item):
         await replies.reply_error(interaction, error, interaction.client.db_path)
@@ -135,7 +135,7 @@ def _editor(tx, it, viewer, index, state, lang):
                  partial(edit, character=character, form_key=form.key, index=index))
     _arrows(view, len(windows), index, "edit", character, lang)
     view.add(render("sheets_view", lang), partial(show, character=character))
-    return _tag(view, it, "edit", character, index)
+    return tag(view, it, "edit", character, index)
 
 
 def _page(tx, it, viewer, index, lang, public=False):
@@ -191,14 +191,14 @@ def _page(tx, it, viewer, index, lang, public=False):
     if sheet_page.is_card(page):
         lines = [localize(line, lang) for line in (*page.lines, *listed, *after)]
         view.card = sheet_page.card(sheet_page.localized(page, lang), lines, public=public)
-        return note, _tag(view, it, "page", character, index, campaign=campaign)
+        return note, tag(view, it, "page", character, index, campaign=campaign)
     lines = [note, page.title, *(f"{name} · {value}" for name, value in page.fields), *page.lines, *listed,
              page.footer, *after]
     return ("\n".join(localize(line, lang) for line in lines if line),
-            _tag(view, it, "page", character, index, campaign=campaign))
+            tag(view, it, "page", character, index, campaign=campaign))
 
 
-def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None,
+def draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None,
           opened=None, listing=None):
     """Reread access. A GM's page names its campaign. Restore a section by (code, window, row)."""
     if (press := builds.current.get()) and (key == "list" or character != press.build.character):
@@ -255,19 +255,19 @@ async def show(it, character, *, key="page", index=0, place=None, campaign=None,
     if character is not None and not await _may_see(it, character, campaign, held=opener == builds.owner(it.user.id),
                                                     answer=lambda it, text: replies.screen(it, text)):
         return None
-    def draw():
-        text, view = _draw(it, character, key, index, place=place, campaign=campaign, opened=opened)
+    def page():
+        text, view = draw(it, character, key, index, place=place, campaign=campaign, opened=opened)
         return text, None, view
-    if key == "edit" and await open_build.resume(it, character, draw):
+    if key == "edit" and await open_build.resume(it, character, page):
         return
-    text, _, view = draw()
+    text, _, view = page()
     return await replies.screen(it, text, view)
 
 
 async def collection(it, *, category=""):
     """List the presser's sheets, optionally starting on one category."""
     await replies.defer_private(it)
-    return await replies.screen(it, *_draw(it, key="list", listing={"category": category}))
+    return await replies.screen(it, *draw(it, key="list", listing={"category": category}))
 
 
 def _redraw_rows(it, result, *, character, screen=None, restore=None, opened=None):
@@ -276,22 +276,22 @@ def _redraw_rows(it, result, *, character, screen=None, restore=None, opened=Non
         return redraw(it, result, character=character, removed=True)
     if result.why == "remove_changed":
         # The refusal explains the changed sheet. Require a fresh choice even if the old ID still exists.
-        return _draw(it, character, "rows", place=screen._replace(row=0))
+        return draw(it, character, "rows", place=screen._replace(row=0))
     row = next((int(t[4:]) for t in result.redraw
                 if t.startswith("row:") and t[4:].isdecimal() and t[4:].isascii() and int(t[4:]) < 2**63), None)
     if result.status in ("done", "replayed") and row is not None:
         # A new positional target belongs to the committed revision, including on receipt replay.
         opened = next((int(t[9:]) for t in result.redraw if t.startswith("revision:")), -1 if row else None)
     if restore:
-        return _draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row, *restore[3:]), opened=opened)
-    return _draw(it, character, "rows", place=screen if row is None else screen._replace(row=row), opened=opened)
+        return draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row, *restore[3:]), opened=opened)
+    return draw(it, character, "rows", place=screen if row is None else screen._replace(row=row), opened=opened)
 
 
 def redraw(it, result, *, character=None, removed=False, editor_index=0):
     """Prefer explicit sheet destinations. The receipt also identifies a new sheet."""
     targets = result.redraw or (("list",) if removed else ())
     if not targets:
-        return _draw(it, result.made.character or character)
+        return draw(it, result.made.character or character)
     lines, view = [], None
     # Only to a screen the game uses: otherwise the receipt alone answers.
     usable = {"list": "sheet_list", "sheet": "sheet_view", "edit": "sheet_edit"}
@@ -300,9 +300,9 @@ def redraw(it, result, *, character=None, removed=False, editor_index=0):
         if key not in usable or not _uses(usable[key]):
             continue
         if key == "list":
-            text, view = _draw(it, key="list")
+            text, view = draw(it, key="list")
         elif number.isdecimal():
-            text, view = _draw(it, int(number), "page" if key == "sheet" else key,
+            text, view = draw(it, int(number), "page" if key == "sheet" else key,
                                editor_index if key == "edit" else 0)
         else:
             continue
@@ -454,14 +454,14 @@ class SheetForm(announcer.Modal):
                                 what_blank_does=description), lang)
             self.inputs.append((field, entry, control))
         screen = "sec" if place and form.token else "rows" if place else "form"
-        _tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
+        tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
 
     async def interaction_check(self, interaction):
         capture(self, interaction)
-        return await _allowed(interaction, self.owner_id, self.channel)
+        return await allowed(interaction, self.owner_id, self.channel)
 
     async def on_submit(self, interaction):
-        if not await _allowed(interaction, self.owner_id, self.channel):
+        if not await allowed(interaction, self.owner_id, self.channel):
             return
         fields = []
         for field, entry, control in self.inputs:
@@ -510,7 +510,7 @@ async def edit(it, character, form_key, *, index=0, row=None, place=None, expect
                         gone = render("action_gone", lang)
                     break
     if gone and place and (row or initial is not None):
-        text, view = _draw(it, character, "rows", place=place._replace(row=0), opened=expected)
+        text, view = draw(it, character, "rows", place=place._replace(row=0), opened=expected)
         if view is not None and not view.selection_changed:
             text = "\n".join(filter(None, (gone, text)))
         return await replies.private(it, text, view)

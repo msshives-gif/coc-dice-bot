@@ -81,7 +81,7 @@ class CampaignCogBase(commands.GroupCog):
 
     async def join_characters(self, interaction: discord.Interaction, current: str):
         with get_conn(self.db_path) as conn:
-            choices = screen().join_choices(roster(conn), interaction)
+            choices = screen().join_choices(roster(conn), interaction, self.parse_campaign)
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
                 for c in choices if not cur or cur in c.name.lower()][:25]
@@ -113,14 +113,14 @@ def join_action(conn, user_id, campaign_id, character_id, lang):
     """Join or request from the command or a button on the finished sheet."""
     svc = roster(conn)
     character = svc._owned(user_id, character_id, None)
-    before = svc._member(campaign_id, user_id)
+    before = svc.member(campaign_id, user_id)
     status = svc.join(user_id, campaign_id, character.id)
     replaced = None
     if (status == "requested" and before is not None and before.status == "requested"
             and before.pending_character_id and int(before.pending_character_id) != character.id):
         old = svc._character(int(before.pending_character_id))
         replaced = old.name if old is not None else "?"
-    camp = svc._campaign(campaign_id)
+    camp = svc.campaign(campaign_id)
     notes = screen().notes(svc, campaign_id, character, lang)
     code = "joined" if status == "active" else "requested"
     reply = text(code, lang, name=character.name, campaign=camp.name)
@@ -143,7 +143,7 @@ async def create(cog, interaction, name, link_channel=True, **settings):
         with get_conn(cog.db_path) as conn:
             svc = roster(conn)
             clean = " ".join(str(name or "").split())
-            if interaction.guild_id and clean and lifecycle._name_taken(conn, 0, clean, interaction.guild_id):
+            if interaction.guild_id and clean and lifecycle.name_taken(conn, 0, clean, interaction.guild_id):
                 raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=clean))
             camp = svc.create(interaction.user.id, name,
                               channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
@@ -186,7 +186,7 @@ async def info(cog, interaction):
 
 
 async def join(cog, interaction, character, campaign=None):
-    campaign = cog.parse_campaign(campaign)
+    campaign = screen().join_reference(campaign, cog.parse_campaign)
     ctx = cog.ctx(interaction)
     try:
         with get_conn(cog.db_path) as conn:

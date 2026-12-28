@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 
 from engine import launch
-from engine.discord import controls, delivery, game_free, menu_reset, open_build, replies, tasks
+from engine.discord import controls, delivery, game_free, menu_reset, open_build, replies, sheet_receipts, tasks
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.launch import logger
@@ -23,7 +23,7 @@ from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import split_message
 from engine.discord.sheet_receipts import (
-    _mark, _lines, DestinationChanged, guard_link, Receipt, _announce, campaign_target,
+    _mark, _lines, DestinationChanged, Receipt, _announce, campaign_target,
 )
 
 log = logger(__name__)
@@ -172,9 +172,9 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False):
                 if guarded:
                     with get_conn(path) as conn:
                         if targets is None:
-                            guard_link(conn, it.channel_id)
+                            sheet_receipts.guard_link(conn, it.channel_id)
                         else:
-                            guard_link(conn, target, expected=expected)
+                            sheet_receipts.guard_link(conn, target, expected=expected)
                 mentions = discord.AllowedMentions.none()
                 if channel is not None:
                     await channel.send(part, allowed_mentions=mentions)

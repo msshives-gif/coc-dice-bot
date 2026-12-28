@@ -131,7 +131,7 @@ class Line(announcer.Modal):
 async def restore(it, custom):
     custom = custom.partition("~")[0]
     if it.type is discord.InteractionType.modal_submit:
-        fields = decisions._typed(it.data)
+        fields = decisions.form_values(it.data)
         if not fields:
             return await press(it, custom, reopen=True)
         if len(fields) == 1:

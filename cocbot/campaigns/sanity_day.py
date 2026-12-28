@@ -223,7 +223,7 @@ def begin_day(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> T
     with one_tx(conn):
         svc.require_keeper(actor_id, campaign_id)
         _, number = current_day(conn, campaign_id)
-        svc._log(campaign_id, actor_id, GAME_DAY, new=number + 1)
+        svc.log_event(campaign_id, actor_id, GAME_DAY, new=number + 1)
         new_day(conn, campaign_id, actor_id)
         out = []
         for p in svc.active_participants(campaign_id):
@@ -315,7 +315,7 @@ def _set(svc: CampaignService, actor_id: object, campaign_id: int, investigator_
         cond = conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by, bot_key) "
                             "VALUES (?, ?, ?, ?, ?)", (int(campaign_id), int(investigator_id), label, str(actor_id),
                                                        key)).lastrowid
-    ev = svc._log(campaign_id, actor_id, INSANITY, investigator_id, key, None if cond is None else int(cond), label,
+    ev = svc.log_event(campaign_id, actor_id, INSANITY, investigator_id, key, None if cond is None else int(cond), label,
                   ref_id=int(loss_event))
     return Insanity(key, label, ev, held=cond is None)
 
@@ -335,7 +335,7 @@ def assess(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investi
                          "campaign_id=? AND investigator_id=?", (int(event_id), int(campaign_id),
                                                                  int(investigator_id))).fetchone()
         old, new = (_int(r[2]), _int(r[3])) if r is not None and r[0] == ek.RESOURCE and r[1] == "san" else (None, None)
-        p = svc._participant(campaign_id, investigator_id)
+        p = svc.participant(campaign_id, investigator_id)
         inv = repo.get(conn, int(investigator_id))
         if old is None or new is None or new >= old or p is None or inv is None:
             return None
@@ -374,7 +374,7 @@ def _bout_again(svc: CampaignService, actor_id: object, campaign_id: int, invest
         return (str(r[0]), str(r[1])), False
     if not log:
         return (str(r[0]), str(r[1])), False
-    svc._log(campaign_id, actor_id, BOUT_AGAIN, investigator_id, str(r[0]), None, str(r[1]), ref_id=int(event_id))
+    svc.log_event(campaign_id, actor_id, BOUT_AGAIN, investigator_id, str(r[0]), None, str(r[1]), ref_id=int(event_id))
     return (str(r[0]), str(r[1])), True
 
 

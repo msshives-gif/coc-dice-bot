@@ -1253,7 +1253,7 @@ def _discord(first, second):
     it = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "jbuild:x"})
     for game, handler in ((first, open_build.expired), (second, recovery._newer)):
         with launch.using(game), patch.object(recovery, "_recover", new=Mock()) as recover, \
-                patch.object(recovery, "_schedule"):
+                patch.object(recovery, "tasks"):
             assert recovery.catch(bot, it)
             assert recover.call_args.args[1] is handler
 

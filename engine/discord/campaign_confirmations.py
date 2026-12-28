@@ -34,7 +34,7 @@ def _read(tx, cid, kind, actor, target):
             if not str(target).isdecimal():
                 raise InvalidState(Msg(key("missing_target")))
             svc.check_remove(actor, cid, target)
-        camp = svc._campaign(cid)
+        camp = svc.campaign(cid)
     reading = campaign_terms(tx, camp, target, screen().character_key, screen().terms)
     if kind == "end":
         reading["terms"].update(screen().end_terms(tx, cid))
@@ -219,8 +219,8 @@ def _again(ask, reading, lang):
 def _leave(call):
     tx, cid, presser, lang = call.tx, call.ask.campaign, call.presser, call.lang
     svc = roster(tx)
-    camp = svc._campaign(cid)
-    p = svc._active_participant_of_user(cid, presser)
+    camp = svc.campaign(cid)
+    p = svc.seat(cid, presser)
     name = svc._owned(presser, p.character_id, None).name if p else None
     svc.leave(presser, cid)
     gm = gm_mention(tx, cid)
@@ -240,8 +240,8 @@ def _remove(call):
     data = call.ask.snapshot.get("data") or {}
     target = data["target"]
     svc = roster(tx)
-    camp = svc._campaign(cid)
-    p = svc._active_participant_of_user(cid, target)
+    camp = svc.campaign(cid)
+    p = svc.seat(cid, target)
     character = svc._character(p.character_id) if p else None
     svc.remove_player(call.presser, cid, target, reason=data.get("reason"))
     state = call.ask.snapshot["terms"]["members"][0]["state"]

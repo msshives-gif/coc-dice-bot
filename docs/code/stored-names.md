@@ -475,7 +475,7 @@ See `engine/schema/014_history.sql` and `data/sql/103_history.sql`.
 
 ### Campaign event kinds (`campaign_events.kind`)
 
-- **Written:** `engine/table/roster.py::CampaignRoster._log` and
+- **Written:** `engine/table/roster.py::CampaignRoster.log_event` and
   `cocbot/characters/sheet_log.py::log_sheet_change`. Pulp
   Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/changes.py::CampaignChanges.pulp_change_in_tx`).
 - **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the

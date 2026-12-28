@@ -144,7 +144,7 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         values = {}
         for r in conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
                               "AND status='active' AND (? IS NULL OR investigator_id=?) ORDER BY user_id", (cid, iid, iid)):
-            inv = svc._view(svc._participant(cid, r[0]))
+            inv = svc._view(svc.participant(cid, r[0]))
             values[str(inv.id)] = {k: getattr(inv, k) for k in fields}
         snapshot["amounts"] = values.get(str(iid), {}) if iid else values
     if "terms" not in snapshot and kind in ("campaign.leave", "campaign.remove", "campaign.end", "campaign.luck"):
@@ -279,7 +279,7 @@ def check(conn, q, selected=None, *, answer=None):
     if q["kind"] == "console" and (q["snapshot"]["data"] or {}).get("deny"):
         data = q["snapshot"]["data"]
         svc = Membership(conn)
-        member = svc._member(q["campaign_id"], data["deny"])
+        member = svc.member(q["campaign_id"], data["deny"])
         if (not member or member.status != "requested" or
                 svc.membership_revision(q["campaign_id"], data["deny"], request=True) != data.get("request_event")):
             if request_already_approved(conn, q):
@@ -321,7 +321,7 @@ def check(conn, q, selected=None, *, answer=None):
         from cocbot.characters.service import InvestigatorService
         if cid:
             svc = Membership(conn)
-            p = svc._participant(cid, iid)
+            p = svc.participant(cid, iid)
             if not p or p.status != "active":
                 if q["kind"] == "bout" and (snapshot["data"] or {}).get("typed"):
                     raise InvalidState(Msg("fx14l_bout_moved", name=snapshot["data"]["name"]))

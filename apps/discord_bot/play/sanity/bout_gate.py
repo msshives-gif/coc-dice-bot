@@ -169,7 +169,7 @@ class TypedLoss:
         self.expected_bout = expected_bout
 
     def recheck(self, conn, user_id: object) -> None:
-        p = CampaignService(conn)._participant(self.campaign_id, self.investigator_id)
+        p = CampaignService(conn).participant(self.campaign_id, self.investigator_id)
         if p is None or p.status != "active" or str(p.user_id) != self.player_id:
             raise InvalidState(Msg("fx14l_bout_moved", name=self.investigator_name))
         if self.expected_bout is not None:

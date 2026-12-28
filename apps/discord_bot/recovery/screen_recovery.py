@@ -152,7 +152,7 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
                 if detail and (not detail.isdecimal() or len(detail) > 19 or int(detail) >= 2**63):
                     return render("screen_gone", lang), {}
                 place = sheet_viewer.Place("story", "weapons", row=int(detail or 0))
-                text, view = sheets._draw(interaction, iid, "rows", place=place)
+                text, view = sheets.draw(interaction, iid, "rows", place=place)
                 if not view:
                     return text, {}
                 return render("screen_edit", lang, id=iid), {"view": view, "embed": view.card}

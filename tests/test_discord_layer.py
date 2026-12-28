@@ -257,7 +257,7 @@ class DiscordLayerTests(unittest.TestCase):
             return number
 
     async def question(self, number):
-        _, card = sheets._draw(self.list_press(), key="list", listing=dict(category="archived", entry=str(number)))
+        _, card = sheets.draw(self.list_press(), key="list", listing=dict(category="archived", entry=str(number)))
         it = self.component(card, 2)
         await card.children[2].callback(it)
         return it.edited[0]["view"]

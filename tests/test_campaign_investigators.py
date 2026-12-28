@@ -330,7 +330,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
                 self.assertLogs(replies.log, "ERROR"):
             self.arun(self.campaign_cog.join.callback(self.campaign_cog, i, "Bob"))
         with self.conn() as conn:
-            self.assertEqual(CampaignService(conn)._member(cid, play.BOB).status, "requested")
+            self.assertEqual(CampaignService(conn).member(cid, play.BOB).status, "requested")
         failed, announcement = i.followup.send.await_args_list
         self.assertTrue(failed.kwargs["ephemeral"])
         self.assertFalse(announcement.kwargs.get("ephemeral"))
@@ -369,7 +369,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertTrue(args[0].startswith("⚠️ Done, but the bot could not post it"), args[0])
         self.assertTrue(kw.get("ephemeral"))
         with self.conn() as c:
-            self.assertIsNone(CampaignService(c)._active_participant_of_user(cid, play.BOB))
+            self.assertIsNone(CampaignService(c).seat(cid, play.BOB))
         # the same leave line, when it can be posted
         with self.conn() as c:
             svc = CampaignService(c)

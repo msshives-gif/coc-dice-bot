@@ -185,7 +185,7 @@ def take(svc, campaign_id: int, investigator_id: int, actor_id: object) -> List[
         out.append(Mark(label, state_key, bot_key))
     if out:
         # Keep the limited event space for names. History supplies the meanings in the reader's language.
-        svc._log(campaign_id, actor_id, EVENT, investigator_id, "condition", None, names(out, "en", compact=True)[:200])
+        svc.log_event(campaign_id, actor_id, EVENT, investigator_id, "condition", None, names(out, "en", compact=True)[:200])
     return out
 
 
@@ -284,7 +284,7 @@ def _contradictions(svc, campaign_id: int, investigator_id: int, arrival: Arriva
     A wound mark is read against the marks now held by the states' own rule (S.fits), so Unconscious beside
     Stabilised at the 1 hit point First Aid gave (7e, K pp. 120-121) is not named."""
     from cocbot.campaigns.records import resource_value
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None:
         return
     view = svc._view(p)

@@ -174,7 +174,7 @@ def in_force(conn, campaign_id: int, investigator_id: int) -> Tuple[Optional[str
     from cocbot.campaigns.service import CampaignService
     from cocbot.pulp.amnesia import refusal as suspended
     svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         return None, None
     inv = svc._view(p)
@@ -258,10 +258,10 @@ def _owner_service(conn, player: Optional[object]):
         return CampaignService(conn)
 
     class _Own(CampaignService):
-        def _require(self, campaign_id, actor_id, roles, read=False):
+        def require_role(self, campaign_id, actor_id, roles, read=False):
             if str(actor_id) == str(player):
                 roles = tuple(roles) + (ROLE_PLAYER,)
-            return super()._require(campaign_id, actor_id, roles, read)
+            return super().require_role(campaign_id, actor_id, roles, read)
     return _Own(conn)
 
 
@@ -349,8 +349,8 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
     since = mark(tx)
 
     def resolve(s):
-        camp = s._campaign(campaign_id)
-        part = s._participant(campaign_id, investigator_id)
+        camp = s.campaign(campaign_id)
+        part = s.participant(campaign_id, investigator_id)
         if camp is None or part is None or part.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         return camp, s._view(part)

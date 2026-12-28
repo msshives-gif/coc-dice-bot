@@ -12,7 +12,7 @@ def log_enabled(conn, campaign_id):
 def record(tx, inv, *parts):
     req = requests.current.get()
     campaign = inv.creation_campaign_id
-    if not (campaign and inv.status == STATUS_DRAFT and req) or req.quiet or requests._copy.get():
+    if not (campaign and inv.status == STATUS_DRAFT and req) or req.quiet or requests.copying_sheet.get():
         return
     row = campaigns.record(tx, campaign)
     if not row or row[2] != "active":

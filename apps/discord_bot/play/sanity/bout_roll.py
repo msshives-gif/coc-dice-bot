@@ -81,7 +81,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         insane = svc.conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND "
                                   "bot_key IN ('indefinite', 'temporary', 'permanent') AND removed_at IS NULL",
                                   (cid, iid)).fetchone() is not None
-        bout_event = svc._log(cid, interaction.user.id, ek.PULP_BOUT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
+        bout_event = svc.log_event(cid, interaction.user.id, ek.PULP_BOUT, iid, "bout", None, f"{table_name}: {tr.entry.name}",
                               ref_id=TE.bout_key(svc.conn, roll.id))
         if not insane:
             loss_event = SD.latest_san_event(svc.conn, cid, iid) if changes else None

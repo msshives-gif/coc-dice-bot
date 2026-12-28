@@ -38,8 +38,8 @@ class MarksTravelTests(unittest.TestCase):
         self.seat(KEEPER, self.std)
         self.svc.adjust(KEEPER, self.std, self.ada, {"hp": 5}, confirmed=True)          # a hit of 7 of 12: Major Wound
         self.svc.add_condition(KEEPER, self.std, self.ada, "Fear of birds")
-        with self.svc._tx():
-            ev = self.svc._log(self.std, KEEPER, "game_day", new="1")
+        with self.svc.transaction():
+            ev = self.svc.log_event(self.std, KEEPER, "game_day", new="1")
             sanity_day._set(self.svc, KEEPER, self.std, self.ada, "indefinite", "Indefinitely insane", ev, True)
         self.svc.leave(ALICE, self.std)
         self.assertEqual(self.marks(self.std), [])
@@ -70,9 +70,9 @@ class MarksTravelTests(unittest.TestCase):
         from cocbot.pulp.states_std import major_con_owed
         self.seat(KEEPER, self.std)
         self.svc.adjust(KEEPER, self.std, self.ada, {"hp": 6}, confirmed=True)          # a hit of 6 of 12: Major Wound
-        with self.svc._tx():
-            self.svc._log(self.std, ALICE, J.JUDGED, self.ada, J.MAJOR_CON, None, "met")  # its CON roll made
-            ev = self.svc._log(self.std, KEEPER, "game_day", new="1")
+        with self.svc.transaction():
+            self.svc.log_event(self.std, ALICE, J.JUDGED, self.ada, J.MAJOR_CON, None, "met")  # its CON roll made
+            ev = self.svc.log_event(self.std, KEEPER, "game_day", new="1")
             sanity_day._set(self.svc, KEEPER, self.std, self.ada, "indefinite", "Indefinitely insane", ev, True)
         self.svc.leave(ALICE, self.std)
         self.seat(KEEPER, self.std)             # at 6 of 12, half the maximum: the Major Wound still arrives
@@ -98,7 +98,7 @@ class MarksTravelTests(unittest.TestCase):
         self.assertEqual(self.marks(self.std), ["Dying", "Major Wound", "Unconscious"])
         self.svc.adjust(KEEPER, self.std, self.ada, {"hp": 12}, confirmed=True)        # the 7e writer clears them
         self.assertEqual(self.marks(self.std), [])
-        with self.svc._tx():
+        with self.svc.transaction():
             from cocbot.pulp import states_std
             states_std.con_zero_dead(self.svc, self.std, self.ada, KEEPER)             # Dead
         from cocbot.campaigns import lifecycle

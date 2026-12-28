@@ -23,7 +23,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.pulp = PulpService(self.reader)
 
     def page(self, key, row=0, *, iid=None, window=0):
-        return sheets._draw(self.it(), iid or self.ada_id, "rows", place=sheet_viewer.Place("story", key, window, row))[1]
+        return sheets.draw(self.it(), iid or self.ada_id, "rows", place=sheet_viewer.Place("story", key, window, row))[1]
 
     def press(self, view, label, **kwargs):
         i = self.it(**kwargs)
@@ -85,7 +85,7 @@ class SectionTests(weapons.SheetControlsBase):
     def test_expired_cancel_claims_the_redraw_before_late_confirm(self):
         iid = self.inv.create(ALICE, "Fern").id
         for restart in (False, True):
-            panel = sheets._draw(self.it(), iid, "edit")[1]
+            panel = sheets.draw(self.it(), iid, "edit")[1]
             text, question, _ = self.said(self.press(panel, "Archive"))
             with patch("engine.table.prompts.time.time", return_value=question.button.until + 1):
                 expired, fresh, kind = self.said(self.answer(question, restart=restart, cancel=True))
@@ -108,7 +108,7 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_finish_rechecks_the_campaign_totals_on_restart(self):
         cs, cid, iid = self.moon_draft(False)
-        panel = sheets._draw(self.it(), iid, "edit")[1]
+        panel = sheets.draw(self.it(), iid, "edit")[1]
         text, question, _ = self.said(self.press(panel, "Finish"))
         cs.set_rules(KEEPER, cid, ruleset="pulp", pulp_low_hp=True, pulp_talents=2)
         message, fresh, _ = self.said(self.answer(question, restart=True))
@@ -240,8 +240,8 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_hidden_luck_is_independent_of_int_and_portrait(self):
         cs = CampaignService(self.reader)
-        panel = sheets._draw(self.it(), self.ada_id, "edit")[1]
-        story = sheets._draw(self.it(), self.ada_id, "edit", 2)[1]
+        panel = sheets.draw(self.it(), self.ada_id, "edit")[1]
+        story = sheets.draw(self.it(), self.ada_id, "edit", 2)[1]
         look = self.opened(story, "Portrait")
         cs.adjust(KEEPER, self.cid, self.ada_id, {"luck": 49}, confirmed=True)
         self.send(look, "they", 1)
@@ -254,26 +254,26 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertEqual((inv.characteristics["INT"], inv.luck), (71, 48))
 
     def test_card_explains_unavailable_actions(self):
-        text, card = sheets._draw(self.it(), key="list", listing={"entry": str(self.ada_id)})
+        text, card = sheets.draw(self.it(), key="list", listing={"entry": str(self.ada_id)})
         self.assertIn("Masks", text)
         self.assertNotIn("Archive it first", text)
-        editor = sheets._draw(self.it(), self.ada_id, "edit")[1]
+        editor = sheets.draw(self.it(), self.ada_id, "edit")[1]
         self.assertIn("Leave the campaign", str(editor.card.to_dict()))
         iid = self.inv.create(ALICE, "Fern").id
         self.inv.archive(ALICE, iid)
-        available = sheets._draw(self.it(), key="list", listing={"entry": str(iid)})[1]
+        available = sheets.draw(self.it(), key="list", listing={"entry": str(iid)})[1]
         with patch("cocbot.characters.collection.MAX_LIVE_INVESTIGATORS", len(self.inv.list(ALICE))):
             text, full, _ = self.said(self.press(available, "Restore"))
             self.assertIn("live investigators", text)
             self.assertTrue(self.labelled(full, "Restore").disabled)
         self.inv.create(ALICE, "Fern")
-        text, card = sheets._draw(self.it(), key="list", listing={"entry": str(iid)})
+        text, card = sheets.draw(self.it(), key="list", listing={"entry": str(iid)})
         self.assertIn("Rename", text)
         self.assertTrue(self.labelled(card, "Restore").disabled)
 
     def test_form_replay_is_saved_after_a_restart_or_another_edit(self):
         other = self.inv.create(ALICE, "Fern")
-        bio = self.opened(sheets._draw(self.it(), other.id, "edit")[1], "Bio")
+        bio = self.opened(sheets.draw(self.it(), other.id, "edit")[1], "Bio")
         first = self.send(bio, "Juniper")
         self.assertEqual(self.inv.get(ALICE, other.id).name, "Juniper")
         replay = self.restore(bio, modal=True, request=first.id)
@@ -299,7 +299,7 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_unchanged_editor_form_stays_consumed_without_claiming_a_save(self):
         iid = self.inv.create(ALICE, "Fern").id
-        bio = self.opened(sheets._draw(self.it(), iid, "edit")[1], "Bio")
+        bio = self.opened(sheets.draw(self.it(), iid, "edit")[1], "Bio")
         for press in (self.send(bio), self.send(bio, "Ash"), self.restore(bio, modal=True)):
             self.assertEqual(self.said(press)[0], "Nothing changed on this sheet.")
         self.assertEqual(self.inv.get(ALICE, iid).name, "Fern")
@@ -308,7 +308,7 @@ class SectionTests(weapons.SheetControlsBase):
         iid = self.inv.create(ALICE, "Fern").id
         for index, label in ((1, "Who they are"), (2, "My story")):
             with self.subTest(label=label):
-                form = self.opened(sheets._draw(self.it(), iid, "edit", index)[1], label)
+                form = self.opened(sheets.draw(self.it(), iid, "edit", index)[1], label)
                 first = self.said(self.send(form, "Green jacket"))[1]
                 self.send(self.opened(first, label), "Blue jacket")
                 for press in (self.send(form), self.restore(form, modal=True)):
@@ -338,9 +338,9 @@ class SectionTests(weapons.SheetControlsBase):
         iid = self.inv.create(ALICE, "Hazel").id
 
         def card():
-            return sheets._draw(self.it(), key="list", listing={"entry": str(iid)})[1]
+            return sheets.draw(self.it(), key="list", listing={"entry": str(iid)})[1]
 
-        self.assertTrue(self.labelled(sheets._draw(self.it(), key="list",
+        self.assertTrue(self.labelled(sheets.draw(self.it(), key="list",
                         listing={"entry": str(self.ada_id)})[1], "Archive").disabled)
         question = self.said(self.press(card(), "Archive"))[1]
         self.inv.update_bio(ALICE, iid, birthplace="York")
@@ -362,9 +362,9 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_story_origin_survives_section_restart_and_a_stale_story_form(self):
         iid = self.inv.create(ALICE, "Hazel").id
-        story = sheets._draw(self.it(), iid, "edit", 2)[1]
+        story = sheets.draw(self.it(), iid, "edit", 2)[1]
         self.assertIsNone(self.labelled(story, "Talents"))
-        pulp = sheets._draw(self.it(), self.ada_id, "edit", 2)[1]
+        pulp = sheets.draw(self.it(), self.ada_id, "edit", 2)[1]
         for key in ("Talents", "Treasured possessions"):
             with self.subTest(entrance=key):
                 rows = self.said(self.press(pulp, key))[1]
@@ -397,7 +397,7 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_refused_skill_reopens_blank_after_a_second_change(self):
         iid = self.inv.create(ALICE, "Fern").id
-        form = self.opened(sheets._draw(self.it(), iid, "edit")[1], "Skill")
+        form = self.opened(sheets.draw(self.it(), iid, "edit")[1], "Skill")
         set_input(form.skill_input, "Listen")
         set_input(form.value_input, "45")
         self.inv.set_skill(ALICE, iid, "Listen", 60)
@@ -691,7 +691,7 @@ class SectionTests(weapons.SheetControlsBase):
                     window += 1
 
     def test_list_card_opens_sections_and_the_same_editor(self):
-        _, card = sheets._draw(self.it(), key="list", listing={"entry": str(self.ada_id)})
+        _, card = sheets.draw(self.it(), key="list", listing={"entry": str(self.ada_id)})
 
         def follow(view, index):
             i = self.it()
@@ -712,7 +712,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIsNotNone(editor.story_button)
 
     def test_restored_entrances_and_expired_form(self):
-        _, story = sheets._draw(self.it(), self.ada_id, index=2)
+        _, story = sheets.draw(self.it(), self.ada_id, index=2)
         for label in ("Gear", "Treasured", "Talents", "Weapons"):
             with self.subTest(label):
                 button = self.labelled(story, label)
@@ -772,7 +772,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.pulp.add_talent(ALICE, self.ada_id, "fast_load", "pulp", "award")
         other = self.inv.copy(ALICE, self.ada_id, "Zed")
         self.inv.select(ALICE, other.id, GUILD)
-        text, view = sheets._draw(self.it(channel=LOUNGE), self.ada_id, "rows",
+        text, view = sheets.draw(self.it(channel=LOUNGE), self.ada_id, "rows",
                                   place=sheet_viewer.Place("story", "talents", row=1))
         self.assertIn("Play this hero in this channel", text)
         self.assertTrue(self.labelled(view, "Remove").disabled)

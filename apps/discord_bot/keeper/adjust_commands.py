@@ -49,7 +49,7 @@ def _pending_details(lang, short, targets, reason):
         lines.append(render("fx18f3_cost", lang, short=short))
     elif targets.get("mp", 0) < 0:
         lines.append(render("fx18f3_stop", lang))
-    why = CampaignService._clean_reason(reason)
+    why = CampaignService.clean_reason(reason)
     if why:
         lines.append(f"_{escape_markdown(discord.utils.escape_mentions(why))}_")
     return "".join("\n" + line for line in lines)
@@ -389,7 +389,7 @@ async def ask_adjustment_bout(db_path: str, interaction: discord.Interaction, ct
     try:
         with get_conn(db_path) as conn:
             svc = CampaignService(conn)
-            p = svc._participant(campaign_id, investigator_id)
+            p = svc.participant(campaign_id, investigator_id)
             inv = svc._view(p) if p is not None else None
             seen = {f: resource_value(inv, f) if inv is not None else None for f in given}
             if short and inv:
@@ -468,7 +468,7 @@ def restore_adjustment(conn, db, q, lang):
     origin = data["origin"] or {}
     ctx = Ctx(db, actor, data["guild"], lang, data.get("channel") or q["channel_id"])
     svc = CampaignService(conn)
-    p = svc._participant(cid, iid)
+    p = svc.participant(cid, iid)
     if not p or p.status != "active":
         return None
     target = svc._view(p)
@@ -478,7 +478,7 @@ def restore_adjustment(conn, db, q, lang):
     bout = (q["bout_id"],) if q["bout_id"] is not None else None
 
     def write(tx, over, values=None, **options):
-        live = CampaignService(tx)._participant(cid, iid)
+        live = CampaignService(tx).participant(cid, iid)
         if not live or live.user_id != p.user_id:
             raise InvalidState(Msg("pulp_changed"))
         if magic:

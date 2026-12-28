@@ -169,7 +169,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
     svc = CampaignService(conn)
     entry = svc.entry(actor_id, campaign_id, investigator_id)        # Keeper roles; an active participant
     camp = svc.require_keeper(actor_id, campaign_id)
-    clean = svc._clean_reason(reason)
+    clean = svc.clean_reason(reason)
     inv = entry.investigator
 
     def changed(now):
@@ -214,7 +214,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         def shown(hero):
             return talent_display(next(t for t in hero.talents if t == TALENT))
 
-        svc._log(campaign_id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
+        svc.log_event(campaign_id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
                  shown(inv), shown(repo.get(conn, inv.id)), clean)
         warning = Msg("fx17w_funded", skill=old) if leaving_power(inv, power) else None
         return KeeperChange(campaign_id, camp.name, inv.id, inv.name, "power", TALENT, old, power, None,
@@ -307,7 +307,7 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     if now is not None and int(now) <= 0 and (was is None or int(was) > 0):
         from cocbot.pulp import states as S
         con_zero = True
-        with svc._tx():                     # the killing hit's writer (Dead in place of Dying)
+        with svc.transaction():                     # the killing hit's writer (Dead in place of Dying)
             dead_set = S.dead_added(S.con_zero_dead(svc, campaign_id, before.id, actor_id)) is not None
     from cocbot.campaigns import hardened as H      # a Mythos gain, or Sanity lowered with the maximum
     hard = H.check_tx(conn, campaign_id, before.id, actor_id)
@@ -338,12 +338,12 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     Sanity left at 0 holds Permanently insane (Keeper Rulebook p. 156), set here once."""
     out: List[Tuple[str, int]] = []
     permanent = False
-    with svc._tx():
+    with svc.transaction():
         for fld in ("mp", "san"):
             b, a = getattr(before, f"{fld}_current"), getattr(after, f"{fld}_current")
             if b is None or a is None or int(a) == int(b):
                 continue
-            ev = svc._log(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY if fld == "san" else ek.RESOURCE, after.id, fld,
+            ev = svc.log_event(campaign_id, actor_id, ek.SAN_OUTSIDE_DAY if fld == "san" else ek.RESOURCE, after.id, fld,
                           int(b), int(a), reason)
             out.append((fld, ev))
         san_line = next((ev for f, ev in out if f == "san"), None)

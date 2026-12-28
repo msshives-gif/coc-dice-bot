@@ -160,7 +160,7 @@ def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: i
         if recent is not None:
             return False, []
         before = {iid: tallies(conn, campaign_id, iid) for iid in investigator_ids}
-        svc._log(campaign_id, actor_id, DEVELOPMENT_PHASE)
+        svc.log_event(campaign_id, actor_id, DEVELOPMENT_PHASE)
         rows = []
         for iid in investigator_ids:
             after = {t.key: t for t in tallies(conn, campaign_id, iid)}

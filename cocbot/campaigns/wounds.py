@@ -107,7 +107,7 @@ def day_rest(conn: sqlite3.Connection, actor_id: object, campaign_id: int, day_e
                 ev = receipt.event
                 states += receipt.marks
                 rows.append(RestRow(inv.name, "healed", hp, new, top, quick_off=off))
-        svc._log(campaign_id, actor_id, REST_DAY, new=number, ref_id=int(ev_id))
+        svc.log_event(campaign_id, actor_id, REST_DAY, new=number, ref_id=int(ev_id))
     return RestResult(number, pulp, tuple(rows), tuple(states))
 
 
@@ -160,7 +160,7 @@ def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) 
                 left.append((inv.name, why))
                 continue
             out.append(Wounded(inv.id, inv.name, str(p.user_id), resource_value(inv, "hp"), resource_max(inv, "hp")))
-        ev = svc._log(campaign_id, actor_id, RECOVERY_POST, new=len(out))
+        ev = svc.log_event(campaign_id, actor_id, RECOVERY_POST, new=len(out))
         pulp = S._pulp(svc, campaign_id)
     return RecoveryPost(ev, tuple(out), pulp, tuple(left))
 
@@ -212,7 +212,7 @@ def recovery_done(conn: sqlite3.Connection, post_event: int, investigator_id: in
 
 def may_roll(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int) -> None:
     """The investigator's player or one of the campaign's Keepers; raises the refusal."""
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         raise NotFound(Msg("not_in_campaign"))
     if str(p.user_id) != str(actor_id) and not audience.is_gm(svc.conn, campaign_id, actor_id):
@@ -250,7 +250,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         if r is None:
             raise NotFound(Msg("event_not_found"))
         check_recovery(conn, actor_id, campaign_id, post_event, investigator_id)
-        inv = svc._view(svc._participant(campaign_id, investigator_id))      # type: ignore[arg-type]
+        inv = svc._view(svc.participant(campaign_id, investigator_id))      # type: ignore[arg-type]
         con = int(inv.stat("CON") or 0)
         hp, top = resource_value(inv, "hp"), resource_max(inv, "hp")
         if hp is None or top is None:
@@ -267,7 +267,7 @@ def roll_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
         gained = _recovery_dice(None, level)
         hp, new, states = _heal(svc, actor_id, campaign_id, inv.id, hp, top, gained, result.extreme, lang)
         mark = f" #{int(roll.id)}" if roll is not None else ""      # the roll Luck may change
-        svc._log(campaign_id, actor_id, RECOVERY_ROLL, inv.id, "con", con, f"{chosen} ({level.value}){mark}",
+        svc.log_event(campaign_id, actor_id, RECOVERY_ROLL, inv.id, "con", con, f"{chosen} ({level.value}){mark}",
                  ref_id=int(post_event))
     return Recovery(inv.name, con, int(bp), chosen, candidates, result, gained, hp, new, top, tuple(states))
 
@@ -351,7 +351,7 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
             return None
         svc = CampaignService(conn)
         cid, iid = int(line[1]), int(line[2])
-        p = svc._participant(cid, iid)
+        p = svc.participant(cid, iid)
         if p is None or p.status != "active":
             return None
         inv = svc._view(p)
@@ -360,7 +360,7 @@ def luck_resettle(conn: sqlite3.Connection, roll, actor_id: object, lang: str = 
             return None
         gained = _recovery_dice(before, after)
         old, new, states = _heal(svc, actor_id, cid, iid, int(hp), int(top), gained, result.extreme, lang)
-        svc._log(cid, actor_id, RECOVERY_LUCK, iid, "con", before.value, after.value, ref_id=int(line[0]))
+        svc.log_event(cid, actor_id, RECOVERY_LUCK, iid, "con", before.value, after.value, ref_id=int(line[0]))
     return RecoveryLuck(inv.name, before, after, gained, old, new, int(top), tuple(states))
 
 

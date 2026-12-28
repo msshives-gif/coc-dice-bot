@@ -59,7 +59,7 @@ class Request:
 
 
 current = ContextVar("sheet_request", default=None)
-_copy = ContextVar("copying_sheet", default=False)
+copying_sheet = ContextVar("copying_sheet", default=False)
 
 
 @contextmanager
@@ -91,8 +91,8 @@ def prune(conn):
 
 @contextmanager
 def copying():
-    token = _copy.set(True)
+    token = copying_sheet.set(True)
     try:
         yield
     finally:
-        _copy.reset(token)
+        copying_sheet.reset(token)

@@ -178,7 +178,7 @@ def offer_available(tx, test, effect, viewer=None):
         return False
     eligible = open_for(tx, test.id, effect)
     if viewer and not audience.is_gm(tx, test.campaign, viewer.user):
-        seat = campaigns.Roster(tx)._active_participant_of_user(test.campaign, viewer.user)
+        seat = campaigns.Roster(tx).seat(test.campaign, viewer.user)
         return seat is not None and seat.character_id in eligible
     return bool(eligible)
 

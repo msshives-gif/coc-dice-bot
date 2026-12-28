@@ -89,7 +89,7 @@ def on_roll(tx, test):
 async def survivor(it, event=None):
     with get_conn(it.client.db_path) as tx:
         link = linked_channel(tx, it.channel_id)
-        seat = link and campaigns.Roster(tx)._active_participant_of_user(link[0], it.user.id)
+        seat = link and campaigns.Roster(tx).seat(link[0], it.user.id)
         if not seat:
             return await replies.private(it, render("dock_member"))
         event = event or crew.session(tx, link[0])[1]

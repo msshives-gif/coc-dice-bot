@@ -395,7 +395,7 @@ class RollService:
             from cocbot.rolls.combined import history
             summary = (history(self._get(roll_id)) if old.combined else
                        f"#{roll_id} {self._keeper_label(old)} {old.target} ({difficulty}): {dice.chosen:02d} {level.name.lower()}")
-            self.campaigns._log(old.campaign_id, old.user_id, ek.ROLL, old.investigator_id, "roll", None,
+            self.campaigns.log_event(old.campaign_id, old.user_id, ek.ROLL, old.investigator_id, "roll", None,
                                 summary[:200], ref_id=roll_id)
         if req := current.get():
             req.roll_id = roll_id
@@ -458,7 +458,7 @@ class RollService:
     def _spending_allowed_now(self, roll: Roll) -> bool:
         if roll.luck_scope != "campaign":
             return roll.rules.luck_spending
-        camp = self.campaigns._campaign(roll.campaign_id) if roll.campaign_id else None
+        camp = self.campaigns.campaign(roll.campaign_id) if roll.campaign_id else None
         if camp is None or camp.status != "active":
             return False
         return self.campaigns.channel_rules(roll.campaign_id)[1].luck_spending

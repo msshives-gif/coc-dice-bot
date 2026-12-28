@@ -61,7 +61,7 @@ def halve(loss: int) -> int:
 def _condition(svc: CampaignService, campaign_id: int, investigator_id: int,
                at_loss: Optional[int] = None) -> bool:
     """A later gain cannot cancel a crossing that still happened at the corrected loss."""
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         return False
     inv = svc._view(p)
@@ -116,7 +116,7 @@ def add(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: 
                            "VALUES (?, ?, ?, ?, ?, ?)", (campaign_id, investigator_id, LABEL, str(actor_id),
                                                          HARDENED, source))
     cond = int(cur.lastrowid)
-    svc._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, LABEL, None, ref_id=cond)
+    svc.log_event(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, LABEL, None, ref_id=cond)
     return cond
 
 
@@ -138,7 +138,7 @@ def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, ac
     cond, added = row
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=?", (str(actor_id), cond))
-    back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", LABEL, ref_id=cond, reverts=added)
+    back = svc.log_event(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", LABEL, ref_id=cond, reverts=added)
     history.reverse(svc.conn, back, added)
     _just_set(svc).discard((campaign_id, investigator_id))
     return True
@@ -159,7 +159,7 @@ def check_tx(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, a
     svc = CampaignService(conn)
     if not option_on(conn, campaign_id):
         return False
-    with svc._tx():
+    with svc.transaction():
         return check(svc, campaign_id, investigator_id, actor_id)
 
 

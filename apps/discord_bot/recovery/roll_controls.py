@@ -292,7 +292,7 @@ async def old_offer(path, it, raw, item, question, lang):
             return True
         line = None
         if modal:
-            values = list(decisions._typed(it.data).values())
+            values = list(decisions.form_values(it.data).values())
             if len(values) != 1 or values[0] is None:
                 await replies.private(it, render("action_again", lang))
                 return True

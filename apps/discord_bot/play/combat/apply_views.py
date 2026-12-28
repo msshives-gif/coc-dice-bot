@@ -51,7 +51,7 @@ def restore_damage(conn, db_path, q, lang):
     parent.original_id = damage_message_id(conn, d.id, q["channel_id"])
     if kind in ("zero", "resist"):
         svc = CampaignService(conn)
-        p = svc._participant(d.campaign_id, iid)
+        p = svc.participant(d.campaign_id, iid)
         if not p or p.status != "active":
             return None
         inv = svc._view(p)

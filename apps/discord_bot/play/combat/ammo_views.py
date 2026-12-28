@@ -103,7 +103,7 @@ class ReloadView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if self.sheet:
-            return await sheet_viewer._allowed(interaction, int(self.owner), self.sheet.channel)
+            return await sheet_viewer.allowed(interaction, int(self.owner), self.sheet.channel)
         return await replies.admit(interaction, audience.ACTOR,
                                    audience.About(actor=self.owner, channel=self.prompt.ask.channel, private=True),
                                    self.db_path, channel=True)
@@ -263,7 +263,7 @@ class ReloadView(announcer.View):
             result = self._step(interaction, capacity, count)
         except StaleScreen:
             self.stop()
-            _, view = sheets._draw(interaction, self.investigator_id, "rows", place=self.sheet.place)
+            _, view = sheets.draw(interaction, self.investigator_id, "rows", place=self.sheet.place)
             await replies.screen(interaction, render("action_changed", self.lang), view)
             return
         except CharacterError as e:
@@ -278,11 +278,11 @@ class ReloadView(announcer.View):
         if view and self.sheet:
             if view is not self:
                 self.stop()
-            sheet_navigation._tag(view, interaction, "sec", self.investigator_id, 0, self.sheet.place)
+            sheet_navigation.tag(view, interaction, "sec", self.investigator_id, 0, self.sheet.place)
         if view is None:
             self.stop()
             if self.sheet:
-                _, view = sheets._draw(interaction, self.investigator_id, "rows", place=self.sheet.place)
+                _, view = sheets.draw(interaction, self.investigator_id, "rows", place=self.sheet.place)
                 await replies.screen(interaction, text, view)
                 return
         if getattr(interaction, "message", None) is not None or self.sheet:

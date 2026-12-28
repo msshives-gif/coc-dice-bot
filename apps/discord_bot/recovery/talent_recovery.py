@@ -38,7 +38,7 @@ def legacy_add(conn, db_path, interaction, lang):
                          "AND status='active'", (camp.id, str(user))).fetchone()
         if not row:
             return None, None
-        inv = svc._view(svc._participant(camp.id, row[0]))
+        inv = svc._view(svc.participant(camp.id, row[0]))
         if not any(render("nt_about", loc, name=inv.name) in msg.content.splitlines() for loc in ("en", "zh")):
             return None, None
         prior = tx.execute("SELECT event_id FROM questions WHERE kind='mythos' AND channel_id=? "

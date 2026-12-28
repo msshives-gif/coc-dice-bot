@@ -83,7 +83,7 @@ class AnswerForm(announcer.Modal):
         await self.submit(interaction, values)
 
     async def resume(self, it):
-        fields = decisions._typed(it.data)
+        fields = decisions.form_values(it.data)
         values = {controls.bare(key): value for key, value in fields.items()}
         if (len(values) != len(fields) or values.keys() - self.inputs.keys()
                 or any(item.required and not (values.get(k) or "").strip()

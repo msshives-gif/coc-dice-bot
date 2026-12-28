@@ -115,7 +115,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         award = self.last_event()
         # Even when the holding looks identical again, a later use prevents undo.
         with self.reader:
-            CampaignService(self.reader)._log(self.cid, KEEPER, "understanding_used", self.ada_id,
+            CampaignService(self.reader).log_event(self.cid, KEEPER, "understanding_used", self.ada_id,
                                               field="talent", old="insane_understanding")
         with self.assertRaisesRegex(InvalidState, "The talent or a value it changed has changed again"):
             CampaignService(self.reader).revert(KEEPER, self.cid, award)

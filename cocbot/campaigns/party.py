@@ -180,10 +180,10 @@ def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investig
     side = parse_award(typed)
 
     def resolve(svc: CampaignService):
-        camp = svc._campaign(campaign_id)
+        camp = svc.campaign(campaign_id)
         if camp is not None and camp.status != "active":
             raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
-        p = svc._participant(campaign_id, investigator_id)
+        p = svc.participant(campaign_id, investigator_id)
         if camp is None or p is None or p.status != "active" or str(p.user_id) != str(player_id):
             raise NotFound(Msg("not_in_campaign"))
         if why := audience.refusal(svc.conn, audience.ACTOR_OR_GM, audience.About(campaign=campaign_id, actor=p.user_id),
@@ -205,7 +205,7 @@ def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investig
     change = next(iter(res.changes), None)
     event = res.luck_event if luck else res.san_event
     if luck and not res.written:   # At 99 the award still counts as claimed. No resource change to undo.
-        event = svc._log(camp.id, actor_id, ek.LUCK_AWARD, inv.id, field, old, old, reason)
+        event = svc.log_event(camp.id, actor_id, ek.LUCK_AWARD, inv.id, field, old, old, reason)
     return Award(res.investigator.name, side.text, dice, total, change.old if change else old,
                  change.new if change else old, maximum, event, luck)
 

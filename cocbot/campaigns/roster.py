@@ -107,7 +107,7 @@ class CampaignRoster(Membership, shared.CampaignRoster):
         return dataclasses.replace(RAW_PROFILE, ruleset=ruleset, luck_spending=ruleset == PULP)
 
     def _started(self, campaign_id, actor_id):
-        self._log(campaign_id, actor_id, ek.GAME_DAY, new=1)
+        self.log_event(campaign_id, actor_id, ek.GAME_DAY, new=1)
 
     def _character(self, character_id):
         return repo.get(self.conn, character_id)
@@ -228,7 +228,7 @@ class CampaignRoster(Membership, shared.CampaignRoster):
         if rules.ruleset == PULP and rules.pulp_low_hp and inv.is_pulp and not inv.low_pulp_hp:
             # a finished hero keeps its own hit points until the Keeper applies the rule
             # (/keeper low_hp); nothing is changed here
-            camp = self._campaign(campaign_id)
+            camp = self.campaign(campaign_id)
             out.append(Msg("cs_k_join_low_hp", name=inv.name, hp=inv.derived().hp_max,
                            campaign=camp.name if camp else "—"))
         if inv.experience_package:                    # the Keeper hears which package the hero has
@@ -291,7 +291,7 @@ class CampaignRoster(Membership, shared.CampaignRoster):
         return tuple(Condition(int(r[0]), int(r[1]), int(r[2]), r[3], r[4], r[5], r[6], r[7]) for r in rows)
 
     def roster(self, actor_id: object, campaign_id: int) -> List[RosterEntry]:
-        self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
+        self.require_role(campaign_id, actor_id, KEEPER_ROLES, read=True)
         out = []
         for p in self.active_participants(campaign_id, roster=True):
             out.append(RosterEntry(p, self._view(p), self.conditions(campaign_id, p.investigator_id)))
@@ -299,8 +299,8 @@ class CampaignRoster(Membership, shared.CampaignRoster):
 
     def entry(self, actor_id: object, campaign_id: int, investigator_id: int) -> RosterEntry:
         """One participating investigator (Keepers only, active participants only)."""
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
-        p = self._participant(campaign_id, investigator_id)
+        self.require_role(campaign_id, actor_id, KEEPER_ROLES)
+        p = self.participant(campaign_id, investigator_id)
         if p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         return RosterEntry(p, self._view(p), self.conditions(campaign_id, investigator_id))
@@ -316,8 +316,8 @@ class CampaignRoster(Membership, shared.CampaignRoster):
             raise InvalidState(Msg("condition_duplicate"))
         if len(active) >= MAX_CONDITIONS:
             raise InvalidState(Msg("condition_limit", max=MAX_CONDITIONS))
-        with self._tx():
-            cond_id = self._insert_condition(campaign_id, investigator_id, text, actor_id, self._clean_reason(reason))
+        with self.transaction():
+            cond_id = self._insert_condition(campaign_id, investigator_id, text, actor_id, self.clean_reason(reason))
         return next(c for c in self.conditions(campaign_id, investigator_id) if c.id == cond_id)
 
     def _insert_condition(self, campaign_id: int, investigator_id: int, text: str, actor_id: object,
@@ -330,13 +330,13 @@ class CampaignRoster(Membership, shared.CampaignRoster):
         cur = self.conn.execute("INSERT INTO campaign_conditions (campaign_id, investigator_id, label, added_by) "
                                 "VALUES (?, ?, ?, ?)", (int(campaign_id), int(investigator_id), text, str(actor_id)))
         cond_id = int(cur.lastrowid)
-        self._log(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, text, reason,
+        self.log_event(campaign_id, actor_id, ek.CONDITION_ADD, investigator_id, "condition", None, text, reason,
                   ref_id=cond_id)
         return cond_id
 
     def remove_condition(self, actor_id: object, campaign_id: int, condition_id: int,
                          reason: Optional[str] = None) -> None:
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
+        self.require_role(campaign_id, actor_id, KEEPER_ROLES)
         r = self.conn.execute("SELECT investigator_id, label FROM campaign_conditions WHERE condition_id=? "
                               "AND campaign_id=? AND removed_at IS NULL", (int(condition_id), int(campaign_id))
                               ).fetchone()
@@ -350,12 +350,12 @@ class CampaignRoster(Membership, shared.CampaignRoster):
             why = con_zero_refusal(self, campaign_id, int(r[0]))
             if why is not None:
                 raise InvalidState(why)
-        with self._tx():
+        with self.transaction():
             self.conn.execute("UPDATE campaign_conditions SET removed_by=?, "
                               "removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=?",
                               (str(actor_id), int(condition_id)))
-            self._log(campaign_id, actor_id, ek.CONDITION_REMOVE, int(r[0]), "condition", r[1], None,
-                      self._clean_reason(reason), ref_id=int(condition_id))
+            self.log_event(campaign_id, actor_id, ek.CONDITION_REMOVE, int(r[0]), "condition", r[1], None,
+                      self.clean_reason(reason), ref_id=int(condition_id))
 
     last_states: tuple = ()     # the states the last adjust, revert or Pulp HP change set or removed
     last_rejoin: tuple = ()
@@ -429,7 +429,7 @@ class CampaignRoster(Membership, shared.CampaignRoster):
     def participant_context(self, user_id: object, camp: Optional[Campaign]) -> Optional[CampaignContext]:
         if camp is None or camp.status != "active" or self.role_of(camp.id, user_id) != ROLE_PLAYER:
             return None
-        p = self._active_participant_of_user(camp.id, user_id)
+        p = self.seat(camp.id, user_id)
         if p is None:
             return None
         inv = repo.get(self.conn, p.investigator_id)

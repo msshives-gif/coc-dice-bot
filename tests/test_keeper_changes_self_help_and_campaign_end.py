@@ -65,7 +65,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
         from cocbot.campaigns.self_help import self_help
         from engine.errors import InvalidState
         for result in ("self_help_succeeded", "self_help_failed", "self_help_skipped"):
-            self.camps._log(self.camp, KEEPER, "development_phase")
+            self.camps.log_event(self.camp, KEEPER, "development_phase")
             record_event(self.conn, self.camp, self.ada, result)
             with self.assertRaisesRegex(InvalidState, "already had self-help"):
                 self_help(self.conn, ALICE, self.camp, self.ada, False)
@@ -90,7 +90,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
         with self.assertRaises(CharacterError):                     # once a phase
             self_help(self.conn, KEEPER, self.camp, self.ada, False)
         self.camps.set_rules(KEEPER, self.camp, ruleset="pulp", allow_other_ruleset=True)
-        self.camps._log(self.camp, KEEPER, DEVELOPMENT_PHASE)       # the next phase (development_phase waits 12 hours)
+        self.camps.log_event(self.camp, KEEPER, DEVELOPMENT_PHASE)       # the next phase (development_phase waits 12 hours)
         self.conn.commit()
         from cocbot.campaigns.sanity_day import day_state
         from cocbot.characters.sheet_edit import SheetRestService
@@ -146,7 +146,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
         from cocbot.campaigns.keeper_sheet import keeper_change
         lines = self.conn.execute("SELECT COUNT(*) FROM campaign_events").fetchone()[0]
         for write in (lambda: keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "+20"),
-                      lambda: self.camps._log(self.camp, KEEPER, "sanity_bout"),          # an old button's writer
+                      lambda: self.camps.log_event(self.camp, KEEPER, "sanity_bout"),          # an old button's writer
                       lambda: self.camps.link_channel(KEEPER, self.camp, TABLE + 1, GUILD)):
             with self.assertRaises(CharacterError) as caught:
                 write()

@@ -431,7 +431,7 @@ class SearchForm(announcer.Modal):
             tag(self)
 
     async def interaction_check(self, interaction):
-        return await sheet_viewer._allowed(interaction, self.owner_id, self.channel)
+        return await sheet_viewer.allowed(interaction, self.owner_id, self.channel)
 
     async def on_submit(self, interaction):
         words = " ".join(str(self.words.value or "").split())
@@ -481,7 +481,7 @@ async def restore(it, custom):
                         or (kind == 3 and not (picked or ticks_pressed))))
             or max(channel, user) >= 2**64 or character >= 2**63 or where == ""):
         return await replies.private(it, render("action_gone", lang))
-    if await sheet_viewer._allowed(it, user, channel):
+    if await sheet_viewer.allowed(it, user, channel):
         notes = []
         # A held filter and a submitted form need one retry. Only an older post establishes a restart.
         if searched or modal:

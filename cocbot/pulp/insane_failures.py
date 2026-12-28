@@ -159,12 +159,12 @@ def hit_plan(conn, actor, owner, iid, cid, guild, channel, *, private=False):
     here = svc.campaign_for_channel(channel)
     if not private and (not here or here.id != cid):
         raise InvalidState(Msg("pulp_changed"))
-    participant = svc._active_participant_of_user(cid, owner)
+    participant = svc.seat(cid, owner)
     if not participant or participant.investigator_id != iid:
         raise InvalidState(Msg("pulp_changed"))
     inv = svc._view(participant)
     version, rules = svc.channel_rules(cid)
-    ctx = CampaignContext(svc._campaign(cid), inv, participant, rules, version)
+    ctx = CampaignContext(svc.campaign(cid), inv, participant, rules, version)
     target = resolve_check_target(conn, owner, guild, "CON", investigator=inv)
     return CheckPlan(target, rules, ctx.campaign, version, ctx, hidden=private)
 

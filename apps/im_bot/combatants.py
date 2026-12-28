@@ -5,7 +5,7 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, interactions, replies, sheets
+from engine.discord import announcer, decisions, interactions, replies, sheets
 from engine.discord.channels import at_channel
 from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.connection import get_conn
@@ -16,6 +16,7 @@ from engine.text.limits import MESSAGE, OPTIONS, fit
 from engine.text.post_text import escape_markdown
 
 from imbot import card_profiles, combatants, gear_sheet
+from imbot.catalogue_attacks import PROFILE_COMMAND
 from imbot.combatants import NUMBER_LIMIT, VARIANT
 from imbot.content import content
 
@@ -48,12 +49,26 @@ def _announce(tx, it, card):
 
 
 class Profile(announcer.Modal):
+    PREFIX = "profile:"
+
     def __init__(self, card, campaign, values):
         super().__init__(title=render("card_profile"), timeout=900)
+        self.custom_id = self.PREFIX + self.custom_id
         self.card, self.opened, self.campaign = card, values, campaign
         self.scores = self.add_text(render("npc_profile_label"), card_profiles.profile_text(values),
                                     max_length=4000, style=discord.TextStyle.paragraph,
                                     placeholder=render("npc_placeholder"))
+
+    @staticmethod
+    async def expired(it):
+        text = f"{render('sheets_unsaved')} {PROFILE_COMMAND}"
+        typed = next(iter(decisions.form_values(it.data).values()), None)
+        if typed:
+            # Keep the player's lines copyable without letting them end the code block.
+            text += "\n```\n"
+            end = "\n```"
+            text += fit(typed.replace("`", "`\u200b"), MESSAGE - len(text) - len(end), separators=()) + end
+        return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
 
     async def on_submit(self, interaction):
         with get_conn(interaction.client.db_path) as tx:

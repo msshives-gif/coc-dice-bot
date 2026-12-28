@@ -14,7 +14,7 @@ from engine.discord import (
     announcer, sheet_receipts, replies, roll_posts, roll_address, rolls, sheet_command, sheets, tasks,
 )
 from engine.discord.channels import at_channel
-from engine.storage.channel_links import linked_channel, thread_parent
+from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import one_tx
 from engine.text import limits
 from engine.storage.connection import get_conn
@@ -215,21 +215,14 @@ def secret_controls(tx, test, viewer, buttons):
 
 
 async def publish(it, key, cid, *, again=False, correction=False):
-    path, channel, user = it.client.db_path, str(it.channel_id), str(it.user.id)
     posts = roll_posts.Posts(it, rolls.press)
-    args = key, cid, channel, user
-    if why := results.reveal(path, *args, again=again, parent=thread_parent(channel)):
-        return await replies.private(it, posts._publication_text(why))
-
-    def check():
-        with get_conn(path) as tx:
-            if results.reveal_refusal(tx, *args, again=True):
-                raise sheet_receipts.DestinationChanged
-            sheet_receipts.guard_link(tx, channel, campaign=cid, require_link=True)
+    path, channel = posts.path, posts.channel
+    if why := posts.begin_reveal(key, cid, again=again):
+        return await replies.private(it, posts.publication_text(why))
 
     try:
-        async with posts._lock(f"loyalty-{key}"):
-            check()
+        async with posts.lock(f"loyalty-{key}"):
+            posts.check_reveal(key, cid)
             with get_conn(path) as tx:
                 row = tx.execute("SELECT publication FROM mosh_loyalty WHERE test_id=?", (key,)).fetchone()
                 test = results.recorded_test(tx, key)
@@ -251,8 +244,9 @@ async def publish(it, key, cid, *, again=False, correction=False):
                     pass  # The original was deleted. Recover with the current reading.
             if correction:
                 data["content"] = render("contract_supersedes", roll=key)
-            sent = await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
-            if not (address := roll_address.public_address(channel, sent)):
+            address = await posts.send_reveal(key, cid, again=again, prepared=True, embed=data["embed"],
+                                              content=data["content"], view=data["view"])
+            if not address:
                 raise LookupError
             with get_conn(path) as conn, one_tx(conn) as tx:
                 service.remember_publication(tx, test, address[1])

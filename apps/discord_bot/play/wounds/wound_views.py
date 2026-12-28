@@ -82,7 +82,7 @@ def conscious_view(db_path: str, user_id, campaign_id: int, investigator_id: int
 def _above_zero(db_path: str, campaign_id: int, investigator_id: int) -> bool:
     """The investigator has hit points above 0 now (a Major Wound's Roll CON is to stay conscious above 0)."""
     with get_conn(db_path) as conn:
-        p = CampaignService(conn)._participant(campaign_id, investigator_id)
+        p = CampaignService(conn).participant(campaign_id, investigator_id)
     return p is not None and p.hp is not None and int(p.hp) > 0
 
 

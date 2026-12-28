@@ -535,7 +535,7 @@ def luck_refusal(conn: sqlite3.Connection, roll) -> Optional[str]:
     if p is None or p.con != FAILED or p.new is None:
         return None
     if p.campaign_id is not None:
-        part = CampaignService(conn)._participant(int(p.campaign_id), int(p.investigator_id))
+        part = CampaignService(conn).participant(int(p.campaign_id), int(p.investigator_id))
         mp = None if part is None else part.mp
     else:
         r = conn.execute("SELECT mp_current FROM investigators WHERE investigator_id=?", (int(p.investigator_id),)).fetchone()

@@ -46,7 +46,7 @@ def _already(rec: SL.SanityLoss, lang: str, db_path: Optional[str] = None) -> st
                 reopen = not SL.entry_expired(RollService(conn)._get(rec.roll_id))
             if done is not None and rec.event_id is not None:     # its give-back reverted: the full loss
                 given_back_reverted = reduced_to(conn, rec.event_id) is None
-                p = CampaignService(conn)._participant(rec.campaign_id, rec.investigator_id)
+                p = CampaignService(conn).participant(rec.campaign_id, rec.investigator_id)
                 san_now = None if p is None else p.san
     if given_back_reverted:
         hint = (f"\n{render('fx2_reduce_reverted', lang, loss=rec.loss, san='—' if san_now is None else san_now)}"
@@ -204,7 +204,7 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         reducible = pulp and SL.offers_reduce(conn, rec)        # not after a success
         halve = reducible and rec.failed and SL._halving_on(conn, rec)
         if halve:
-            luck = CampaignService(conn)._participant(rec.campaign_id, rec.investigator_id).luck
+            luck = CampaignService(conn).participant(rec.campaign_id, rec.investigator_id).luck
     view = ReduceView(db_path, rec, lang) if reducible else None
     # the day's total, any insanity, and Roll INT for the player (sanity_day_views)
     from apps.discord_bot.play.sanity.sanity_day_views import follow, with_lines

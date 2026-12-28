@@ -73,7 +73,7 @@ def improve(conn, actor, roll_id, request_id):
         if new != old:
             _write(tx, inv, new)
             if history is not None:
-                svc._log(history, actor, GAIN, iid, "pow", old, new, ref_id=roll.id)
+                svc.log_event(history, actor, GAIN, iid, "pow", old, new, ref_id=roll.id)
         return inv.name, old, check, gain, new, inv.derived().mp_max, repo.get(tx, iid).derived().mp_max
 
 
@@ -87,4 +87,4 @@ def revert(svc, actor, ev, reason):
     if str(current) != ev.new_value:
         raise InvalidState(Msg("changed_since", field="POW", current=current, expected=ev.new_value))
     _write(conn, inv, int(ev.old_value))
-    return svc._log(ev.campaign_id, actor, ek.REVERT, inv.id, "pow", current, ev.old_value, reason, reverts=ev.id)
+    return svc.log_event(ev.campaign_id, actor, ek.REVERT, inv.id, "pow", current, ev.old_value, reason, reverts=ev.id)

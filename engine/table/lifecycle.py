@@ -21,7 +21,7 @@ from engine.text.i18n import Msg, render
 
 
 def _open(svc: CampaignRoster, actor_id: object, campaign_id: int) -> Campaign:
-    camp, _ = svc._require(campaign_id, actor_id, (primary_role(),))
+    camp, _ = svc.require_role(campaign_id, actor_id, (primary_role(),))
     if camp.status != "active":
         raise InvalidState(Msg(refusals.key("campaign_already_ended"), campaign=camp.name))
     return camp
@@ -51,11 +51,11 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
     """Archive the campaign: (the campaign, the characters released, the channels unlinked).
     Every player's membership ends as a GM's remove ends it (logged, the participation left), every pending
     request and invitation is closed (logged, counted beforehand by closing), and the status is set last: from then on
-    the service writes nothing to it (CampaignRoster._log)."""
+    the service writes nothing to it (CampaignRoster.log_event)."""
     svc = roster(conn)
     camp = _open(svc, actor_id, campaign_id)
     player = current().campaign_player_role
-    with svc._tx():
+    with svc.transaction():
         names = released(conn, campaign_id)
         key = current().texts.campaign_end_reason
         reason = render(key, "en") if key else None
@@ -68,12 +68,12 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
                 svc._leave(campaign_id, user_id, actor_id, ek.REMOVE, reason)
             else:
                 svc._set_member(campaign_id, user_id, player, "removed")
-                svc._log(campaign_id, actor_id, CLOSED_EVENT, field="status", old=status, new=str(user_id))
+                svc.log_event(campaign_id, actor_id, CLOSED_EVENT, field="status", old=status, new=str(user_id))
         channels = campaigns.channels(conn, campaign_id)
         for ch in channels:
             campaigns.unlink(conn, campaign_id, ch)
-            svc._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(ch))
-        svc._log(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
+            svc.log_event(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(ch))
+        svc.log_event(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
         campaigns.archive(conn, campaign_id)
         questions.end_campaign(conn, campaign_id)
     return camp, names, channels
@@ -89,7 +89,7 @@ def ended_here(conn, channel):
         return row[0]
 
 
-def _name_taken(conn: sqlite3.Connection, campaign_id: int, name: str, guild_id: Optional[object]) -> bool:
+def name_taken(conn: sqlite3.Connection, campaign_id: int, name: str, guild_id: Optional[object]) -> bool:
     """Another active campaign of the same server (a channel linked in a server this campaign has a
     channel in, or the server the command came from) already has this name (letter case aside)."""
     guilds = {str(r[0]) for r in conn.execute("SELECT DISTINCT guild_id FROM campaign_links WHERE campaign_id=? AND "
@@ -115,12 +115,12 @@ def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: o
         raise ValidationError(Msg(refusals.key("campaign_name_invalid"), max=NAME_MAX_LEN))
     if clean == camp.name:
         raise InvalidState(Msg(refusals.key("campaign_same_name"), campaign=camp.name))
-    if _name_taken(conn, campaign_id, clean, guild_id):
+    if name_taken(conn, campaign_id, clean, guild_id):
         raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=clean))
-    with svc._tx():
+    with svc.transaction():
         campaigns.rename(conn, campaign_id, clean)
-        svc._log(campaign_id, actor_id, RENAME_EVENT, field="name", old=camp.name, new=clean)
-    return camp.name, svc._campaign(campaign_id)
+        svc.log_event(campaign_id, actor_id, RENAME_EVENT, field="name", old=camp.name, new=clean)
+    return camp.name, svc.campaign(campaign_id)
 
 
 __all__ = ["CLOSED_EVENT", "END_EVENT", "closing", "RENAME_EVENT", "check_end", "end", "ended_here", "released", "rename"]

@@ -42,7 +42,7 @@ def correct(db, actor, cid, iid, value, reason):
             raise InvalidState(Msg("fx17c3_unchanged"))
         touch(conn, iid)
         repo.update(conn, iid, {"believer": new})
-        svc._log(cid, actor, ek.BELIEF, iid, "believer", int(inv.believer), new, reason)
+        svc.log_event(cid, actor, ek.BELIEF, iid, "believer", int(inv.believer), new, reason)
         return KeeperChange(cid, camp.name, iid, inv.name, "belief", "believer", int(inv.believer), new, None, reason)
 
 
@@ -201,8 +201,8 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
         if cid is None:
             repo.update(conn, iid, {"san_current": now.new})
         else:
-            event = (svc._log(cid, actor, ek.BELIEF, iid, "believer", 0, 1) if now.old == now.new else
-                     svc._log(cid, actor, ek.RESOURCE, iid, "san", now.old, now.new))
+            event = (svc.log_event(cid, actor, ek.BELIEF, iid, "believer", 0, 1) if now.old == now.new else
+                     svc.log_event(cid, actor, ek.RESOURCE, iid, "san", now.old, now.new))
             history.annotate(conn, event, belief_source=source)
             if now.old != now.new:
                 svc._set_value(cid, iid, "san", now.new, actor, source=event)

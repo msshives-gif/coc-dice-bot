@@ -124,7 +124,7 @@ class PromptView(QuestionView):
             with get_conn(self.db_path) as db, one_tx(db) as conn:
                 svc = CampaignService(conn)
                 for uid, row in self.prompted.items():
-                    inv = svc._view(svc._participant(self.ro.campaign_id, row.investigator_id))
+                    inv = svc._view(svc.participant(self.ro.campaign_id, row.investigator_id))
                     data = dict(readout=readout, keeper=self.keeper_id, award=award, loss=self.loss,
                                 creature=self.creature, group=group, difficulty=self.difficulty, bp=self.bp)
                     offer = Decision().ask(self.db_path, "party", "either", campaign=self.ro.campaign_id,

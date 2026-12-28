@@ -251,7 +251,7 @@ async def restore(it, custom):
             return await view._listed(it, values[0])
         return await replies.refuse(it, "gone", path)
     if modal:
-        fields = decisions._typed(it.data)
+        fields = decisions.form_values(it.data)
         value = fields.get(match[3])
         if len(fields) == 1 and value and value.strip() and hasattr(view, "submitted"):
             return await view.submitted(it, match[3], value)

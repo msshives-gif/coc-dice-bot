@@ -255,7 +255,7 @@ def _hp_now(conn, p) -> Optional[int]:
     try:
         if p.campaign_id is not None:
             svc = CampaignService(conn)
-            part = svc._participant(p.campaign_id, p.investigator_id)
+            part = svc.participant(p.campaign_id, p.investigator_id)
             return None if part is None else resource_value(svc._view(part), "hp")
         inv = repo.get(conn, p.investigator_id)
         return None if inv is None else inv.hp

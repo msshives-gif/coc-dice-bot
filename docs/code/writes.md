@@ -51,7 +51,7 @@ of the notices against a single edit of the original sheet.
 | The sheet outbox (`sheet_outbox`) | Rows are written only by the SQL function `sheet_write`, which `cocbot/db/sheet_outbox.py::install` registers on every connection and the sheet triggers call. `sheet_event`, also from `install`, links a History event to its row. Delivery state is changed only by `cocbot/db/sheet_outbox.py::mark`. Old rows are removed by `engine/storage/requests.py::prune` | `tests/test_sheet_outbox.py` |
 
 Where there is no single writer, a new write follows the writer nearest to it in kind, and in a
-campaign logs a History event with `engine/table/roster.py::CampaignRoster._log`. A new sheet
+campaign logs a History event with `engine/table/roster.py::CampaignRoster.log_event`. A new sheet
 table or column also needs a trigger: see the sheet outbox test below.
 
 Imperium Maledictum writes every sheet change through `imbot/changes.py::make_change`, inside the journal's
@@ -289,7 +289,7 @@ changes, including trigger writes. Other refusals roll back the entire action.
 - **Writers that join the caller's transaction.** Some functions write without opening or committing:
   `RollService.roll_check(commit=False)`, `CampaignService.record_roll(commit=False)`,
   `CampaignService.spend_luck_in_tx`, `CampaignService.pulp_change_in_tx`, `CampaignService._set_value`,
-  `CampaignService._log`, `cocbot/campaigns/questions.py::ask`, and `hits.apply`, which raises
+  `CampaignService.log_event`, `cocbot/campaigns/questions.py::ask`, and `hits.apply`, which raises
   `RuntimeError` when no write transaction is open.
 - **Reports.** `engine/discord/report.py::file` uses two blocks so that a failure to make the
   shareable file (the game's `snapshot`) can leave the private report (its `save`) intact.

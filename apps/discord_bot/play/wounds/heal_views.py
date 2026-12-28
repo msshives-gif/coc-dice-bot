@@ -155,7 +155,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
     day_point = None
     pulp_med = not std and roll.subject_key == "medicine"
     if pulp_med:
-        p0 = _CS(conn)._participant(roll.campaign_id, int(target_id))
+        p0 = _CS(conn).participant(roll.campaign_id, int(target_id))
         who = _CS(conn)._view(p0).name if p0 is not None else "?"
         first = medicine_point(conn, roll.campaign_id, int(target_id), who)
         day_point = None if first is None else first.source
@@ -173,7 +173,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         ctx = svc.context(user_id, channel_id)
         if ctx is None or ctx.campaign.id != roll.campaign_id or ctx.investigator.id != roll.investigator_id:
             raise InvalidState(Msg("nb_other_hero"))
-        p = svc._participant(roll.campaign_id, int(target_id))
+        p = svc.participant(roll.campaign_id, int(target_id))
         if p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
         view = svc._view(p)
@@ -196,7 +196,7 @@ def _heal_other(conn, user_id, channel_id, roll_id, target_id, rng):
         return ctx.campaign, view
 
     def after(svc, camp, inv, changes) -> None:
-        svc._log(camp.id, user_id, HEAL_EVENT, inv.id, "heal", "medicine_point" if day_point else None,
+        svc.log_event(camp.id, user_id, HEAL_EVENT, inv.id, "heal", "medicine_point" if day_point else None,
                  roll.subject_label, ref_id=roll.id)
 
     with healing(roll.subject_key if std else None):
@@ -248,7 +248,7 @@ class HealPickView(Question, OwnedView):
                 before = (first_aid_before(conn, roll.campaign_id, int(values[0]), self.parent_skill)
                           if roll is not None else None)
                 name = next((o.label for o in self.select.options if o.value == values[0]), "?")
-                p = CampaignService(conn)._participant(roll.campaign_id, int(values[0])) if roll else None
+                p = CampaignService(conn).participant(roll.campaign_id, int(values[0])) if roll else None
                 if p is not None:
                     name = CampaignService(conn)._view(p).name
             if before is not None:

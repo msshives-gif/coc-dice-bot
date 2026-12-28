@@ -154,7 +154,7 @@ class CampaignScreen(Screen):
         return body
 
     def playing(self, svc, campaign, user, role):
-        context = svc.participant_context(user, svc._campaign(campaign))
+        context = svc.participant_context(user, svc.campaign(campaign))
         return context.investigator.name if context else None
 
     def find(self, svc, user, ref):

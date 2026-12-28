@@ -146,7 +146,7 @@ def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[obj
         # A wound or shock can be announced outside the campaign's linked channels.
         cid, iid = question_subject
         svc = CampaignService(conn)
-        ctx = svc.participant_context(user_id, svc._campaign(cid))
+        ctx = svc.participant_context(user_id, svc.campaign(cid))
         if ctx is None or ctx.investigator.id != iid:
             raise InvalidState(Msg("not_in_campaign"))
         camp, inv, version, rules = ctx.campaign, ctx.investigator, ctx.rules_version, ctx.rules

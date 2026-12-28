@@ -26,6 +26,7 @@ from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from apps.im_bot import corruption, extended, influence, patrons, standing
+from apps.im_bot.combatants import Profile
 from imbot.catalogue_standing import STANDING
 from imbot import cast, combatants, superiority, talent_requests, xp_sheet
 from imbot.catalogue_campaigns import CAMPAIGNS
@@ -471,6 +472,8 @@ def dead_press(bot, it):
 
 
 async def _reopen(it, custom):
+    if it.type is discord.InteractionType.modal_submit and custom.startswith(Profile.PREFIX):
+        return await Profile.expired(it)
     if custom.startswith("corruption:"):
         return await replies.private(it, render("corr_expired"))
     if custom.startswith("inf:"):

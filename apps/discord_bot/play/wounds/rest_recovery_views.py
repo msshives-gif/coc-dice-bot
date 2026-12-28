@@ -249,7 +249,7 @@ class RecoveryDiceView(QuestionView):
         try:
             with self.answering(interaction, bp) as conn:
                 WD.check_recovery(conn, interaction.user.id, p.campaign_id, p.post_event, self.investigator_id)
-                player = CampaignService(conn)._participant(p.campaign_id, self.investigator_id).user_id
+                player = CampaignService(conn).participant(p.campaign_id, self.investigator_id).user_id
                 _, out = run_check(p.db_path, player, interaction.guild_id, getattr(interaction, "channel_id", None),
                                    CheckArgs("CON", bonus_penalty=bp, talents=False), p.lang, None,
                                    pin=(p.campaign_id, self.investigator_id), judge_dying=False, tx=conn)

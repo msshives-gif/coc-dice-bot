@@ -64,11 +64,11 @@ class Membership:
     def __init__(self, conn: Reader) -> None:
         self.conn = conn
 
-    def _campaign(self, campaign_id: int) -> Campaign | None:
+    def campaign(self, campaign_id: int) -> Campaign | None:
         row = campaigns.record(self.conn, campaign_id)
         return Campaign(*row) if row else None
 
-    def _member(self, campaign_id: int, user_id: object) -> Member | None:
+    def member(self, campaign_id: int, user_id: object) -> Member | None:
         row = campaigns.person(self.conn, campaign_id, user_id)
         return Member(*row) if row else None
 
@@ -100,11 +100,11 @@ class Membership:
             (campaign, revision, ek.REQUEST, str(user), ek.JOIN, ek.DENY, ek.INVITE, str(user))).fetchone()
         return row is not None and row[0] == ek.JOIN and row[1] != str(user) and row[2] == character
 
-    def _require(self, campaign_id: int, actor_id: object, roles: Sequence[str],
-                 read: bool = False) -> tuple[Campaign, Member]:
+    def require_role(self, campaign_id: int, actor_id: object, roles: Sequence[str],
+                     read: bool = False) -> tuple[Campaign, Member]:
         """A former member may learn that the campaign ended. Hide its existence from outsiders."""
-        camp = self._campaign(campaign_id)
-        member = self._member(campaign_id, actor_id) if camp else None
+        camp = self.campaign(campaign_id)
+        member = self.member(campaign_id, actor_id) if camp else None
         if camp is None or member is None:
             raise NotFound(refusals.message("campaign_missing"))
         if camp.status != "active" and not read:
@@ -117,10 +117,10 @@ class Membership:
 
     def get(self, actor_id: object, campaign_id: int) -> tuple[Campaign, Member]:
         """An active member can still read an archived campaign."""
-        return self._require(campaign_id, actor_id, tuple(current().roles), read=True)
+        return self.require_role(campaign_id, actor_id, tuple(current().roles), read=True)
 
     def require_gm(self, actor_id: object, campaign_id: int) -> Campaign:
-        return self._require(campaign_id, actor_id, audience.gm_roles())[0]
+        return self.require_role(campaign_id, actor_id, audience.gm_roles())[0]
 
     def list_for(self, actor_id: object, roles: Sequence[str] | None = None, *,
                  statuses=("active",)) -> list[tuple[Campaign, str]]:
@@ -140,7 +140,7 @@ class Membership:
         return self._people(campaign_id, "active")
 
     def pending_members(self, actor_id: object, campaign_id: int) -> list[Member]:
-        self._require(campaign_id, actor_id, audience.gm_roles(), read=True)
+        self.require_role(campaign_id, actor_id, audience.gm_roles(), read=True)
         return self._people(campaign_id, "requested")
 
     def _people(self, campaign_id: int, status: str) -> list[Member]:
@@ -151,13 +151,13 @@ class Membership:
             (int(campaign_id), status))
         return [Member(*row) for row in rows]
 
-    def _participant(self, campaign_id: int, character_id: int) -> Participant | None:
+    def participant(self, campaign_id: int, character_id: int) -> Participant | None:
         row = self.conn.execute(
             "SELECT campaign_id, character_id, user_id, status FROM campaign_cast "
             "WHERE campaign_id=? AND character_id=?", (int(campaign_id), int(character_id))).fetchone()
         return campaign_participant(self.conn, Participant(*row)) if row else None
 
-    def _active_participant_of_user(self, campaign_id: int, user_id: object) -> Participant | None:
+    def seat(self, campaign_id: int, user_id: object) -> Participant | None:
         row = self.conn.execute(
             "SELECT campaign_id, character_id, user_id, status FROM campaign_cast "
             "WHERE campaign_id=? AND user_id=? AND status='active'",
@@ -198,7 +198,7 @@ class Membership:
 
     def campaign_for_channel(self, channel_id: object | None, *, parent_id=None) -> Campaign | None:
         row = linked_channel(self.conn, channel_id, parent_id)
-        return self._campaign(row[0]) if row else None
+        return self.campaign(row[0]) if row else None
 
     def channels(self, actor_id: object, campaign_id: int) -> list[str]:
         self.get(actor_id, campaign_id)
@@ -251,7 +251,7 @@ def refusal(conn: Reader, campaign_id: int | None, character_id: int | None) -> 
     """Recheck a post at press time. The post's own reader handles a missing campaign."""
     if campaign_id is None or character_id is None:
         return None
-    camp = Membership(conn)._campaign(campaign_id)
+    camp = Membership(conn).campaign(campaign_id)
     if camp is None:
         return None
     if camp.status != "active":
@@ -273,6 +273,6 @@ def require(conn: Reader, campaign_id: int | None, character_id: int | None) -> 
 def require_active(conn: Reader, campaign_id: int | None) -> None:
     """A post may be scoped to a campaign without naming a character."""
     if campaign_id is not None:
-        camp = Membership(conn)._campaign(campaign_id)
+        camp = Membership(conn).campaign(campaign_id)
         if camp is not None and camp.status != "active":
             raise InvalidState(_ended(camp))

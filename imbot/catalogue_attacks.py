@@ -1,6 +1,8 @@
 """English messages of the attack, its answers and its result, and of combatant cards (imbot/catalogue.py adds
 them to the catalogue)."""
 
+PROFILE_COMMAND = "/combatant profile"
+
 ATTACKS = {
     "npc_reread": "The attack passed with Advantage for no opposition. It cannot be rerolled.",
     "npc_weapon_hint": "A weapon number from your sheet or a card you can roll.",
@@ -25,7 +27,7 @@ ATTACKS = {
     "card_profile": "Roll profile",
     "card_armament": "Card weapon",
     "npc_bad_line": "Check line {line}. Use a characteristic, skill or Skill (Specialisation), a space and a total from 0 to 1000. Use each name once.",
-    "npc_competing": "Someone changed this profile. Reopen /combatant profile and merge your entry. You typed\n{text}",
+    "npc_competing": f"Someone changed this profile. Reopen {PROFILE_COMMAND} and merge your entry. You typed\n{{text}}",
     "npc_close": "Only {who} can press No answer.",
     "npc_attacking_maker": "the attacking card’s maker",
     "npc_current_gm": "a current campaign GM",

@@ -561,7 +561,7 @@ def test_restored_review_cannot_approve_a_second_application_for_the_same_charac
         assert kwargs["ephemeral"] and "Apply again" in args[0]
 
     asyncio.run(approve_after_restart())
-    assert table._member(4, "B").status == "requested"
+    assert table.member(4, "B").status == "requested"
 
 
 def test_workshop_records(workshop, monkeypatch):

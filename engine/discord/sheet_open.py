@@ -57,7 +57,7 @@ async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, 
 
     def draw(public=False):
         position = _index_of(it, character, page, campaign, public=public) if page else index
-        return sheets._draw(it, character, "page", position, restore=restored or None, campaign=campaign, public=public)
+        return sheets.draw(it, character, "page", position, restore=restored or None, campaign=campaign, public=public)
 
     if builds.current.get():
         return await replies.screen(it, *draw())
@@ -95,7 +95,7 @@ async def open_page(it, character, *, page="", public=False, campaign=None):
     if not await sheet_viewer._may_see(it, character, campaign):
         return None
     index = _index_of(it, character, page, campaign, public=public)
-    text, view = sheets._draw(it, character, "page", index, public=public, campaign=campaign)
+    text, view = sheets.draw(it, character, "page", index, public=public, campaign=campaign)
     if view is None or not public:
         return await replies.private(it, text, view)
     first = it.followup.send if it.response.is_done() else it.response.send_message
@@ -138,7 +138,7 @@ async def restore(it, custom):
         hint = (*hint, True)
     elif screen == "rows" and not campaign and screen_tags.marked(custom, ""):
         hint = (*hint, False, custom.rsplit(":", 1)[1][:4])
-    if await sheet_viewer._allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
+    if await sheet_viewer.allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
         if modal:
             if screen == "rows":
                 with get_conn(it.client.db_path) as tx:
@@ -156,7 +156,7 @@ async def restore(it, custom):
             return None
         if screen == "tab":     # it names its page: opened as the live tab opens it
             return await turn(it, character, index=index, campaign=campaign, restored=True)
-        text, view = sheets._draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
+        text, view = sheets.draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
         if modal and view is not None:
             text = render("sheets_unsaved", lang) + "\n" + text
         elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
@@ -216,11 +216,11 @@ async def _again(it, button, asked):
 def _back(it, terms):
     """The page or section a question replaced, as it is now."""
     if terms.get("listing"):
-        return sheets._draw(it, key="list", listing=terms["listing"])
+        return sheets.draw(it, key="list", listing=terms["listing"])
     if terms.get("screen"):
-        return sheets._draw(it, terms["character"], "rows", place=sheet_viewer.Place(**terms["screen"]),
+        return sheets.draw(it, terms["character"], "rows", place=sheet_viewer.Place(**terms["screen"]),
                             opened=terms.get("revision"))
-    return sheets._draw(it, terms["character"], "page", terms["page"])
+    return sheets.draw(it, terms["character"], "page", terms["page"])
 
 
 asks("sheet", "sheet_view", _again, _back, shared=True)

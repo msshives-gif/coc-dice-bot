@@ -12,7 +12,7 @@ else:
 
 HELPERS = {"damage_question": (3, "damage."), "damage_form": (2, ""),
            "_confirm_command": (4, "campaign."), "participant_question": (2, "")}
-EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
+EVENT_WRITERS = {"log_event": 2, "log_sheet_change": 4, "_leave": 3}
 # _leave is the campaign roster's event writer (engine/table/roster.py::CampaignRoster._leave) wherever it is
 # called, except in these screens, whose own _leave (a held move, a waiter leaving a queue) names no kind.
 SCREEN_LEAVES = ("apps/discord_bot/creation/choices_views.py", "apps/discord_bot/creation/choices_form.py",
@@ -25,7 +25,7 @@ SQL_WRITERS = inventory.JOURNAL_WRITERS | {"questions": set(),
                                           "roll_events": set(),
                                           "campaign_events": set()}
 # History lines reach engine/storage/history.py only through these, so EVENT_WRITERS sees every kind.
-HISTORY_ROUTES = {("engine/table/roster.py", "_log"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
+HISTORY_ROUTES = {("engine/table/roster.py", "log_event"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
                   ("engine/storage/history.py", "append_change")}
 SCHEMA_FOLDERS = ("data/sql", "engine/schema")
 # A creation screen names the stored kind it waits on as its waiting_kind; creation_views.py::declare asks it, or

@@ -47,7 +47,7 @@ async def old_question(client, it, question):
 
 
 async def _editor(it, iid, index):
-    text, view = sheets._draw(it, iid, "edit", index)
+    text, view = sheets.draw(it, iid, "edit", index)
     if view:
         key = "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "action_again"
         text = render(key, replies.language(it.client.db_path, it))
@@ -118,7 +118,7 @@ async def answer(client, interaction, custom) -> bool:
                 await _say(interaction, client.db_path, "screen_list")
             else:
                 state = {"category": "" if detail else "live"}
-                await sheet_list.reopen(interaction, *sheets._draw(interaction, key="list", listing=state))
+                await sheet_list.reopen(interaction, *sheets.draw(interaction, key="list", listing=state))
         return True
     with get_conn(client.db_path) as conn:
         row = conn.execute("SELECT owner FROM characters WHERE character_id=?", (iid,)).fetchone()

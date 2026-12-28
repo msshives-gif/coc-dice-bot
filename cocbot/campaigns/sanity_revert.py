@@ -70,7 +70,7 @@ def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investig
     conn = svc.conn
     conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                  "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), int(condition)))
-    svc._log(campaign_id, actor_id, WITHDRAWN, investigator_id, key, label, None, ref_id=int(insanity_event))
+    svc.log_event(campaign_id, actor_id, WITHDRAWN, investigator_id, key, label, None, ref_id=int(insanity_event))
     inv = repo.get(conn, int(investigator_id))
     m = conn.execute("SELECT event_id, old_value, new_value FROM campaign_events WHERE kind=? AND ref_id=? AND NOT "
                      "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=campaign_events.event_id)",
@@ -84,7 +84,7 @@ def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investig
             max_old = inv.derived().san_max
             touch(conn, int(investigator_id))
             repo.set_skill(conn, int(investigator_id), CTHULHU_MYTHOS, before)
-            svc._log(campaign_id, actor_id, MYTHOS_BACK, investigator_id, CTHULHU_MYTHOS, cm_now, before,
+            svc.log_event(campaign_id, actor_id, MYTHOS_BACK, investigator_id, CTHULHU_MYTHOS, cm_now, before,
                      ref_id=int(m[0]))
             hardened_withdrawn = undo_source(svc, campaign_id, investigator_id, actor_id, int(m[0]))
             max_new = repo.get(conn, int(investigator_id)).derived().san_max
@@ -125,7 +125,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     restored_loss = None
     earlier: Optional[int] = None
     of_loss = False
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if raised:
         r = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (int(event_id),)).fetchone()
         loss = _loss_of_give_back(conn, r[0] if r is not None else None)
@@ -180,7 +180,7 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
                 out.append(_withdraw(svc, actor_id, campaign_id, investigator_id, int(ins), key, label, int(cond)))
     else:
         earlier = _window(conn, campaign_id, investigator_id, int(event_id))[2]
-    p = svc._participant(campaign_id, investigator_id)
+    p = svc.participant(campaign_id, investigator_id)
     if p is not None and p.san is not None and int(p.san) <= 0 and not any(i.key == PERMANENT for i in set_now) and \
             conn.execute("SELECT 1 FROM campaign_conditions WHERE campaign_id=? AND investigator_id=? AND bot_key=? AND "
                          "removed_at IS NULL", (int(campaign_id), int(investigator_id), PERMANENT)).fetchone() is None:

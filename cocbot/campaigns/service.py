@@ -68,7 +68,7 @@ class CampaignService(CampaignChanges):
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
                 limit: int = 15, offset: int = 0, *, recent=False, event=None) -> List[Event]:
         """Newest first; ``offset``: how many newer lines to skip (the History screen's pages)."""
-        self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
+        self.require_role(campaign_id, actor_id, KEEPER_ROLES, read=True)
         return self._history(campaign_id, investigator_id, limit, offset, viewer=actor_id, recent=recent, event=event)
 
     def _history(self, campaign_id, investigator_id=None, limit=15, offset=0, *, viewer=None, recent=False, event=None):
@@ -146,13 +146,13 @@ class CampaignService(CampaignChanges):
             if later:
                 raise InvalidState(self._newest_first(cid, entry.investigator.name, later))
             current = held(tx, cid, iid).get(DEAD)
-            if (not current or current.source != (hp or ruling) or svc._participant(cid, iid).hp != 0
+            if (not current or current.source != (hp or ruling) or svc.participant(cid, iid).hp != 0
                     or current.condition_id != svc._event(cid, death).ref_id):
                 raise InvalidState(Msg("fx17c2_patient_changed"))
             # Undo Dead explicitly. A fresh condition_remove would block a later undo of the original hit.
             tx.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                        "WHERE condition_id=?", (str(actor), current.condition_id))
-            back = svc._log(cid, actor, ek.REVERT, iid, "condition", svc._event(cid, death).new_value, None,
+            back = svc.log_event(cid, actor, ek.REVERT, iid, "condition", svc._event(cid, death).new_value, None,
                             reason, ref_id=current.condition_id, reverts=death)
             history.reverse(tx, back, ruling, death)
             if hp:
@@ -174,8 +174,8 @@ class CampaignService(CampaignChanges):
         changing that investigator's hit points or wound marks stands: states.later_lines); a wound mark's removal is
         not reverted when the mark would not fit (states.mark_back_refusal).
         """
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
-        reason = self._clean_reason(reason)
+        self.require_role(campaign_id, actor_id, KEEPER_ROLES)
+        reason = self.clean_reason(reason)
         self.last_states, self.last_withdrawn = (), None
         self.last_fatal_roll = None
         self.last_hardened_withdrawn = False
@@ -202,7 +202,7 @@ class CampaignService(CampaignChanges):
             return self.revert(actor_id, campaign_id, cause, reason)
         san_change = None
         capped_out = False
-        with self._tx():
+        with self.transaction():
             expected = ev.new_value
             linked = refund = None
             if (ev.field == "san" and ev.kind == ek.RESOURCE) or ev.belief_source is not None:
@@ -213,7 +213,7 @@ class CampaignService(CampaignChanges):
                     linked, refund, expected = linked_changes(self, campaign_id, ev)
                     self.last_linked_belief = linked
             if ev.mp_before:
-                current_mp = self._participant(campaign_id, ev.investigator_id).mp
+                current_mp = self.participant(campaign_id, ev.investigator_id).mp
                 if current_mp != 0:
                     raise InvalidState(Msg("changed_since", field="MP", current=current_mp, expected=0))
                 self._set_value(campaign_id, ev.investigator_id, "mp", ev.mp_before, actor_id)
@@ -235,10 +235,10 @@ class CampaignService(CampaignChanges):
             elif ev.kind == ek.BELIEF:
                 if not self.last_belief_restored:
                     raise InvalidState(Msg("fx17c3_stale"))
-                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "believer", 1, 0,
+                new_id = self.log_event(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "believer", 1, 0,
                                    reason, reverts=ev.id)
             elif ev.kind in (ek.RESOURCE, RECOVERY_EVENT, SAN_OUTSIDE_DAY):      # a Luck recovery's gain too
-                p = self._participant(campaign_id, ev.investigator_id)
+                p = self.participant(campaign_id, ev.investigator_id)
                 current = getattr(p, ev.field)
                 if str(current) != expected:
                     raise InvalidState(self._mythos_way(Msg("changed_since", field=ev.field.upper(), current=current,
@@ -261,7 +261,7 @@ class CampaignService(CampaignChanges):
                                     current, old, reason=reason, reverts=ev.id).event
                 else:
                     self._set_value(campaign_id, ev.investigator_id, ev.field, old, actor_id, source=source)
-                    new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, ev.field, current, old,
+                    new_id = self.log_event(campaign_id, actor_id, ek.REVERT, ev.investigator_id, ev.field, current, old,
                                        reason, reverts=ev.id)
                 if ev.field == "san" and ev.kind != ek.RESOURCE and old is not None:
                     # Sanity 0 holds Permanently insane (p. 156), once (a resource line's revert
@@ -279,7 +279,7 @@ class CampaignService(CampaignChanges):
                     san_change = int(current) > int(ev.old_value)  # settled once it is marked reverted (below)
             elif ev.kind == ek.HP_HIT:
                 from cocbot.pulp.states import after_revert
-                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "hit", ev.new_value, None,
+                new_id = self.log_event(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "hit", ev.new_value, None,
                                    reason, reverts=ev.id)
                 if not receipt_only:
                     self.last_states = after_revert(self, campaign_id, ev.investigator_id, ev.id, None, None, actor_id)
@@ -289,7 +289,7 @@ class CampaignService(CampaignChanges):
                                       "WHERE condition_id=? AND removed_at IS NULL", (str(actor_id), ev.ref_id)).rowcount
                 if not n:
                     raise InvalidState(Msg("changed_since_condition"))
-                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", ev.new_value,
+                new_id = self.log_event(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", ev.new_value,
                                    None, reason, ref_id=ev.ref_id, reverts=ev.id)
             else:  # condition_remove
                 from cocbot.campaigns import sanity_day as SD, sanity_revert
@@ -322,7 +322,7 @@ class CampaignService(CampaignChanges):
                 if k[0] == "dead":
                     from cocbot.pulp.psychic import close_pending
                     close_pending(self.conn, campaign_id, ev.investigator_id, actor_id)
-                new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", None,
+                new_id = self.log_event(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
             history.reverse(self.conn, new_id, ev.id, linked, refund)
             if ev.mp_before is not None:
@@ -356,10 +356,10 @@ class CampaignService(CampaignChanges):
         cid, iid = ev.campaign_id, ev.investigator_id
         with one_tx(self.conn, dry=True):
             self._set_value(cid, iid, "san", old, actor_id)
-            preview = self._log(cid, actor_id, ek.REVERT, iid, "san", current, old, reverts=ev.id)
+            preview = self.log_event(cid, actor_id, ek.REVERT, iid, "san", current, old, reverts=ev.id)
             history.reverse(self.conn, preview, ev.id, linked, refund)
             settle_in_tx(self, actor_id, cid, iid, ev.id)
-            return resource_max(self._view(self._participant(cid, iid)), "san")
+            return resource_max(self._view(self.participant(cid, iid)), "san")
 
     def _arrived_kept(self, campaign_id: int, ev: Event) -> tuple:
         """A reverted line from before the investigator's latest join leaves the marks that arrived with

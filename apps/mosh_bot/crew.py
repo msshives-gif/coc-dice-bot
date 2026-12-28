@@ -8,7 +8,7 @@ import re
 import discord
 
 from engine.discord import (
-    announcer, campaign_requests, decisions, decision_types, recovery, replies, roll_posts, roll_address, rolls,
+    announcer, campaign_requests, decisions, decision_types, recovery, replies, roll_posts, roll_address, rolls, tasks,
     sheets,
 )
 from engine.errors import InvalidState
@@ -111,8 +111,8 @@ async def refresh_post(it, channel, message, *, roll=None):
         else:
             # Keep the current page and other live actions. redraw() also sends a private delivery alert.
             posts = roll_posts.Posts(it, rolls.press)
-            async with posts._lock(message):
-                page = posts._pages().get((channel, int(message)), 0)
+            async with posts.lock(message):
+                page = posts.pages().get((channel, int(message)), 0)
                 if not (data := posts.draw(roll, public=True, page=page)):
                     raise LookupError("Roll no longer visible")
                 await target.edit(**data)
@@ -126,14 +126,14 @@ def retire(tx, it, event):
                            "ON q.event_id=e.follows WHERE e.event_id=? AND e.kind='withdraw' "
                            "AND q.kind='crew_check' AND q.status='withdrawn'", (event,)).fetchone()
     if withdrawn and withdrawn[1]:
-        recovery._schedule(refresh_post(it, *withdrawn))
+        tasks.schedule(refresh_post(it, *withdrawn))
     offer = tx.execute("SELECT * FROM mosh_care WHERE last_event=? AND event_id!=?", (event, event)).fetchone()
     if offer:
         if message := json.loads(offer["snapshot"]).get("care_post"):
-            recovery._schedule(refresh_post(it, offer["channel"], message))
+            tasks.schedule(refresh_post(it, offer["channel"], message))
         if number := offer["test_id"]:
             if post := results.post_id(tx, number, offer["channel"]):
-                recovery._schedule(refresh_post(it, offer["channel"], post, roll=number))
+                tasks.schedule(refresh_post(it, offer["channel"], post, roll=number))
 
 
 def called(it, outcome):
@@ -145,7 +145,7 @@ def called(it, outcome):
             if source and source[0]:
                 channel = str(it.channel_id)
                 if message := results.post_id(tx, source[0], channel):
-                    recovery._schedule(refresh_post(it, channel, message, roll=source[0]))
+                    tasks.schedule(refresh_post(it, channel, message, roll=source[0]))
                 break
         # With several owners, a single named set of dice buttons would
         # answer only the first call. Open the presser's own required check.
@@ -208,7 +208,7 @@ async def reopen_call(it):
     path = it.client.db_path
     with get_conn(path) as tx:
         link = linked_channel(tx, it.channel_id)
-        seat = link and campaigns.Roster(tx)._active_participant_of_user(link[0], it.user.id)
+        seat = link and campaigns.Roster(tx).seat(link[0], it.user.id)
         if seat:
             for key, in campaigns.pending(tx, link[0], seat.character_id):
                 ask = decision_types.read_in(tx, key)
@@ -320,7 +320,7 @@ async def take(it, custom):
                 return await replies.private(it, render("crew_closed"))
             return await replies.private(it, crew.description(effect), view)
         if not gm:
-            member = svc._active_participant_of_user(cid, it.user.id)
+            member = svc.seat(cid, it.user.id)
             if not member or target and target != member.character_id:
                 return await replies.private(it, render("crew_only"))
             target = member.character_id

@@ -71,7 +71,7 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
         if kind == "injury":
             from apps.discord_bot.play.wounds.hit_resistance import injury_choice
             svc = CampaignService(conn)
-            p = svc._participant(cid, iid)
+            p = svc.participant(cid, iid)
             if p and p.status == "active":
                 return injury_choice(parent, roll, data["actor"], data["request"], data["damage"], svc._view(p), conn, None)
             return None
