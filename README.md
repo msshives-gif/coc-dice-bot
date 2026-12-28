@@ -247,7 +247,7 @@ each moment of play lives, how to run the tests, and the conventions for new cod
 * **Running the bot:** [Setup & Installation](#setup--installation) below, and
   [docs/TEST_BOT.md](docs/TEST_BOT.md) for a private test copy
 * **Changing the code:** [CONTRIBUTING.md](CONTRIBUTING.md)
-* **How it was built** (briefs, reviews, fix rounds): [docs/audit/](docs/audit/README.md)
+* **How it was built and checked** (a summary of the reviews and fix rounds): [docs/audit/README.md](docs/audit/README.md)
 
 ---
 

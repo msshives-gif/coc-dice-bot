@@ -956,7 +956,10 @@ What decides what:
   `/pulp reference topic:Firearms circumstances`, for both rulesets, lists the dice or difficulty each circumstance
   gives (aiming, point-blank, cover and concealment, prone, a moving or small target, loading and firing in one round,
   several handgun shots, firing into a melee and who a fumble hits, diving for cover, bracing) with its page, and
-  marks Pulp's differences. It identifies the modifiers `/check` applies automatically, including point-blank range.
+  marks Pulp's differences. `/check` adds only the range band (`range:`, point-blank included) and the penalty die on
+  several handgun shots (`shots:`). The table enters every other circumstance itself, with `bonus_penalty` or
+  `difficulty` as the Keeper rules: aiming, cover, a prone, moving or small target, firing into a melee and suppressing fire
+  (and loading and firing in one round, diving for cover and bracing).
 
 ## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)
 

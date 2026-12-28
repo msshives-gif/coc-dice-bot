@@ -1,8 +1,8 @@
 # Agent instructions
 
 This is a fork of `Asurazpr/coc-dice-bot` that adds Pulp Cthulhu. What the Pulp support does and
-which readings of the rules it takes: `docs/PULP.md`. Why the code is the way it is (briefs, reviews,
-fix rounds): `docs/audit/`.
+which readings of the rules it takes: `docs/PULP.md`. How that work was built and checked (reviews,
+fix rounds, decisions): `docs/audit/README.md`.
 
 ## What this codebase is for
 
@@ -55,7 +55,7 @@ fix rounds): `docs/audit/`.
   never rewrite pushed commits. Deploying is a push followed by `git pull --ff-only` and a service
   restart on the server.
 - **Local working papers.** The owner's clone may hold a git-excluded `docs/pulp/` folder (plan and
-  unscrubbed review papers with local paths). Never commit it; the public copy is `docs/audit/`.
+  unscrubbed review papers with local paths). Never commit it; the public record is the summary in `docs/audit/README.md`.
 
 ## Pace and tests
 

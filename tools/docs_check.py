@@ -1,8 +1,9 @@
 """Check that the project's Markdown pages point at things that exist.
 
-For every Markdown file at the repository root and under ``docs/`` (not
-``docs/audit/``, the historical record, nor ``docs/pulp/``, the owner's
-git-excluded working papers):
+For every tracked Markdown file at the repository root and under ``docs/`` (in a
+git checkout the pages come from ``git ls-files``, so untracked local files are
+never read; a tree that is not a checkout, such as an exported copy, holds only
+tracked files and is walked):
 
 * every relative link ``[text](target)`` resolves to a file or folder;
 * every repository path written in backticks (``apps/...``, ``cocbot/...``, ``engine/...``,
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -32,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # docs/AUDIT.md is the baseline audit of the original code: it names files that
 # were removed on purpose.
-SKIP_DIRS = ("docs/audit/", "docs/pulp/", "docs/AUDIT.md")
+SKIP_DIRS = ("docs/AUDIT.md",)
 
 PREFIXES = ("apps", *RULES, "engine", "tests", "tools", "scripts", "data", "docs")
 
@@ -59,8 +61,28 @@ PATH = re.compile(
 LINE_SUFFIX = re.compile(r":\d+(?:[-–]\d+)?$")
 
 
+def tracked_files() -> list[str] | None:
+    """Paths git tracks under ROOT, or None when ROOT is not the top of a checkout."""
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout.strip()
+        if not top or Path(top).resolve() != ROOT.resolve():
+            return None
+        listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT,
+                                capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return [name for name in listed.decode("utf-8").split("\0") if name]
+
+
 def pages() -> list[Path]:
-    found = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
+    tracked = tracked_files()
+    if tracked is None:
+        found = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
+    else:
+        md = [name for name in tracked if name.endswith(".md") and (ROOT / name).is_file()]
+        found = (sorted(ROOT / name for name in md if "/" not in name)
+                 + sorted(ROOT / name for name in md if name.startswith("docs/")))
     return [p for p in found
             if not any(p.relative_to(ROOT).as_posix().startswith(s) for s in SKIP_DIRS)]
 

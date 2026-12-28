@@ -160,8 +160,8 @@ Over budget means tests to cut or set-up to share. Tests get a database from
 `tests/helpers.py::fresh_db`, which copies one bootstrapped database. While you work, run the
 test files your change touches; run the whole suite once per batch, before a push.
 `tests/test_docs.py` runs `tools/docs_check.py`, which checks that every link, backticked
-path and `file.py::name` in the docs (outside `docs/audit/`) exists: when you move or rename
-code, it names the pages to fix.
+path and `file.py::name` in the docs exists: when you move or rename code, it names the
+pages to fix.
 
 When to write a test at all, and when to delete one: [AGENTS.md](AGENTS.md), "Pace and tests".
 
