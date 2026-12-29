@@ -424,6 +424,16 @@ def remember_publication(tx, test, message):
                (test.id, test.character, message))
 
 
+def loyalty(test):
+    record = test.history[0].record
+    return record.get("kind") == "contractor" and record.get("subject") == "loyalty"
+
+
+def can_override(tx, test):
+    return (loyalty(test) and test.history[0].record["passed"]
+            and results.active(tx, test.campaign) and not ruled(tx, test))
+
+
 def ruled(tx, test):
     return tx.execute("SELECT actor,json_extract(lines,'$[0].asked') FROM events "
                       "WHERE character_id=? AND kind='contract_override' "

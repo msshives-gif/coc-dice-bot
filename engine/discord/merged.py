@@ -238,7 +238,7 @@ class _Merge:
             if "game" in grouped:
                 self.refuse("game is reserved for selecting a campaign's game")
             options.append(dict(name="game", type=3, required=False,
-                                description="Optionally confirm this channel's game.",
+                                description="Choose the campaign's game. Leave blank to use this channel's game.",
                                 choices=[dict(name=self.games[k][0], value=k) for k in nodes]))
         return sorted(options, key=lambda o: not o["required"])
 

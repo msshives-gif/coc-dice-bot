@@ -366,6 +366,27 @@ def _address(tx, test, channel, part):
     """, (part, part, test, channel)).fetchone()
 
 
+def note_receipt(tx, event: int, purpose: str, channel: str, message: str) -> None:
+    """Each purpose owns one part of the event at this destination, even after a restart."""
+    tx.execute("""
+        INSERT INTO posts(about_kind,about_id,side,destination,part,message_id,private,context)
+        SELECT 'event',e.event_id,0,:channel,coalesce(
+            max(p.part) FILTER (WHERE p.context=:purpose), max(p.part)+1, 0),:message,0,:purpose
+        FROM events e LEFT JOIN posts p ON p.about_kind='event' AND p.about_id=e.event_id
+            AND p.side=0 AND p.destination=:channel AND p.private=0
+        WHERE e.event_id=:event GROUP BY e.event_id
+        ON CONFLICT(about_kind,about_id,side,destination,part,private)
+        DO UPDATE SET message_id=excluded.message_id
+    """, dict(channel=channel, message=message, purpose=json.dumps(purpose), event=event))
+
+
+def receipt_address(tx: Reader, event: int, purpose: str):
+    """An event receipt is independent of any roll whose result it describes."""
+    return tx.execute("""
+        SELECT destination,message_id FROM posts WHERE about_kind='event' AND about_id=?
+        AND side=0 AND private=0 AND context=?""", (event, json.dumps(purpose))).fetchone()
+
+
 def post_id(tx: Reader, test: int, channel: str, part: int = 0) -> str | None:
     """The public message for this test in its own channel, including either side of a contest."""
     row = _address(tx, test, channel, part)

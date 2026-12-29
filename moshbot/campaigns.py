@@ -2,7 +2,7 @@
 from engine.errors import InvalidState, NotFound
 from engine.storage import questions
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, authority, campaign_actions, contracts, results
+from engine.table import audience, authority, campaign_actions, campaign_events, contracts, results
 from engine.table.outcomes import refuse
 from engine.table.roster import cast_delete_refusal, CampaignRoster
 from engine.text import refusals
@@ -37,6 +37,9 @@ class Roster(CampaignRoster):
             "ORDER BY name, character_id", (str(user),))]
 
     def _before_leave(self, campaign_id, character_id, actor_id):
+        # Keep the injury event as provenance. A rolled save stays sealed to its original table.
+        self.conn.execute("UPDATE mosh_deaths SET campaign_id=NULL WHERE character_id=? "
+                          "AND campaign_id=? AND test_id IS NULL", (character_id, campaign_id))
         self.conn.execute("DELETE FROM mosh_ship_crew WHERE character_id=? AND ship_id IN "
                           "(SELECT character_id FROM mosh_ships WHERE campaign_id=?)", (character_id, campaign_id))
         self.conn.execute("DELETE FROM mosh_survivors WHERE character_id=? AND event_id IN "
@@ -86,6 +89,20 @@ def player(tx, cid, character):
                       "JOIN mosh_sheets USING(character_id) WHERE campaign_id=? AND character_id=? "
                       "AND status='active' AND user_id=owner AND finished=1", (cid, character)).fetchone()
     return seat[0] if seat else None
+
+
+def departure(tx, event):
+    """Does this receipt belong to a previous stay at the table? Solo events stay local."""
+    origin, n = tx.execute("SELECT campaign_id,character_id FROM events WHERE event_id=?", (event,)).fetchone()
+    if not origin:
+        return
+    if not results.active(tx, origin):
+        return "ended"
+    if not player(tx, origin, n):
+        return "left"
+    if tx.execute("SELECT 1 FROM events WHERE campaign_id=? AND character_id=? AND event_id>? AND kind IN (?,?)",
+                  (origin, n, event, campaign_events.LEAVE, campaign_events.REMOVE)).fetchone():
+        return "returned"
 
 
 def deny(key, **params):

@@ -313,16 +313,19 @@ class CampaignRoster(Membership):
         self.log_event(campaign_id, actor_id, kind, character_id=p.character_id if p else None,
                   old=str(user_id), reason=reason)
 
-    def set_assistant(self, actor_id: object, campaign_id: int, user_id: object, enabled: bool) -> None:
+    def set_assistant(self, actor_id: object, campaign_id: int, user_id: object, enabled: bool) -> bool:
+        """Return whether the active role changed, under the membership write lock."""
         self.require_role(campaign_id, actor_id, (primary_role(),))
         assistant = current().campaign_assistant_role
         if assistant is None or assistant == primary_role() or assistant not in audience.gm_roles():
             raise InvalidState(refusals.message("gone"))
         if str(user_id) == str(actor_id):
             raise InvalidState(refusals.message("cannot_change_own_role"))
-        m = self.member(campaign_id, user_id)
         with self.transaction():
+            m = self.member(campaign_id, user_id)
             if enabled:
+                if m and m.role == assistant and m.status == "active":
+                    return False
                 if self.seat(campaign_id, user_id) is not None:
                     raise InvalidState(refusals.message("assistant_is_player"))
                 self._set_member(campaign_id, user_id, assistant, "active", invited_by=actor_id)
@@ -332,6 +335,7 @@ class CampaignRoster(Membership):
                     raise NotFound(refusals.message("not_an_assistant"))
                 self._set_member(campaign_id, user_id, assistant, "removed")
                 self.log_event(campaign_id, actor_id, ek.ASSISTANT_REMOVE, old=str(user_id))
+        return True
 
     def set_rules(self, actor_id: object, campaign_id: int, **changes: object):
         """A game with settings supplies the profile and validates changes before the write."""

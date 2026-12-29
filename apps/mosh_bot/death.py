@@ -5,33 +5,42 @@ import re
 import discord
 from discord import app_commands
 
-from engine.table import shown_ids
-from engine.discord import announcer, sheet_receipts, replies, roll_posts, rolls, sheet_command, sheets
+from engine.discord import announcer, post_views, sheet_receipts, replies, roll_posts, rolls, sheet_command, sheets
 from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
-from engine.table import results
+from engine.table import results, shown_ids
 from engine.table.contracts import Change
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
-from moshbot import death
+from apps.mosh_bot import receipt_posts
+from moshbot import campaigns, death
 from moshbot.content import content
 
 
 def sheet_button(tx, viewer, view):
     if content().death and not view.public and (row := death.character(tx, viewer.character)):
-        view.add(render("death_later"), partial(later, sheet=viewer.character, campaign=row["campaign_id"]),
+        owed = death.carried(tx, viewer.character)
+        if owed and str(viewer.user) != row["owner"]:
+            return
+        view.add(render("death_owed" if owed else "death_later"),
+                 partial(later, sheet=viewer.character, campaign=row["campaign_id"], owed=owed and owed[0]),
                  disabled=death.outside_play(tx, row, getattr(viewer, "channel", None)))  # unknown: outside play
 
 
-async def later(it, sheet, campaign):
-    change = Change("vitals", sheet, (), "", dict(move="later"))
+async def later(it, sheet, campaign, owed=None):
+    data = dict(move="later")
+    if owed:
+        data["event"] = owed
+    change = Change("vitals", sheet, (), "", data)
     return await sheets.change(it, change, command=True, campaign=campaign)
 
 
 def controls(tx, row, view=None):
     view = view or announcer.View(timeout=900)
     for move in death.pending(tx, row):
+        if move == "seal" and death.departure(tx, row):
+            move = "owed"
         custom = f"vitals:{row['event_id']}:{move}"
         item = discord.ui.Button(label=render("death_" + move), custom_id=custom)
         item.callback = partial(press, custom=custom)
@@ -39,20 +48,56 @@ def controls(tx, row, view=None):
     return view if view.children else None
 
 
-def on_event(tx, event, view=None):
+def on_event(tx, it, event, payment_view):
+    source = tx.execute("SELECT follows FROM events WHERE event_id=? AND kind IN ('damage','fight') "
+                        "AND follows IS NOT NULL", (event,)).fetchone()
+    if source and not campaigns.departure(tx, source[0]):
+        previous = tx.execute(death.READ + "WHERE event_id=? AND test_id IS NULL", source).fetchone()
+        receipt_posts.clear(tx, it, source[0], "wound", view=controls(tx, previous) if previous else None)
+    view = payment_view(tx, event)
     row = tx.execute(death.READ + "WHERE event_id=? OR seal_event=? OR duration_event=? OR loss_event=?",
                      (event,) * 4).fetchone()
-    return controls(tx, row, view) if row else view
+    if not row:
+        if view:
+            return receipt_posts.remember(view, it.client.db_path, event, kind="wound")
+        return
+    if row["seal_event"] == event:
+        if (row["event_id"] != event and not death.departure(tx, row)
+                and results.receipt_address(tx, row["event_id"], "wound")):
+            notice = render("death_rolled", sheet=row["character_id"])
+            receipt_posts.clear(tx, it, row["event_id"], "wound",
+                                text=receipt_posts.injury_text(tx, row, notice),
+                                view=payment_view(tx, row["event_id"]))
+        kind = "covered"
+    elif row["event_id"] == event:
+        kind = "wound"
+    else:
+        # The latest receipt carries all remaining choices, even when answered through /vitals.
+        previous = row["duration_event"] if row["loss_event"] == event else row["loss_event"]
+        if previous:
+            receipt_posts.clear(tx, it, previous, "remaining")
+        else:
+            receipt_posts.clear(tx, it, row["seal_event"], "revealed")
+        kind = "remaining"
+    view = controls(tx, row, view)
+    if view:
+        return receipt_posts.remember(view, it.client.db_path, event, kind=kind)
 
 
 async def press(it, custom):
-    match = re.fullmatch(r"vitals:([0-9]{1,19}):(seal|check|duration|loss|plus|minus)", custom)
+    match = re.fullmatch(r"vitals:([0-9]{1,19}):(seal|owed|check|duration|loss|plus|minus)", custom)
     if not match or int(match[1]) >= 2**63 or it.type != discord.InteractionType.component:
         return await replies.private(it, render("death_stale"))
     path, channel, user = it.client.db_path, str(it.channel_id), str(it.user.id)
     event, move = int(match[1]), match[2]
     with get_conn(path) as tx:
         row = tx.execute(death.READ + "WHERE event_id=?", (event,)).fetchone()
+        if row and move == "seal" and (notice := death.departure(tx, row)):
+            return await replies.private(it, notice)
+        if row and move == "owed":
+            owner_sheet = death.character(tx, row["character_id"])
+            if owner_sheet:
+                return await later(it, row["character_id"], owner_sheet["campaign_id"], event)
     if not row:
         return await replies.private(it, render("death_stale"))
     cid = row["campaign_id"]
@@ -76,7 +121,11 @@ async def press(it, custom):
         data = roll_posts.Posts(it, rolls.press).draw(number, public=True)
         with get_conn(path) as tx:
             data["view"] = controls(tx, row)
-        await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
+            receipt_posts.clear(tx, it, row["seal_event"], "covered")
+        sent = await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
+        if view := data["view"]:
+            receipt_posts.remember(view, path, row["seal_event"], kind="revealed")
+            post_views.hold(view, sent)
     except (discord.HTTPException, OSError, sheet_receipts.DestinationChanged):
         await replies.private(it, render("death_retry", number=shown, sheet=row["character_id"]))
 
@@ -87,6 +136,15 @@ def available(tx, it, sheet=None):
         ORDER BY d.event_id""", (sheet, sheet, str(it.channel_id)))
     remaining = []
     for row in rows:
+        if not row["test_id"] and death.departure(tx, row):
+            n = row["character_id"]
+            current = death.character(tx, n)
+            if (content().death and current and death.eligible(
+                    tx, dict(current, channel=str(it.channel_id), test_id=None), it.channel_id, it.user.id)
+                    and (due := death.carried(tx, n)) and due[0] == row["event_id"]
+                    and not death.existing_save(tx, n, current["campaign_id"])):
+                remaining.append((row, ("owed",)))
+            continue
         if not death.eligible(tx, row, it.channel_id, it.user.id, check=True):
             continue
         moves = death.pending(tx, row)

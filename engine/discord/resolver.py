@@ -45,7 +45,7 @@ class Decision(NamedTuple):
     links: tuple[Link, ...] = ()
 
 
-def decide(here, parent, *, links, preferences, default, enabled, started, failed, owners):
+def decide(here, parent, *, links, preferences, default, enabled, started, failed, owners, without_campaigns=()):
     """Choose the highest occupied rank first. A refusal there is final."""
     def check(key, matches=()):
         reason = blocked(key, key in started, failed, enabled)
@@ -62,7 +62,7 @@ def decide(here, parent, *, links, preferences, default, enabled, started, faile
             return check(matches[0].key, tuple(matches))
     # A failed game's links cannot safely be inspected.
     for key in failed:
-        if key in enabled:
+        if key in enabled and key not in without_campaigns:
             return Decision(key, "failed")
     for place in (here, parent):
         if place is not None and place in preferences:
@@ -79,7 +79,7 @@ def channel_decision(client, guild, here, parent, links, *, owners=None, choice=
         preferences = {**preferences, here: choice}
     return decide(here, parent, links=links, preferences=preferences, default=client.server_default.get(guild),
                   enabled=enabled, started=client.started, failed=client.failed,
-                  owners=enabled if owners is None else owners)
+                  owners=enabled if owners is None else owners, without_campaigns=client.without_campaigns)
 
 
 def location(it):
@@ -169,6 +169,9 @@ def active_links(client, it, here, parent, *, writer=None):
             if not isinstance(exc, (sqlite3.Error, OSError, config.ConfigurationError)):
                 raise
             log.warning("Cannot check %s for interaction %s (%s)", key, it.id, type(exc).__name__)
+            # A readable disabled link still blocks play. Never guess when writing a new link.
+            if key not in client.server_games.get(str(it.guild_id), ()):
+                continue
             return Refusal("busy") if connection.busy(exc) else Refusal("unreadable", game.title)
         for place, campaign_id, name in rows:
             links.setdefault(place, []).append(Link(key, campaign_id, name))

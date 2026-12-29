@@ -109,10 +109,18 @@ def readonly(uri, r):
 POST_COLUMNS = "about_kind about_id side destination part message_id private context"
 
 
-def addresses(db, *, reveals=None):
+def addresses(db, *, reveals=None, receipts=None):
     """Editable public posts in the test's channel. Collect explicit public copies separately."""
     found = {}
     for kind, number, side, channel, part, message, private, context in db.execute("SELECT * FROM posts"):
+        if kind == "event" and receipts is not None:
+            purpose = json.loads(context)
+            if (side or private or not channel or not message or not isinstance(purpose, str)
+                    or (number, channel, purpose) in receipts
+                    or not db.execute("SELECT 1 FROM events WHERE event_id=?", (number,)).fetchone()):
+                raise ValueError(f"invalid event receipt for {number}")
+            receipts[number, channel, purpose] = message, part
+            continue
         if kind == "reveal" and reveals is not None:
             if side or part or private or number in reveals or not db.execute(
                     "SELECT 1 FROM tests WHERE test_id=? AND visibility IN ('concealed','sealed')", (number,)).fetchone():
@@ -231,6 +239,10 @@ class Handles:
             if obj.keys() == {"kind", "id", "version"}:   # a version read or caused: its kind names the row
                 return dict(obj, id=self.get(KINDS.get(obj["kind"]), obj["id"]))
             return {k: self.nested(v, k, table) for k, v in obj.items()}
+        if key == "roster" and isinstance(obj, list):
+            # A second application or membership adds a tagged event beside the cast rows.
+            return [[n, self.get("event", rest[0])] if n in ("membership", "request")
+                    else [self.get("sheet", n), *rest] for n, *rest in obj]
         if isinstance(obj, list):
             return [self.nested(v, key, table) for v in obj]
         if key == "redraw" and isinstance(obj, str):
@@ -330,7 +342,14 @@ class Reader:
         changes = {}
         dirty = set()
         reveals = {}
-        posts = addresses(self.db, reveals=reveals) if "posts" in self.layout else None
+        receipts = {}
+        posts = addresses(self.db, reveals=reveals, receipts=receipts) if "posts" in self.layout else None
+        for (event, channel, purpose), (mid, part) in receipts.items():
+            message = self.ids.field("posts", "message_id", mid, {}, self.game.messages, self.links)
+            key = self.ids.get("event", event) + "/" + channel + "/" + str(part)
+            self.calculated("receipt", key, dict(message=message, purpose=purpose), changes)
+        if sum(path.startswith("receipt/") for path in self.computed) != len(receipts):
+            raise ValueError("an event receipt disappeared")
         for test, (channel, mid) in reveals.items():
             origin, = self.db.execute("SELECT channel FROM tests WHERE test_id=?", (test,)).fetchone()
             if channel != origin or mid != "":
@@ -448,6 +467,8 @@ def describe(inv, root, layout, folders):
     found = sources(root, folders)
     if "posts" in layout:
         inv.add("fact", "reveal.channel", found["posts", "destination"])
+        inv.add("fact", "receipt.message", found["posts", "message_id"])
+        inv.add("fact", "receipt.purpose", found["posts", "context"])
     for table, (group, cols, pk) in layout.items():
         if group is None:
             continue

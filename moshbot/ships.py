@@ -110,6 +110,8 @@ def unavailable(tx, channel, actor, row=None, *, campaign=None):
             return Msg("ship_archive", campaign=cid)
         if audience.is_gm(tx, cid, actor) or tx.execute(
                 "SELECT 1 FROM campaign_cast WHERE campaign_id=? AND user_id=?", (cid, str(actor))).fetchone():
+            if not tx.execute("SELECT 1 FROM mosh_ships WHERE campaign_id=?", (cid,)).fetchone():
+                return Msg("ship_empty_archive")
             return Msg("ship_closed")
         return Msg("ship_members")
     link = linked_channel(tx, channel) if channel else None
@@ -363,14 +365,15 @@ def roll(call, subject, options):
     if key == "battle" and row["source"] == "custom":
         decision.append(render("ship_typed"))
     personal = options.get("helper_effects")
-    if (helper or personal is not None) and not selected:
-        return refuse("ship_skill")
-    if selected:
+    if selected or helper or personal is not None:
+        invalid = refuse("ship_skill", ship=call.character, subject=key)
+        if not selected:
+            return invalid
         if authority(call.tx, row, call.actor) != "warden":
             helper = campaigns.seat_for(call.tx, call.campaign, call.actor).character_id
         if helper not in players:
-            return refuse("ship_skill")
-        choice = sheet.roll_skill(call.tx, helper, selected)
+            return invalid
+        choice = sheet.roll_skill(call.tx, helper, selected, invalid=invalid)
         if isinstance(choice, Outcome):
             return choice
         skill, muted, effects = choice
@@ -423,7 +426,7 @@ def display(tx, test, result, size):
     elif results.active(tx, test.campaign) and content().ships:
         modifiers.append(render("ship_reminders", ship=test.character))
     else:
-        modifiers.append(render("ship_closed"))
+        modifiers.append(render("ship_off" if results.active(tx, test.campaign) else "ship_end"))
     lines = []
     if saved.get("crew"):
         lines.extend(crew.status_lines(tx, test, saved["crew"][0]))
@@ -442,7 +445,7 @@ def display(tx, test, result, size):
         if row and results.active(tx, test.campaign) and content().ships:
             chunks = [render("ship_long", ship=test.character)]
         else:
-            chunks = [render("ship_closed")]
+            chunks = [render("ship_off" if results.active(tx, test.campaign) else "ship_end")]
     pages = limits.pages(chunks, len(chunks), measure=lambda line: len(line)+1, limit=limits.FIELD_VALUE)
     sections = (Section(render("ship_signs"), tuple(modifiers)),) if modifiers else ()
     users = saved.get("summon")

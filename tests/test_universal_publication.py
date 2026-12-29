@@ -195,12 +195,15 @@ async def ownership(c, base, servers, wire):
     assert "Table98" in await ask(c, "status", reads=reads, channel=98, parent=99)
     await ask(c, "channel", "mosh", perms=16, channel=101, parent=100, reads=reads, write=True)
     await create(c, 100, perms=16)
-    for place, where in ((dict(channel=100), "This channel"), (dict(channel=101, parent=100), "This channel"),
-                         (dict(channel=104, parent=100), "The parent channel")):
+    for place in (dict(channel=100), dict(channel=101, parent=100), dict(channel=104, parent=100)):
         text = await ask(c, "status", reads=reads, **place)
-        setting = c.titles["mosh" if place["channel"] == 101 else "coc"]
-        assert f"{where}'s /bot channel setting ({setting}) is ignored" in text
-        assert "linked campaign Table100 takes precedence" in text
+        assert "Table100" in text
+        if place["channel"] == 101:
+            assert f"This channel's /bot channel setting ({c.titles['mosh']}) is ignored" in text
+            assert "parent channel's /bot channel setting" not in text
+            assert "linked campaign Table100 takes precedence" in text
+        else:
+            assert "is ignored" not in text
     assert c.channel_games["101"] == "mosh"
 
     failed = servers._restart(c, failure=True)
@@ -219,6 +222,7 @@ async def ownership(c, base, servers, wire):
     assert "This channel plays" not in line
     message = await base._request(c, None, channel=95)
     assert "Earlier" in message and "Manage Server" in message and message in line
+    assert all(s in message for s in ("switch it on", "unlink or end", "switch it off again"))
     assert message in await create(c, 95, perms=16, refused=True)
     failed = servers._restart(c, failure=True)
     with patch.object(roster, "link_guard", partial(resolver.guard_link, failed)):
@@ -241,8 +245,8 @@ async def ownership(c, base, servers, wire):
         assert base._snapshot(c) == before and not linked(102)
         # Model an installation without campaign support separately.
         with patch.object(c, "without_campaigns", {"eote"}), patch.dict(c.channel_games, {"103": "coc"}):
-            assert "start-up failed" in await create(c, 103, refused=True)
-            assert base._snapshot(c) == before and not linked(103)
+            assert "Table103" in await create(c, 103)
+            assert linked(103)
 
 
 async def links(c, base, wire):
@@ -284,9 +288,8 @@ async def links(c, base, wire):
     assert before == base._snapshot(c)
     data = wire.command("campaign create", [dict(name="name", type=3, value="X")])
     assert "/bot channel" in await base._request(c, None, name="campaign", channel=89, options=data["options"])
-    assert "/bot channel" in await create(89, "mosh")
-    with patch.dict(c.channel_games, {"89": "mosh"}):
-        assert "X" in await create(89, "mosh")
+    assert "X" in await create(89, "mosh")
+    assert "Leave out game" in await create(89, "im")
     with closing(sqlite3.connect(c.database_paths["mosh"])) as db:
         assert db.execute("SELECT name FROM campaign_records JOIN campaign_links USING(campaign_id) "
                           "WHERE channel_id='89'").fetchall() == [("X",)]

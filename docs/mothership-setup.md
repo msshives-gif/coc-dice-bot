@@ -101,6 +101,9 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   content and database together. An older reader leaves a pending wage quote
   untouched but cannot administer cards. Restore the earlier pair before play.
 
+- Migration 110 was retired before release. Reserve it even on a fresh installation.
+  Start subsequent game migrations at 111 so an old test database cannot skip a step.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -566,9 +569,9 @@ sheet weapon number. Restore the missing reference before changing the weapon.
 
 ## Checking vitals
 
-When a confirmed Wound fills the track, finish any row choice first. Unless the
-result precludes a save, the owner or a Warden presses **Death Save** on the post.
-The bot rolls once. Even the person pressing sees only a numbered receipt. No
+Finish any Wound row choice first. A full track or an immediate call from
+the chosen row gives the owner or Warden a **Death Save** button. An explicit
+no-save result takes precedence. Both triggers on one injury give one roll. Even the person pressing sees only a numbered receipt. No
 sheet effect depends on the hidden result. Keep the character down and decide
 possible actions at the table. The bot leaves controls available for corrections,
 care, pending obligations and anything the Warden permits.
@@ -588,6 +591,13 @@ if its announcement failed. Only the original channel can open the save.
 Older messages can retain buttons. Each press checks current permission
 and whether the step is still open. Review changed terms before confirming again.
 
+- An **unrolled** call follows its sheet on leaving, removal or campaign end.
+  Agree when and where to roll it and who will check vitals. The owner opens
+  `/sheet sheet:N` and selects **Owed Death Save**, or uses `/vitals sheet:N`.
+  Once the sheet joins a campaign, use its current play channel. The Warden
+  sees carried calls in `/warden waiting` and the end preview, and can use
+  `/vitals sheet:N` to roll them. Covered rolls stay with the original table.
+  Roll one at a time and check vitals before starting the next.
 - Ending a campaign makes its pending seals permanently unreadable. Leaving or
   removing a player prevents opening that character's seals while away. The
   existing confirmations list affected rolls. Check vitals before confirming.
@@ -604,7 +614,11 @@ and whether the step is still open. Review changed terms before confirming again
   that same procedure. No skill roll or profession is specified for the person
   checking. A scanner is an example. Decide equipment, access and turns at the
   table. Specific injuries can bypass a save or call for one independently.
-  Decide when those extra calls fall due. Handle overdose and lack of air by hand (pp. 11, 29, 33).
+  On p. 29 the severity 9 entries call immediately except where a save is
+  ruled out. Track any round countdowns by hand and use the delayed control
+  when due. The book gives no campaign transfer procedure. An outstanding
+  call stays available until the owner rolls it. Handle overdose and lack
+  of air by hand (pp. 11, 29, 33).
 - PSG pp. 19, 29, 32. For the waking result, roll the interval in minutes and
   take the loss from Maximum Health. A dying character has a window in rounds
   for intervention. **Roll duration** gives one interval. If the table agrees a
@@ -1066,7 +1080,8 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
    Check the roster before rolling. Record station assignments in Notes.
 3. Aboard players and Wardens may update the manifest, change the transponder,
    move fuel and make public checks. On `/ship check` use one learned skill
-   if relevant. A Warden specifies its helper aboard. Pending skill loss
+   if relevant. A Warden specifies its helper aboard. To roll without a
+   skill, omit `skill`, `helper` and `helper_effects` together. Pending skill loss
    must be settled first. A suspended bonus contributes zero (PSG p. 21).
    Record the reading with `helper_effects` and set the signs separately.
    The ship history keeps the full list of helper reminders.

@@ -121,10 +121,6 @@ class Handles(journal.Handles):
                                              "cid": "campaign", "request_event": "event", "seat": "event"}
 
     def nested(self, obj, key="", table=""):
-        if key == "roster" and isinstance(obj, list):
-            # A second application or membership adds a tagged event beside the cast rows.
-            return [[n, self.get("event", rest[0])] if n in ("membership", "request")
-                    else [self.get("sheet", n), *rest] for n, *rest in obj]
         if key == "target" and isinstance(obj, int) and obj in self.numbers.get("sheet", {}):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):

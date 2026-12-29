@@ -1,4 +1,6 @@
 """Campaign context, explicit destinations, roles and changes of rules."""
+from cases._made import assistant_changes, notified, standing_elsewhere
+
 FORUM = 810000000000000001
 THREAD = 810000000000000002
 ROOM = 810000000000000003
@@ -186,16 +188,34 @@ async def deleted_request(g):
     for name in ("Hazel", "Birch"):
         await g.cmd("character copy", g.name["hero"], name)
         await g.cmd("campaign join", name)
-        assert [m["mentions"]["users"] for m in g.line["messages"]
-                if (m.get("mentions") or {}).get("users")] == [[g.uid(g.r.K)]], g.line["messages"]
+        notified(g, g.r.K)
         if name == "Hazel":
             await g.cmd("character archive", name)
             await g.press(await g.cmd("character delete", name), 0)
     await g.cmd("campaign join", "Birch")
     assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
+    await g.keep("invite", {"user": g.uid("hero")})
+    notified(g, "hero")
+
+
+async def assistants(g):
+    g.at(ROOM)
+    await g.cmd("campaign create", "Lantern", True, g.r.play.choice("pulp"), who=g.r.K)
+    await assistant_changes(g, "keeper", g.r.K, GUEST, {"user": GUEST})
+
+
+async def elsewhere(g):
+    g.at(ROOM)
+    await g.cmd("campaign create", "Lantern", True, g.r.play.choice("pulp"), who=g.r.K)
+    await g.cmd("character copy", g.name["hero"], "Birch")
+    cid, = await g.autocomplete("keeper panel", "campaign", "Lantern", who=g.r.K)
+    await standing_elsewhere(g, "keeper", g.r.K, cid, "Birch", side=SIDE, menu="requests",
+                             confirm="confirm_button", revoked="withdrawn")
 
 
 def register(add):
+    add("elsewhere", elsewhere)
+    add("assistants", assistants)
     add("deleted_request", deleted_request)
     for zh in (False, True):
         lang = "zh" if zh else "en"

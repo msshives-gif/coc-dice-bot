@@ -9,8 +9,8 @@ from engine import launch
 from engine.discord import announcer, campaign_requests, replies, rolls, sheet_open
 from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
-from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel, gm_mention, primary_gm_id
-from engine.discord.post_views import announce
+from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel, gm_mention, post_channels, primary_gm_id
+from engine.discord.post_views import announce, publish
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.connection import get_conn
@@ -113,7 +113,7 @@ def campaign_to_leave(svc, user_id, channel_id, ref):
         if here is not None and svc.role_of(here.id, user_id) in roles:
             camp = here
         elif here is not None:
-            raise NotFound(Msg(key("leave_not_member"), campaign=here.name))
+            raise NotFound(Msg(key("leave_not_member"), campaign=screen().display_name(here.name)))
         elif len(mine) == 1:
             camp = mine[0][0]
         elif not mine:
@@ -146,7 +146,7 @@ def join_action(conn, user_id, campaign_id, character_id, lang):
     gm = primary_gm_id(conn, campaign_id)
     repeated = before and before.status == "requested" and before.pending_character_id == character.id
     new_request = status == "requested" and not repeated
-    notify = (gm,) if new_request and gm is not None else ()
+    notify = (gm,) if new_request and gm is not None and str(gm) != str(user_id) else ()
     post = text("post_joined" if status == "active" else "post_requested", lang, name=character.name,
                 user=mention(user_id), campaign=camp.name, gm=mention(gm) if gm is not None else "")
     if replaced is not None:
@@ -173,7 +173,7 @@ async def create(cog, interaction, name, link_channel=True, **settings):
             svc = roster(conn)
             clean = " ".join(str(name or "").split())
             if interaction.guild_id and clean and lifecycle.name_taken(conn, 0, clean, interaction.guild_id):
-                raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=clean))
+                raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=screen().display_name(clean)))
             camp = svc.create(interaction.user.id, name,
                               channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
                               guild_id=interaction.guild_id, manage_channels=_manages_channel(interaction))
@@ -271,7 +271,8 @@ async def invite(cog, interaction, user, campaign=None):
             character = pending.get(str(user.id))
             notes = (screen().notes(svc, camp.id, character, ctx.lang)
                      if status == "active" and character is not None else Notes())
-            notify = (user.id,) if status == "invited" and (not before or before.status != "invited") else ()
+            repeated = before and before.status == status
+            notify = () if repeated or user.id == interaction.user.id else (user.id,)
             return status, character, notes, notify
 
         status, character, notes, notify = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
@@ -287,7 +288,6 @@ async def invite(cog, interaction, user, campaign=None):
     else:
         reply = text("invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
                      name=character.name if character else "?")
-        notify = screen().address(user.id)
         post = approved_post(user.id, character, camp, notes, ctx.lang)
     if notes.private:
         reply += "\n" + notes.private
@@ -324,12 +324,25 @@ async def assistant(cog, interaction, user, enabled, campaign=None):
     try:
         camp = cog.resolve(interaction, campaign, (primary_role(),))
         with get_conn(cog.db_path) as conn:
-            roster(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
+            changed = roster(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
     code = "assistant_added" if enabled else "assistant_removed"
-    await replies.private(interaction, text(code, ctx.lang, user=mention(user.id), campaign=camp.name))
+    reply = text(code, ctx.lang, user=mention(user.id), campaign=camp.name)
+    if not changed or user.id == interaction.user.id:
+        return await replies.private(interaction, reply)
+    targets = post_channels(ctx.db_path, camp.id, ctx.channel_id)
+
+    def unposted():
+        warning = render(screen().words.get("assistant_quiet", "un_not_notified"), ctx.lang)
+        return reply + "\n" + warning
+
+    if not targets:
+        return await replies.private(interaction, unposted())
+    await replies.private(interaction, reply)
+    await publish(interaction, ctx.db_path, camp.id, targets, reply, ctx.lang,
+                  notify=(user.id,), unposted=unposted)
 
 
 async def channel(cog, interaction, link, campaign=None, target=None):

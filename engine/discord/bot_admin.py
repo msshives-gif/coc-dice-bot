@@ -124,7 +124,7 @@ def _status(client, it, guild, here, parent):
         key, reason, matches = resolver.channel_decision(client, guild, here, parent, links)
         if len(matches) == 1:
             for place, where in ((here, "This channel"), (parent, "The parent channel")):
-                if setting := client.channel_games.get(place):
+                if (setting := client.channel_games.get(place)) and setting != key:
                     lines.append(f"{where}'s /bot channel setting ({_title(client, setting)}) is ignored "
                                  f"because the linked campaign {_campaign(matches[0])} takes precedence.")
         if reason == "link_disabled":

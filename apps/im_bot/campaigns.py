@@ -140,8 +140,9 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                               amount: app_commands.Range[int, 0, 999999999] = None, campaign: str = None):
         await self._act(interaction, campaign, "superiority", action=action, amount=amount)
 
-    @announcer.command(name="sheet", description="Read a cast member’s sheet privately.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
+    @announcer.command(name="sheet", description="Privately read a cast sheet or a combatant made in this campaign, even after it ends.")
+    @app_commands.describe(sheet="Cast sheet or combatant number.",
+                           campaign="Campaign number. Supply it for an archive.")
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
         await campaign_commands.view_sheet(self, interaction, sheet, campaign, missing="cast_target")
 

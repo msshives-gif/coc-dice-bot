@@ -107,7 +107,6 @@ def file(conn, user, guild, channel, locale, text: str, number: int | None = Non
     if not launch._universal:
         conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
     lang = language_from_locale(locale)
-    has_reference = number is not None or code is not None
     try:
         lang = get_language(conn, user, locale)
         number, why = shown_ids.lookup(conn, number, code)
@@ -117,9 +116,8 @@ def file(conn, user, guild, channel, locale, text: str, number: int | None = Non
             return Reply(render(why, lang))
         return _file(conn, user, guild, channel, lang, text, number)
     except sqlite3.OperationalError as error:
-        if has_reference and busy(error):
-            raise  # Use the same private retry as other typed roll lookups.
-        if (getattr(error, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        sqlite_code = getattr(error, "sqlite_errorcode", 0) & 0xff
+        if sqlite_code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and not busy(error):
             raise
         return Reply(render("rep_busy", lang) + "\n" + text[:TEXT_LIMIT])
 

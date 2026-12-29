@@ -164,18 +164,30 @@ def _check_value(param, option, title, *, switch=False, check_limits=True):
                 return Refusal("bound", title, dict(option=name, limit=text))
 
 
+def _creation_game(it, owners, selected):
+    """Only an empty channel choice can be filled by the shared creation option."""
+    if isinstance(selected, Refusal) and selected.reason != "nogame":
+        return selected
+    path, node = _leaf(it.data)
+    if path != "campaign create":
+        return selected
+    choices = [o for o in node.get("options", ()) if o["name"] == "game"]
+    if not choices:
+        return selected
+    option = choices[0]
+    if (len(choices) != 1 or option["type"] != 3 or not isinstance(option.get("value"), str)
+            or option["value"] not in owners):
+        return Refusal("bad_option", fields=dict(option="game"))
+    if isinstance(selected, Refusal):
+        return gate(it.client, it, option["value"])
+    if option["value"] != selected.key:
+        return Refusal("other_game", selected.title)
+    return selected
+
+
 def fit(it, game, leaf):
     """Validate presence before defaults and before discord.py builds a Namespace."""
     path, node = _leaf(it.data)
-    if path == "campaign create" and len(leaf.own) > 1:
-        choices = [o for o in node.get("options", ()) if o["name"] == "game"]
-        if choices:
-            option = choices[0]
-            if (len(choices) != 1 or option["type"] != 3 or not isinstance(option.get("value"), str)
-                    or option["value"] not in leaf.own):
-                return Refusal("bad_option", fields=dict(option="game"))
-            if option["value"] != game.key:
-                return Refusal("other_game", game.title)
     return _validate(it, game, path, node, leaf.own[game.key], leaf)
 
 
@@ -352,6 +364,8 @@ class UniversalTree(announcer.Tree):
     async def _route(self, it, owners):
         try:
             selected = await resolver.resolve(self.client, it, owners)
+            if len(owners) > 1 and it.data["name"] == "campaign":
+                selected = _creation_game(it, owners, selected)
             if isinstance(selected, Refusal):
                 if selected.reason == "nogame":
                     games = self.client.server_games[str(it.guild_id)]

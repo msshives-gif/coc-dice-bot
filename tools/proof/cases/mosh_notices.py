@@ -1,19 +1,27 @@
 """Public prompts, interrupted checks and controls left on an archived table."""
+from cases._made import assistant_changes, notified
 from cases.mosh_downtime import confirmed
-from cases.mosh_ships import ALL, TAKE, board, make
+from cases.mosh_ships import ALL, TAKE, board, hit, make
 from cases.mosh_table import WARDEN, cast, enter, final_wound, install_death, person, scalar
 
 
+async def assistants(g):
+    await g.cmd("campaign create", name="Lantern", who=WARDEN)
+    await assistant_changes(g, "warden", WARDEN, "peer", person(g, "peer"))
+    await g.cmd("warden channel", link=False, who=WARDEN)
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    message, = g.line["messages"]
+    assert message["private"] and "assistant Warden" in message["content"] and "player was not told" in message["content"]
+
+
 def register(add):
+    add("assistants", assistants)
     from cases._roll_lookup import missing
     add("unavailable", missing)
-    for case in (wound, archive, shared, priority, names, applications, empty_archive, typed):
+    for kind in ("end", "leave", "remove"):
+        add("carried." + kind, carried, kind)
+    for case in (breach, standing, wound, archive, shared, priority, names, applications, empty_archive, typed):
         add(case.__name__, case)
-
-
-def notified(g, who):
-    assert [m["mentions"]["users"] for m in g.line["messages"]
-            if (m.get("mentions") or {}).get("users")] == [[g.uid(who)]], g.line["messages"]
 
 
 async def wound(g):
@@ -70,6 +78,8 @@ async def shared(g):
     await board(g, ship, "peer")
     post = await g.cmd("ship check", ship=ship, subject="systems", feed=[99])
     calls = await g.press(post, ALL, who=WARDEN)
+    await g.dead(calls, "Open my required check", WARDEN, True, legacy="required")
+    assert "No called checks" in str(g.line["messages"])
     opened = await g.restart(calls, "Open my required check", legacy="required")
     assert opened.has("Panic Check required"), g.line["messages"]
     await confirmed(g, "warden end", WARDEN)
@@ -160,6 +170,9 @@ async def empty_archive(g):
     await confirmed(g, "warden end", WARDEN)
     await g.cmd("ship list")
     line = closed(g)
+    assert "no archived ships" in line
+    await g.cmd("ship list", who=WARDEN)
+    assert closed(g) == line
     await g.cmd("ship list", campaign=cid)
     assert closed(g) == line
     for options in ({}, {"campaign": cid}):
@@ -186,7 +199,11 @@ async def typed(g):
     await g.cmd("campaign join", sheet=str(n))
     check()
     notified(g, WARDEN)
-    await g.cmd("warden panel", who=WARDEN)
+    menu = await g.cmd("warden panel", who=WARDEN)
+    check()
+    label = menu.get(g.r.MENU)[2].options[0].label
+    assert r"A_B\C" in label and "<@\u200b951234567890123456>" in label, label
+    await g.cmd("campaign create", name=name, who="peer")
     check()
     await g.cmd("warden panel", player=person(g), who=WARDEN)
     check()
@@ -216,3 +233,92 @@ async def typed(g):
     check()
     await g.cmd("warden end", who=WARDEN)
     check()
+
+
+def retired(g):
+    edits = [m for m in g.line["messages"] if m["kind"] == "edit" and not m["private"]]
+    assert len(edits) == 1 and not edits[0]["controls"] and not edits[0]["mentions"]["parse"], g.line["messages"]
+    return edits[0]["content"]
+
+
+async def standing(g):
+    await enter(g)
+    n = scalar(g, "SELECT character_id FROM characters")
+    await g.cmd("campaign create", name="Pier", who=WARDEN)
+    await g.cmd("warden invite", player=person(g), who=WARDEN)
+    for state in ("invited", "requested", "active"):
+        if state != "invited":
+            await g.cmd("campaign join", sheet=str(n))
+        if state == "active":
+            await g.cmd("warden invite", player=person(g), who=WARDEN)
+            notified(g, "hero")
+        prompt = await g.cmd("warden remove", who=WARDEN, player=person(g))
+        await g.restart(prompt, "Confirm", who=WARDEN)
+        notified(g, "hero")
+        await g.dead(prompt, "Confirm", WARDEN, True)
+        assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
+
+
+async def carried(g, kind):
+    n = await cast(g)
+    if kind == "end":
+        wound = await final_wound(g, n)
+    else:
+        ask = await g.cmd("warden damage", sheet=n, direct=True, kind="chime", who=WARDEN)
+        wound = await g.press(ask, "Confirm", who=WARDEN, feed=[9])
+        notified(g, "hero")
+        assert wound.has("Death Save") and scalar(g, "SELECT wounds FROM mosh_sheets") == 1
+    await g.cmd("warden waiting", who=WARDEN)
+    assert f"/vitals sheet:{n}" in str(g.line["messages"])
+    end = await g.cmd("warden end", who=WARDEN)
+    assert "Death Save · 1" in str(g.line["messages"])
+    who = WARDEN
+    if kind != "end":
+        await g.press(end, "Cancel", who=WARDEN)
+        if kind == "leave":
+            who = "hero"
+            end = await g.cmd("campaign leave")
+        else:
+            end = await g.cmd("warden remove", who=WARDEN, player=person(g))
+        assert "Owed Death Save" in str(g.line["messages"])
+    await g.restart(end, "Confirm", who=who)
+    text = retired(g)
+    assert f"/sheet sheet:{n}" in text and ("ended" if kind == "end" else "left") in text, text
+    await g.dead(wound, "Death Save", "hero", True)
+    assert "Owed Death Save" in str(g.line["messages"]) and not g.line["dice"]
+    if kind == "end":
+        assert "ended" in str(g.line["messages"])
+    if kind == "remove":
+        await g.cmd("warden invite", player=person(g), who=WARDEN)
+        await g.cmd("campaign join", sheet=str(n))
+    if kind == "leave":
+        g.at(939)
+    assert (await g.cmd("vitals", sheet=n, who=WARDEN)).has("Owed Death Save") == (kind == "remove")
+    recovered = await g.cmd("vitals", sheet=n)
+    assert recovered.has("Owed Death Save"), g.line["messages"]
+    page = await g.cmd("sheet", sheet=n)
+    prompt = await g.press(recovered if kind == "leave" else page, "Owed Death Save")
+    seal = await g.restart(prompt, "Confirm", feed=[4])
+    assert not any(m["kind"] == "edit" and not m["private"] for m in g.line["messages"])
+    assert scalar(g, "SELECT count(*) FROM mosh_deaths WHERE test_id IS NOT NULL") == 1, g.line["messages"]
+    assert scalar(g, "SELECT count(*) FROM mosh_deaths") == 1
+    await g.press(page, "Owed Death Save")
+    assert scalar(g, "SELECT count(*) FROM tests") == 1 and not g.line["dice"]
+    await g.restart(seal, "Check vitals · one turn")
+    retired(g)
+    assert "Coma" in str(g.line["messages"])
+
+
+async def breach(g):
+    await cast(g)
+    ship = await make(g)
+    await board(g, ship)
+    host = await hit(g, ship, scalar(g, "SELECT hull FROM mosh_ships") + 4)
+    form = await g.restart(host, "Hush required")
+    await g.fill(form, "Unknown", "", "")
+    assert not g.line["dice"] and not any(m["kind"] == "edit" for m in g.line["messages"])
+    form = await g.press(await g.cmd("campaign required"), "Hush required")
+    await g.fill(form, "", "", "", feed=[8])
+    assert "4 MDMG" in retired(g)
+    await confirmed(g, "warden end", WARDEN)
+    assert not any(m["kind"] == "edit" and not m["private"] for m in g.line["messages"])

@@ -1,4 +1,6 @@
 """Words for the shared campaign commands, confirmations and GM review."""
+from engine.text.neutral import CAMPAIGN_NOTICES
+
 TALENT_REQUEST = (
     "If a talent needs a GM, Confirm asks for approval. No XP is spent until approval. "
     "Use /xp requests to withdraw."
@@ -7,6 +9,7 @@ TALENT_REQUEST = (
 TALENT_PURCHASE = "\nTo buy a talent with XP in a campaign, use /xp spend talent:True. " + TALENT_REQUEST
 
 CAMPAIGNS = {
+    **CAMPAIGN_NOTICES,
     "sup_command": "Change the party’s Superiority for this encounter.",
     "sup_input": "Total for a new foe or Set. Change for Raise or Lower. Leave blank for the other actions.",
     "sup_do_prepare": "New foe · set preparation total",

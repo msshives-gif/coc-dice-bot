@@ -1,28 +1,25 @@
 """A required owner decision and optional controls on a public roll."""
 from functools import partial
 import json
-import logging
-import sqlite3
 import re
-from weakref import WeakValueDictionary
 
 import discord
 
 from engine.discord import (
-    announcer, campaign_requests, decisions, decision_types, recovery, replies, roll_posts, roll_address, rolls, tasks,
+    announcer, campaign_requests, decisions, decision_types, recovery, replies, roll_posts, rolls, tasks,
     sheets,
 )
 from engine.errors import InvalidState
-from engine.storage import campaigns as records, questions
-from engine.storage.one_tx import one_tx
+from engine.storage import campaigns as records
 from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.connection import get_conn
-from engine.table import audience, lifecycle, results
+from engine.table import audience, lifecycle, results, shown_ids
 from engine.table.contracts import Change
 from engine.text.i18n import Msg, render, stored_time
 from engine.text.post_text import escape_typed
 from apps.mosh_bot import care, contractors, death, downtime
-from moshbot import care as procedures, campaigns, crew, gear, sheet, warden
+from apps.mosh_bot.receipt_posts import close_call, refresh_post, remember, retire, retire_copies
+from moshbot import campaigns, combat, crew, gear, sheet
 from moshbot.content import content
 from moshbot.rolls import unfinished
 
@@ -68,7 +65,11 @@ async def complete(it, path, ask, lang, outcome, host):
     choice, fields = outcome.result
     options = dict(question=ask.key, advantage=choice == "plus", disadvantage=choice in ("minus", "class_minus"),
                    session_edge=choice in ("class", "class_minus"), **fields)
-    return await rolls.start(it, ask.snapshot["subject"], options, character=ask.character)
+    result = await rolls.start(it, ask.snapshot["subject"], options, character=ask.character)
+    if result and result.status == "done":
+        with get_conn(path) as tx:
+            close_call(tx, it, ask.key)
+    return result
 
 
 def kinds():
@@ -89,105 +90,10 @@ def question_view(path, tx, ask):
     return view
 
 
-# Shared prompts have one button for several questions, not a separate post per row.
-# Remember their live hosts without changing the stored addresses of individual checks.
-_shared = WeakValueDictionary()
-
-
-def remember(view, path, event, question=None):
-    """The shared sender calls on_held only for the public message with the controls."""
-    def posted():
-        try:
-            with get_conn(path) as conn, one_tx(conn) as tx:
-                if question is not None:
-                    questions.posted(tx, question, str(view.message.id), None)
-                else:
-                    procedures.remember_post(tx, event, view.message.id)
-        except sqlite3.Error:
-            logging.getLogger(__name__).warning("Could not save control address for event %s", event)
-    view.on_held = posted
-    return view
-
-
-async def refresh_post(it, channel, message, *, roll=None, closed=False, event=None):
-    """Best-effort cleanup after the receipt. A missing old post is not a delivery failure."""
-    try:
-        if str(it.channel_id) == channel:
-            target = roll_address.public_message(it, channel, message)
-        else:
-            target = it.client.get_partial_messageable(int(channel)).get_partial_message(int(message))
-        if roll is None:
-            fields = {}
-            if event:
-                with get_conn(it.client.db_path) as tx:
-                    row = tx.execute(warden.EVENTS + "AND e.event_id=?", (event,)).fetchone()
-                    if row and row[5] in ("crew", "call"):
-                        text = warden.notice(tx, row, revealed={}, settled=True) + "\n" + render("camp_closed")
-                        fields.update(content=text, allowed_mentions=discord.AllowedMentions.none())
-            await target.edit(view=None, **fields)
-        else:
-            # Keep the current page and other live actions. redraw() also sends a private delivery alert.
-            posts = roll_posts.Posts(it, rolls.press)
-            posts.channel = channel
-            async with posts.lock(message):
-                page = posts.pages().get((channel, int(message)), 0)
-                if not (data := posts.draw(roll, public=True, page=page)):
-                    raise LookupError("Roll no longer visible")
-                if closed:
-                    data.update(view=None, content=render("camp_closed"))
-                await target.edit(**data)
-    except (discord.HTTPException, OSError, LookupError):
-        logging.getLogger(__name__).warning("Could not refresh completed controls on %s in %s", message, channel)
-
-
-def end_cleanup(tx, campaign):
-    # Leaving closes the rows and unlinks the rooms. Read the addresses before either happens.
-    calls = tx.execute(
-        "SELECT channel_id,message_id,question_id,CASE WHEN json_extract(snapshot,'$.note') IS NULL "
-        "THEN event_id END FROM question_records WHERE campaign_id=? AND kind='crew_check' "
-        "AND status='open' ORDER BY question_id", (campaign,)).fetchall()
-    posts = {}
-    for number, channel in tx.execute(
-            "SELECT DISTINCT t.test_id,t.channel FROM mosh_offers o JOIN tests t USING(test_id) "
-            "WHERE t.campaign_id=? AND t.subject='ship' AND o.status='open' ORDER BY t.test_id", (campaign,)):
-        if message := results.post_id(tx, number, channel):
-            posts[channel, message] = number
-
-    def retire_posts(it):
-        addresses = {}
-        for channel, message, key, event in calls:
-            if message:
-                addresses[channel, message] = event
-            elif view := _shared.get((it.client.db_path, key)):
-                addresses[channel, str(view.message.id)] = None
-        for (channel, message), event in addresses.items():
-            # A shared post or a hazard receipt carries other information. Remove only its controls.
-            tasks.schedule(refresh_post(it, channel, message, event=event))
-        for (channel, message), number in posts.items():
-            tasks.schedule(refresh_post(it, channel, message, roll=number, closed=True))
-
-    return retire_posts
-
-
-def retire(tx, it, event):
-    # The receipt hook is synchronous. Queue edits only once the change has committed.
-    withdrawn = tx.execute("SELECT q.channel_id,q.message_id FROM question_records q JOIN events e "
-                           "ON q.event_id=e.follows WHERE e.event_id=? AND e.kind='withdraw' "
-                           "AND q.kind='crew_check' AND q.status='withdrawn'", (event,)).fetchone()
-    if withdrawn and withdrawn[1]:
-        tasks.schedule(refresh_post(it, *withdrawn))
-    offer = tx.execute("SELECT * FROM mosh_care WHERE last_event=? AND event_id!=?", (event, event)).fetchone()
-    if offer:
-        if message := json.loads(offer["snapshot"]).get("care_post"):
-            tasks.schedule(refresh_post(it, offer["channel"], message))
-        if number := offer["test_id"]:
-            if post := results.post_id(tx, number, offer["channel"]):
-                tasks.schedule(refresh_post(it, offer["channel"], post, roll=number))
-
-
 def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
+        retire_copies(tx, it, outcome.detail)
         for event in outcome.events:
             source = tx.execute("SELECT json_extract(lines,'$[0].asked') FROM events "
                                 "WHERE event_id=? AND kind='crew'", (event,)).fetchone()
@@ -209,47 +115,48 @@ def called(it, outcome):
             campaign = next(iter(calls.values()))[1]
             view.add_item(button(render("ship_required"), f"crew:required:{campaign}"))
 
-            def posted():
-                for key, _ in calls.values():
-                    _shared[path, key] = view
-
-            view.on_held = posted
-            return view
+            return remember(view, path, event, calls.values())
         for event in outcome.events:
             retire(tx, it, event)
             if view := contractors.on_event(tx, event, it):
                 return view
-            if view := downtime.on_event(tx, event):
+            if view := downtime.on_event(tx, event, it):
                 return view
             if view := care.on_event(tx, event):
-                return remember(view, path, event)
+                return remember(view, path, event, kind="oxygen" if view.air else None)
             if event in calls:
                 key, _ = calls[event]
-                return remember(question_view(path, tx, decision_types.read_in(tx, key)), path, event, key)
-            hit = tx.execute("SELECT character_id FROM events WHERE event_id=? AND kind IN ('damage','fight')",
-                             (event,)).fetchone()
-            if hit:
-                n = hit[0]
-                pending = json.loads(gear.defence(tx, n)["pending"] or "{}")
-                if not pending.get("items") and (pending.get("effects") or pending.get("excess")):
-                    revision = sheet.sheet(tx, n)["revision"]
-                    view = announcer.View(timeout=900)
-                    for move, label in gear.payments(pending):
-                        code = f"cost:{n}:{revision}:{move}"
-                        item = discord.ui.Button(label=label, custom_id=code)
-                        item.callback = partial(pay, custom=code)
-                        view.add_item(item)
-                    return death.on_event(tx, event, view)
-            if view := death.on_event(tx, event):
+                return remember(question_view(path, tx, decision_types.read_in(tx, key)), path, event, calls.values())
+            if view := death.on_event(tx, it, event, payment_view):
                 return view
+
+
+def payment_view(tx, event):
+    hit = tx.execute("SELECT character_id FROM events WHERE event_id=? AND kind IN ('damage','fight')",
+                     (event,)).fetchone()
+    if not hit:
+        return
+    n = hit[0]
+    pending = json.loads(gear.defence(tx, n)["pending"] or "{}")
+    if pending and combat.cost_source(tx, n) == event and not pending.get("items"):
+        revision = sheet.sheet(tx, n)["revision"]
+        view = announcer.View(timeout=900)
+        for move, label in gear.payments(pending):
+            code = f"cost:{n}:{revision}:{move}:{event}"
+            item = discord.ui.Button(label=label, custom_id=code)
+            item.callback = partial(pay, custom=code)
+            view.add_item(item)
+        return view
 
 
 async def pay(it, custom):
-    match = re.fullmatch(r"cost:(\d{1,19}):(\d{1,19}):(effect(?:_plus|_minus)?|reduce_[a-f0-9]{16})", custom)
+    match = re.fullmatch(r"cost:(\d{1,19}):(\d{1,19}):(effect(?:_plus|_minus)?|reduce_[a-f0-9]{16})(?::(\d{1,19}))?", custom)
     if not match or int(match[1]) >= 2**63 or it.type != discord.InteractionType.component:
         return await replies.private(it, render("hit_gone"))
     n, revision, move = int(match[1]), int(match[2]), match[3]
     data = dict(move=move, cost_revision=revision, quick=True)
+    if match[4]:
+        data["cost_event"] = int(match[4])
     with get_conn(it.client.db_path) as tx:
         owner = tx.execute("SELECT owner FROM characters WHERE character_id=?", (n,)).fetchone()
         if owner and owner[0] == str(it.user.id):
@@ -276,7 +183,13 @@ async def reopen_call(it, *, campaign=None, legacy=False):
             posted = stored_time(getattr(it.message, "created_at", None))
             linked = link and stored_time(records.linked_since(tx, link[0], link[1]))
             if not posted or not linked or posted < linked:
-                return await replies.private(it, render("crew_wait"))
+                if seat and (number := unfinished(tx, seat.character_id, it.channel_id)):
+                    return await replies.private(it, render("roll_unfinished", number=shown_ids.shown(tx, number)))
+                pending = seat and tx.execute(
+                    "SELECT 1 FROM question_records WHERE campaign_id=? AND character_id=? "
+                    "AND channel_id=? AND kind='crew_check' AND status='open'",
+                    (link[0], seat.character_id, str(it.channel_id))).fetchone()
+                return await replies.private(it, render("crew_wait" if pending else "crew_none"))
         if campaign and (not link or link[0] != campaign):
             return await replies.private(it, render("crew_closed"))
         if seat and (number := unfinished(tx, seat.character_id, it.channel_id)):
@@ -312,6 +225,9 @@ def controls(tx, test, viewer=None):
         yield from care.controls(tx, offer, viewer)
     for i, effect in enumerate(crew.effects(test), 1):
         slot = effect["slot"]
+        if not crew.open_for(tx, test.id, effect) and tx.execute(
+                "SELECT 1 FROM mosh_offers WHERE test_id=? AND slot=?", (test.id, slot)).fetchone():
+            continue
         active = crew.offer_available(tx, test, effect, viewer)
         if effect["scope"] == "aboard" and (not viewer or audience.is_gm(tx, test.campaign, viewer.user)):
             yield button(render("ship_everyone"), f"crew:{test.id}:{slot}:all", disabled=not active)

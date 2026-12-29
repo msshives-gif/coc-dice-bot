@@ -138,7 +138,7 @@ def individual(call, change, n, pending=()):
             return refuse("crew_closed")
         aboard = effect["scope"] == "aboard"
         text = render("crew_from", number=shown_ids.shown(tx, test), effect=crew.description(effect))
-        lines.append(Line("crew", None, text, asked=test if aboard else None, row=slot if aboard else None))
+        lines.append(Line("crew", None, text, asked=test, row=slot))
         if pending:
             owners = [(k, campaigns.player(tx, cid, k)) for k in pending]
             lines.append(Line("crew", None, remaining(tx, test, slot, owners)))

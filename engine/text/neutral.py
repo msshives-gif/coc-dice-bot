@@ -85,6 +85,11 @@ CAMPAIGN_REFUSALS = {
 }
 
 
+# Shared defaults for games using the English campaign screens.
+CAMPAIGN_NOTICES = {
+    "camp_assistant_quiet": "The player was not told. Please let them know.",
+}
+
 ENGLISH = {
     "history_pick": "Revert a change (GM)…",
     "history_title": "📜 History — {name}",

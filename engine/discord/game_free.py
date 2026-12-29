@@ -42,11 +42,9 @@ _LINES = {
         "此频道关联了多个战役。请主持人只保留一个关联。\n{campaigns}"),
     "link_disabled": (
         "The linked campaign {campaign} uses {title}. {title} is off on this server. "
-        "Someone with Manage Server decides which games are enabled.",
-        "{campaign} 是 {title} 的战役。此服务器未启用 {title}。拥有“管理服务器”权限的人决定启用哪些游戏。"),
-    "not_here": (
-        "{title} has no /{name} command.",
-        "{title} 没有 /{name} 命令。"),
+        "Someone with Manage Server can switch it on so the GM can unlink or end the campaign, then switch it off again.",
+        "{campaign} 是 {title} 的战役。此服务器未启用 {title}。"
+        "请有“管理服务器”权限的人先启用游戏，等主持人解除关联或结束战役后再停用游戏。"),
     "unreadable": (
         "{title} could not be checked just now. Try again in a moment.",
         "暂时无法检查 {title}。请稍后再试。"),

@@ -24,7 +24,7 @@ from engine.table.console_text import mention
 from engine.table.roster import roster
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, label, render
-from engine.text.post_text import split_message
+from engine.text.post_text import label_name, split_message
 
 
 def render_request(ctx, campaign_id, user_id):
@@ -153,7 +153,7 @@ class RequestView(_Review):
         if overflow:
             await replies.private(interaction, "\n".join(overflow))
         post = approved_post(self.user_id, character, camp, notes, ctx.lang)
-        await screen().announce_join(interaction, ctx, cid, post, notes.offers, notify=screen().address(self.user_id))
+        await screen().announce_join(interaction, ctx, cid, post, notes.offers, notify=(self.user_id,))
 
     async def _deny(self, interaction):
         data = dict(deny=self.user_id, guild=self.ctx.guild_id)
@@ -220,7 +220,7 @@ class Denial(_Review):
         if not cancel:
             post = text("post_denied", ctx.lang, user=mention(self.user_id),
                         name=character.name if character else "?", campaign=camp.name)
-            await announce(interaction, ctx.db_path, cid, post, ctx.lang, notify=screen().address(self.user_id))
+            await announce(interaction, ctx.db_path, cid, post, ctx.lang, notify=(self.user_id,))
 
 
 
@@ -234,7 +234,7 @@ def request_list(pending, lang):
         name = sheet.name if sheet else "—"
         line = "applicant" if sheet or "applicant_missing" not in words else "applicant_missing"
         lines.append(text(line, lang, index=index, player=mention(member.user_id), name=name, markdown=True))
-        title = text("application", lang, index=index, name=name)
+        title = render(words["application"], lang, index=index, name=label_name(name))
         options.append(discord.SelectOption(label=title[:limits.OPTION_TEXT], value=member.user_id))
     if len(pending) > limits.OPTIONS:
         lines.append(text("panel_more", lang, more=len(pending) - limits.OPTIONS))

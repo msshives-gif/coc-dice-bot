@@ -2,7 +2,7 @@
 import json
 
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, contracts, results, shown_ids
+from engine.table import audience, campaign_events, contracts, results, shown_ids
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Need, Outcome
@@ -21,6 +21,20 @@ def offer(call, event):
                     (event, call.character, call.campaign, call.channel))
 
 
+def carried(tx, n):
+    """Old releases left an unrolled call attached to an inactive seat. Include those as well."""
+    rows = tx.execute(READ + "WHERE d.character_id=? AND d.test_id IS NULL ORDER BY d.event_id", (n,))
+    return next((row for row in rows if departure(tx, row)), None)
+
+
+def departure(tx, row):
+    """The original button cannot roll for a different table."""
+    state = campaigns.departure(tx, row["event_id"])
+    if state:
+        return render({"ended": "death_ended", "left": "death_left", "returned": "death_returned"}[state],
+                      sheet=row["character_id"])
+
+
 def eligible(tx, row, channel, user, *, check=False):
     cid = row["campaign_id"]
     if row["test_id"] and row["channel"] != str(channel):
@@ -35,11 +49,22 @@ def eligible(tx, row, channel, user, *, check=False):
 
 
 def unrolled(tx, campaign):
+    # Follow the current seat for an unrolled campaign injury. Solo calls stay separate.
     return tx.execute(READ + """
-        WHERE d.campaign_id=? AND d.test_id IS NULL AND EXISTS (
-          SELECT 1 FROM campaign_cast a WHERE a.campaign_id=d.campaign_id
-          AND a.character_id=d.character_id AND a.status='active')
+        JOIN campaign_cast a ON a.character_id=d.character_id AND a.status='active'
+        JOIN events e ON e.event_id=d.event_id
+        WHERE a.campaign_id=? AND d.test_id IS NULL AND e.campaign_id IS NOT NULL
         ORDER BY d.event_id""", (campaign,)).fetchall()
+
+
+def released(tx, campaign):
+    """Only sheets released by this end, including calls carried in from another table."""
+    return [n for n, in tx.execute("""
+        SELECT DISTINCT d.character_id FROM mosh_deaths d JOIN events e USING(event_id)
+        JOIN events r ON r.character_id=d.character_id AND r.kind=?
+        JOIN events x ON x.campaign_id=r.campaign_id AND x.request=r.request AND x.kind=?
+        WHERE r.campaign_id=? AND e.campaign_id IS NOT NULL AND d.test_id IS NULL
+        ORDER BY d.character_id""", (campaign_events.REMOVE, campaign_events.CAMPAIGN_ENDED, campaign))]
 
 
 def waiting_to_roll(tx, campaign):
@@ -47,6 +72,8 @@ def waiting_to_roll(tx, campaign):
         number = row["character_id"]
         # An earlier sealed result must be opened first. Its own line gives the channel.
         step = render("ship_ready") if existing_save(tx, number, campaign) else f"/vitals sheet:{number}"
+        if departure(tx, row):
+            step = render("death_carried") + " · " + step
         yield render("death_recover", sheet=number, name=escape(row["name"]), step=f"<@{row['owner']}> · {step}")
 
 
@@ -67,8 +94,12 @@ def warning(tx, campaign, leaving):
     lines = waiting(tx, campaign, leaving)
     if lines:
         lines.insert(0, render("death_leave" if leaving is not None else "death_end"))
-    if leaving is None and (count := len(unrolled(tx, campaign))):
-        lines.append(f"{render('ship_ready')} · {render('death_title')} · {count}")
+    due = [row for row in unrolled(tx, campaign) if leaving is None or row["owner"] == str(leaving)]
+    if due:
+        lines.append(f"{render('ship_ready')} · {render('death_title')} · {len(due)}")
+        if count := sum(bool(departure(tx, row)) for row in due):
+            lines.append(f"{render('death_carried')} · {count}")
+        lines.append(render("death_carry"))
     return "\n".join(lines)
 
 
@@ -96,8 +127,14 @@ def scope(tx, request):
     if data["move"] == "later":
         sheet = character(tx, action.character)
         row = dict(sheet, channel=request.channel, test_id=None) if sheet else None
+        if "event" in data:
+            due = carried(tx, action.character)
+            if not due or due[0] != data["event"]:
+                campaigns.deny("death_stale")
     else:
         row = tx.execute(READ + "WHERE event_id=? AND character_id=?", (data["event"], action.character)).fetchone()
+        if row and data["move"] == "seal" and departure(tx, row):
+            campaigns.deny("death_stale")
     if (not row or row["campaign_id"] != request.campaign
             or not eligible(tx, row, request.channel, request.actor)):
         if data["move"] == "later":
@@ -150,20 +187,26 @@ def change(call, data):
         if not content().death:
             return refuse("death_missing")
         # An ordinary offer can wait behind a covered save. Never seal two, even on competing presses.
-        existing = existing_save(tx, n, call.campaign, move == "later")
+        owed = data.get("event") if move == "later" else None
+        if move == "later" and not owed and carried(tx, n):
+            return refuse("death_reopen", sheet=n)
+        existing = existing_save(tx, n, call.campaign, move == "later" and not owed)
         if existing:
             # Only an unrolled campaign offer can move to another linked channel.
             channel = call.channel if call.campaign and not existing["test_id"] else existing["channel"]
             return refuse("death_existing", sheet=n, channel=channel)
         if move == "later" and not call.confirmed:
-            prompt = render("death_confirm", name=escape(row["name"]), sheet=n)
-            return Outcome("needs", need=Need(("combat",), prompt, {"sheet": n}))
+            prompt = render("death_resume" if owed else "death_confirm", name=escape(row["name"]), sheet=n)
+            return Outcome("needs", need=Need(("combat",), prompt, {"sheet": n, "event": owed} if owed else {"sheet": n}))
         test = call.journal.reserve("death", render("death_title"), visibility="sealed")
         face = call.dice(1, 10)[0] % 10
         record = dict(kind="death", name=row["name"], face=face, effect=content().death[face])
         call.journal.reading(test, record, (), (), source="thrown")
         event = call.journal.event("vitals", n, lines=(Line("combat", None, render("death_wait", number=shown_ids.shown(tx, test), sheet=n)),))
-        if move == "later":
+        if owed:
+            key = owed
+            tx.execute("UPDATE mosh_deaths SET campaign_id=? WHERE event_id=?", (call.campaign, key))
+        elif move == "later":
             key = event
             offer(call, event)
         tx.execute("UPDATE mosh_deaths SET test_id=?,seal_event=?,channel=? WHERE event_id=?",

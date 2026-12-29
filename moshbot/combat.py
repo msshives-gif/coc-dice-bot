@@ -21,6 +21,16 @@ def hit_count(tx, character, *, before=None):
                       (character, before, before)).fetchone()[0]
 
 
+def cost_source(tx, character):
+    # prepare() blocks the next injury until all row, effect and excess choices are paid.
+    # Only a hit or its next payment can issue the current cost. Ignore other signed gear edits.
+    row = tx.execute("""
+        SELECT event_id FROM events WHERE character_id=? AND kind IN ('damage','fight')
+        AND (json_extract(lines,'$[0].key')='impact' OR json_extract(lines,'$[0].asked') IS NOT NULL)
+        ORDER BY event_id DESC LIMIT 1""", (character,)).fetchone()
+    return row[0] if row else None
+
+
 def change(call, change):
     from moshbot import care, changes, warden  # both dispatch combat changes here
     if not content().combat:
@@ -45,6 +55,11 @@ def change(call, change):
             if paid:
                 return refuse("hit_paid_gm" if paid[0] == "fight" else "hit_paid")
             return refuse("hit_gone")
+        source = cost_source(tx, n) if payment else None
+        if payment and data.get("cost_event", source) != source:
+            return refuse("hit_gone")
+        if payment and data.get("quick") and source and campaigns.departure(tx, source):
+            return refuse("hit_moved", sheet=n)
         injury = hit or payment
         if injury:
             plan = wounds.prepare(call, row, suit, scores, data)
@@ -108,9 +123,9 @@ def change(call, change):
     else:
         contracts.revise(tx, n)
     if gm:
-        event = call.journal.event("fight", n, lines=details())
+        event = call.journal.event("fight", n, lines=details(), follows=source)
     elif injury or move == "reload":
-        event = call.journal.event("damage" if injury else "reload", n, lines=details())
+        event = call.journal.event("damage" if injury else "reload", n, lines=details(), follows=source)
     else:
         call.journal.event("gear", n, lines=details())
     if "care_event" in data:
@@ -123,7 +138,7 @@ def change(call, change):
 
 
 def injury_post(text, notify):
-    # Only a last Wound supplies an owner on a damage or signed fight receipt.
+    # Only a Wound calling for a Death Save supplies an owner on a damage or signed fight receipt.
     return f"<@{notify[0]}> · {text}" if notify else text
 
 

@@ -412,6 +412,7 @@ def record(call, test, version, item, stage, lines):
 def settle(call, item, kind, lines, stage=None, *, reason=""):
     test = results.recorded_test(call.tx, item["test"])
     event = call.journal.event(kind, call.character, lines=tuple(lines), reason=reason,
+                               follows=item["event"] if kind in ("conversion", "basis", "ruling") else None,
                                reads=(Version("test", test.id, test.version),))
     save(call.tx, call.character, event, item["track"], stage, item)
 

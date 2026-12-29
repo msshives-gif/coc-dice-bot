@@ -138,6 +138,7 @@ def controls(tx, offer, viewer=None):
 def on_event(tx, event):
     offer = tx.execute("SELECT * FROM mosh_care WHERE last_event=?", (event,)).fetchone()
     view = announcer.View(timeout=900)
+    view.air = not offer
     if offer:
         for item in controls(tx, offer):
             view.add_item(item)

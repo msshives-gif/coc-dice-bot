@@ -142,9 +142,6 @@ class Handles(journal_facts.Handles):
             return self.find(obj, ("weapon",)) or obj
         if key == "ref" and isinstance(obj, list) and len(obj) == 3 and obj[0] in ("condition", "critical"):
             return [obj[0], self.get(obj[0], obj[1]), obj[2]]
-        if key == "roster" and isinstance(obj, list):
-            return [[self.get("sheet", row[0]), *row[1:]] if len(row) == 3
-                    else [row[0], self.get("event", row[1])] for row in obj]
         if key == "row" and type(obj) is int:
             # A History line's row, or a stored question's: a section's row (an attack's line: a roll, a sheet)
             return self.find(obj, SECTION) or self.find(obj) or obj

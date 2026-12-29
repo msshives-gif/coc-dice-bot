@@ -23,7 +23,8 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 from apps.mosh_bot import combat, downtime
 from apps.mosh_bot.commands import skill_choices
-from apps.mosh_bot.crew import end_cleanup, reopen_call
+from apps.mosh_bot.crew import reopen_call
+from apps.mosh_bot.receipt_posts import end_cleanup
 from moshbot import campaigns, combat as hits, contractors, crew, death, gear, oxygen, ships, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
@@ -168,7 +169,9 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
         return await self._act(interaction, campaign, "oxygen", move=move, people=people, amount=amount,
                                advantage=advantage, disadvantage=disadvantage)
 
-    @announcer.command(name="sheet", description="Read a crew sheet without private notes.")
+    @announcer.command(name="sheet", description="Read a crew sheet or a record made in this campaign, even after it ends. Private notes stay hidden.")
+    @app_commands.describe(sheet="Crew sheet, contractor, horror or ship number.",
+                           campaign="Campaign number. Supply it for an archive.")
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
         await campaign_commands.view_sheet(self, interaction, sheet, campaign, missing="cast_target")
 
@@ -348,6 +351,14 @@ class CampaignScreen(NumberedSheetScreen):
     require_request_sheet = True
     words = campaign_words(CAMPAIGNS)
     end_cleanup = staticmethod(end_cleanup)
+    leave_cleanup = staticmethod(end_cleanup)
+
+    def leave_line(self, tx, character, campaign, lang):
+        if death.carried(tx, character):
+            return render("death_reopen", sheet=character)
+
+    def end_lines(self, tx, campaign, lang):
+        return [render("death_reopen", sheet=n) for n in death.released(tx, campaign)]
 
     def confirmation_warning(self, tx, campaign, kind, target):
         leaving = target if kind != "end" else None

@@ -284,11 +284,13 @@ if HAVE_DISCORD:
 class _Channel:
     def __init__(self, fail=False):
         self.sent, self.fail = [], fail
+        self.allowed_mentions = None
 
-    async def send(self, text):
+    async def send(self, text, *, allowed_mentions=None):
         if self.fail:
             raise RuntimeError("Missing Permissions")
         self.sent.append(text)
+        self.allowed_mentions = allowed_mentions
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -357,6 +359,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         i = self.it(play.KEEPER, play.LOUNGE, table)
         self.arun(view._approve(i))
         self.assertEqual(table.sent, [f"✅ {bob}: **Bob** joined **Masks**; the request was approved."])
+        self.assertEqual(table.allowed_mentions.to_dict(), {"parse": [], "users": [play.BOB]})
         self.assertEqual(i.followup.calls, [])
         # Bob leaves from elsewhere; the line cannot be posted: he has still left, and is told the Keeper was not
         i = self.it(play.BOB, play.LOUNGE)

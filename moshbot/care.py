@@ -1,5 +1,6 @@
 """PSG 10–11, 18–21, 26–29, 32–35. One offer per procedure, one press per throw."""
 import json
+from typing import NamedTuple
 
 from engine.storage.channel_links import linked_to_campaign
 from engine.table.journal import Line
@@ -305,15 +306,22 @@ def note_fill(tx, n, row, lines, via):
                        (json.dumps(fill), n))
 
 
+class Superseded(NamedTuple):
+    events: tuple[int, ...]
+
+
 def supersede_copies(tx, n, item, event):
     """Retire overlapping copies without recording a payment against a different offer ID."""
     def terms(entry):
         return {k: v for k, v in entry.items() if k not in ("title", "description", "fill", "via", "care_post")}
 
+    retired = []
     for key, raw in tx.execute("SELECT event_id,snapshot FROM mosh_care WHERE character_id=? AND stage='apply' "
                                "AND event_id!=?", (n, event)).fetchall():
         if terms(json.loads(raw)) == terms(item):
             tx.execute("UPDATE mosh_care SET stage='done' WHERE event_id=?", (key,))
+            retired.append(key)
+    return Superseded(tuple(retired)) if retired else None
 
 
 def prior_step(offer, data):
@@ -499,8 +507,9 @@ def settle(call, change):
         remind(item["name"] + " · " + item["note"], "cryo" if effect == "cryo" else "timer")
     if any(abs(x) > sheet.SCORE_LIMIT for x in scores.values()):
         return refuse("roll_limit")
+    retired = None
     if stage == "apply" and effect in ("health", "treat"):
-        supersede_copies(tx, n, item, offer["event_id"])
+        retired = supersede_copies(tx, n, item, offer["event_id"])
     item.setdefault("paid", {})[stage] = data.get("basis", data.get("edge", 0))
     lines.extend(Line(k, old[k], row[k]) for k in sheet.COUNTERS if old[k] != row[k])
     lines.extend(Line("score:" + k, before[k], v) for k, v in scores.items() if before[k] != v)
@@ -513,4 +522,4 @@ def settle(call, change):
                (next_stage, event, json.dumps(item), offer["event_id"]))
     if stage == "apply" and target in ("condition", "bleeding") and not item.get("cleared"):
         target_cleared(tx, n, "post", condition=item.get("condition"))
-    return Outcome("done")
+    return Outcome("done", detail=retired)

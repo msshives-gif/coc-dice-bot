@@ -12,7 +12,7 @@ from discord.ext.commands import GroupCog
 
 from engine.table import shown_ids
 from engine.discord import (
-    announcer, sheet_receipts, replies, roll_posts, roll_address, rolls, sheet_command, sheets, tasks,
+    announcer, sheet_receipts, replies, roll_posts, roll_address, rolls, sheet_command, sheets,
 )
 from engine.discord.channels import at_channel
 from engine.storage.channel_links import linked_channel
@@ -24,7 +24,7 @@ from engine.table.contracts import Change
 from engine.table.records import Subject
 from engine.text.i18n import render
 
-from apps.mosh_bot import combat
+from apps.mosh_bot import combat, receipt_posts
 from moshbot import cards, contractors as service, ships, wages
 from moshbot.content import content
 
@@ -155,20 +155,19 @@ def quote_buttons(view, item, *, payable=True):
     view.add_item(button("decline", item["event_id"], render("contract_refuse")))
 
 
-async def disable_first(message, event, salary):
-    view = announcer.View(timeout=900)
-    view.add_item(button("first", f"{event}:{salary}", render("contract_first"), disabled=True))
-    try:
-        await message.edit(view=view)
-    except (discord.HTTPException, OSError, LookupError):
-        logging.getLogger(__name__).warning("Could not retire first salary button for hire %s", event)
-
-
 def on_event(tx, event, it):
-    salary = tx.execute("SELECT character_id FROM mosh_wages WHERE event_id=? AND kind='salary'", (event,)).fetchone()
-    if salary and (host := hosts(it).pop((str(it.client.db_path), "salary", salary[0]), None)):
-        if getattr(host, "message", None) and getattr(getattr(it, "message", None), "id", None) != host.message.id:
-            tasks.schedule(disable_first(host.message, *host.first))
+    for previous, in tx.execute("SELECT event_id FROM mosh_wages WHERE closed_by=?", (event,)):
+        receipt_posts.clear(tx, it, previous, "quote")
+    first = tx.execute("""
+        SELECT h.event_id FROM events h JOIN events e USING(character_id)
+        JOIN mosh_contractors k USING(character_id)
+        WHERE e.event_id=? AND h.kind='contract_hire' AND h.event_id<e.event_id
+        AND (EXISTS (SELECT 1 FROM mosh_wages w WHERE w.event_id=e.event_id AND w.kind='salary')
+             OR e.kind GLOB 'contract_*' AND (k.status!='serving' OR k.wounds>=k.max_wounds))
+        AND NOT EXISTS (SELECT 1 FROM mosh_wages w WHERE w.character_id=h.character_id
+                        AND w.kind='salary' AND w.event_id<e.event_id)""", (event,)).fetchone()
+    if first:
+        receipt_posts.clear(tx, it, first[0], "salary")
     item = tx.execute("SELECT * FROM mosh_wages WHERE event_id=? AND " + wages.OPEN, (event,)).fetchone()
     view = announcer.View(timeout=900)
     if item:
@@ -178,24 +177,17 @@ def on_event(tx, event, it):
                          "WHERE event_id=? AND kind='contract_hire' AND hirer IS NOT NULL", (event,)).fetchone()
         if row:
             view.add_item(button("first", f"{event}:{row[0]}", render("contract_first")))
-            view.first = event, row[0]
-            hosts(it)[str(it.client.db_path), "salary", row[1]] = view
-    return view if view.children else None
-
-
-def loyalty(test):
-    record = test.history[0].record
-    return record.get("kind") == "contractor" and record.get("subject") == "loyalty"
+    if view.children:
+        return receipt_posts.remember(view, it.client.db_path, event, kind="quote" if item else "salary")
 
 
 def override(tx, test, move="override"):
-    if loyalty(test) and test.history[0].record["passed"]:
-        disabled = not results.active(tx, test.campaign) or bool(service.ruled(tx, test))
-        return button(move, test.id, render("contract_override"), disabled=disabled)
+    if service.can_override(tx, test):
+        return button(move, test.id, render("contract_override"))
 
 
 def secret_controls(tx, test, viewer, buttons):
-    if not loyalty(test) or not audience.is_gm(tx, test.campaign, viewer.user):
+    if not service.loyalty(test) or not audience.is_gm(tx, test.campaign, viewer.user):
         return
     # Shared publication deliberately records only the destination. Keep its authority
     # and reveal transaction, but remember our editable public message as well.
@@ -345,7 +337,7 @@ async def press(it, custom):
                                 beneficiary=None, notes=None)
         if move in ("reveal", "refresh", "override", "clear"):
             test = results.recorded_test(tx, key)
-            if not test or not loyalty(test):
+            if not test or not service.loyalty(test):
                 return await replies.private(it, render("contract_changed"))
             if move in ("reveal", "refresh"):
                 return await publish(it, key, test.campaign, again=move == "refresh")
@@ -385,9 +377,13 @@ async def press(it, custom):
         return await replies.private(it, render("contract_changed"))
     salary = int(match[3] or 0)
     result = await change(it, row[0], move, event=key, salary=salary)
-    if move == "first" and result and (result.status == "done" or getattr(result.why, "code", None) in (
-            "contract_first_used", "contract_first_quote", "contract_first_closed", "contract_finished", "contract_dead")):
-        await disable_first(it.message, key, salary)
+    if move == "first" and result and getattr(result.why, "code", None) in (
+            "contract_first_used", "contract_first_quote", "contract_first_closed", "contract_finished", "contract_dead"):
+        # A late press can repair a missed edit, even on a hire predating receipt addresses.
+        try:
+            await it.message.edit(view=None)
+        except (discord.HTTPException, OSError, LookupError):
+            logging.getLogger(__name__).info("Could not retire first salary button for hire %s", key)
     return result
 
 

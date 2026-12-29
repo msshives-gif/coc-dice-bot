@@ -82,7 +82,7 @@ def active(tx, character):
         yield code, note
 
 
-def roll_skill(tx, character, selected):
+def roll_skill(tx, character, selected, *, invalid=None):
     """PSG 19, 21 and SBT 7. A learned skill may have lost its bonus."""
     effects = list(active(tx, character))
     codes = {code for code, _ in effects}
@@ -93,7 +93,7 @@ def roll_skill(tx, character, selected):
         for key, skill in content().skills.items():
             if key in known and selected.casefold() in (key, skill["name"].casefold()):
                 return skill, "mute:" + key in codes, effects
-    return refuse("roll_skill")
+    return invalid if invalid is not None else refuse("roll_skill")
 
 
 def repair(row, numbers):
@@ -266,6 +266,8 @@ def sheet_view(tx, character, page, viewer, place):
         channel = getattr(viewer, "channel", None)
         if content().death and place == "private" and death.outside_play(tx, death.character(tx, character), channel):
             lines.append(render("death_place", sheet=character))
+        if owner and place == "private" and death.carried(tx, character):
+            lines.append(render("death_reopen", sheet=character) if content().death else render("death_missing"))
         if (ship := ships.berth(tx, character)) and campaigns.player(tx, ship["campaign_id"], character):
             lines.append(render("ship_aboard", ship=ship["character_id"], name=escape_typed(ship["name"]))
                          if content().ships else render("ship_off"))

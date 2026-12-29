@@ -78,9 +78,10 @@ class _Reassigned(Exception):
 
 
 async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset(), *,
-                  receipt=None, notify=()) -> bool:
+                  receipt=None, notify=(), unposted=None) -> bool:
     """Publish once to a captured destination. After a definite refusal
-    before the first part, try the next eligible link. Never retry an ambiguous send."""
+    before the first part, try the next eligible link. Never retry an ambiguous send.
+    With an unposted callback, require a current link and build the replacement reply only on failure."""
     sent = False
     screen = campaign_screen.screen() if GAME.commands.campaign_screen else None
     if not targets and screen and "no_post" in screen.words:
@@ -100,6 +101,8 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
             resolved = channel or getattr(interaction, "channel", None)
             with get_conn(path) as conn:
                 link = linked_channel(conn, target, getattr(resolved, "parent_id", None))
+            if unposted and (not link or link[0] != campaign):
+                raise _Reassigned
             # Unlinking a thread can expose its existing parent link. Only a new claim bars the send.
             if link and link[0] != campaign and (link[0], link[1]) not in prior_links:
                 raise _Reassigned
@@ -133,7 +136,11 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
                     await replies.private(interaction, render(receipt, lang, channel=target))
                 return True
     try:
-        await replies.private(interaction, render("un_not_notified", lang))
+        if unposted:
+            await replies.edit_private(interaction, unposted(), fallback=True,
+                                       allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await replies.private(interaction, render("un_not_notified", lang))
     except Exception:
         log.warning("Could not tell the actor either")
     return False

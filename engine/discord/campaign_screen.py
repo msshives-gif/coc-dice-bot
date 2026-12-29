@@ -55,9 +55,6 @@ class Screen:
     action_character = "character"    # in the game's event scope
     legacy = None
 
-    def address(self, user):
-        return ()
-
     def context(self, path, interaction):
         return Context(path, builds.owner(interaction.user.id), interaction.guild_id,
                        replies.language(path, interaction), getattr(interaction, "channel_id", None))
@@ -129,6 +126,10 @@ class Screen:
 
     def leave_line(self, tx, character, campaign, lang):
         return ""
+
+    def leave_cleanup(self, tx, campaign, character):
+        """Capture public controls to retire after this character leaves or is removed."""
+        return None
 
     def end_cleanup(self, tx, campaign):
         """Capture any public controls to retire after the archive commits."""
@@ -240,9 +241,6 @@ class TableScreen(NumberedSheetScreen):
     report_ended_channels = True
     standalone_posts = True
     require_request_sheet = True
-
-    def address(self, user):
-        return (str(user),)
 
     def end_warning(self, terms, lang):
         if count := terms.get("unrevealed"):

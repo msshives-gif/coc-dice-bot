@@ -1,5 +1,8 @@
 """Campaign vocabulary for the shared screens."""
+from engine.text.neutral import CAMPAIGN_NOTICES
+
 CAMPAIGNS = {
+    **CAMPAIGN_NOTICES,
     "role_gm": "GM",
     "role_assistant": "Assistant GM",
     "role_player": "Player",

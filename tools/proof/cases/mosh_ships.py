@@ -205,6 +205,12 @@ async def manifest(g):
     picker = await g.press(await g.press(page, "Skills"), "Choose skill")
     filtered = await g.fill(await g.press(picker, "Search"), "Cloud")
     await g.press(await g.option(filtered, g.r.MENU), "Take")
+    await g.cmd("ship check", who=WARDEN, ship=ship, subject="systems", helper=n, skill="unlearned")
+    assert not g.line["dice"] and f"/ship check ship:{ship} subject:systems" in str(g.line["messages"])
+    await g.cmd("ship check", who=WARDEN, ship=ship, subject="systems", helper=n)
+    assert not g.line["dice"] and "without helper, skill or helper_effects" in str(g.line["messages"])
+    await g.cmd("ship check", who=WARDEN, ship=ship, subject="systems", feed=[12])
+    assert g.line["dice"]
     await g.autocomplete("ship check", "helper", who=WARDEN, ship=ship)
     await g.autocomplete("ship check", "skill", ship=ship)
     await g.cmd("ship check", ship=ship, subject="thrusters", advantage=True, skill="cloud_pleating",
@@ -292,7 +298,7 @@ async def endings(g):
     assert "Open ship offers · 1 · open called checks · 1." in str(g.line["messages"]), g.line
     await g.press(end, "Confirm", who=WARDEN)
     await g.cmd("ship list", campaign=cid, who="peer")
-    assert "Only the maker and its Wardens" in str(g.line["messages"]), g.line
+    assert "No ship records available to you" in str(g.line["messages"]), g.line
     await g.press(post, TAKE, who="peer")
     await g.cmd("sheet", sheet=n)
     text = str(g.line["messages"])

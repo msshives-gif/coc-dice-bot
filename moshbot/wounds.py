@@ -64,6 +64,9 @@ def apply_effect(row, suit, item, lines, pending):
     if item.get("fatal"):
         lines.append(render("hit_fatal"))
         pending["fatal"] = True
+    elif item["face"] == 9:
+        # PSG 29. The last severity calls immediately unless the row rules out a save.
+        pending["immediate"] = True
 
 
 def roll_effect(call, row, scores, pending, move, lines):
@@ -100,19 +103,22 @@ def settle(call, row, suit, pending, lines):
         if len(result["items"]) > 1:
             pending.update(result)
             lines.append(render("hit_waiting", kind=escape(result["kind"])))
-            if pending.get("maximum") and not pending.get("fatal"):
+            if (pending.get("maximum") or pending.get("immediate")) and not pending.get("fatal"):
                 lines.append(render("hit_held"))
             suit["pending"] = json.dumps(pending)
             return
         apply_effect(row, suit, result["items"][0], lines, pending)
-    if pending.get("maximum") is False and content().death and not pending.get("fatal"):
-        lines.append(render("hit_later", sheet=row["character_id"]))
-    if pending.pop("maximum", False) and not pending.get("fatal"):
+    maximum = pending.pop("maximum", None)
+    immediate = pending.pop("immediate", False)
+    if not pending.get("fatal") and (maximum or immediate):
         if content().death:
             suit["death_due"] = True
-            lines.append(render("hit_death" if call.campaign else "hit_solo_death", sheet=row["character_id"]))
+            key = "hit_death" if call.campaign else "hit_solo_death"
+            lines.append(render(key if maximum else "hit_immediate", sheet=row["character_id"]))
         else:
             lines.append(render("hit_death_manual"))
+    elif maximum is False and content().death and not pending.get("fatal"):
+        lines.append(render("hit_later", sheet=row["character_id"]))
     if pending.get("effects"):
         lines.append(render("hit_effect_due", cost=gear.cost(pending["effects"][0])))
     elif pending.get("excess"):

@@ -11,7 +11,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change
-from apps.mosh_bot import death
+from apps.mosh_bot import death, receipt_posts
 from apps.mosh_bot.commands import sheets as choices, skills as learned
 from engine.text.i18n import render
 from moshbot import campaigns, contractors, crew, downtime, sheet as records
@@ -64,25 +64,37 @@ def controls(item, skill=None):
             yield button(event, stage + suffix + option, text)
 
 
-def on_event(tx, event):
-    row = tx.execute("SELECT kind,character_id FROM events WHERE event_id=?", (event,)).fetchone()
+def on_event(tx, event, it):
+    row = tx.execute("SELECT kind,character_id,campaign_id,follows FROM events WHERE event_id=?", (event,)).fetchone()
     if not row:
         return
+    if row[0] in ("booking", "close", "conversion", "basis", "ruling") and row[3]:
+        prior = tx.execute("SELECT kind,json_extract(reads,'$[0].id') FROM events WHERE event_id=?",
+                           (row[3],)).fetchone()
+        if prior[0] == "downtime":
+            receipt_posts.redraw(tx, it, prior[1])
+        else:
+            receipt_posts.clear(tx, it, row[3], "project")
     view = announcer.View(timeout=900)
     if row[0] == "session":
-        view.add_item(button(event, "survived", render("dock_survived")))
+        receipt_posts.replace_previous(tx, it, row[2], "session", event)
+        if tx.execute("SELECT 1 FROM mosh_survivors WHERE event_id=?", (event,)).fetchone():
+            view.add_item(button(event, "survived", render("dock_survived")))
+            return receipt_posts.remember(view, it.client.db_path, event, kind="session")
     elif row[0] in ("port", "booking", "course", "graduate", "conversion"):
         if item := downtime.project(tx, row[1], event=event):
             for b in controls(item):
                 view.add_item(b)
-    if view.children:
-        return view
+            if view.children:
+                return receipt_posts.remember(view, it.client.db_path, event, kind="project")
 
 
 def on_roll(tx, test):
     if test.history[0].record.get("downtime"):
         item = downtime.project(tx, test.character, track="leave:")
-        if item and item.get("test") == test.id and item["stage"] in ("pool", "basis"):
+        if (item and item.get("test") == test.id and item["stage"] in ("pool", "basis")
+                and tx.execute("SELECT 1 FROM events WHERE event_id=? AND kind='downtime'",
+                               (item["event"],)).fetchone()):
             yield from controls(item)
 
 
@@ -93,7 +105,11 @@ async def survivor(it, event=None):
         if not seat:
             return await replies.private(it, render("dock_member"))
         event = event or crew.session(tx, link[0])[1]
-    return await submit(it, seat.character_id, "survived", event=event)
+    result = await submit(it, seat.character_id, "survived", event=event)
+    if result and result.status == "done":
+        with get_conn(it.client.db_path) as tx:
+            receipt_posts.finish_session(tx, it, event)
+    return result
 
 
 async def press(it, custom):
@@ -123,8 +139,12 @@ async def press(it, custom):
             return await replies.private(it, render("dock_owner"))
         item = downtime.project(tx, row[0], event=event)
     if move in ("check", "service") and item["stage"] == move:
-        return await rolls.start(it, item["subject"], dict(event=event, skill=match[3], advantage=sign == "plus",
-                                disadvantage=sign == "minus"), character=row[0])
+        result = await rolls.start(it, item["subject"], dict(event=event, skill=match[3], advantage=sign == "plus",
+                                   disadvantage=sign == "minus"), character=row[0])
+        if result and result.status == "done":
+            with get_conn(it.client.db_path) as tx:
+                receipt_posts.clear(tx, it, event, "project")
+        return result
     return await submit(it, row[0], move, event=event, edge=int(sign == "plus")-int(sign == "minus"))
 
 

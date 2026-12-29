@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 import json
 
+from cases._made import assistant_changes, notified
 from cases.eote_table import enter, scalar, messages, private
 
 GM = "third"
@@ -11,9 +12,32 @@ def person(g, who="hero"):
     return SimpleNamespace(id=g.uid(who), bot=False)
 
 
-def notified(g, who):
-    assert [m["mentions"]["users"] for m in g.line["messages"]
-            if (m.get("mentions") or {}).get("users")] == [[g.uid(who)]], messages(g)
+async def assistants(g):
+    await g.cmd("campaign create", name="Lantern", who=GM)
+    await assistant_changes(g, "gm", GM, "peer", person(g, "peer"))
+
+
+async def standing(g):
+    await enter(g)
+    sheet = str(scalar(g, "SELECT character_id FROM characters"))
+    await g.cmd("campaign create", name="Quay", who=GM)
+    await g.cmd("gm invite", who=GM, player=person(g))
+    await confirm(g, "gm remove", player=person(g))
+    notified(g, "hero")
+    await g.cmd("campaign join", sheet=sheet)
+    review = await g.cmd("gm panel", who=GM, player=person(g))
+    deny = await g.press(review, "Deny", who=GM)
+    resume = await g.restart(deny, "Confirm", who=GM)
+    private(g)
+    prompt = await g.press(resume, "Resume", who=GM)
+    await g.press(prompt, "Confirm", who=GM)
+    notified(g, "hero")
+    await g.cmd("campaign join", sheet=sheet)
+    await confirm(g, "gm remove", player=person(g))
+    notified(g, "hero")
+    await g.cmd("campaign join", sheet=sheet)
+    await g.cmd("gm invite", who=GM, player=person(g))
+    notified(g, "hero")
 
 
 async def cast(g):
@@ -205,5 +229,5 @@ async def refusals(g):
 
 
 def register(add):
-    for case in (balances, secret, concurrent, archive, requests, release, refusals):
+    for case in (balances, secret, concurrent, archive, requests, release, refusals, assistants, standing):
         add(case.__name__, case)

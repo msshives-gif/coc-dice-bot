@@ -664,6 +664,9 @@ async def _commands(client):
         db.execute("BEGIN EXCLUSIVE")
         line = await _request(client, None, channel=87)
         assert line == "The database is busy. Please try again in a moment."
+        # The same locked database cannot block a server where its game is off.
+        with patch.dict(client.server_games, {"81": {"coc"}}):
+            assert "display language" in await _request(client, first, name="language", channel=83)
         # Reserve half Discord's three seconds for travel and delivery, even after eight keystrokes.
         with _responses(client) as calls:
             burst = [_payload(None, 4, name="campaign", options=leave) for _ in range(8)]

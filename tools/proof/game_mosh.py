@@ -73,11 +73,15 @@ def prepare(g, instructions):
     for op, *values in instructions:
         if op == "invalid_content":
             check_invalid(g.r)
-        elif op in ("old_content", "restore_content", "death_table"):
+        elif op in ("without_ships", "old_content", "restore_content", "death_table"):
             from moshbot.content import catalogue, read_file, validate
             if op == "death_table":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 catalogue.install(validate(dict(data, death=values[0])))
+            elif op == "without_ships":
+                data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
+                data.pop("ships")
+                catalogue.install(validate(data))
             elif op == "old_content":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 data.pop("creation")
@@ -166,7 +170,7 @@ class Handles(journal.Handles):
             obj = dict(obj, row=self.get("sheet", obj["row"]))
         if isinstance(obj, dict) and obj.get("key") == "crew" and obj.get("asked"):
             obj = dict(obj, asked=self.get("roll", obj["asked"]))
-        if key in ("roster", "passengers") and isinstance(obj, list):
+        if key == "passengers" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
         if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:ship_new|ship|hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):

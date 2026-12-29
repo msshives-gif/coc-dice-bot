@@ -5,7 +5,8 @@ SHIPS = {
     "ship_place": "Use the channel linked to this ship’s campaign. Only members can read it there.",
     "ship_only": "Ships have no character or contractor actions. Read /ship list ship:{ship}.",
     "ship_archive": "Campaign ended. Read /ship list campaign:{campaign}.",
-    "ship_closed": "Campaign ended. Only the maker and its Wardens can read this manifest.",
+    "ship_empty_archive": "Campaign ended. There are no archived ships.",
+    "ship_closed": "Campaign ended. No ship records available to you here.",
     "ship_ending": "Ships will be archived. Wardens and makers can read /ship list campaign:{campaign} afterward.",
     "ship_end": "Campaign ended · archived",
     "ship_left_cast": "<t:{when}:f> · Sheet #{sheet} left the campaign and the crew.",
@@ -58,7 +59,9 @@ SHIPS = {
     "ship_breach_for": "<@{owner}> · {note}",
     "ship_open_calls": "Open ship offers · {offers} · open called checks · {calls}. Ending closes them without a roll.",
     "ship_check": "{stat} Check",
-    "ship_skill": "Choose a learned skill on your sheet aboard. Wardens must name its helper aboard too.",
+    "ship_skill": "Choose a relevant skill learned by one crew member aboard. Wardens supply helper and skill. "
+                  "Players supply their own skill only. To roll unassisted, type /ship check ship:{ship} subject:{subject} "
+                  "without helper, skill or helper_effects.",
     "ship_helper": "#{sheet} {name} · {skill} +{bonus}",
     "ship_signs": "Modifiers",
     "ship_personal": "Ship and helper effects considered.",

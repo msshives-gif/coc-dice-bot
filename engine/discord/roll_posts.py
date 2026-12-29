@@ -524,6 +524,30 @@ class Posts:
             if moved:
                 return await self.redraw(number, saved=True)
 
+    async def redraw_post(self, number, post, *, controls_only=False, resolve_channel=None, closed_text=None):
+        """Edit one saved public post under its page lock. The caller handles failed delivery."""
+        async with self.lock(post):
+            try:
+                data = self.draw(number, public=True, page=self.pages().get((self.channel, int(post)), 0))
+            except Exception:
+                log.exception("Could not draw roll %s on post %s for request %s", number, post, self.it.id)
+                return False
+            try:
+                channel = resolve_channel() if resolve_channel else getattr(self.it, "channel", None)
+                if not data or not hasattr(channel, "get_partial_message") or str(channel.id) != self.channel:
+                    return False
+                if closed_text is not None:
+                    data.update(view=None, content=closed_text, allowed_mentions=discord.AllowedMentions.none())
+                elif controls_only:
+                    data = {"view": data["view"]}
+                await channel.get_partial_message(int(post)).edit(**data)
+                return True
+            except (discord.HTTPException, OSError, LookupError):
+                return False
+            except Exception:
+                log.exception("Could not redraw roll %s on post %s for request %s", number, post, self.it.id)
+                return False
+
     async def redraw(self, number, *, saved=False, controls_only=False, resolve_channel=None):
         with get_conn(self.path) as tx:
             row = tx.execute("SELECT contest_id FROM tests WHERE test_id=? AND channel=?",
@@ -537,28 +561,11 @@ class Posts:
         for side, post in targets:
             if not post or (controls_only and side != number):
                 continue
-            async with self.lock(post):
-                try:
-                    data = self.draw(side, public=True, page=self.pages().get((self.channel, int(post)), 0))
-                except Exception:
-                    log.exception("Could not redraw roll %s on post %s for request %s", side, post, self.it.id)
-                    failed = True
-                    continue
-                try:
-                    channel = resolve_channel() if resolve_channel else getattr(self.it, "channel", None)
-                    if data and hasattr(channel, "get_partial_message") and str(channel.id) == self.channel:
-                        if controls_only:
-                            data = {"view": data["view"]}
-                        await channel.get_partial_message(int(post)).edit(**data)
-                        delivery.shown(self.it)
-                        edited = True
-                    else:
-                        failed = True
-                except (discord.HTTPException, OSError, LookupError):
-                    failed = True
-                except Exception:
-                    log.exception("Could not edit post %s for request %s", post, self.it.id)
-                    failed = True
+            if await self.redraw_post(side, post, controls_only=controls_only, resolve_channel=resolve_channel):
+                delivery.shown(self.it)
+                edited = True
+            else:
+                failed = True
         if failed:
             partial = edited or delivery.record(self.it).shown
             return await replies.delivery_problem(self.it, number, saved=saved, partial=partial, path=self.path)

@@ -202,6 +202,43 @@ async def routes(c):
     await legacy(c, base)
     await campaign_save(c, base)
     await single_owners(c, base, wire)
+    with patch.dict(c.server_games, {"81": {"coc", "im"}}):
+        await standing_posts(c, base, wire)
+
+
+async def standing_posts(c, base, wire):
+    """Two tables share a server. The GM acts outside both linked rooms."""
+    from types import SimpleNamespace
+    from engine import launch
+
+    public = []
+
+    async def send(room, text, *, allowed_mentions, **kw):
+        public.append((launch.current(), room, text, allowed_mentions.to_dict()))
+
+    def channel(room):
+        return SimpleNamespace(id=room, send=partial(send, room))
+
+    for key, role, param, side, room in (("coc", "keeper", "user", 84, 391), ("im", "gm", "player", 82, 392)):
+        cid = base._campaign(c, key, "Blue " + key, room)
+        game = c.started[key]
+        for action, enabled, who in (("assistant", True, 27), ("assistant", False, 27), ("invite", None, 29)):
+            target = dict(id=str(who), username="guest", discriminator="0", avatar=None)
+            options = [dict(name=param, type=6, value=str(who)), dict(name="campaign", type=3, value=str(cid))]
+            if enabled is not None:
+                options.append(dict(name="enabled", type=5, value=enabled))
+            data = wire.command(role + " " + action, options, {"users": {str(who): target}})
+            packet = base._payload(None, 2, name=role, channel=side, options=data["options"])
+            packet["data"]["resolved"] = data["resolved"]
+            with base._responses(c) as calls, patch.object(c, "get_channel", channel):
+                c._connection.parse_interaction_create(packet)
+                await base._drain()
+            (owner, line, private), = calls
+            assert owner is game and private and f"<@{who}>" in line, line
+            (source, destination, text, mentions), = public
+            assert source is game and destination == room and f"<@{who}>" in text
+            assert mentions == {"parse": [], "users": [who]}
+            public.clear()
 
 
 async def single_owners(c, base, wire):
@@ -288,7 +325,10 @@ async def busy_lookup(c, base):
                 patch.object(shown_ids, "resolve", side_effect=error) as lookup:
             text = await base._request(c, c.started[key], name=packet["name"], options=packet["options"], channel=89)
             lookup.assert_called_once()
-            assert text == "The database is busy. Please try again in a moment."
+            if path == "report":
+                assert "NOT saved" in text and text.endswith("\nExample")
+            else:
+                assert text == "The database is busy. Please try again in a moment."
 
     before = base._snapshot(c)
     for key, game in c.started.items():

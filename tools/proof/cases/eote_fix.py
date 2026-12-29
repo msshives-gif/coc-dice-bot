@@ -181,6 +181,8 @@ async def lookup(g):
     await g.cmd("gm panel", who=GM, campaign=cid, player=person(g))
     await g.cmd("gm rename", who=GM, name="Glen", campaign=cid)
     await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True, campaign=cid)
+    private(g)
+    assert "player was not told" in messages(g)
     assert await g.autocomplete("campaign leave", "campaign", "Gl")
     await confirm(g, "campaign leave", "hero", campaign=cid)
     await g.cmd("gm invite", who=GM, player=person(g), campaign=cid)

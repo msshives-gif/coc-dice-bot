@@ -549,11 +549,17 @@ no longer selects the game. A linked campaign outranks a channel choice,
 including in threads. The channel's game must declare the selected path,
 even for a single-owner subcommand or a packet from an old registration.
 Otherwise the private reply lists the enabled games offering that path.
-The channel's game can also suggest its own counterpart. A disabled link
-blocks play. With no channel game, a manager can choose one from the
-private menu. A refused completion returns no choices. On a shared
-`/campaign create`, an optional `game` confirms the channel choice.
-It cannot override it. `/bot` stays independent of game selection.
+The channel's game can also suggest its own counterpart. A link to a
+switched-off game blocks play when the bot can read the link. One
+accepted limit applies while that game's database is busy or unreadable.
+The channel falls back to its next choice until the bot can read the link
+again. With no channel game, a manager can choose one from the
+private menu. A refused completion returns no choices. The shared
+`/campaign create game:` can select a game when the channel has none.
+The new campaign's link then selects the game for later commands.
+With `link_channel: false`, the choice applies only to creation. An
+existing channel game still wins and a different `game` is refused.
+`/bot` stays independent of game selection.
 M11 checks the same link reads for a unique command and a shared one.
 
 For `/campaign join`, M12 sends one required `character` option and an

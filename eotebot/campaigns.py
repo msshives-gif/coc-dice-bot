@@ -60,9 +60,10 @@ class Roster(FinishedRoster):
 
     def set_assistant(self, actor_id, campaign_id, user_id, enabled):
         with self.transaction():
-            super().set_assistant(actor_id, campaign_id, user_id, enabled)
-            if not enabled:
+            changed = super().set_assistant(actor_id, campaign_id, user_id, enabled)
+            if changed and not enabled:
                 self._clear(campaign_id, actor_id, user_id)
+            return changed
 
 
 def delete_refusal(tx, character):

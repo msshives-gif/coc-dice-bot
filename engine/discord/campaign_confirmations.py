@@ -222,6 +222,7 @@ def _leave(call):
     camp = svc.campaign(cid)
     p = svc.seat(cid, presser)
     name = svc._owned(presser, p.character_id, None).name if p else None
+    cleanup = screen().leave_cleanup(tx, cid, p.character_id) if p else None
     svc.leave(presser, cid)
     gm = gm_mention(tx, cid)
     carries = screen().leave_line(tx, p.character_id, cid, lang) if p else None
@@ -231,8 +232,8 @@ def _leave(call):
     reply = text("left", lang, campaign=camp.name)
     if carries:
         post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
-    return decision_types.Outcome(limits.fit(reply, limits.MESSAGE), (Post(limits.fit(post, limits.MESSAGE),
-                                                                                campaign=cid),), stored="leave")
+    public = Post(limits.fit(post, limits.MESSAGE), campaign=cid)
+    return decision_types.Outcome(limits.fit(reply, limits.MESSAGE), (public,), stored="leave", after_commit=cleanup)
 
 
 def _remove(call):
@@ -243,19 +244,21 @@ def _remove(call):
     camp = svc.campaign(cid)
     p = svc.seat(cid, target)
     character = svc._character(p.character_id) if p else None
+    cleanup = screen().leave_cleanup(tx, cid, p.character_id) if p else None
     svc.remove_player(call.presser, cid, target, reason=data.get("reason"))
     state = call.ask.snapshot["terms"]["members"][0]["state"]
     if state in ("invited", "requested"):
         code = "invite_revoked" if state == "invited" else "request_closed"
         reply = text(code, lang, user=mention(target), campaign=camp.name)
-        return decision_types.Outcome(reply, (Post(reply, cid, notify=screen().address(target)),), stored="remove")
+        return decision_types.Outcome(reply, (Post(reply, cid, notify=(target,)),), stored="remove")
     carries = screen().leave_line(tx, character.id, cid, lang) if character else None
     named = {c: text("post_removed_name", c, name=character.name) if character else "" for c in ("en", "zh")}
     post = text("post_removed", lang, user=mention(target), campaign=camp.name, name=named)
     if carries:
         post = limits.fit(f"{post}\n{carries}", limits.MESSAGE)
     reply = text("removed", lang, user=mention(target), campaign=camp.name)
-    return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=screen().address(target)),), stored="remove")
+    return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=(target,)),),
+                                  stored="remove", after_commit=cleanup)
 
 
 def _end(call):

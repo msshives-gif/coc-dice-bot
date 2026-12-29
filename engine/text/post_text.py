@@ -99,6 +99,11 @@ def escape_typed(text: str) -> str:
     return re.sub(r"\[(?=[^\]\n]*\]\()", r"\\[", text)
 
 
+def label_name(name: str) -> str:
+    """Discord labels are literal. Apply only the game's tag protection."""
+    return escape_mentions(name) if launch.current().texts.escape_names else name
+
+
 def display_name(name: str, *, markdown=False) -> str:
     """Render a raw name once. Preserve each existing screen's formatting until a game opts in."""
     if launch.current().texts.escape_names:
