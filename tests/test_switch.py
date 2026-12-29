@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import closing
 import os
+from pathlib import Path
 import sqlite3
 
 import pytest
@@ -9,10 +10,49 @@ import pytest
 from engine import instance
 from engine.storage.bot_store import BotStore
 from scripts import switch_commands as registration
+from scripts import switch_services
 from scripts.switch import arguments
 from scripts.switch_files import FIRST, KEYS, SECOND, Stop, backup, digest, private, save, workspace
 from scripts.switch_prepare import plan, seed
 from scripts.switch_services import previous, validate_units
+
+
+def test_uninspectable_peers(tmp_path, monkeypatch):
+    root = tmp_path / "checkout"
+    table = tmp_path / "proc"
+    proc = table / "17"
+    fd = proc / "fd" / "0"
+    fd.parent.mkdir(parents=True)
+    fd.touch()
+    cmd = proc / "cmdline"
+    monkeypatch.setattr(switch_services, "PROC", table)
+    monkeypatch.setattr(os, "getuid", lambda: proc.stat().st_uid, raising=False)
+    stat = Path.stat
+
+    def denied(path, *args, **kwargs):
+        if path == fd:
+            raise PermissionError
+        return stat(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "stat", denied)
+        cmd.write_bytes(b"/usr/lib/systemd/systemd\0--user\0")
+        assert switch_services.unused([], root) == 1
+        with pytest.raises(PermissionError):
+            switch_services.discovered(17, root)
+        for argv in ([root / ".venv/bin/python", "-m", "apps.universal.main"],
+                     ["/usr/bin/python3.12"], ["wrapper", root / "scripts/switch.py"]):
+            cmd.write_bytes(b"\0".join(map(os.fsencode, argv)))
+            with pytest.raises(Stop, match="Python or checkout process"):
+                switch_services.unused([], root)
+        cmd.write_bytes(b"")
+        with pytest.raises(Stop, match="read the command line"):
+            switch_services.unused([], root)
+        cmd.unlink()
+        with pytest.raises(Stop, match="read the command line"):
+            switch_services.unused([], root)
+    with pytest.raises(Stop, match="A file is still open."):
+        switch_services.unused([fd], root)
 
 
 def test_different_applications(tmp_path, monkeypatch):

@@ -296,7 +296,7 @@ def exercise(tmp, established):
     with patch.object(switch_services, "command_line", command_line), \
             patch.object(switch_services, "synced", return_value=True) as synced, \
             patch.object(switch_services, "discovered", lambda pid, folder: units.pids[pid]), \
-            patch.object(switch_services, "lock_owner", units.owner), patch.object(switch_services, "unused"):
+            patch.object(switch_services, "lock_owner", units.owner), patch.object(switch_services, "unused", return_value=0):
         deploy = ["--units", *UNITS, "--db", f"{FIRST}={paths[0]}", "--db", f"{SECOND}={paths[1]}"]
         with patch.dict(os.environ, DISCORD_GUILD_ID=GUILD):
             call(prior, "deployment", "baseline", *deploy, refused="Development server cleanup")
@@ -347,7 +347,7 @@ def exercise(tmp, established):
         assert not any(op == "disable" for op, _ in units.calls)
         units.dropin.write_bytes(dropin)
         call(prior, "stop")
-        call(prior, "stopped")
+        assert call(prior, "stopped").endswith("stopped 2 free locks 4\nuninspectable other processes 0\n")
         scan(final)
         output(tmp / "first", (GUILD + "\n").encode())
         assert "second only 1" in call(final, "servers", "--from", tmp / "first", "--second-count", 2)

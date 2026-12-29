@@ -11,6 +11,8 @@ from scripts.switch_files import FIRST, KEYS, STORE, Stop, digest, identity, rea
 from scripts.unit import render
 from tools.packages import GAMES
 
+PROC = Path("/proc")
+
 
 def systemctl(*args):
     return subprocess.check_output(["systemctl", "--user", *args], stderr=subprocess.DEVNULL, text=True).strip()
@@ -38,7 +40,8 @@ def lock_owner(path, table=Path("/proc/locks")):
 
 
 def command_line(pid):
-    return [os.fsdecode(x) for x in Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").split(b"\0")]
+    raw = (PROC / str(pid) / "cmdline").read_bytes()
+    return [os.fsdecode(x) for x in raw.rstrip(b"\0").split(b"\0")]
 
 
 def synced(invocation):
@@ -50,16 +53,18 @@ def synced(invocation):
 
 
 def descriptors(pid):
-    for fd in Path(f"/proc/{pid}/fd").iterdir():
+    for fd in (PROC / str(pid) / "fd").iterdir():
         try:
             yield fd, fd.stat()
         except FileNotFoundError:
             continue
 
 
-def unused(paths):
+def unused(paths, root=Path(__file__).resolve().parents[1]):
+    """Count inaccessible peers only when their command line rules out a launcher."""
     wanted = [p.stat() for p in paths if p.exists()]
-    for proc in Path("/proc").iterdir():
+    others = 0
+    for proc in PROC.iterdir():
         try:
             if not proc.name.isdecimal():
                 continue
@@ -68,8 +73,23 @@ def unused(paths):
         except (FileNotFoundError, ProcessLookupError):
             continue
         except PermissionError:
-            if proc.exists() and proc.stat().st_uid == os.getuid():
-                raise
+            try:
+                if proc.stat().st_uid != os.getuid():
+                    continue
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            unreadable = "Cannot inspect same-user descriptors or read the command line."
+            try:
+                argv = command_line(proc.name)
+            except OSError:
+                raise Stop(unreadable) from None
+            require(argv and Path(argv[0]).name, unreadable)
+            # Keep the checkout spelling even when its Python executable is a symlink.
+            require(not Path(argv[0]).name.lower().startswith("python")
+                    and not any(Path(os.path.normpath(arg)).is_relative_to(root) for arg in argv),
+                    "Cannot inspect descriptors of a Python or checkout process.")
+            others += 1
+    return others
 
 
 def discovered(pid, folder):
@@ -208,8 +228,9 @@ class Services:
                 if clean:
                     with lock.open(encoding="utf8") as stream:
                         require(instance._record(stream) and stream.readline() == "clean\n", "Check a stale lock.")
-        unused([*paths, self.root / STORE])
+        others = unused([*paths, self.root / STORE], self.root)
         print("stopped 2 free locks 4")
+        print("uninspectable other processes", others)
 
     def active(self, record, key=None):
         name = record["services"][key]["name"] if key else record["units"][2]
