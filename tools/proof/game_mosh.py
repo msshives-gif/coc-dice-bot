@@ -35,6 +35,10 @@ class Hooks:
 
     @staticmethod
     def populate(r):
+        if not r.host:
+            # Installation diagnostics show the leaf folder. Keep it stable across runs.
+            r.folder = r.folder / "mosh"
+            r.folder.mkdir()
         r.CONTENT = r.folder / "mosh-content.json"
         fixture = json.loads((r.source / "tests/mosh_fixture.json").read_text(encoding="utf-8"))
         fixture["death"] = json.loads((r.source / "tests/mosh_death_fixture.json").read_text(encoding="utf-8"))
@@ -42,6 +46,9 @@ class Hooks:
 
     @staticmethod
     def load(r):
+        if (r.source / "moshbot/sheet_forms.py").exists():
+            from moshbot import sheet_forms
+            sheet_forms.TIMEOUT = 180  # A busy replay worker can wait for CPU.
         r.seed = lambda db: {}
         original = r.as_discord
 
@@ -71,7 +78,15 @@ def suggestion(ids, option, choice):
 
 def prepare(g, instructions):
     for op, *values in instructions:
-        if op == "invalid_content":
+        if op == "blanks":
+            from mosh_sheet_form import blank
+            for kind in ("character", "ship"):
+                target = g.r.folder / (kind + ".pdf")
+                if kind in values:
+                    target.write_bytes(blank(kind))
+                else:
+                    target.unlink(missing_ok=True)
+        elif op == "invalid_content":
             check_invalid(g.r)
         elif op in ("without_ships", "old_content", "restore_content", "death_table"):
             from moshbot.content import catalogue, read_file, validate
@@ -173,7 +188,7 @@ class Handles(journal.Handles):
         if key == "passengers" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:ship_new|ship|hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:manifest|ship_new|ship|hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
@@ -203,7 +218,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime", "catalogue_contractors", "catalogue_ships")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime", "catalogue_contractors", "catalogue_ships", "catalogue_pdf")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
@@ -219,7 +234,7 @@ class Inventory(scan.Inventory):
         if fn == "event" and target.endswith(".journal.event"):
             dynamic = {
                 ("moshbot/ships.py", "'ship_' + kind"): tuple("ship_" + k for k in (
-                    "crew", "set", "damage", "fuel", "adjust", "retire")),
+                    "crew", "set", "damage", "fuel", "adjust", "retire", "import")),
                 ("moshbot/contractors.py", "'contract_' + kind"): tuple("contract_" + k for k in (
                     "weapon", "gear", "kit", "control", "adjust", "damage", "dismiss", "job", "extreme", "rename")),
                 ("moshbot/warden.py", "op"): ("adjust", "condition", "crew", "call", "withdraw"),

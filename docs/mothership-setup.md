@@ -104,6 +104,12 @@ and thread posting, message history and embeds enabled. Work from the checkout r
 - Migration 110 was retired before release. Reserve it even on a fresh installation.
   Start subsequent game migrations at 111 so an old test database cannot skip a step.
 
+### Changes to existing screens
+
+- Sheet values now show line markers such as headings and numbered lists as plain text.
+- Gear and weapon names break Discord tags and escape link brackets so they display as text.
+- The ship page now lists and counts people aboard using only results the viewer can read.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -177,6 +183,88 @@ loaded for a smaller initial magazine. Put quantities, loose items and special
 instructions in note (up to 100 characters). Supply `trinkets` and `patches`
 as separate ordered lists of face and name from 0 through 99. Limit each label
 to 65 characters. Use short descriptions of your own.
+
+## Official sheets
+
+Keep the publisher’s files and the field map private. Use separate copies in each
+installation’s data folder. The default is `mosh-data` for the service and
+`mosh-test-data` for the test application. If you moved the data folder, use that
+folder instead. The advanced character sheet is not fillable. Contractors have no
+publisher sheet. Horror cards stay in Discord.
+
+1. Save the basic fillable character sheet as `character.pdf` and the fillable ship
+   manifest as `ship.pdf` in that folder. Use the original blank editions.
+2. Back up the installation’s private `mosh-content.json`. If you set
+   `MOSH_CONTENT_FILE`, use that file instead. Relative filenames start in the data
+   folder. Merge the top-level `sheet_forms` member of the operator’s private
+   `mosh-sheet-forms.json` into that content object alongside `stats` and `skills`.
+   Keep the other members. The bot does not load a separate map file.
+3. Check the bindings against **this installation’s** catalogue. Each of
+   `character` and `ship` is a list with one entry per field, including exclusions.
+   Each entry gives the exact `field`, its `kind` and an ordered list of record
+   `keys`. See the invented example in `tests/mosh_fixture.json`. Use `text` or
+   `check`, with `score:<code>` for scores and `skill:<code>` for skills. Replace
+   ambiguous or unmatched labels with the local code. Use `group`, `list`,
+   `omit_check` or `omit_text` with no keys for unsupported or prefilled fields.
+   Include both `debtors` and `contribution` to preserve earlier adjustments.
+4. From the checkout, with the service interpreter and pypdf installed, run
+   `python -m moshbot.sheet_forms` for the defaults, or
+   `python -m moshbot.sheet_forms --folder mosh-test-data` for the test installation.
+   For a custom installation, pass `--folder` with the data directory and
+   `--content` with the chosen content filename. The check uses these arguments
+   directly. Expect two readable files and their field counts before restarting.
+   Correct any reported position and check again. A missing or invalid binding
+   disables the affected form. Other commands still use the core catalogue.
+
+Install the ship data as well for ship commands. Start with an export and use a
+viewer that preserves the form structure when saving. Each editable field must
+remain a single direct widget with its name, kind and check appearances intact.
+Flattening, splitting a field into parent and child objects or renaming fields
+can make a file unreadable here. A reprint may need a revised map. Upload only
+a copy you are comfortable leaving on Discord. The bot accepts files up to 1 MiB
+and values up to 2,048 characters per box. It keeps the values needed for a
+confirmation, never the uploaded PDF. Long private reports include the full
+review in `Review.txt` next to the controls.
+
+- Use `/pdf export` for your own draft or finished character. Give `sheet` if you
+  have several. The file and any overflow notes arrive privately.
+- Attach a basic sheet with `/pdf import file:` to make a new typed draft. Read the
+  report and check Edit before Finish. Existing sheets stay unchanged.
+- A Warden can use `/warden pdf sheet:` wherever `/warden sheet` permits reading
+  that character. Supply `campaign` for the same archive checks. The Warden copy
+  omits personal notes and private reminders.
+- Anyone who can open the manifest with `/ship list ship:` can use `/ship pdf ship:`.
+  Supply `campaign` for an archive.
+- In a linked channel a Warden can use `/ship import file:` for a new custom ship.
+  Supply `ship` to preview changes to an existing ship. Check the private report,
+  including old and new values, before Confirm posts the signed change. A retired
+  ship cannot be updated. If it changed, request another preview.
+
+Keep the labels on multi-value fields. Write one entry per line, such as
+`Thrusters = 43`. For a new ship include the name and all three Stats. The
+design field can carry the Stats that cannot use a preset box. Ship equipment
+uses lists of name and bonus pairs, such as `Weapons = [["Spoon",2]]`, with zero
+bonus for upgrades. Character equipment uses the profile format in the combat
+data with the current count in `loaded` and manual tracking in `hand`. Start from
+an export to keep these details. Empty text leaves an existing value alone,
+even after a label and equals sign. An explicit empty equipment list (`[]`)
+clears that list. An unchecked mapped box means off. Check the transponder on a
+partial upload if your map uses a check box for it. The preview warns when
+Battle differs from the base plus weapon bonuses. Checks use the Battle score.
+
+The report flags fields with no room, uncertain print fit, unsupported groups
+and preset examples. Check the editable values if printed text looks short.
+Invalid values are skipped. Conflicting ship totals stop the preview. Compare
+equipment counts, output and status by hand when the report flags a mismatch.
+Imports never assign crew or change the number of others. Use `/ship crew`.
+A copy does not transfer history, pending effects, rolls or ongoing projects.
+Character conditions become private reminders without mechanical effects.
+Import armour with a name and AP together. DR is optional. For a positive
+debtor count, include the amount still contributing to the minimum, even if
+zero. It cannot exceed either the count or the minimum. Check the report
+for missing or inconsistent pairs.
+Unmatched character text goes under a heading in personal notes if it fits.
+Check the report for anything left out.
 
 ## Guided creation
 
@@ -819,8 +907,9 @@ in your own words. Lists use unique codes and names and a note per row.
 ## Credits, shore leave and training
 
 On a finished sheet, use **Credit history** for entries and reasons. Guided
-creation puts the rolled credits there at Finish. A typed sheet or a sheet
-finished before this feature starts at zero. Agree on the current balance
+creation puts the rolled credits there at Finish. A PDF draft carries any accepted
+opening credits into Credit history. Do not add them again. Other typed sheets
+and sheets finished before this feature start at zero. Agree on the current balance
 before entering it once. Old Notes may describe starting money. A copy takes
 the current balance, debtor count and contribution, High Score and recorded response.
 The first entry identifies the source sheet and the amount carried. Earlier history,

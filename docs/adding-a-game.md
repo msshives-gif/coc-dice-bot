@@ -16,11 +16,15 @@ see [Mothership](mothership-setup.md). Read first:
 
 ## 1. What a game build covers by default
 
-This list is the standard the first two games reached, proposed as the default for a new game's
-survey (section 6), where the owner confirms it. Tick each item as covered, manual step, or out.
+Use this list for the survey in section 6. Section 3 distinguishes standing decisions from
+defaults the owner confirms for the game. Tick each item as covered, manual step, or out.
 
 - [ ] **Sheets.** A character sheet kept in Discord: typed entry of a finished character, and
   guided creation following the book's steps, with Review before Finish.
+- [ ] **Official sheets.** For each record kind with a publisher’s fillable form, export a filled
+  PDF privately and import a copy into a new draft or a previewed change. Name what could
+  not be taken. The second game’s patron offers choices for unknown names. Name record
+  kinds without fillable forms in the setup guide.
 - [ ] **The core roll.** The game's roll against a sheet value, its modifiers, its result levels,
   and checks involving other characters. Distinguish a single roll against another
   sheet from a contest where another person answers with a roll of their own.
@@ -72,6 +76,7 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | One universal bot | standing | Add games as plug-ins. Enable them per installation and per server, and choose the game per channel. Each game keeps its own database so its records stay with its rules. |
 | Licence and legal statements | standing | Where content may live depends on them: read the publisher's third-party licence and the book's legal page, report what they allow; the owner decides. |
 | Where rules content lives | standing | The second game: public code, private tables (a private content file on the owner's machines, an invented fixture for the public tests). A new game: as its licence allows. Never rulebook prose. |
+| Official sheets | standing | Identify every record kind with a publisher’s fillable form. The owner installs the blanks in the game’s data folder (the first game uses `data/sheets/`). |
 | Terms | standing | Generic tabletop words in `engine/` (`gm`, `character`, `test`); the game's own words in its package and on its screens. |
 | Language | standing | English only to start. |
 | Readings | standing | From the book's text each time, never from earlier work (section 4). |
@@ -108,11 +113,17 @@ whoever holds the books compares the branch's added text with them for long word
 ## 5. How a game plugs into the existing setup
 
 Until the universal bot is proven on the test application, every change must keep the separately
-launched bots working. Replay each game's recorded reference unchanged, including its header.
+launched bots working. Replay every reference including its header. Review registration changes as in section 6.
 
 - **Two packages.** One for the rules and storage (like `imbot/`), which never imports Discord, and
   one for the Discord side (like `apps/im_bot/`). Neither imports another game's packages; what two
   games share moves into `engine/` in generic words. `engine/` never imports a game.
+- **Official sheets.** Supply a field map, visibility checks, validation, a writer and screens.
+  Keep private names in the game’s content. Register blank filenames in `tools/packages.py`.
+  Use `engine/forms/` for installed blanks, limits and isolated reading and filling, and
+  `engine/discord/forms.py` for attachments and private replies. Run file work through
+  `launch.blocking`. The first game retains its own reader and layout. Tests and recordings
+  draw invented forms, as in `tests/mosh_sheet_form.py`.
 - **Registration.** The game describes itself in one `engine/game.py::Game` value (the second
   game's is `imbot/game.py`). For a separate launch, a few lines call `engine/launch.py::choose`
   and start the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry

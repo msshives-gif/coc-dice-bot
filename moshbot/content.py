@@ -6,7 +6,7 @@ import re
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
 
-from moshbot import care_content, combat_content, creation_content, downtime_content, contractor_content, ship_content
+from moshbot import form_map, care_content, combat_content, creation_content, downtime_content, contractor_content, ship_content
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,9 @@ class Content:
     ships: dict | None = None
     contractors: dict | None = None
     downtime: dict | None = None
+    sheet_forms: dict | None = None
+    invalid_forms: tuple = ()
+    form_source: str = ""
 
     @property
     def scores(self):
@@ -57,7 +60,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death", "downtime", "contractors", "ships"))
+    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death", "downtime", "contractors", "ships", "sheet_forms"))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -176,14 +179,16 @@ def validate(data):
         book = replace(book, ships=ship_content.validate(data["ships"], book))
     if "contractors" in data:
         book = replace(book, contractors=contractor_content.validate(data["contractors"]))
+    if "sheet_forms" in data:
+        book = replace(book, sheet_forms=form_map.validate(data["sheet_forms"], book))
     return book
 
 
-def read_file(path):
+def read_file(path, *, log=None):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
-        **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS, **downtime_content.KEYS, **contractor_content.KEYS, **ship_content.KEYS,
-        "root": "stats saves classes skills panic rules combat care creation death downtime contractors ships",
+        **form_map.KEYS, **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS, **downtime_content.KEYS, **contractor_content.KEYS, **ship_content.KEYS,
+        "root": "stats saves classes skills panic rules combat care creation death downtime contractors ships sheet_forms",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
         "root.classes[]": "name trigger response crew_save crew_stress session_edge training",
@@ -198,12 +203,33 @@ def read_file(path):
             return bool(re.fullmatch("[a-z][a-z0-9_]{0,29}", key))
         return key in keys.get(re.sub(r"\[\d+\]", "[]", parent), "").split()
 
-    return read_json(path, validate, known=known, hidden=("root.creation.prerequisites",))
+    def runtime(data):
+        if not isinstance(data, dict) or "sheet_forms" not in data:
+            return replace(validate(data), form_source=str(path))
+        raw = data.pop("sheet_forms")
+        book = validate(data)
+        tables, invalid = {}, []
+        kinds = ("character", "ship")
+        if not isinstance(raw, dict) or raw.keys() - set(kinds):
+            invalid.extend(kinds)
+            log.warning("Invalid sheet_forms in %s", path)
+        else:
+            for kind, rows in raw.items():
+                try:
+                    tables.update(form_map.validate({kind: rows}, book))
+                except ValueError as exc:
+                    log.warning("Cannot use sheet_forms.%s in %s (%s)", kind, path, exc)
+                    invalid.append(kind)
+        return replace(book, sheet_forms=tables, invalid_forms=tuple(invalid), form_source=str(path))
+
+    optional = ("root.sheet_forms", "root.sheet_forms.character", "root.sheet_forms.ship")
+    return read_json(path, validate if log is None else runtime, known=known, hidden=("root.creation.prerequisites",),
+                     optional=() if log is None else optional)
 
 
 def load_content(conn, settings, log):
     path = content_path(settings)
-    data = read_file(path)
+    data = read_file(path, log=log)
     for query, group, choices in (
         ("SELECT DISTINCT career FROM mosh_sheets WHERE career IS NOT NULL", "classes", data.classes),
         ("SELECT DISTINCT code FROM mosh_scores", "stats/saves", data.scores),

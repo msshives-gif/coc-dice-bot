@@ -1985,5 +1985,62 @@
         "sides": 6
       }
     }
+  },
+  "sheet_forms": {
+    "character": [
+      {"field": "Alias", "kind": "text", "keys": ["name"]},
+      {"field": "Trade", "kind": "text", "keys": ["career"]},
+      {"field": "Journal", "kind": "text", "keys": ["notes"]},
+      {"field": "Weather", "kind": "text", "keys": []},
+      {"field": "Odd choice", "kind": "group", "keys": []},
+      {"field": "Health", "kind": "text", "keys": ["health"]},
+      {"field": "Max_Health", "kind": "text", "keys": ["max_health"]},
+      {"field": "Stress", "kind": "text", "keys": ["stress"]},
+      {"field": "Minimum", "kind": "text", "keys": ["minimum"]},
+      {"field": "Wounds", "kind": "text", "keys": ["wounds"]},
+      {"field": "Max_Wounds", "kind": "text", "keys": ["max_wounds"]},
+      {"field": "Credits", "kind": "text", "keys": ["credits"]},
+      {"field": "Debtors", "kind": "text", "keys": ["debtors"]},
+      {"field": "Share", "kind": "text", "keys": ["contribution"]},
+      {"field": "Survived", "kind": "text", "keys": ["survived"]},
+      {"field": "Conditions", "kind": "text", "keys": ["conditions"]},
+      {"field": "Kit", "kind": "text", "keys": ["weapons", "armour", "ap", "dr"]},
+      {"field": "Lilt", "kind": "text", "keys": ["score:lilt"]},
+      {"field": "Glint", "kind": "text", "keys": ["score:glint"]},
+      {"field": "Glee", "kind": "text", "keys": ["score:glee"]},
+      {"field": "Hush", "kind": "text", "keys": ["score:hush"]},
+      {"field": "Kite_Bells", "kind": "check", "keys": ["skill:kite_bells"]},
+      {"field": "Cloud_Pleating", "kind": "check", "keys": ["skill:cloud_pleating"]}
+    ],
+    "ship": [
+      {"field": "Vessel", "kind": "text", "keys": ["name"]},
+      {"field": "Design", "kind": "text", "keys": ["make", "model", "jump", "class", "thrusters"]},
+      {"field": "Beacon", "kind": "check", "keys": ["transponder"]},
+      {"field": "Sample", "kind": "omit_text", "keys": []},
+      {"field": "Company", "kind": "text", "keys": ["aboard"]},
+      {"field": "Gear", "kind": "text", "keys": ["weapons", "upgrades"]},
+      {"field": "Clouds", "kind": "text", "keys": []},
+      {"field": "Hull", "kind": "text", "keys": ["hull"]},
+      {"field": "Max_Hull", "kind": "text", "keys": ["max_hull"]},
+      {"field": "Mdmg", "kind": "text", "keys": ["mdmg"]},
+      {"field": "Fuel", "kind": "text", "keys": ["fuel"]},
+      {"field": "Max_Fuel", "kind": "text", "keys": ["max_fuel"]},
+      {"field": "Cores", "kind": "text", "keys": ["cores"]},
+      {"field": "Battle", "kind": "text", "keys": ["battle"]},
+      {"field": "Battle_Base", "kind": "text", "keys": ["battle_base"]},
+      {"field": "Systems", "kind": "text", "keys": ["systems"]},
+      {"field": "Crew_Capacity", "kind": "text", "keys": ["crew_capacity"]},
+      {"field": "Cryopods", "kind": "text", "keys": ["cryopods"]},
+      {"field": "Escape_Pods", "kind": "text", "keys": ["escape_pods"]},
+      {"field": "Hardpoints", "kind": "text", "keys": ["hardpoints"]},
+      {"field": "Upgrade_Slots", "kind": "text", "keys": ["upgrade_slots"]},
+      {"field": "Cargo", "kind": "text", "keys": ["cargo"]},
+      {"field": "Captain", "kind": "text", "keys": ["captain"]},
+      {"field": "Notes", "kind": "text", "keys": ["notes"]},
+      {"field": "Status", "kind": "text", "keys": ["status"]},
+      {"field": "Weapon_Count", "kind": "text", "keys": ["weapon_count"]},
+      {"field": "Upgrade_Count", "kind": "text", "keys": ["upgrade_count"]},
+      {"field": "Output", "kind": "text", "keys": ["output"]}
+    ]
   }
 }

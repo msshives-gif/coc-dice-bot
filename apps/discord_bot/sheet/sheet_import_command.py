@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-from engine import launch
 import logging
 from typing import List
 
 import discord
 
+from engine import launch
 from engine.discord import replies
 from apps.discord_bot.sheet.editor import render_panel
 from engine.errors import CharacterError
 from engine.storage.connection import busy, get_conn
 from cocbot.export import sheet_import as si
-from engine.text import limits
+from engine.discord.forms import DownloadError, download, report_text
 from engine.text.i18n import localize, localized_names, render
 
 log = logging.getLogger(__name__)
-NOTES_SHOWN = 12             # notes listed on the reply; Review lists them all
 READ_SECONDS = 30            # the bot's own limit on reading one file's fields
 
 
@@ -28,14 +27,13 @@ async def import_command(cog, interaction: discord.Interaction, sheet: discord.A
     only, never written to disk, and dropped once its fields are read."""
     ctx = cog.ctx(interaction)
     lang = ctx.lang
-    if sheet.size > si.MAX_BYTES:
-        await replies.private(interaction, render("b16i_too_big", lang, mb=si.MAX_BYTES // (1024 * 1024)))
-        return
-    await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        data = await sheet.read()
-    except (discord.HTTPException, discord.NotFound):
-        await replies.private(interaction, render("b16i_download_failed", lang))
+        data = await download(interaction, sheet, maximum=si.MAX_BYTES, seconds=None,
+                              errors=(discord.HTTPException,))
+    except DownloadError as exc:
+        text = (render("b16i_too_big", lang, mb=si.MAX_BYTES // (1024 * 1024))
+                if str(exc) == "size" else render("b16i_download_failed", lang))
+        await replies.private(interaction, text)
         return
     try:
         fields = await asyncio.wait_for(launch.blocking(si.fields_from_pdf, data), READ_SECONDS)
@@ -94,16 +92,3 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
         await replies.private(interaction, text)
         return
     await interaction.followup.send(text, embed=embed, view=view, ephemeral=True)
-
-
-def report_text(head: List[str], notes: List[str], more, last: str, limit: int = limits.MESSAGE) -> str:
-    """The import's message within Discord's limit: the head, as many whole notes as fit (at most NOTES_SHOWN), the
-    count of the rest (``more(n)``) and the last line (what Review holds), the count and the last line always kept.
-    A head too long for even that is fitted by the one rule, the last line still whole."""
-    for shown in range(min(len(notes), NOTES_SHOWN), -1, -1):
-        rest = len(notes) - shown
-        text = "\n".join([*head, *notes[:shown], *([more(rest)] if rest else []), last])
-        if len(text) <= limit:
-            return text
-    tail = "\n".join(filter(None, (more(len(notes)) if notes else "", last)))
-    return "\n".join(filter(None, (limits.fit("\n".join(head), limit - len(tail) - 1), limits.fit(tail, limit))))

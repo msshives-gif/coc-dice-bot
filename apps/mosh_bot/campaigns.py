@@ -4,6 +4,8 @@ from typing import Literal
 import discord
 from discord import app_commands
 
+from apps.mosh_bot import pdf
+
 from engine.discord import (
     announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheets,
 )
@@ -335,9 +337,13 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
         return [app_commands.Choice(name=f"#{n} {name}"[:100], value=n) for n, name in items
                 if current.casefold() in f"#{n} {name}".casefold()][:25]
 
-    for cmd in (view_sheet, adjust, condition, damage, gear_change, pay, close, complete):
+    @announcer.command(name="pdf", description="Get a private PDF of a crew sheet you can read.")
+    async def export(self, interaction, sheet: SheetID, campaign: str = None):
+        await pdf.warden(self, interaction, sheet, campaign)
+
+    for cmd in (view_sheet, export, adjust, condition, damage, gear_change, pay, close, complete):
         cmd.autocomplete("sheet")(cast)
-    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, adjust, condition, damage, gear_change, pay, close, complete):
+    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, export, adjust, condition, damage, gear_change, pay, close, complete):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

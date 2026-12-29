@@ -10,6 +10,15 @@ from moshbot import attacks, campaigns, cards, combat_content, crew, rules, ship
 from moshbot.content import content
 
 
+TEXT = dict(name=70, captain=70, cargo=300, notes=500)
+PAIRS = dict(hull="max_hull", fuel="max_fuel", battle_base="battle")
+ITEMS = dict(weapons="hardpoints", upgrades="upgrade_slots")
+
+
+def valid_text(key, value, limit):
+    return cards.valid_text(value, limit) and (key != "name" or valid_name(value))
+
+
 def preview(row, text, **terms):
     return Outcome("needs", need=Need(("ship",), ships.title(row) + "\n" + text,
                                       dict(revision=row["revision"], **terms)))
@@ -23,11 +32,11 @@ def update(call, field, value):
 
 def set_fields(call, row, data):
     lines = []
-    for k, limit in (("name", 70), ("captain", 70), ("cargo", 300), ("notes", 500), ("transponder", None)):
+    for k, limit in (*TEXT.items(), ("transponder", None)):
         v = data.get(k)
         if v is None or row[k] == v:
             continue
-        if limit and (not cards.valid_text(v, limit) or k == "name" and not valid_name(v)):
+        if limit and not valid_text(k, v, limit):
             return refuse("ship_text")
         if k == "name":
             call.tx.execute("UPDATE characters SET name=? WHERE character_id=?", (v, call.character))
@@ -45,14 +54,9 @@ def adjust(call, row, data):
     if field not in ships.FIELDS or not data["amount"]:
         return refuse("ship_field")
     new = row[field] + data["amount"]
-    maximum = ships.FIELDS[field]
-    if field in ("hull", "fuel"):
-        maximum = row["max_" + field]
-    if field == "battle_base":
-        maximum = row["battle"]
-    floors = dict(max_hull=row["hull"], max_fuel=row["fuel"], battle=row["battle_base"],
-                  hardpoints=len(ships.items(call.tx, call.character, "weapon")),
-                  upgrade_slots=len(ships.items(call.tx, call.character, "upgrade")))
+    maximum = row[PAIRS[field]] if field in PAIRS else ships.FIELDS[field]
+    floors = {limit: row[k] for k, limit in PAIRS.items()}
+    floors.update({limit: len(ships.items(call.tx, call.character, k[:-1])) for k, limit in ITEMS.items()})
     if not floors.get(field, 0) <= new <= maximum:
         return refuse("ship_bounds", field=field, low=floors.get(field, 0), high=maximum, old=row[field])
     text = render("roll_change", field=field, old=row[field], new=new)

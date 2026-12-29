@@ -2,7 +2,7 @@
 from engine.table import contracts as c
 from engine.table.outcomes import refuse
 from engine.text.i18n import render
-from engine.text.post_text import escape_typed
+from engine.text.post_text import escape_lines, escape_typed
 
 from moshbot import accounts, campaigns, contractors, creation, crew, death, gear, horrors, ships
 from moshbot.content import content
@@ -203,6 +203,16 @@ def skill_hint(code=None, known=None):
     return "" if code else render("build_free" if content().creation else "sheet_prereq")
 
 
+def visible(tx, character, viewer, place):
+    """One projection for the page and the official form."""
+    owner = getattr(viewer, "campaign", None) is None and place != "channel"
+    shown = [item for item in read_values(tx, character, None, viewer, place, "show").items
+             if owner or item.key != "notes"]
+    reminders = [(n, note, code) for (n, note), (code, _) in zip(conditions(tx, character), active(tx, character))
+                 if owner or code != "private"]
+    return owner, shown, reminders
+
+
 def sheet_view(tx, character, page, viewer, place):
     reading = getattr(viewer, "access", None) == c.VIEW
     if card := ships.card(tx, character):
@@ -212,12 +222,10 @@ def sheet_view(tx, character, page, viewer, place):
     if card := horrors.card(tx, character):
         return horrors.page(tx, card, viewer.user, place, reading=reading)
     row = sheet(tx, character)
-    owner = getattr(viewer, "campaign", None) is None and place != "channel"
-    fields = []
-    for item in read_values(tx, character, None, viewer, place, "show").items:
-        if item.key != "name" and (owner or item.key != "notes"):
-            fields.append((name_of(tx, "value", item.key, character, viewer, place),
-                           escape_typed(str(item.now)) if item.now not in ("", None) else "—"))
+    owner, shown, reminders = visible(tx, character, viewer, place)
+    fields = [(name_of(tx, "value", item.key, character, viewer, place),
+               escape_lines(str(item.now)) if item.now not in ("", None) else "—")
+              for item in shown if item.key != "name"]
     effects = {code for code, _ in active(tx, character)}
     actions = (("suspend", render("sheet_suspend")),) if "mute" in effects else ()
     taken = learned(tx, character)
@@ -227,8 +235,7 @@ def sheet_view(tx, character, page, viewer, place):
                    for n, k in taken.items())
     # The standard list shows stable IDs for /warden condition. Owner cards use display order.
     notes = tuple(c.Row(n, note[:70], (f"#{n} " if code != "private" else "") + escape_typed(note)) if owner else c.Row(n, escape_typed(note))
-                  for (n, note), (code, _) in zip(conditions(tx, character), active(tx, character))
-                  if owner or code != "private")
+                  for n, note, code in reminders)
     sections = (
         c.Section("skills", render("sheet_skills"), skills, pick="skills", pick_label=render("sheet_learn"),
                   heading=render("sheet_skills"), remove=render("sheet_remove"), empty=render("sheet_empty"),

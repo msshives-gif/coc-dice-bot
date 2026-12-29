@@ -6,7 +6,7 @@ from engine.table import contracts as c
 from engine.table.changes import InvalidEdit, text_edit
 from engine.table.outcomes import refuse
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown as escape
+from engine.text.post_text import escape_typed as escape
 
 from moshbot import combat_content
 from moshbot.content import content

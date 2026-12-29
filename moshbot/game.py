@@ -30,7 +30,7 @@ GAME = Mothership(
     load_content="moshbot.content:load_content",
     commands=Commands(("apps.mosh_bot.campaigns:Campaign", "apps.mosh_bot.campaigns:Warden",
                        "apps.mosh_bot.contractors:Contractor", "apps.mosh_bot.horrors:Horror", "apps.mosh_bot.downtime:Credits",
-                       "apps.mosh_bot.downtime:Downtime", "apps.mosh_bot.ships:Ship"),
+                       "apps.mosh_bot.downtime:Downtime", "apps.mosh_bot.ships:Ship", "apps.mosh_bot.pdf:Pdf"),
                       ("apps.mosh_bot.commands:register",), cast_actions=True, recent_cast_rolls=True,
                       sheet_links="apps.mosh_bot.downtime:sheet_links",
                       campaign_screen="apps.mosh_bot.campaigns:CampaignScreen",

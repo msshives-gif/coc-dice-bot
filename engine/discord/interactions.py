@@ -14,6 +14,7 @@ from engine.game import resolve
 from engine.discord import (
     sheet_receipts, campaign_screen, confirm as confirmation, controls, delivery, notifications, post_views, replies,
 )
+from engine.discord.forms import fit_report
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import actions, action_preview, contracts, prompts, receipts
@@ -145,7 +146,9 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     after a restart reads the same ones."""
     prompt = localize(result.need.text, lang)
     fields = {"embed": None}
-    if ask and ask.attach_overflow and len(prompt) > limits.MESSAGE - 160:
+    if ask and ask.terms.get("attach_report"):
+        prompt = fit_report(prompt, fields, limits.MESSAGE - 160)
+    elif ask and ask.attach_overflow and len(prompt) > limits.MESSAGE - 160:
         # Only the inline preview is shortened. The fingerprint and file use the entire question.
         fields["quote"] = prompt
         prompt = limits.fit(prompt, limits.MESSAGE - 180, lines_only=True) + "\n📎 Review.txt"
@@ -208,7 +211,7 @@ async def announcements(it, result, *, receipt=None):
                                      receipt=receipt, notify=post.notify)
 
 
-async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False, unlinked=False):
+async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False, unlinked=False, attach_report=False):
     """A committed request must never reach the pre-commit retry advice.
 
     With announce, the table sees what the game tells the channel about the change, whoever pressed what:
@@ -254,19 +257,22 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             return status
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
+        fields = {}
+        if attach_report:
+            body = fit_report(body, fields)
         # Decided from what this interaction has actually done: in place only while its original response is
         # unused or is the pressed private screen itself (the post's deferred update). Once a public post or a
         # private notice became the original response, the screen goes as a new private message.
         here = not confirm and replies.on_private_screen(it)
         if posted and not here:
-            if await replies.private(it, body, view, log_failure=False) is None:
+            if await replies.private(it, body, view, log_failure=False, **fields) is None:
                 raise RuntimeError("No private response")
             return status
         if confirm:
-            if await confirmation.deliver(it, body, view, late=result.status == "replayed") is None:
+            if await confirmation.deliver(it, body, view, late=result.status == "replayed", **fields) is None:
                 raise RuntimeError("Private confirmation failed")
             return status
-        if await _answer(it, body, view, replace_prompt=here, log_failure=False) is None:
+        if await _answer(it, body, view, replace_prompt=here, log_failure=False, **fields) is None:
             raise RuntimeError("No private response")
         return status
 
@@ -343,7 +349,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             receipt = (campaign_screen.screen().words.get("posted_in")
                        if unlinked and result.announcements and GAME.commands.campaign_screen else None)
             await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
-                          announce=announce, unlinked=unlinked and not receipt)
+                          announce=announce, unlinked=unlinked and not receipt,
+                          attach_report=bool(ask and ask.terms.get("attach_report")))
             if result.announcements:
                 await announcements(it, result, receipt=receipt)
             if after and result.status == "done" and not builds.current.get():
@@ -387,6 +394,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             # It replaced a screen: that screen comes back with the reason, so no one is left without one.
             text, view, fields = screen
             body = text if text == body or text.startswith(body + "\n") else body + "\n" + text
+        if ask and ask.terms.get("attach_report"):
+            body = fit_report(body, fields)
         # A question that can no longer be confirmed says why in its own place, so no live Confirm is left behind.
         if confirm:
             await confirmation.deliver(it, body, view, **fields)

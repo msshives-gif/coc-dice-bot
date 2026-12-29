@@ -111,7 +111,8 @@ def deny(key, **params):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
-    if action.kind == "ship" or action.kind == "start_test" and tx.execute(
+    ship_change = action.kind == "ship" or (action.kind == "manifest" and action.character is not None)
+    if ship_change or action.kind == "start_test" and tx.execute(
             "SELECT 1 FROM mosh_ships WHERE character_id=?", (action.character,)).fetchone():
         from moshbot import ships
         return ships.scope(tx, request)

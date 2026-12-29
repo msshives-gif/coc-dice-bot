@@ -29,11 +29,13 @@ def card(tx, n):
     return tx.execute(READ + "WHERE character_id=?", (n,)).fetchone()
 
 
-def living(tx, cid, n):
+def living(tx, cid, n, *, viewer=None):
     if not campaigns.player(tx, cid, n):
         return False
     last = tx.execute("SELECT test_id FROM mosh_deaths WHERE character_id=? ORDER BY event_id DESC LIMIT 1",
                       (n,)).fetchone()
+    if last and last["test_id"] and viewer is not None and not results.readable(tx, last["test_id"], str(viewer), "private"):
+        return True  # An unseen result cannot change the visible roster.
     return not last or death.revealed_effect(tx, last) != "dead"
 
 
@@ -70,7 +72,7 @@ def archived_crew(tx, row):
             yield n, person[0]
 
 
-def aboard(tx, row):
+def aboard(tx, row, *, viewer=None):
     players, hires = {}, {}
     if row["status"] == "retired":
         return players, hires
@@ -85,7 +87,7 @@ def aboard(tx, row):
         if hire := contractors.card(tx, n):
             if contractors.status(hire) == "serving":
                 hires[n] = name
-        elif not active or living(tx, cid, n):
+        elif not active or living(tx, cid, n, viewer=viewer):
             players[n] = name
     return players, hires
 
@@ -164,7 +166,7 @@ def scope(tx, request):
     role = authority(tx, row, actor)
     data = action.data["options" if check else "data"]
     move = "check" if check else data["move"]
-    if row["status"] == "retired" or state(row) and move not in ("adjust", "retire"):
+    if row["status"] == "retired" or state(row) and move not in ("adjust", "retire", "import"):
         campaigns.deny("ship_inactive", state=state(row))
     if role != "warden":
         if move in ("check", "fuel", "set"):
@@ -200,9 +202,13 @@ def scope(tx, request):
 def new(call, data):
     if not content().ships:
         return refuse("ship_off")
-    cid, name = data["campaign"], data["name"]
+    cid = data["campaign"]
     if membership(call.tx, call.channel, call.actor) != cid or not audience.is_gm(call.tx, cid, call.actor):
         return refuse("refuse_gm")
+    if call.action.kind == "manifest":
+        from moshbot import manifest  # Uses the typed ship initializer below.
+        return manifest.propose(call, data)
+    name = data["name"]
     if not valid_name(name) or not cards.valid_text(name, 70) or any(
             not cards.valid_text(data[k] or "", size) for k, size in (("make", 32), ("model", 32), ("captain", 70))):
         return refuse("ship_text")
@@ -246,22 +252,31 @@ def expression(pool):
 
 
 def start(call, name):
-    if call.action.kind != "ship_new" or not call.confirmed:
+    if call.action.kind not in ("ship_new", "manifest") or not call.confirmed:
         return refuse("ship_place")
     data, n, shown = call.action.data["data"], call.character, call.confirmed.need.shown
-    p = shown["profile"]
+    if call.action.kind == "manifest":
+        from moshbot import manifest  # Typed ship with additional manifest fields.
+        p = manifest.profile(shown["record"])
+        data = dict(data, cores=p["cores"], captain=p["captain"])
+        fuel = p["fuel"]
+    else:
+        p = shown["profile"]
+        fuel = shown["fuel"]
     call.tx.execute("INSERT INTO mosh_ships(character_id,campaign_id,model,make,source,jump,class,thrusters,battle,"
                     "battle_base,systems,hull,max_hull,output,needs_weapon,fuel,max_fuel,cores,crew_capacity,"
                     "cryopods,escape_pods,hardpoints,upgrade_slots,captain,notes) VALUES(" + ",".join("?"*25) + ")",
                     (n, data["campaign"], p["name"] or p["model"], make_model(p), "list" if p["name"] else "custom",
                      p["jump"], p["class"], p["thrusters"], p["battle"], p["battle_base"], p["systems"], p["hull"],
-                     p["hull"], expression(p["output"]), p["needs_weapon"], shown["fuel"], p["fuel"], data["cores"],
+                     p["hull"], expression(p["output"]), p["needs_weapon"], fuel, p["fuel"], data["cores"],
                      p["crew"], p["cryopods"], p["escape_pods"], p["hardpoints"], p["upgrades"], data["captain"] or "",
                      p["note"]))
     entries = [("weapon", w["name"], w["bonus"]) for w in p["weapons"]]
     entries.extend(("upgrade", item, 0) for item in p["installed"])
     call.tx.executemany("INSERT INTO mosh_ship_items(character_id,kind,name,bonus) VALUES(?,?,?,?)",
                         [(n, *item) for item in entries])
+    if call.action.kind == "manifest":
+        manifest.complete(call, shown["record"])
     call.journal.event("ship_new", n, lines=(Line("ship", None, shown["text"]),))
     return sheet_done(n)
 
@@ -537,7 +552,7 @@ def page(tx, row, user, place):
     cid, n = row["campaign_id"], row["character_id"]
     role = authority(tx, row, user)
     active = results.active(tx, cid)
-    players, hires = aboard(tx, row)
+    players, hires = aboard(tx, row, viewer=user)
     count = len(players) + len(hires) + row["others"]
     lines = [escape(row["make"]), state(row), render("ship_stats", **values(row)), render("ship_summary", **values(row))]
     if content().ships:

@@ -49,12 +49,13 @@ def protect(tx, n, count, points):
 
 def ledger(tx, n):
     entries = []
-    for actor, when, raw in tx.execute(
-            "SELECT actor,created_at,lines FROM events WHERE character_id=? AND kind IN "
-            "('finish','funds','pay','booking','study','wage_charge') ORDER BY event_id DESC", (n,)):
+    for kind, actor, when, raw in tx.execute(
+            "SELECT kind,actor,created_at,lines FROM events WHERE character_id=? AND kind IN "
+            "('create','finish','funds','pay','booking','study','wage_charge') ORDER BY event_id DESC", (n,)):
         for item in json.loads(raw):
             if item["key"] == "credits":
-                label = credit_text(Line(**item))
+                label = (render("pdf_opening", amount=item["new"]) if kind == "create"
+                         else credit_text(Line(**item)))
                 entries.append(c.Row(len(entries)+1, label[:70], f"<@{actor}> · <t:{when}> · {label}"))
     opening = tx.execute("SELECT actor,created_at,character_id,json_extract(item.value,'$.new') "
                          "FROM events, json_each(events.lines) AS item WHERE events.kind='copy' "

@@ -226,7 +226,7 @@ class Handles:
     def tag(self, value):
         """A redraw tag such as sheet:3 or row:7 names a stored row."""
         kind, _, number = value.partition(":")
-        group = {"sheet": "sheet", "test": "roll", "roll": "roll", "contest": "contest"}.get(kind)
+        group = {"sheet": "sheet", "edit": "sheet", "test": "roll", "roll": "roll", "contest": "contest"}.get(kind)
         if group and number.isdecimal():
             return kind + ":" + self.get(group, number)
         return value

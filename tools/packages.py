@@ -59,7 +59,7 @@ GAMES = {
                    ("corruption", "superiority", "imperium", "maledictum")),
     "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
                      "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",),
-                     ("mosh.sqlite3", "mosh-content.json"), (), "~",
+                     ("mosh.sqlite3", "mosh-content.json", "character.pdf", "ship.pdf"), (), "~",
                      ("warden", "contractor", "mothership")),
     "eote": Packages("eotebot", "apps.eote_bot", "apps.eote_bot.main", "eotebot.game",
                      "eote-data", "eote.settings", "game_eote", ("eotebot.content:content_path",),
@@ -100,7 +100,7 @@ def game_for(module):
 
 
 ENGINE_ORDER = (
-    "game", "launch", "instance", "text", "errors", "config", "rolling",
+    "game", "launch", "instance", "text", "errors", "config", "forms", "rolling",
     "schema", "storage", "bootstrap", "characters", "table", "discord",
 )
 ORDER = (

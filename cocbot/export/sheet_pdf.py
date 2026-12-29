@@ -15,6 +15,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from engine.config import private_path, settings
+from engine.forms import InstalledBlank
 from cocbot.rulesets import PULP
 from cocbot.characters.sheet_log import playing_campaign_id
 from engine.text.i18n import render
@@ -386,12 +387,17 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
 
 # --- where the blanks live ------------------------------------------------------------------------------------
 
+BLANKS = {kind: InstalledBlank("SHEETS_DIR", name, "sp_no_blank_" + kind,
+                               library="sp_no_library", failed="sp_failed")
+          for kind, name in SHEET_FILES.items()}
+
+
 def sheets_dir() -> Path:
     return Path(settings.SHEETS_DIR)
 
 
 def blank_path(kind: str, folder: Optional[Path] = None) -> Path:
-    return private_path(Path(folder or sheets_dir()) / SHEET_FILES[kind])
+    return BLANKS[kind].path(folder or sheets_dir())
 
 
 def libraries_missing() -> List[str]:

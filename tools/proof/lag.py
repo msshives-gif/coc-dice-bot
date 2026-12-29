@@ -101,6 +101,16 @@ async def probe(bot, folder):
     fields = dict.fromkeys(NAMES, "Test")
     await measure(bot, "patron-fill", "im", lambda: off(patron_pdf.fill, patron, fields))
 
+    from tests.mosh_sheet_form import blank as invented
+    for kind in ("character", "ship"):
+        with launch.using(bot.started["mosh"]):
+            from moshbot import sheet_forms
+            raw = invented(kind)
+            values = await off(sheet_forms.read, kind, raw)
+            fields = {k: True if isinstance(v, bool) else "Demo" for k, v in values.items()}
+        await measure(bot, kind + "-read", "mosh", lambda: off(sheet_forms.read, kind, raw))
+        await measure(bot, kind + "-fill", "mosh", lambda: off(sheet_forms.fill, kind, raw, fields))
+
     serial = count(100)
     async def ticket():
         with connection.get_conn() as db:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from engine import launch
-import io
 import logging
 import re
 from typing import Callable, List, Optional, Sequence, Tuple
@@ -11,6 +10,8 @@ from typing import Callable, List, Optional, Sequence, Tuple
 import discord
 
 from engine.discord import replies
+from engine.discord.forms import filename_stem, private_file
+from engine.text.i18n import localize
 from apps.discord_bot.posts.panels import service
 from cocbot.characters.check_target import STAT_LABELS
 from cocbot.characters.models import Investigator
@@ -88,12 +89,9 @@ def _field_label(name: str, kind: str, lang: str) -> str:
 
 def not_ready(kind: str, lang: str, folder=None) -> Optional[str]:
     """Why the sheet cannot be made here (a library or the blank missing), for the person running the bot; None: ready."""
-    missing = sp.libraries_missing()
-    if missing:
-        return render("sp_no_library", lang, packages=", ".join(missing))
-    path = sp.blank_path(kind, folder)
-    if not path.is_file():
-        return render("sp_no_blank_" + kind, lang, file=sp.SHEET_FILES[kind], folder=str(path.parent))
+    problem = sp.BLANKS[kind].problem(sp.libraries_missing, lambda: sp.blank_path(kind, folder))
+    if problem:
+        return localize(problem, lang)
     return None
 
 
@@ -159,8 +157,7 @@ SYSTEM_IN_NAME = {"standard": "Call-of-Cthulhu-7e", "pulp": "Pulp-Cthulhu"}
 def _filename(name: str, kind: str = "standard") -> str:
     """"Teetee_Pulp-Cthulhu.pdf": the name as written (letters of any script kept, case kept; any other run of
     characters becomes one "_"), then the system; no usable name: "investigator"."""
-    safe = re.sub(r"[^\w.-]+", "_", name or "").strip("._")[:60]
-    return f"{safe or 'investigator'}_{SYSTEM_IN_NAME[kind]}.pdf"
+    return f"{filename_stem(name, 'investigator')}_{SYSTEM_IN_NAME[kind]}.pdf"
 
 
 async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, load: Loader,
@@ -191,14 +188,8 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
         return
     with get_conn(db_path) as conn:
         lines = [render("sp_ready", lang, name=shown.name)] + [f"- {n}" for n in notes(conn, values, result, lang, keeper)]
-    pdf = discord.File(io.BytesIO(result.data), filename=_filename(shown.name, values.kind))
-    text = "\n".join(lines)
-    if len(text) > 2000:
-        details = discord.File(io.BytesIO(text.encode("utf-8")), filename="notes.txt")
-        await interaction.followup.send(lines[0] + "\n" + render("fx18u_notes_file", lang),
-                                        ephemeral=True, files=[pdf, details])
-    else:
-        await interaction.followup.send(text, ephemeral=True, file=pdf)
+    await private_file(interaction, result.data, _filename(shown.name, values.kind), lines,
+                       lambda: render("fx18u_notes_file", lang))
 
 
 async def player_pdf(cog, interaction: discord.Interaction, investigator: Optional[str]) -> None:

@@ -1,19 +1,18 @@
 """The patron form. Only a checked installation blank can become an outgoing file."""
 import logging
 import re
-from threading import BoundedSemaphore, Lock
 
-from engine.text.i18n import render
-from engine.config import private_path, settings
+from engine import forms
+from engine.config import settings
+from engine.errors import InvalidState
+from engine.text.i18n import Msg, render
 from imbot import patron_form, patron_reveals
 from imbot.patron_form import BLANK, FIELDS, GRID, NAMES, ROWS
 from imbot.patrons import label, require
 
 MAX_BYTES = 1024 * 1024
-_uploads = BoundedSemaphore(2)
-_exports = BoundedSemaphore(2)
-_blank_lock = Lock()
-_checked = None
+slots = forms.Slots()
+_blank = forms.InstalledBlank("DATA_DIR", BLANK, "patron_pdf_missing")
 ROW_BOXES = {name for row in GRID for name in row}
 PRIVATE = ROW_BOXES | {FIELDS["notes"], FIELDS["liabilities"]}
 log = logging.getLogger(__name__)
@@ -92,52 +91,34 @@ def omitted(known):
 
 
 def installed():
-    """Return only bytes that passed the blank check, even if the path is replaced."""
-    global _checked
-    path = settings.DATA_DIR / BLANK
-    with _blank_lock:
-        try:
-            path = private_path(path)
-            stat = path.stat()
-            key = (path, stat.st_size, stat.st_mtime_ns)
-            if _checked and _checked[0] == key:
-                return _checked[1]
-            raw = path.read_bytes()
-        except (OSError, RuntimeError, SystemExit) as exc:
-            log.warning("Cannot read official patron sheet %s (%s)", path, type(exc).__name__)
-            require(False, "pdf_missing")
-        try:
-            patron_form.run("blank", raw)
-        except patron_form.Failure as exc:
-            log.warning("%s during installation check of %s", exc, path)
-            require(False, "pdf_missing")
-        _checked = key, raw
-        return raw
+    def unavailable(path, error):
+        if isinstance(error, patron_form.Failure):
+            log.warning("%s during installation check of %s", error, path)
+        else:
+            log.warning("Cannot read official patron sheet %s (%s)", path, type(error).__name__)
+        return InvalidState(Msg("patron_pdf_missing"))
+
+    return _blank.get(log, lambda raw: patron_form.run("blank", raw), filename=BLANK, unavailable=unavailable)
 
 
 def read(data):
-    require(len(data) <= MAX_BYTES, "pdf_size")
-    require(b"%PDF-" in data[:1024], "pdf_type")
-    require(_uploads.acquire(blocking=False), "pdf_busy")
-    try:
-        return patron_form.run("read", data)
-    except patron_form.Failure as exc:
-        log.warning("%s during patron upload", exc)
-        reason = exc.reason
-        if reason in patron_form.HELPER:
-            reason = "damage" if reason in ("limit", "pypdf") else "complex"
-        require(False, "pdf_" + reason, **({"field": exc.field} if reason == "value" else {}))
-    finally:
-        _uploads.release()
+    if problem := forms.precheck(len(data), MAX_BYTES, data):
+        require(False, "pdf_" + problem)
+    with slots.job("read", busy="patron_pdf_busy"):
+        try:
+            return patron_form.run("read", data)
+        except patron_form.Failure as exc:
+            log.warning("%s during patron upload", exc)
+            reason = exc.reason
+            if reason in patron_form.HELPER:
+                reason = "damage" if reason in ("limit", "pypdf") else "complex"
+            require(False, "pdf_" + reason, **({"field": exc.field} if reason == "value" else {}))
 
 
 def fill(blank, fields):
-    # Called in a worker thread. A table can request several copies at once.
-    require(_exports.acquire(timeout=10), "pdf_busy")
-    try:
-        return patron_form.run("fill", blank, fields)
-    except patron_form.Failure as exc:
-        log.warning("%s during patron export", exc)
-        require(False, "pdf_write")
-    finally:
-        _exports.release()
+    with slots.job("fill", busy="patron_pdf_busy"):
+        try:
+            return patron_form.run("fill", blank, fields)
+        except patron_form.Failure as exc:
+            log.warning("%s during patron export", exc)
+            require(False, "pdf_write")

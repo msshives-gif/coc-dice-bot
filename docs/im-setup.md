@@ -328,7 +328,7 @@ and stack reservations. A lower service hard limit still applies. Windows
 limits committed process memory. If a future environment exceeds the cap,
 check the service limits and retry in a clean virtual environment with
 the listed dependencies. If that still fails, measure peak address space
-on the host before adjusting `MEMORY` in `imbot/patron_worker.py`. Allow
+on the host before setting a different `memory` on `forms.Limits` in `imbot/patron_form.py`. Allow
 for concurrent helpers and repeat the check, a fill and a read under the
 service account. Keep the limit in place.
 

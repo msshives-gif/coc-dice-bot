@@ -173,6 +173,17 @@ async def make(bot):
         ship, = query("SELECT character_id FROM mosh_ships")[0]
         hit = reply(await command(bot, "ship damage", C, ship=ship, amount=3))
         (folder / "ship.json").write_text(json.dumps([ship, key(hit, "Confirm")]), encoding="utf-8")
+    if bot.tree.get_command("pdf"):
+        from mosh_sheet_form import blank
+        # Keep the older damage preview on its own ship so both changes can take effect.
+        new = reply(await command(bot, "ship new", C, name="Cotton", model="Bell Barge"))
+        await press(bot, new, "Confirm", C)
+        ship, = query("SELECT max(character_id) FROM mosh_ships")[0]
+        (folder / "ship.pdf").write_bytes(blank("ship"))
+        raw = blank("ship", {"Cargo": "Wind chimes", "Beacon": True})
+        file = SimpleNamespace(read=AsyncMock(return_value=raw), size=len(raw))
+        preview = reply(await command(bot, "ship import", C, ship=ship, file=file))
+        (folder / "manifest.json").write_text(json.dumps([ship, key(preview, "Confirm")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -201,6 +212,18 @@ async def resume(bot):
     # Take the two stored message numbers before any press here sends a reply of its own.
     failed, pick = Message({}, "channel"), Message({}, "channel")
     assert (failed.id, pick.id) == (mid, other)
+    if (folder / "manifest.json").exists():
+        from fakes import visible_reply
+        ship, custom = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        result = await click(bot, custom, user=C)
+        cargo = query(f"SELECT cargo FROM mosh_ships WHERE character_id={ship}")
+        if bot.tree.get_command("pdf"):
+            assert cargo == [("Wind chimes",)]
+        else:
+            assert not result.sent and cargo == [("",)]
+            kind, args, fields = visible_reply(result)
+            assert fields.get("ephemeral") or kind == "edit_message" and result.message.flags.ephemeral
+            assert args or fields.get("content")
     if (folder / "ship.json").exists():
         ship, custom = json.loads((folder / "ship.json").read_text(encoding="utf-8"))
         await click(bot, custom, user=C)

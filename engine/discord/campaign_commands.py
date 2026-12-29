@@ -88,15 +88,21 @@ class CampaignCogBase(commands.GroupCog):
                 for c in choices if not cur or cur in c.name.lower()][:25]
 
 
+def gm_sheet_access(tx, user, sheet, cid, *, missing):
+    access = audience.sheet_access(tx, user, sheet, cid, gm_page=True)
+    if not access:
+        # Keep role and archive refusals before the missing-sheet reply.
+        roster(tx).require_gm(user, cid)
+        raise InvalidState(Msg(missing))
+    return access
+
+
 async def view_sheet(cog, interaction, sheet, campaign, *, missing):
     """Open the GM's private copy. Explicit campaign numbers also resolve archived campaigns."""
     try:
         cid = cog.resolve(interaction, campaign).id
         with get_conn(cog.db_path) as tx:
-            if not audience.sheet_access(tx, interaction.user.id, sheet, cid, gm_page=True):
-                # Keep the campaign's own role and archive refusals before the missing-sheet reply.
-                roster(tx).require_gm(interaction.user.id, cid)
-                raise InvalidState(Msg(missing))
+            gm_sheet_access(tx, interaction.user.id, sheet, cid, missing=missing)
     except CharacterError as exc:
         return await replies.reply_error(interaction, exc, cog.db_path)
     return await sheet_open.open_page(interaction, sheet, campaign=cid)

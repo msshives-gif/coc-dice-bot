@@ -99,6 +99,12 @@ def escape_typed(text: str) -> str:
     return re.sub(r"\[(?=[^\]\n]*\]\()", r"\\[", text)
 
 
+def escape_lines(text: str) -> str:
+    """Keep typed headings, quotes and list markers literal, including on continuation lines."""
+    text = re.sub(r"(?m)^([ \t]*)(?=#{1,3}\s|>+|-#?\s|\+\s)", r"\1\\", escape_typed(text))
+    return re.sub(r"(?m)^([ \t]*\d+)([.)])(?=\s)", r"\1\\\2", text)
+
+
 def label_name(name: str) -> str:
     """Discord labels are literal. Apply only the game's tag protection."""
     return escape_mentions(name) if launch.current().texts.escape_names else name

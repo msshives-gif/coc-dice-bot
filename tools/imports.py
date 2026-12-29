@@ -261,6 +261,8 @@ def boundary(edge):
             return not (edge.source == "engine.discord" or edge.source.startswith("engine.discord."))
         if edge.source == "engine.config" and edge.target == "dotenv":
             return False  # Optional settings-file reader.
+        if edge.source == "engine.forms.worker" and target == "pypdf":
+            return False  # Only the isolated interpreter parses forms.
         return target != "engine" and target not in sys.stdlib_module_names
     return False
 

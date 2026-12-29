@@ -16,6 +16,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 from cocbot.characters import creation_log
 from engine.errors import InvalidState
+from engine.forms import precheck
 from cocbot.export import sheet_pdf as sp
 from cocbot.catalogue import CATALOG
 from engine.text.i18n import Msg, decode_msgs, encode_msgs, render, label, localize, localized_names
@@ -76,9 +77,10 @@ class ImportWarnings(InvalidState):
 def fields_from_pdf(data: bytes) -> Dict[str, str]:
     """The form fields of a PDF held in memory: field name -> its value as text (a check box: its state, "/Yes" or
     "/Off"). Refused (ImportRefused): too big, not a PDF, encrypted, unreadable, or too many fields to be a sheet."""
-    if len(data) > MAX_BYTES:
+    problem = precheck(len(data), MAX_BYTES, data)
+    if problem == "size":
         raise ImportRefused("b16i_too_big", mb=MAX_BYTES // (1024 * 1024))
-    if b"%PDF-" not in data[:1024]:
+    if problem == "type":
         raise ImportRefused("b16i_not_pdf")
     try:
         from pypdf import PdfReader

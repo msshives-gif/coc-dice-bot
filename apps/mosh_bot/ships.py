@@ -17,7 +17,7 @@ from engine.table.records import Subject
 from engine.text import limits
 from engine.text.i18n import render
 
-from apps.mosh_bot import combat
+from apps.mosh_bot import combat, pdf
 from moshbot import contractors, ships
 from moshbot.content import content
 
@@ -248,3 +248,13 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
     @app_commands.autocomplete(ship=names)
     async def retire(self, interaction, ship: Number, reason: Literal["sold", "lost", "abandoned", "other"]):
         await change(interaction, ship, "retire", reason=reason)
+
+    @announcer.command(name="pdf", description="Download the manifest privately. Give the campaign for an archive.")
+    @app_commands.autocomplete(ship=names)
+    async def export(self, interaction, ship: Number, campaign: Number = None):
+        await pdf.ship(interaction, ship, campaign, roster)
+
+    @announcer.command(name="import", description="Warden · preview a new ship or update the selected manifest.")
+    @app_commands.autocomplete(ship=names)
+    async def upload(self, interaction, file: discord.Attachment, ship: Number = None):
+        await pdf.upload(interaction, file, "ship", ship)

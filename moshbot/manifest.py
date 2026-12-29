@@ -1,0 +1,168 @@
+"""Manifest imports are signed corrections. They never move crew or execute damage effects."""
+from engine.forms import Omission
+from engine.table import contracts
+from engine.table.outcomes import refuse
+from engine.table.records import Need, Outcome
+from engine.text.i18n import render
+from engine.text.post_text import escape_typed as escape
+
+from moshbot import cards, ship_moves, ships
+from moshbot.content import content
+from moshbot.pdf_values import export, label, number, packed, parse, report, unpack
+
+TEXT = dict(make=65, model=32, **ship_moves.TEXT)
+NUMBERS = tuple(k for k in ships.FIELDS if k != "others")
+COLUMNS = (*TEXT, *NUMBERS, "transponder")
+ITEMS = ship_moves.ITEMS
+
+
+def _items(tx, n):
+    groups = {key: [] for key in ITEMS}
+    for kind, name, bonus in tx.execute("SELECT kind,name,bonus FROM mosh_ship_items "
+                                        "WHERE character_id=? ORDER BY item_id", (n,)):
+        groups[kind + "s"].append([name, bonus])
+    return groups
+
+
+def values(tx, row, viewer):
+    record = {k: row[k] for k in (*COLUMNS, "status", "output")}
+    players, hires = ships.aboard(tx, row, viewer=viewer)
+    crew = list((players | hires).values())
+    if row["others"]:
+        crew.append(render("ship_other_people", n=row["others"]))
+    record["aboard"] = ", ".join(crew)
+    for key, items in _items(tx, row["character_id"]).items():
+        record[key] = packed(items)
+        record[key[:-1] + "_count"] = len(items)
+    fields, notes = export("ship", record)
+    return row["name"], fields, notes
+
+
+def _read_items(key, value):
+    items = unpack(value)
+    for pair in items:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError
+        name, bonus = pair
+        if (not cards.valid_text(name, 60) or not name.strip() or type(bonus) is not int
+                or not 0 <= bonus <= (99 if key == "weapons" else 0)):
+            raise ValueError
+    return items
+
+
+def _read(key, value):
+    if key in NUMBERS:
+        return number(value, 0, ships.FIELDS[key])
+    if key in TEXT:
+        if not ship_moves.valid_text(key, value, TEXT[key]):
+            raise ValueError
+        return value
+    if key == "transponder":
+        return int(value) if type(value) is bool else number(value, 0, 1)
+    if key in ITEMS:
+        return _read_items(key, value)
+    raise ValueError
+
+
+def _proposal(raw, old):
+    data = parse("ship", raw)
+    for name, value in data.extras:
+        data.notes.append(Omission(name, value, "pdf_unstored"))
+    changes = {}
+    for key, value in data.values.items():
+        if key == "aboard":
+            data.skip(key, "pdf_crew")
+        elif key in ("status", "output", "weapon_count", "upgrade_count"):
+            continue
+        else:
+            try:
+                changes[key] = _read(key, value)
+            except (ValueError, RecursionError):
+                data.skip(key)
+    if not old:
+        for key in ("hull", "fuel"):
+            if "max_" + key not in changes and key in changes:
+                changes["max_" + key] = changes[key]
+        if "battle_base" not in changes and "battle" in changes:
+            changes["battle_base"] = changes["battle"] - sum(v for _, v in changes.get("weapons", []))
+    baseline = old or {**dict.fromkeys(NUMBERS, 0), **dict.fromkeys(TEXT, ""), "transponder": 1,
+                       "weapons": [], "upgrades": [], "output": "0", "status": "active"}
+    proposed = baseline | changes
+    for key in ("output", "status"):
+        data.compare(key, baseline[key])
+    for key in ITEMS:
+        data.compare(key[:-1] + "_count", len(proposed[key]))
+    return proposed, changes, report(data.notes)
+
+
+def _conflicts(p):
+    for key, limit in (ship_moves.PAIRS | ITEMS).items():
+        value = len(p[key]) if key in ITEMS else p[key]
+        if not 0 <= value <= p[limit]:
+            yield render("pdf_pair_limit", key=label(key), value=value, limit=label(limit), maximum=p[limit])
+
+
+def _show(value):
+    return escape(packed(value) if isinstance(value, list) else str(value)) or "—"
+
+
+def propose(call, data, row=None):
+    table = (content().sheet_forms or {}).get("ship")
+    if not table or not table.accepts(data["pdf"]) or (row and row["revision"] != data["revision"]):
+        return refuse("pdf_stale")
+    old = {k: row[k] for k in (*COLUMNS, "status", "output")} | _items(call.tx, call.character) if row else {}
+    p, changes, notes = _proposal(data["pdf"], old)
+    conflicts = list(_conflicts(p))
+    missing = [] if row else [label(k) for k in ("name", *ships.STATS) if k not in changes]
+    if conflicts or missing:
+        problems = "\n".join(filter(None, (*conflicts, notes)))
+        if missing:
+            return refuse("pdf_required", fields=", ".join(missing), notes=problems)
+        return refuse("pdf_bounds", notes=problems)
+    bonus = sum(v for _, v in p["weapons"])
+    if p["battle_base"] + bonus != p["battle"]:
+        warning = render("pdf_battle", base=p["battle_base"], bonus=bonus, battle=p["battle"])
+        notes = "\n".join(filter(None, (warning, notes)))
+    if not row:
+        lines = [render("pdf_pair", key=label(k), value=_show(p[k])) for k in (*COLUMNS, *ITEMS, "status", "output")]
+        text = "\n".join([render("pdf_new"), *lines, render("ship_typed")])
+        if not call.confirmed:
+            shown = dict(record=p, text=text)
+            return Outcome("needs", need=Need(("manifest",), "\n".join(filter(None, (text, notes))), shown))
+        return contracts.start_sheet(call, p["name"], "ship", limit=100)
+    keys = [k for k in (*COLUMNS, *ITEMS) if old[k] != p[k]]
+    if not keys:
+        return refuse("pdf_same", notes=notes)
+    text = "\n".join(render("roll_change", field=label(k), old=_show(old[k]), new=_show(p[k])) for k in keys)
+    if not call.confirmed:
+        return ship_moves.preview(row, "\n".join(filter(None, (text, notes))), record=p)
+    _write(call, p, keys)
+    ships.record(call, row, "import", text)
+    return Outcome("done")
+
+
+def _write(call, p, keys):
+    tx, n = call.tx, call.character
+    if "name" in keys:
+        tx.execute("UPDATE characters SET name=? WHERE character_id=?", (p["name"], n))
+    # A maximum and its current value must change in the same statement.
+    columns = [k for k in COLUMNS if k != "name" and k in keys]
+    if columns:
+        setters = ",".join(f"{k}=?" for k in columns)
+        tx.execute(f"UPDATE mosh_ships SET {setters} WHERE character_id=?", (*(p[k] for k in columns), n))
+    for key in ITEMS:
+        if key in keys:
+            tx.execute("DELETE FROM mosh_ship_items WHERE character_id=? AND kind=?", (n, key[:-1]))
+            tx.executemany("INSERT INTO mosh_ship_items(character_id,kind,name,bonus) VALUES(?,?,?,?)",
+                           [(n, key[:-1], *pair) for pair in p[key]])
+
+
+def profile(p):
+    """Use the typed ship initializer. Preserve current values distinct from their maxima."""
+    return dict(p, name="", crew=p["crew_capacity"], upgrades=p["upgrade_slots"], needs_weapon=True,
+                weapons=[dict(name=name, bonus=bonus) for name, bonus in p["weapons"]],
+                installed=[name for name, _ in p["upgrades"]], note=p["notes"])
+
+
+def complete(call, p):
+    _write(call, p, ("max_hull", "max_fuel", "mdmg", "transponder", "cargo"))

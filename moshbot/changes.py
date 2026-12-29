@@ -29,6 +29,9 @@ def start_sheet(call, name, variant):
         creation_changes.begin(call)
     else:
         call.tx.execute("INSERT INTO mosh_origins(character_id,method) VALUES(?,'typed')", (call.character,))
+    if raw := (call.action.data.get("values") or {}).get("pdf"):
+        from moshbot import character_pdf  # Import uses the typed writers in this module.
+        return character_pdf.draft(call, raw)
     call.journal.event("create", call.character, lines=(Line("name", None, name), Line("stress", None, floor),
                                                       Line("minimum", None, floor)))
     return sheet_done(call.character)
@@ -106,6 +109,16 @@ def save(tx, character, row, numbers):
     revise(tx, character)
 
 
+def valid_stress(row):
+    return 0 <= row["minimum"] <= row["stress"] <= content().rules["cap"]
+
+
+def valid_health(row):
+    health = row["health"] or 0
+    return (health >= 0 and (row["wounds"] or 0) >= 0
+            and (row["max_health"] is None or row["max_health"] >= max(1, health)))
+
+
 def edit(call, change):
     tx, character = call.tx, call.character
     row, numbers = sheet.sheet(tx, character), sheet.scores(tx, character)
@@ -151,12 +164,11 @@ def edit(call, change):
         if value != dest.get(name):
             lines.append(Line(key, dest.get(name), value))
             dest[name] = value
-    if not 0 <= row["minimum"] <= row["stress"] <= content().rules["cap"]:
+    if not valid_stress(row):
         return refuse("sheet_floor", cap=content().rules["cap"])
     if row["minimum"] < accounts.contribution(tx, character):
         return accounts.floor_refusal(tx, character, row["minimum"])
-    if (row["health"] or 0) < 0 or (row["wounds"] or 0) < 0 or (
-            row["max_health"] is not None and row["max_health"] < max(1, row["health"] or 0)):
+    if not valid_health(row):
         return refuse("sheet_bounds")
     if lines:
         save(tx, character, row, numbers)
@@ -166,7 +178,10 @@ def edit(call, change):
 
 
 def make_change(call, change):
-    if change.kind == "ship_new":
+    if change.kind == "manifest" and change.target:
+        from moshbot import manifest  # The proposal uses ship writers.
+        return manifest.propose(call, change.data, ships.card(call.tx, change.target))
+    if change.kind in ("ship_new", "manifest"):
         return ships.new(call, change.data)
     if change.kind == "ship":
         return ships.change(call, change.data)

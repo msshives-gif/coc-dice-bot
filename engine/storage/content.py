@@ -6,16 +6,22 @@ class _Object(list):
     """Keep repeated keys until we know the full path of their object."""
 
 
-def _unpack(value, hidden, path="root", *, known=None):
+def _unpack(value, hidden, path="root", *, known=None, optional=()):
     if isinstance(value, _Object):
         result = {}
         for index, (key, child) in enumerate(value):
             field = f"{path}[{index}]" if any(path == k or path.startswith(k + "[") for k in hidden) else f"{path}.{key}"
             if known is not None and not known(path, key):
                 raise ValueError(f"{path}[{index}] — unknown field")
-            if key in result:
-                raise ValueError(f"{field} — duplicate JSON field")
-            result[key] = _unpack(child, hidden, field, known=known)
+            try:
+                if key in result:
+                    raise ValueError(f"{field} — duplicate JSON field")
+                result[key] = _unpack(child, hidden, field, known=known, optional=optional)
+            except ValueError:
+                if field not in optional:
+                    raise
+                # Let the caller disable this optional feature while validating the rest strictly.
+                result[key] = None
         return result
     if isinstance(value, list):
         return [_unpack(child, hidden, f"{path}[{i}]", known=known) for i, child in enumerate(value)]
@@ -27,10 +33,10 @@ def load_error(path, problem):
     return SystemExit("".join(c if c.isprintable() else repr(c)[1:-1] for c in message))
 
 
-def read_json(path, validate, *, hidden=(), known=None):
+def read_json(path, validate, *, hidden=(), known=None, optional=()):
     try:
         raw = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_Object)
-        return validate(_unpack(raw, hidden, known=known))
+        return validate(_unpack(raw, hidden, known=known, optional=optional))
     except (OSError, ValueError, RecursionError) as exc:
         raise load_error(path, exc) from None
 

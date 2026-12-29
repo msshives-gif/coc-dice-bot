@@ -1,20 +1,17 @@
 """Private patron imports. Keep the selected scope, revision and choices on this preview only."""
-import asyncio
-from engine import launch
-
 import discord
 
 from apps.im_bot.patron_delivery import _lock, _publish, guarded
 from apps.im_bot.patrons import deliver_save, show
+from engine import launch
 from engine.discord import pick_controls, replies, sheets
+from engine.discord.forms import DownloadError, attachment
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown, split_groups, split_message
 from imbot import patron_import, patron_pdf
 from imbot.patrons import label, require
-
-_uploads = set()
 
 
 def _review_record(it, at):
@@ -24,22 +21,15 @@ def _review_record(it, at):
 
 async def upload(it, at, sheet):
     await it.response.defer(ephemeral=True, thinking=True)
-    # All admission and release runs on the bot loop. Do not queue attachments.
-    require(at.campaign not in _uploads and len(_uploads) < 2, "pdf_busy")
-    _uploads.add(at.campaign)
-    try:
+    with patron_pdf.slots.download(at.campaign, "patron_pdf_busy"):
         await launch.blocking(patron_pdf.installed)
         require(sheet.size <= patron_pdf.MAX_BYTES, "pdf_size")
         with get_conn(it.client.db_path) as tx:
             doc = patron_import.current(tx, at.channel, at.actor, at.campaign)
         try:
-            async with asyncio.timeout(15):
-                data = await sheet.read()
-        except (discord.HTTPException, OSError):
+            fields = await attachment(it, sheet, patron_pdf.read, deferred=True)
+        except DownloadError:
             require(False, "pdf_fetch")
-        fields = await launch.blocking(patron_pdf.read, data)
-    finally:
-        _uploads.remove(at.campaign)
     await _preview(it, at=at._replace(revision=doc.revision), fields=fields, answers={})
 
 

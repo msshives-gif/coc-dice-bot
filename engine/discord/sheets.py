@@ -310,12 +310,12 @@ def redraw(it, result, *, character=None, removed=False, editor_index=0):
     return "\n".join(lines), view
 
 
-async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None, form_id=None):
+async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None, form_id=None, attach_report=False):
     """Open a sheet with the supplied initial values and collection limit."""
     action = Action("start", data=dict(name=name, variant=variant, limit=limit, **({"values": data} if data else {})))
     write = partial(contracts.start_sheet, name=name, variant=variant, limit=limit)
     ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit,
-                    **({"data": data} if data else {})}, asked=asked)
+                    **({"data": data} if data else {})}, asked=asked, attach_report=attach_report)
     return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask, form_id=form_id,
                          preview=lambda ctx: action_preview.preview_input(ctx, write, Expect()))
 
@@ -370,7 +370,7 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
 
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
-                 form_id=None, campaign=None, announce=True):
+                 form_id=None, campaign=None, announce=True, attach_report=False):
     """Submit typed fields together at the opening revision. A section returns to its own place."""
     if token and screen and asked is None:
         change = replace(change, data=dict(change.data, guild=getattr(it, "guild_id", None)))
@@ -408,7 +408,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
                     **({"token": token} if token else {}),
                     "screen": {k: v for k, v in screen._asdict().items()
                                if k not in ("editor", "origin", "defer_private") or v} if screen else None,
-                    "command": command}, danger=change.kind == "remove", asked=asked)
+                    "command": command}, danger=change.kind == "remove", asked=asked, attach_report=attach_report)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
                          campaign=campaign, announce=announce, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))
 

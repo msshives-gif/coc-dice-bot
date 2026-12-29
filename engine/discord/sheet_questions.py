@@ -14,9 +14,11 @@ def _finish_terms(context):
     return (Expect(), state.need) if state.need else None
 
 
-def _ask(it, terms, *, danger=False, asked=None):
+def _ask(it, terms, *, danger=False, asked=None, attach_report=False):
     """A sheet screen's question. Asked from a private page or section, it replaces that screen, and Cancel puts it
     back. Asked again after a restart, it keeps where it was first shown."""
+    if attach_report or (asked and asked.terms.get("attach_report")):
+        terms["attach_report"] = True
     if asked is not None:
         in_place = asked.in_place
     else:
