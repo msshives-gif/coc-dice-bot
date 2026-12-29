@@ -12,8 +12,9 @@ from engine.text.i18n import render
 from apps.eote_bot import checks, pdf
 from apps.eote_bot.commands import Short
 from engine.discord.channels import at_channel
-from eotebot import campaigns as policy, destiny
+from eotebot import campaigns as policy, cards, destiny, hits
 from eotebot.catalogue_campaigns import CAMPAIGNS
+from eotebot.catalogue_fights import FIGHTS
 from eotebot.content import content
 
 
@@ -23,6 +24,22 @@ Total = app_commands.Range[int, 0, 999]
 
 class CampaignScreen(TableScreen):
     words = campaign_words(CAMPAIGNS)
+
+    def unlink_terms(self, tx, campaign, place):
+        decisions = hits.closing(tx, campaign, place)
+        return {"decisions": [[f"#{n}", mask] for n, mask in decisions.items()]} if decisions else {}
+
+    def end_terms(self, tx, campaign):
+        return self.unlink_terms(tx, campaign, None)
+
+    def end_warning(self, terms, lang):
+        lines = [super().end_warning(terms, lang)]
+        if decisions := terms.get("decisions"):
+            lines.append(render("fight_closing", numbers=", ".join(n for n, _ in decisions)))
+        return "\n".join(filter(None, lines))
+
+    def unlink_warning(self, terms, lang):
+        return render("fight_unlink", channel=terms["place"], campaign=terms["name"]) + "\n" + self.end_warning(terms, lang)
 
 
 async def change(it, operation, *, character=None, **data):
@@ -35,6 +52,12 @@ async def change(it, operation, *, character=None, **data):
 
 
 class Cast(CampaignCogBase, group_name="cast", group_description="Make signed GM changes to cast sheets."):
+    @announcer.command(name="card", description=FIGHTS["fight_create"])
+    async def card(self, interaction, name: str, kind: Literal["rival", "nemesis"]):
+        if not content().combat:
+            return await replies.private(interaction, render("fight_missing"))
+        return await sheets.start(interaction, name, kind, limit=None)
+
     @announcer.command(name="adjust", description="Preview a signed change to wounds or strain.")
     async def adjust(self, interaction, sheet: SheetID, field: Literal["wounds", "strain"],
                      amount: app_commands.Range[int, -999999999, 999999999], reason: Reason):
@@ -96,7 +119,18 @@ class GM(GMCommands, group_name="gm", group_description="Manage the campaign, ca
         return [app_commands.Choice(name=v["label"], value=k) for k, v in content().skills.items()
                 if current.casefold() in v["label"].casefold()][:25]
 
-    test.autocomplete("sheet")(GMCommands.linked_cast)
+    @test.autocomplete("sheet")
+    @at_channel(1)
+    async def records(self, interaction, current: str):
+        from engine.discord.sheet_command import sheet_choices
+
+        choices = await self.linked_cast(interaction, current)
+        with get_conn(self.db_path) as tx:
+            table = policy.check_table(tx, interaction.channel_id, interaction.user.id)
+            if table.get("role") in ("gm", "assistant"):
+                choices.extend(sheet_choices(cards.listed(tx, table["cid"]), current))
+        return choices[:25]
+
     test.autocomplete("target")(GMCommands.linked_cast)
 
 

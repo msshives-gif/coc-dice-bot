@@ -156,10 +156,12 @@ def quote(call, spend, impossible, victim, check, *, concealed):
             return refuse("dest_member" if linked_channel(tx, call.channel) else "dest_link")
         return None
     gm = audience.is_gm(tx, cid, actor)
-    pc = call.character
+    from eotebot.cards import campaign
+
+    pc = None if call.character and campaign(tx, call.character) else call.character
     if not gm and not pc:
         pc = Roster(tx).seat(cid, actor).character_id
-    if victim and (pc or not Roster(tx).player(cid, victim)):
+    if victim and (pc or not (Roster(tx).player(cid, victim) or (gm and campaign(tx, victim) == cid))):
         return refuse("dest_victim")
     if not check:
         return refuse("dest_check") if spend or victim else None

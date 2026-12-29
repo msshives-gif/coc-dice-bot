@@ -136,7 +136,7 @@ def inspect(tx, n, owner, now, policy=None):
                         forfeit = (Msg("archive_confirmation", number=number) if number else
                                    Msg("archive_confirmation_until", until=last))
                 effect = recovery.Item(kind, key, last, "wait", "expiry", code, details=details, forfeit=forfeit)
-        elif kind in ("join", "console", "campaign.leave", "campaign.remove", "campaign.end"):
+        elif kind in ("join", "console", "campaign.leave", "campaign.remove", "campaign.end", "campaign.unlink"):
             # Request cancellation handles the matching join and denial. Other
             # campaign controls recheck the roster and keep their own audience.
             continue

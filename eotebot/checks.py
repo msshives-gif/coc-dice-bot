@@ -9,7 +9,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import About, Verdict
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
-from eotebot import dice, sheet
+from eotebot import cards, dice, sheet
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -28,7 +28,10 @@ def lookup(text, rows, label):
 
 
 def skill_key(text):
-    return lookup(text, content().skills, lambda row: row["label"])
+    key = lookup(text, content().skills, lambda row: row["label"])
+    if not key and content().combat and isinstance(text, str):
+        return next((k for k, row in content().combat.skills.items() if row["short"] == text.strip().casefold()), None)
+    return key
 
 
 def level_key(text):
@@ -81,13 +84,18 @@ def member(call, number, role):
     if role == "helper" and housekeeping.archived(call.tx, number):
         deny("help_live_sheet")
     if call.campaign:
-        if not roster.player(call.campaign, number):
+        card = role == "opponent" and cards.campaign(call.tx, number) == call.campaign
+        if card and not audience.is_gm(call.tx, call.campaign, call.actor):
+            deny("fight_gm")
+        if not card and not roster.player(call.campaign, number):
             deny("help_cast" if role == "helper" else "against_cast")
     elif role != "helper":
         deny("against_campaign")
     elif call.action.data["options"].get("cid"):
         deny("help_cast")
     else:
+        if cards.campaign(call.tx, number):
+            deny("help_cast")
         owners, _ = results.holder(call.tx, number)
         if not owners:
             deny("help_cast")
@@ -157,11 +165,15 @@ def prepare(call, subject, options, values, contest, target):
             continue
         row = member(call, number, role)
         owner = row["owner"]
-        group.users.append(owner)
+        card = row["variant"] in cards.KINDS
+        if not card:
+            group.users.append(owner)
         group.revisions[role + "_revision"] = row["revision"]
-        if call.campaign:
+        if call.campaign and not card:
             group.revisions[role + "_seat"] = Roster(call.tx).membership_revision(call.campaign, owner)
         name = f'{escape_typed(row["name"])} #{number} {mention(owner)}'
+        if card:
+            name = f'{escape_typed(row["name"])} #{number}'
         if role == "opponent":
             key = options["opposing_skill"]
             if key not in data.skills:
@@ -171,7 +183,7 @@ def prepare(call, subject, options, values, contest, target):
                                       score=score, rank=rank))
             if audience.is_gm(call.tx, call.campaign, call.actor):
                 # A cast skill already identifies the player side. A typed GM check needs the target.
-                group.target = None if call.character else number
+                group.target = None if card or (call.character and not cards.campaign(call.tx, call.character)) else number
         elif role == "rival":
             group.notes.append(render("match_named", name=name))
         else:

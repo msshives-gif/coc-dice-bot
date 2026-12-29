@@ -69,6 +69,10 @@ def prepare(call, data, subject=None):
                 return refuse("care_aid", name=base.care["aid"])
             return refuse("care_choices", choices=", ".join(v["name"] for v in base.care[group].values()))
         item = selected.copy()
+    if group == "hazards" and item["effect"] == "cryo":
+        from moshbot import upkeep
+        extensions = upkeep.conditions(tx, cid, "cryo_delay", passenger=n)
+        item["note"] = " · ".join([item["note"], *extensions])
     label = item["name"]
     lines = [item["note"]]
     if group == "treatments":

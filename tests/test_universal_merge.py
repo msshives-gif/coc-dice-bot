@@ -122,9 +122,11 @@ def real(client):
                 else:
                     test_options = {frozenset(("im", "mosh")): 19, frozenset(("im", "eote")): 23,
                                     frozenset(("mosh", "eote")): 14, frozenset(("im", "mosh", "eote")): 25}
+                    attacks = {frozenset(("im", "mosh")): 22, frozenset(("im", "eote")): 22,
+                               frozenset(("mosh", "eote")): 13, frozenset(("im", "mosh", "eote")): 25}
                     expected = dict(help=0, report=3, roll=2 if "coc" in sources else 1,
-                                    rolls=3 if "coc" in sources else 2, sheet=3,
-                                    answer=19, attack=22, test=test_options.get(frozenset(sources)))
+                                    rolls=2 + ("coc" in sources) + ("eote" in sources), sheet=3,
+                                    answer=19, attack=attacks.get(frozenset(sources)), test=test_options.get(frozenset(sources)))
                     assert len(layout.root["options"]) == expected[name], name
                 if name == "test" and "eote" in sources:
                     options = {item["name"]: item for item in layout.root["options"]}

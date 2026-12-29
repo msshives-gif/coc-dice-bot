@@ -13,7 +13,7 @@ from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_mentions, escape_typed as escape
 
-from moshbot import campaigns, cards, contract_log, contractors, crew, death, oxygen, rules
+from moshbot import campaigns, cards, contract_log, contractors, crew, death, oxygen, rules, upkeep
 from moshbot.content import content
 from moshbot.ship_content import LIMITS
 
@@ -173,8 +173,16 @@ def scope(tx, request):
     move = "check" if check else data["move"]
     if row["status"] == "retired" or state(row) and move not in ("adjust", "retire", "import"):
         campaigns.deny("ship_inactive", state=state(row))
+    purpose = data.get("purpose") if check else None
+    if (move in ("issue", "repair") or purpose) and not upkeep.installed():
+        campaigns.deny("ship_no_upkeep")
     if role != "warden":
-        if move in ("check", "fuel", "set"):
+        if move == "repair":
+            from moshbot import repairs
+            item = repairs.selected(tx, n, data.get("entry"))
+            if data["target"] != "issue" or item and item["kind"] != "minor":
+                campaigns.deny("refuse_gm")
+        if move in ("check", "fuel", "set", "repair"):
             if role != "crew":
                 seat = campaigns.seat_for(tx, cid, actor)
                 if not seat or not living(tx, cid, seat.character_id):
@@ -186,13 +194,16 @@ def scope(tx, request):
             campaigns.deny("refuse_gm")
     optional = ()
     if check:
+        if purpose and subject["key"] != "systems":
+            campaigns.deny("ship_purpose", ship=n, purpose=purpose)
         code = effect(row["mdmg"]).get("code")
         if subject["key"] == "thrusters" and code == "navigation_offline":
             campaigns.deny("ship_navigation")
         if subject["key"] == "battle" and (code == "weapons_offline" or
                                             row["source"] == "list" and not items(tx, n, "weapon")):
             campaigns.deny("ship_battle_block")
-        return c.EventScope("anyone", (), may=audience.MEMBER, versions=(c.TestPermit(),), record_campaign=True)
+        required = (c.EventPermit("ship_inspection", n),) if purpose else ()
+        return c.EventScope("anyone", required, may=audience.MEMBER, versions=(c.TestPermit(),), record_campaign=True)
     if move == "damage":
         optional = tuple(c.EventPermit("call", p) for p in aboard(tx, row)[0])
     if move == "crew":
@@ -239,7 +250,10 @@ def new(call, data):
     if source == "custom":
         text += "\n" + render("ship_typed")
     if not call.confirmed:
-        return Outcome("needs", need=Need(("ship_new",), text, dict(profile=p, fuel=fuel, text=text)))
+        from moshbot import repairs
+        condition = repairs.start_text(data.get("condition") is False)
+        shown = dict(profile=p, fuel=fuel, text=text, condition=condition)
+        return Outcome("needs", need=Need(("ship_new",), text + "\n" + condition, shown))
     return c.start_sheet(call, name, "ship", limit=100)
 
 
@@ -282,7 +296,18 @@ def start(call, name):
                         [(n, *item) for item in entries])
     if call.action.kind == "manifest":
         manifest.complete(call, shown["record"])
-    call.journal.event("ship_new", n, lines=(Line("ship", None, shown["text"]),))
+    from moshbot import repairs
+    lines, opened = [shown["text"]], []
+    if state(card(call.tx, n)):
+        lines.append(render("ship_unrolled"))
+    elif not upkeep.installed():
+        lines.append(render("ship_manual_start"))
+    elif call.action.kind == "manifest" or data.get("condition") is False:
+        lines.append(render("ship_start_later", ship=n))
+    else:
+        opened = repairs.starting(call, card(call.tx, n), lines)
+    event = call.journal.event("ship_new", n, lines=(Line("ship", None, "\n".join(lines)),))
+    repairs.save(call, event, opened)
     return sheet_done(n)
 
 
@@ -341,7 +366,11 @@ def board(call, row, data):
     text = render("ship_leave" if leave else "ship_join", n=n, name=label, ship=title(row))
     if old and not same and old["campaign_id"] == cid:
         text = render("ship_move", n=n, name=label, old=title(old), ship=title(row))
+        if not hire:
+            text += upkeep.affected(tx, old, passengers=[n], closing=True)
         departure(call, old, n, text)
+    if not hire:
+        text += upkeep.affected(tx, row, passengers=[n], closing=leave)
     event = record(call, row, "crew", text, passenger=n, operation=data["operation"])
     tx.execute("DELETE FROM mosh_ship_crew WHERE character_id=?", (n,))
     if not leave:
@@ -361,10 +390,12 @@ def record(call, row, kind, text, *, passenger=None, operation=None):
 
 
 def change(call, data):
-    from moshbot import ship_moves
+    from moshbot import repairs, ship_moves
     row = card(call.tx, call.character)
     move = data["move"]
-    handler = dict(crew=board, set=ship_moves.set_fields, damage=ship_moves.damage, fuel=ship_moves.fuel,
+    if "quoted" in data and data["quoted"] != row["revision"]:
+        return refuse("ship_reselect")
+    handler = dict(crew=board, issue=repairs.issue, repair=repairs.repair, set=ship_moves.set_fields, damage=ship_moves.damage, fuel=ship_moves.fuel,
                    adjust=ship_moves.adjust, retire=ship_moves.retire)[move]
     text = handler(call, row, data)
     if isinstance(text, Outcome):
@@ -374,8 +405,8 @@ def change(call, data):
 
 
 def roll(call, subject, options):
-    from moshbot import sheet
-    row = card(call.tx, call.character)
+    from moshbot import repairs, sheet
+    row = upkeep.effective(call.tx, card(call.tx, call.character))
     players, hires = aboard(call.tx, row)
     key = subject.key
     if key not in STATS or options.get("secret"):
@@ -405,7 +436,11 @@ def roll(call, subject, options):
             decision.append(render("ship_suspended"))
         decision.append(render("ship_undecided" if personal is None else "ship_personal" if personal else "ship_whole"))
         reminders.extend(escape(note) for code, note in effects if code != "private")
-    plus, minus = options["advantage"], options["disadvantage"]
+    purpose = options.get("purpose")
+    plus = options["advantage"]
+    minus = upkeep.signs(row, key, purpose, decision, plus, options["disadvantage"])
+    extra = list(upkeep.reminder_lines(row))
+    reminders.extend(line for line in extra if not line.startswith("↳ "))
     decision.append(render("roll_cancelled") if plus and minus else "[+]" if plus else "[−]" if minus
                     else render("ship_plain"))
     test = call.journal.reserve("ship", subject.label, visibility="public")
@@ -415,6 +450,8 @@ def roll(call, subject, options):
     reading.update(kind="ship", name=row["name"], target=target, edge=edge, faces=faces, reminders=reminders,
                    decision=decision, helper_effects=personal,
                    passengers=[[n, name] for n, name in players.items()], hires=names(hires, str), others=row["others"])
+    if hints := [line for line in extra if line.startswith("↳ ")]:
+        reading["hints"] = hints
     # Earlier records stored formatted labels. Mark raw text only where the distinction matters.
     if any(escape(name) != name for name in (*players.values(), *hires.values())):
         reading["raw_passengers"] = True
@@ -430,6 +467,8 @@ def roll(call, subject, options):
             reading["summon"] = list(dict.fromkeys(campaigns.player(call.tx, call.campaign, n) for n in players))
         if players and not amount:
             decision.append(render("ship_manual_stress"))
+    if purpose:
+        repairs.inspect(call, row, reading, purpose)
     call.journal.reading(test, reading, (), (), source="thrown")
     return Outcome("done", notify=pings.recipients(call.actor, waiting=reading.get("summon", ())))
 
@@ -439,8 +478,17 @@ def display(tx, test, result, size):
     post = cards.display(test, result.word, True, size=size)
     if size == "line":
         return post
+    inspection = saved.get("inspection", [])
+    row = card(tx, test.character)
+    active = row and results.active(tx, test.campaign) and content().ships and not state(row)
     modifiers = [escape_mentions(line) for line in saved.get("decision", ())]
     reminders = saved["reminders"]
+    if active:
+        reminders = [*reminders, *saved.get("hints", ())]
+    else:
+        inspection = [upkeep.archived(s) for s in inspection]
+    if sum(len(s)+1 for s in inspection) > 3600:
+        inspection = [inspection[0], render("ship_inspect_long")]
     if sum(len(s)+1 for s in modifiers + reminders) <= limits.FIELD_VALUE:
         modifiers.extend(reminders)
     elif results.active(tx, test.campaign) and content().ships:
@@ -460,14 +508,17 @@ def display(tx, test, result, size):
         lines.append(render("ship_empty"))
     # One embed field is only 1024 characters. Keep complete lines in successive fields.
     chunks = [line[i:i+950] for line in lines for i in range(0, len(line), 950)]
-    if sum(len(line)+1 for line in chunks + modifiers) > 4700:
+    if sum(len(s)+1 for s in inspection + modifiers) > 3900:
+        modifiers = [render("ship_reminders", ship=test.character) if results.active(tx, test.campaign)
+                     else render("ship_end")]
+    if sum(len(line)+1 for line in chunks + modifiers + inspection) > 4700:
         row = card(tx, test.character)
         if row and results.active(tx, test.campaign) and content().ships:
             chunks = [render("ship_long", ship=test.character)]
         else:
             chunks = [render("ship_off" if results.active(tx, test.campaign) else "ship_end")]
     pages = limits.pages(chunks, len(chunks), measure=lambda line: len(line)+1, limit=limits.FIELD_VALUE)
-    sections = (Section(render("ship_signs"), tuple(modifiers)),) if modifiers else ()
+    sections = upkeep.sections(inspection, "ship_repairs") + upkeep.sections(modifiers, "ship_signs")
     users = saved.get("summon")
     if users:
         open_owners = {owner for _, owner in crew.open_shares(tx, test.campaign, test.id, saved["crew"][0]["slot"])}
@@ -520,9 +571,9 @@ def history(tx, row):
             body = json.loads(event["lines"])[0]["new"]
             if event["kind"] in ("ship_crew", "ship_retire"):
                 body = escape_mentions(body)  # old passenger names, never the owner tags in damage reports
+            if event["kind"] not in ("ship_set", "ship_import"):
+                body = upkeep.archived(body, damage=event["kind"] == "ship_damage")
             if event["kind"] == "ship_damage":
-                body = "\n".join(line for line in body.splitlines()
-                                 if "/campaign required" not in line and "/warden " not in line and "/hazard " not in line)
                 for target, snapshot in tx.execute(
                         "SELECT q.character_id,q.snapshot FROM question_records q JOIN events e USING(event_id) "
                         "WHERE e.request=? AND q.kind='crew_check' ORDER BY q.question_id", (event["request"],)):
@@ -561,13 +612,14 @@ def page(tx, row, user, place):
     role = authority(tx, row, user)
     active = results.active(tx, cid)
     players, hires = aboard(tx, row, viewer=user)
+    row = upkeep.effective(tx, row)
     count = headcount(row, players, hires)
     lines = [escape(row["make"]), state(row), render("ship_stats", **values(row)), render("ship_summary", **values(row))]
     if content().ships:
         lines.append(effect_text(effect(row["mdmg"])))
-    if row["crew_capacity"]:
-        lines.append(render("ship_capacity", count=count, **values(row)))
-        if count > row["crew_capacity"]:
+    if row["base"]["crew_capacity"]:
+        lines.append(render("ship_capacity", count=count, **dict(values(row), crew_capacity=upkeep.capacity(row))))
+        if count > row["upper"]:
             lines.append(render("ship_crowded"))
     else:
         lines.append(render("ship_capacity_none", count=count, **values(row)))
@@ -587,6 +639,8 @@ def page(tx, row, user, place):
     for key in ("captain", "cargo", "notes"):
         if row[key]:
             lines.append(key.capitalize() + " · " + escape(row[key]))
+    if wear := upkeep.manifest(tx, row, role):
+        lines.extend([render("ship_repairs"), *wear])
     if not content().ships or not active or not role:
         footer = unavailable(tx, None, user, row)
     elif state(row):
@@ -624,12 +678,13 @@ def open_calls(tx, cid):
 
 def warning(tx, cid, leaving):
     if leaving is None:
-        lines = [open_calls(tx, cid)]
+        lines = [open_calls(tx, cid), *upkeep.ending(tx, cid)]
         if tx.execute("SELECT 1 FROM mosh_ships WHERE campaign_id=?", (cid,)).fetchone():
             lines.insert(0, render("ship_ending", campaign=cid))
         return "\n".join(filter(None, lines))
     elif seat := campaigns.seat_for(tx, cid, leaving):
         if (row := berth(tx, seat.character_id)) and row["campaign_id"] == cid:
-            return render("ship_depart", ship=title(row))
+            return render("ship_depart", ship=title(row)) + upkeep.affected(
+                tx, row, passengers=[seat.character_id], closing=True)
     return ""
 

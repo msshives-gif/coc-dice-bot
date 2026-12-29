@@ -3,7 +3,8 @@ from dataclasses import dataclass, replace
 import json
 import time
 
-from engine.storage import campaigns
+from eotebot import cards
+from engine.storage import campaigns, history
 from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import history_request
 from engine.table import audience, authority, campaign_actions, campaign_events, counts, lifecycle, results
@@ -39,6 +40,26 @@ def setting(tx, cid):
 class Roster(FinishedRoster):
     sheet_table = "eote_sheets"
 
+    def log_event(self, campaign_id, actor_id, kind, *args, **kwargs):
+        # Record exactly which open decisions the link or campaign took with it.
+        if kind in (campaign_events.CHANNEL_UNLINK, lifecycle.END_EVENT):
+            from eotebot import hits
+
+            closing = hits.closing(self.conn, campaign_id, kwargs.get("old") if kind != lifecycle.END_EVENT else None)
+        else:
+            closing = {}
+        event = super().log_event(campaign_id, actor_id, kind, *args, **kwargs)
+        for number, mask in closing.items():
+            history.note(self.conn, event, hits.closure_key(number), mask)
+        return event
+
+    def _available(self, character, *, owner=False):
+        if not cards.campaign(self.conn, character.id):
+            return super()._available(character, owner=owner)
+
+    def choices(self, user, campaign):
+        return [row for row in super().choices(user, campaign) if not cards.campaign(self.conn, row.id)]
+
     def _first_settings(self):
         return DEFAULT
 
@@ -67,6 +88,10 @@ class Roster(FinishedRoster):
 
 
 def delete_refusal(tx, character):
+    from eotebot import hits
+
+    if item := next(hits.blockers(tx, character, int(time.time())), None):
+        return item.refusal
     return cast_delete_refusal(tx, character, key="camp_delete")
 
 
@@ -111,6 +136,8 @@ def event_scope(tx, request):
     action, cid = request.action, request.campaign
     if action.kind.startswith("campaign."):
         return campaign_actions.membership_scope(tx, request)
+    if scope := cards.scope(tx, request):
+        return scope
     if action.kind == "start_test":
         options = action.data.get("options", {})
         if "concealed" in options or "session" in options:

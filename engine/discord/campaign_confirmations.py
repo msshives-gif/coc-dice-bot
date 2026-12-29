@@ -25,6 +25,12 @@ from engine.text.i18n import Msg, label
 
 def _read(tx, cid, kind, actor, target):
     svc = roster(tx)
+    if kind == "unlink":
+        camp, _ = check_end(tx, actor, cid)
+        if str(target) not in map(str, campaigns.channels(tx, cid)):
+            raise InvalidState(Msg(key("review_terms")))
+        return dict(terms=dict(name=camp.name, cid=cid, place=str(target),
+                               **screen().unlink_terms(tx, cid, target)))
     if kind == "end":
         camp, _ = check_end(tx, actor, cid)
     else:
@@ -52,6 +58,8 @@ def format_names(names):
 
 def _prompt(kind, terms, lang):
     camp = terms["name"]
+    if kind == "unlink":
+        return screen().unlink_warning(terms, lang)
     if kind == "leave":
         name = terms["members"][0]["name"]
         if name and "leave_character" in screen().words:
@@ -169,6 +177,10 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
     await _confirm_command(interaction, ctx, camp, dict(guild=ctx.guild_id, target=user.id, reason=reason), "remove")
 
 
+async def confirm_unlink(interaction, ctx, camp, place, parent):
+    await _confirm_command(interaction, ctx, camp, dict(target=str(place), parent=parent), "unlink")
+
+
 async def confirm_end(interaction, ctx, camp, names=None):
     await _confirm_command(interaction, ctx, camp, dict(guild=ctx.guild_id), "end")
 
@@ -179,6 +191,8 @@ def _data(ask):
 
 
 def _target(ask):
+    if ask.kind == "campaign.unlink":
+        return _data(ask)["target"]
     if ask.kind == "campaign.leave":
         return ask.user
     if ask.kind == "campaign.remove":
@@ -262,6 +276,18 @@ def _remove(call):
                                   stored="remove", after_commit=cleanup)
 
 
+def _unlink(call):
+    svc, ask, lang = roster(call.tx), call.ask, call.lang
+    place = _target(ask)
+    svc.unlink_channel(call.presser, ask.campaign, place)
+    reply = text("channel_unlinked", lang, channel=f"<#{place}>", campaign=svc.campaign(ask.campaign).name)
+    parent = _data(ask).get("parent")
+    if parent and (other := svc.campaign_for_channel(place, parent_id=parent)):
+        reply += "\n" + text("channel_inherited", lang, channel=f"<#{place}>",
+                             parent=f"<#{parent}>", campaign=other.name)
+    return decision_types.Outcome(reply, stored="unlink")
+
+
 def _end(call):
     tx, cid, presser, lang = call.tx, call.ask.campaign, call.presser, call.lang
     targets = post_channels(call.path, cid, call.channel)     # before it is unlinked
@@ -294,7 +320,10 @@ def _action(ask):
 def decision_kinds():
     """Register with Commands.decisions. The stored audience spellings belong to the game."""
     answers = {"leave": _leave, "remove": _remove, "end": _end}
+    if screen().unlink_terms:
+        answers["unlink"] = _unlink
     return tuple(decision_types.Kind(
         name="campaign." + kind, audience=audience.ACTOR if kind == "leave" else audience.ACTOR_IF_GM,
         draw=_draw, still=_still, answer=answer, waiting_label=lambda ask, viewer, lang: None, again=_again,
-        old=screen().legacy, action=_action, ended=ended) for kind, answer in answers.items())
+        old=screen().legacy, action=None if kind == "unlink" else _action,
+        ended=ended) for kind, answer in answers.items())

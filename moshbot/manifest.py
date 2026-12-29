@@ -6,7 +6,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
-from moshbot import cards, ship_moves, ships
+from moshbot import cards, ship_moves, ships, upkeep
 from moshbot.content import content
 from moshbot.form_map import TRACK
 from moshbot.sheet_forms import mapping
@@ -27,9 +27,15 @@ def _items(tx, n):
 
 
 def values(tx, row, viewer):
+    row = upkeep.effective(tx, row)
     record = {k: row[k] for k in (*COLUMNS, "status", "output")}
     players, hires = ships.aboard(tx, row, viewer=viewer)
     table = mapping("ship")
+    for kind in ("minor", "major"):
+        key = kind + "_repairs"
+        # A shared box uses one labelled line per key.
+        separator = ", " if any(key in keys and len(keys) > 1 for keys in table.bindings.values()) else "\n"
+        record[key] = separator.join(f'#{i["entry"]} {i["name"]}' for i in row["issues"] if i["kind"] == kind)
     if table.bound("crew_count"):
         record["crew_count"] = ships.headcount(row, players, hires)
     if table.bound("battle_total"):
@@ -43,7 +49,19 @@ def values(tx, row, viewer):
     for key, items in _items(tx, row["character_id"]).items():
         record[key] = packed(items)
         record[key[:-1] + "_count"] = len(items)
+    if row["upper"] != row["crew_capacity"]:
+        record.pop("crew_capacity")
     fields, notes = export("ship", record)
+    if "crew_capacity" not in record:
+        notes.append(Omission(label("crew_capacity"), upkeep.capacity(row), "ship_rounding"))
+    for key in row["changes"]:
+        notes.append(Omission(label(key), upkeep.change_line(row, key), "ship_pdf_base"))
+    if row["hull"] != row["base"]["hull"]:
+        notes.append(Omission(label("hull"), render("ship_capped", now=row["hull"], base=row["base"]["hull"]),
+                              "ship_pdf_base"))
+    for entry, effect in upkeep.effects(row, "score"):
+        loss = effect.get("roll", str(effect["amount"]))
+        notes.append(Omission(f'#{entry} · {label(effect["field"])}', loss, "ship_pdf_loss"))
     if row["status"] == "retired" and row["retired_reason"]:
         notes.append(Omission(render("pdf_retirement"), row["retired_reason"], "pdf_discord"))
     if air := ships.campaign_supply(tx, row["campaign_id"]):
@@ -101,14 +119,18 @@ def _damage(data):
         del data.values["mdmg"]
 
 
-def _proposal(raw, old):
+def _proposal(raw, old, affected=()):
     data = parse("ship", raw)
     for name, value in data.extras:
         data.notes.append(Omission(name, value, "pdf_unstored"))
     _damage(data)
     changes = {}
     for key, value in data.values.items():
-        if key in ("aboard", "crew_count"):
+        if key in ("minor_repairs", "major_repairs"):
+            data.skip(key, "ship_pdf_issues" if upkeep.installed() else "ship_no_upkeep")
+        elif key in affected:
+            data.skip(key, "ship_pdf_base")
+        elif key in ("aboard", "crew_count"):
             data.skip(key, "pdf_crew")
         elif key in TRACK or key in ("status", "output", "weapon_count", "upgrade_count", "battle_total"):
             continue
@@ -131,7 +153,13 @@ def _proposal(raw, old):
         data.compare(key, baseline[key])
     for key in ITEMS:
         data.compare(key[:-1] + "_count", len(proposed[key]))
-    return proposed, changes, report(data.notes)
+    notes = report(data.notes)
+    if {"minor_repairs", "major_repairs"}.intersection(data.values.keys() | data.disputed):
+        guide = render("ship_pdf_restore")
+        if upkeep.installed():
+            guide += " " + render("ship_pdf_recreate")
+        notes = guide + "\n" + notes
+    return proposed, changes, notes
 
 
 def _conflicts(p):
@@ -150,7 +178,10 @@ def propose(call, data, row=None):
     if not table or not table.accepts(data["pdf"]) or (row and row["revision"] != data["revision"]):
         return refuse("pdf_stale")
     old = {k: row[k] for k in (*COLUMNS, "status", "output")} | _items(call.tx, call.character) if row else {}
-    p, changes, notes = _proposal(data["pdf"], old)
+    affected = set(upkeep.effective(call.tx, row)["changes"]) if row else set()
+    if "max_hull" in affected:
+        affected.add("hull")
+    p, changes, notes = _proposal(data["pdf"], old, affected)
     conflicts = list(_conflicts(p))
     missing = [] if row else [label(k) for k in ("name", *ships.STATS) if k not in changes]
     if not row and "transponder" not in changes:

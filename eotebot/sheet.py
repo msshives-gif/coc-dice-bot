@@ -4,6 +4,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines, escape_typed
 
+from eotebot import weapons
 from eotebot.content import content
 
 
@@ -17,6 +18,7 @@ LIMIT = 999_999_999
 
 def sheet_storage():
     return (
+        *weapons.storage(),
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
         c.Storage("eote_sheets", "character_id", COLUMNS, True, False),
         c.Storage("eote_scores", "character_id", ("code", "score"), True, False),
@@ -25,7 +27,7 @@ def sheet_storage():
 
 
 def sheet(tx, character):
-    return dict(tx.execute("SELECT owner, name, revision, s.* FROM characters JOIN eote_sheets s USING(character_id) "
+    return dict(tx.execute("SELECT owner, name, revision, variant, s.* FROM characters JOIN eote_sheets s USING(character_id) "
                            "WHERE character_id=?", (character,)).fetchone())
 
 
@@ -45,7 +47,7 @@ def forms():
 
 
 def value_list():
-    return tuple(c.Definition(key, "text" if key in TEXT else "stat" if key.startswith("score:") else "counter",
+    return tuple(c.Definition(key, "text", many=True) for key in weapons.FIELDS) + tuple(c.Definition(key, "text" if key in TEXT else "stat" if key.startswith("score:") else "counter",
                               many=key in SKILL) for group in forms().values() for key in group)
 
 
@@ -76,7 +78,8 @@ def field(key):
 
 
 def sheet_forms():
-    return tuple(c.Form(key, "section" if key == "skill" else "always", tuple(map(field, group)))
+    extra = (weapons.form(), c.Form("rival", "always", tuple(map(field, TRACKS[:2])))) if content().combat else ()
+    return extra + tuple(c.Form(key, "section" if key == "skill" else "always", tuple(map(field, group)))
                  for key, group in forms().items())
 
 
@@ -97,10 +100,10 @@ def read_values(tx, character, keys, viewer, place, purpose):
     row = sheet(tx, character)
     numbers = scores(tx, character)
     trained = skills(tx, character)
-    values = []
+    values = list(weapons.values(tx, character, row["revision"], keys, purpose))
     for definition in value_list():
         key = definition.key
-        if keys is not None and key not in keys:
+        if key in weapons.FIELDS or (keys is not None and key not in keys):
             continue
         ops = {}
         if purpose == "edit":
@@ -115,25 +118,37 @@ def read_values(tx, character, keys, viewer, place, purpose):
 
 
 def missing(row, numbers):
-    return [label(k) for k in ("species", "career", "wound_threshold", "strain_threshold") if not row[k]] + [
+    required = ["wound_threshold"]
+    if row.get("variant", "eote") == "eote":
+        required[:0] = ["species", "career"]
+    if row.get("variant") != "rival":
+        required.append("strain_threshold")
+    return [label(k) for k in required if not row[k]] + [
         name for k, name in content().characteristics.items() if k not in numbers]
 
 
 def creation_state(tx, character):
     row = sheet(tx, character)
+    choices = tuple("rival" if row["variant"] == "rival" and k == "tracks" else k for k in forms()) + ("weapon",)
     if row["finished"]:
-        return c.Creation(("entry",), None)
+        return c.Creation(("entry",), None, forms=choices)
     absent = missing(row, scores(tx, character))
     if absent:
-        return c.Creation((), "entry", notes=(render("sheet_missing", fields=", ".join(absent)),))
+        return c.Creation((), "entry", forms=choices, notes=(render("sheet_missing", fields=", ".join(absent)),))
     need = Need(("review",), render("sheet_confirm", name=escape_typed(row["name"])),
                 {"revision": row["revision"]})
-    return c.Creation(("entry",), "review", notes=(render("sheet_review"),), need=need)
+    return c.Creation(("entry",), "review", forms=choices, notes=(render("sheet_review"),), need=need)
 
 
 def warnings(row, tracks=("wound", "strain")):
     # Core pp. 215–216. The conflicting recovery wording concerns wounds.
     for key in tracks:
+        if row.get("variant") == "rival":
+            if key == "strain":
+                continue
+            if row["wound_threshold"] and row["wounds"] > row["wound_threshold"]:
+                yield render("fight_defeated")
+                continue
         threshold = row[key + "_threshold"]
         current = row["wounds" if key == "wound" else "strain"]
         if threshold is not None and current >= threshold:
@@ -147,6 +162,8 @@ def skill_line(skill):
 
 def visible(tx, character, viewer, place, row):
     for item in read_values(tx, character, None, viewer, place, "show").items:
+        if row["variant"] == "rival" and item.key.startswith("strain"):
+            continue
         if item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
             continue
         yield item
@@ -163,7 +180,10 @@ def visible_strain(tx, n, viewer):
 
 
 def report_resources(tx, character, viewer):
-    items = visible(tx, character, viewer, "private", sheet(tx, character))
+    row = sheet(tx, character)
+    if row["variant"] != "eote":
+        return {}
+    items = visible(tx, character, viewer, "private", row)
     return {v.key: v.now for v in items if v.key in TRACKS
             and (v.key != "strain" or visible_strain(tx, character, viewer))}
 
@@ -195,7 +215,9 @@ def sheet_view(tx, character, page, viewer, place):
     lines.append(render("sheet_count", n=len(trained)))
     state = render("sheet_ready" if row["finished"] else "sheet_draft")
     title = f'#{character} · {escape_typed(row["name"])} · {state}'
-    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section, *signed.log(
+    if row["variant"] != "eote":
+        title += " · " + render("fight_" + row["variant"])
+    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section, *weapons.sections(tx, character), *signed.log(
         tx, character, "cast_signature", "log", "cast_log")))
 
 

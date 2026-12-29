@@ -90,5 +90,153 @@
       "threat": {"strain_per_failure": 2, "stagger_at": 4},
       "triumph": {"clear": true, "immune": true}
     }
+  },
+  "combat": {
+    "damage": "drift",
+    "close": "ripple",
+    "skills": [
+      {
+        "key": "kite_mending",
+        "short": "kit",
+        "kind": "close",
+        "engaged": null
+      },
+      {
+        "key": "star_sewing",
+        "short": "sta",
+        "kind": "close",
+        "engaged": null
+      },
+      {
+        "key": "wind_riding",
+        "short": "win",
+        "kind": "ranged",
+        "engaged": "surge"
+      },
+      {
+        "key": "cloud_painting",
+        "short": "clo",
+        "kind": "ranged",
+        "engaged": null
+      },
+      {
+        "key": "dew_tasting",
+        "short": "dew",
+        "kind": "ranged",
+        "engaged": "wave"
+      }
+    ],
+    "bands": [
+      {
+        "key": "nest",
+        "label": "Nest",
+        "order": 0,
+        "difficulty": "wave"
+      },
+      {
+        "key": "bank",
+        "label": "Bank",
+        "order": 1,
+        "difficulty": "ripple"
+      },
+      {
+        "key": "brook",
+        "label": "Brook",
+        "order": 2,
+        "difficulty": "surge"
+      },
+      {
+        "key": "field",
+        "label": "Field",
+        "order": 3,
+        "difficulty": "squall"
+      },
+      {
+        "key": "ridge",
+        "label": "Ridge",
+        "order": 4,
+        "difficulty": "tempest"
+      }
+    ],
+    "qualities": [
+      {
+        "key": "needle",
+        "label": "Needle",
+        "active": false,
+        "cost": null,
+        "ranked": true,
+        "role": "pierce"
+      },
+      {
+        "key": "crater",
+        "label": "Crater",
+        "active": false,
+        "cost": null,
+        "ranked": true,
+        "role": "breach"
+      },
+      {
+        "key": "thorn",
+        "label": "Thorn",
+        "active": false,
+        "cost": null,
+        "ranked": true,
+        "role": "vicious"
+      },
+      {
+        "key": "sleep_dust",
+        "label": "Sleep Dust",
+        "active": false,
+        "cost": null,
+        "ranked": false,
+        "role": "stun_damage"
+      },
+      {
+        "key": "flare",
+        "label": "Flare",
+        "active": true,
+        "cost": 3,
+        "ranked": false,
+        "role": "none"
+      }
+    ],
+    "injuries": [
+      {
+        "key": "bruise",
+        "label": "Bruise",
+        "low": 1,
+        "high": 23,
+        "kind": "injury",
+        "severity": "ripple",
+        "effect": "Miss a dance."
+      },
+      {
+        "key": "wilt",
+        "label": "Wilt",
+        "low": 24,
+        "high": 87,
+        "kind": "injury",
+        "severity": "surge",
+        "effect": "Lose a petal."
+      },
+      {
+        "key": "winter",
+        "label": "Winter",
+        "low": 88,
+        "high": 98,
+        "kind": "dying",
+        "severity": "tempest",
+        "effect": "Fade at dusk."
+      },
+      {
+        "key": "ash",
+        "label": "Ash",
+        "low": 99,
+        "high": null,
+        "kind": "death",
+        "severity": null,
+        "effect": "Turn to ash."
+      }
+    ]
   }
 }

@@ -7,7 +7,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
-from moshbot import attacks, campaigns, cards, combat_content, crew, rules, ships, wounds
+from moshbot import attacks, campaigns, cards, combat_content, crew, rules, ships, upkeep, wounds
 from moshbot.content import content
 
 
@@ -76,6 +76,8 @@ def retire(call, row, data):
         names = " · ".join(filter(None, (names, render("ship_other_people", n=row["others"]))))
     text = render("ship_release" if call.confirmed else "ship_release_preview",
                   reason=data["reason"], roster=names or "—")
+    if players:
+        text += upkeep.affected(call.tx, row, passengers=players, closing=True)
     if not call.confirmed:
         return preview(row, text, aboard=list(players | hires), others=row["others"])
     call.tx.execute("DELETE FROM mosh_ship_crew WHERE ship_id=?", (call.character,))
@@ -91,7 +93,80 @@ def throw(call, pool):
     return f'{ships.expression(pool)} · {rules.dice_text(faces)} = {sum(faces)}'
 
 
+def bounds(dice):
+    count, sides, add = combat_content.DICE.fullmatch(dice).groups()
+    low = int(add or 0) + (0 if sides == "100" else int(count))
+    high = int(add or 0) + int(count) * min(99, int(sides))
+    return low, high
+
+
+def invalid_hit(data, dice):
+    amount = data["amount"]
+    if (bool(amount) == bool(dice) or amount and (data["advantage"] or data["disadvantage"])
+            or dice and not combat_content.DICE.fullmatch(dice)):
+        return "ship_hit"
+    if not cards.valid_text(data["reason"] or "", 100):
+        return "ship_text"
+
+
+def readings(row, move, data):
+    if move == "fuel":
+        leaks = len(upkeep.effects(row, "fuel_leak"))
+        if (not leaks or data["operation"] != "spend" or not data["amount"] or
+                ships.effect(row["mdmg"]).get("code") != "fuel_leak"):
+            return
+        cost = data["amount"] + leaks
+        return [(key, render("ship_spend", amount=value, old=row["fuel"], new=row["fuel"]-value),
+                 value > row["fuel"]) for key, value in (("once", cost), ("both", cost+1))]
+    extra = sum(e["amount"] for _, e in upkeep.effects(row, "fragile"))
+    if not extra:
+        return
+    amount, dice = data["amount"], (data["dice"] or "").strip().lower()
+    if invalid_hit(data, dice):
+        return
+    if dice:
+        low, high = bounds(dice)
+    else:
+        low = high = amount
+    return [(key, render("ship_fragile_range", extra=extra, low=hull(row, low, extra, key)[2],
+                         high=hull(row, high, extra, key)[2]) if dice else hull(row, amount, extra, key)[2],
+             False) for key in ("before", "after")]
+
+
+def jump(call, row):
+    pool = content().ships["rules"]["jump"]
+    chances = upkeep.effects(row, "core_failure") + upkeep.effects(row, "jump_delay")
+    lines = list(upkeep.reminder_lines(row))
+    if upkeep.other_dice(row):
+        lines.append(render("ship_other_dice"))
+    if not call.confirmed:
+        lines.extend(f"#{n} · " + upkeep.defect(e) for n, e in chances)
+        lines.append(render("ship_jump", old=row["cores"], new=row["cores"]-1, days=ships.expression(pool)))
+        return preview(row, "\n".join(lines), pool=pool)
+    delays = []
+    for n, change in chances:
+        face = call.dice(1, 100)[0] % 100
+        hit = face < change["chance"]
+        label = render("ship_chance_" + change["code"])
+        result = render("ship_trigger" if hit else "ship_miss")
+        lines.append(f"#{n} · {label} · " + render("ship_chance", face=face, chance=change["chance"], result=result))
+        if hit and change["code"] == "core_failure":
+            lines.append(render("ship_failed_core", ship=call.character))
+            return "\n".join(lines)
+        if hit:
+            delays.append(throw(call, change) + " " + change["unit"])
+    if delays:
+        lines.append(render("ship_delayed", old=row["cores"], new=row["cores"]-1, duration=" · ".join(delays)))
+        if len(delays) > 1:
+            lines.append(render("ship_many_delays"))
+    else:
+        lines.append(render("ship_jump", old=row["cores"], new=row["cores"]-1, days=throw(call, pool)))
+    update(call, "cores", row["cores"]-1)
+    return "\n".join(lines)
+
+
 def fuel(call, row, data):
+    row = upkeep.effective(call.tx, row)
     move, amount = data["operation"], data["amount"]
     reason = data["reason"]
     if move == "jump":
@@ -101,26 +176,32 @@ def fuel(call, row, data):
             return refuse("ship_drive")
         if not row["cores"]:
             return refuse("ship_core")
-        pool = content().ships["rules"]["jump"]
-        text = render("ship_jump", old=row["cores"], new=row["cores"]-1,
-                      days=throw(call, pool) if call.confirmed else ships.expression(pool))
-        if not call.confirmed:
-            return preview(row, text, pool=pool)
-        update(call, "cores", row["cores"]-1)
-        return text
+        return jump(call, row)
     if not amount or move == "add" and reason:
         return refuse("ship_amount")
     leak = move == "spend" and ships.effect(row["mdmg"]).get("code") == "fuel_leak"
-    new = row["fuel"] + (amount if move == "add" else -amount - int(leak))
+    leaks = len(upkeep.effects(row, "fuel_leak")) if move == "spend" else 0
+    reading = data.get("reading")
+    if leaks and leak and reading not in ("both", "once"):
+        return refuse("ship_reselect")
+    extra = leaks + int(leak and reading != "once")
+    note = render("ship_leak") if leak else ""
+    if leaks:
+        note = render("ship_surcharge", extra=extra)
+        if leak:
+            note += " " + render("ship_choice_" + reading)
+    new = row["fuel"] + (amount if move == "add" else -amount - extra)
     if new > row["max_fuel"]:
         return refuse("ship_overfill", old=row["fuel"], maximum=row["max_fuel"], new=new,
                       room=row["max_fuel"]-row["fuel"])
     if new < 0:
         return refuse("ship_balance" if row["max_fuel"] else "ship_empty_tank", ship=call.character,
                       old=row["fuel"], maximum=row["max_fuel"], new=new,
-                      extra=render("ship_leak") if leak else "")
+                      extra=note)
     text = render("ship_payment", move=move, amount=amount, old=row["fuel"], new=new,
-                  reason=reason or "other") + (render("ship_leak") if leak else "")
+                  reason=reason or "other") + note
+    if move == "spend":
+        text = "\n".join([text, *upkeep.reminder_lines(row)])
     if move == "add":
         text += render("ship_cost")
     if not call.confirmed:
@@ -129,12 +210,19 @@ def fuel(call, row, data):
     return text
 
 
-def hull(row, amount):
+def hull(row, amount, extra=0, reading=None):
+    if reading == "before":
+        amount += extra
     suit = dict(ap=row["hull"], dr=0, armour="Hull")
     net = wounds.protection(suit, amount, {}, False, None, [])
-    total = row["mdmg"] + net
+    total = row["mdmg"] + net + (extra if reading == "after" else 0)
     text = render("ship_ignore" if suit["ap"] else "ship_break" if row["hull"] else "ship_through",
                   amount=amount, hull=row["hull"], net=net)
+    if reading == "after":
+        text = render("ship_after_hull", amount=amount, hull=row["hull"], left=suit["ap"], absorbed=amount-net,
+                      net=net, extra=extra, taken=net+extra)
+    elif extra:
+        text += "\n" + render("ship_fragile", extra=extra, reading=render("ship_choice_" + reading))
     return suit["ap"], total, text + "\n" + render("ship_total", old=row["mdmg"], new=total)
 
 
@@ -151,12 +239,17 @@ def reminder(item):
 def damage(call, row, data):
     amount, dice = data["amount"], (data["dice"] or "").lower().strip()
     plus, minus = data["advantage"], data["disadvantage"]
-    if (bool(amount) == bool(dice) or amount and (plus or minus)
-            or dice and not combat_content.DICE.fullmatch(dice)):
-        return refuse("ship_hit")
-    if not cards.valid_text(data["reason"] or "", 100):
-        return refuse("ship_text")
+    if why := invalid_hit(data, dice):
+        return refuse(why)
+    row = upkeep.effective(call.tx, row)
+    extra = sum(e["amount"] for _, e in upkeep.effects(row, "fragile"))
+    reading = data.get("reading")
+    if extra and reading not in ("before", "after"):
+        return refuse("ship_reselect")
     lines = [escape(data["reason"])] if data["reason"] else []
+    if row["base"]["hull"] != row["hull"]:
+        lines.append(render("ship_capped", base=row["base"]["hull"], now=row["hull"]))
+    lines.extend(upkeep.reminder_lines(row))
     edge = int(plus) - int(minus)
     if dice:
         mark = render("roll_cancelled") if plus and minus else {1: "[+]", -1: "[−]", 0: ""}[edge]
@@ -167,36 +260,44 @@ def damage(call, row, data):
             lines.append(f'{dice} {mark} · {attacks.damage_dice(hit)} = {amount}')
         else:
             lines.append(render("ship_throw", dice=" ".join(filter(None, (dice, mark))), **ships.values(row)))
-            count, sides, add = combat_content.DICE.fullmatch(dice).groups()
             ceiling = len(content().ships["megadamage"])-1
-            low = int(add or 0) + (0 if sides == "100" else int(count))
-            high = int(add or 0) + int(count) * (99 if sides == "100" else int(sides))
-            start = row["mdmg"] + max(1, low-row["hull"])
-            end = row["mdmg"] + max(0, high-row["hull"])
-            if low <= row["hull"]:
+            low, high = bounds(dice)
+            if extra:
+                lines.append(render("ship_fragile", extra=extra, reading=render("ship_choice_" + reading)))
+            minimum = hull(row, low, extra, reading)[1]
+            start = max(row["mdmg"]+1, minimum)
+            end = hull(row, high, extra, reading)[1]
+            if minimum == row["mdmg"]:
                 lines.append(render("ship_zero"))
             if end >= start:
                 for i in range(min(start, ceiling), min(end, ceiling)+1):
                     item = ships.effect(i)
                     lines.append(f"{i} · {reminder(item)}")
     if amount is not None:
-        left, total, note = hull(row, amount)
+        left, total, note = hull(row, amount, extra, reading)
+        if total > ships.FIELDS["mdmg"]:
+            return refuse("ship_range", field="mdmg", maximum=ships.FIELDS["mdmg"])
         lines.append(note)
         item = ships.effect(total)
         if total != row["mdmg"]:
             lines.append(reminder(item))
+    if upkeep.other_dice(row) and (dice or total != row["mdmg"] and ("chance" in item or "dice" in item)):
+        lines.append(render("ship_other_dice"))
     players, hires = ships.aboard(call.tx, row)
     if not call.confirmed:
         return preview(row, "\n".join(lines), aboard=list(players | hires), tracker=content().ships["megadamage"])
-    update(call, "hull", left)
+    if left != row["hull"]:
+        update(call, "hull", left)
     update(call, "mdmg", total)
     owners = []
     if total > row["mdmg"]:
         consequences(call, row, item, lines, players, hires, owners)
+        if item.get("code") != "destroyed":
+            lines.append(render("ship_due" if upkeep.installed() else "ship_report_manual", ship=call.character))
     notify = pings.recipients(call.actor, waiting=owners)
     if warning := crew.call_overflow(notify):
         lines.append(warning)
-    ships.record(call, row, "damage", "\n".join(lines))
+    ships.record(call, row, "damage", "\n".join(lines), operation="hit" if total > row["mdmg"] else "absorbed")
     return Outcome("done", notify=notify)
 
 
@@ -206,14 +307,17 @@ def consequences(call, row, item, lines, players, hires, owners):
         face = call.dice(1, 100)[0] % 100
         lost = face < item["chance"]
         key = ("ship_wipe" if lost else "ship_kept") if code == "navigation_offline" else "ship_chance"
-        lines.append(render(key, face=face, chance=item["chance"], result=lost))
+        lines.append(render(key, face=face, chance=item["chance"], result=render("ship_trigger" if lost else "ship_miss")))
     if "dice" in item:
         pool = item["dice"]
         lines.append(throw(call, pool) + " " + pool["unit"])
     if code == "life_support":
         count = ships.headcount(row, players, hires)
-        if content().care and row["crew_capacity"] and count <= 999999:
-            lines.append(render("ship_air", capacity=row["crew_capacity"], people=count))
+        if content().care and row["upper"] and count <= 999999:
+            if row["upper"] != row["crew_capacity"]:
+                lines.append(render("ship_rounding"))
+            for capacity in range(row["crew_capacity"], row["upper"] + 1):
+                lines.append(render("ship_air", capacity=capacity, people=count) if capacity else render("ship_air_zero"))
         else:
             lines.append(render("ship_air_manual"))
     if code == "hull_breach":

@@ -42,13 +42,9 @@ def options(character=None, *, db=None):
         return contracts.check_options(tx, character)
 
 
-def register_history(bot, description, option, *, project=None, missing=None, after=None, sealed=None):
+def register_history(bot, description, option, *, project=None, missing=None, after=None, sealed=None, pending=None):
     """One private command. A game hosting its own follow-ups returns the viewer's card and controls together."""
-    @bot.tree.command(name="rolls", description=description)
-    @app_commands.rename(roll=GAME.commands.roll_number)
-    @app_commands.describe(roll=option, code=render("roll_code"))
-    async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None,
-                    code: str = None):
+    async def lookup(interaction, roll, code):
         if roll is not None or code is not None:
             with get_conn(bot.db_path) as tx:
                 roll, why = shown_ids.lookup(tx, roll, code)
@@ -60,6 +56,24 @@ def register_history(bot, description, option, *, project=None, missing=None, af
         if after:
             await after(bot.db_path, interaction, roll)
         return sent
+
+    if pending:
+        @bot.tree.command(name="rolls", description=description)
+        @app_commands.rename(roll=GAME.commands.roll_number)
+        @app_commands.describe(roll=option, code=render("roll_code"), pending=pending[0])
+        async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None,
+                        code: str = None, pending: bool = False):
+            if pending:
+                return await list_pending(interaction, roll is not None or code is not None)
+            return await lookup(interaction, roll, code)
+        list_pending = pending[1]
+    else:
+        @bot.tree.command(name="rolls", description=description)
+        @app_commands.rename(roll=GAME.commands.roll_number)
+        @app_commands.describe(roll=option, code=render("roll_code"))
+        async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None,
+                        code: str = None):
+            return await lookup(interaction, roll, code)
 
     if launch._universal:
         own = GAME.commands.roll_number

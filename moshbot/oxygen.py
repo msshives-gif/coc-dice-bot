@@ -7,7 +7,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 
-from moshbot import rules
+from moshbot import rules, upkeep
 from moshbot.content import content
 
 
@@ -35,6 +35,11 @@ def summary(air):
         lines.append(render("air_empty"))
     lines.append(rule["note"])
     return "\n".join(lines)
+
+
+def leaks(tx, cid):
+    notes = upkeep.conditions(tx, cid, "low_air")
+    return "\n" + "\n".join([render("ship_air_adjust"), *notes]) if notes else ""
 
 
 def change(call, data):
@@ -86,6 +91,7 @@ def change(call, data):
     air = dict(total=total, people=people)
     text = render("air_change", id=cid, move=render("air_" + move), old=before,
                   next=summary(air) if total is not None else rule["note"], extra=" · " + extra if extra else "", people=people)
+    text += leaks(call.tx, cid)
     if not call.confirmed:
         delivery = render("warden_public" if data["linked"] else "camp_change_unlinked")
         return Outcome("needs", need=Need(("cast",), text + "\n" + delivery, {"version": version}))

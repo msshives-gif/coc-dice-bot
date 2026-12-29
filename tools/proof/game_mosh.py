@@ -91,11 +91,15 @@ def prepare(g, instructions):
                     target.unlink(missing_ok=True)
         elif op == "invalid_content":
             check_invalid(g.r)
-        elif op in ("without_ships", "old_content", "restore_content", "death_table"):
+        elif op in ("without_upkeep", "without_ships", "old_content", "restore_content", "death_table"):
             from moshbot.content import catalogue, read_file, validate
             if op == "death_table":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 catalogue.install(validate(dict(data, death=values[0])))
+            elif op == "without_upkeep":
+                data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
+                data["ships"].pop("upkeep")
+                catalogue.install(validate(data))
             elif op == "without_ships":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 data.pop("ships")
@@ -134,6 +138,7 @@ SCHEMA = journal.SCHEMA | {
     "mosh_deaths": ("vitals", "event_id character_id campaign_id channel test_id seal_event duration_event loss_event"),
     "mosh_ships": ("ship","character_id campaign_id model make source jump class thrusters battle battle_base systems hull max_hull mdmg output needs_weapon fuel max_fuel cores crew_capacity cryopods escape_pods hardpoints upgrade_slots others transponder captain cargo notes status retired_reason"),
     "mosh_ship_items": ("ship_item","item_id character_id kind name bonus"),
+    "mosh_ship_repairs": ("repair", "character_id entry kind source face name effect effects status event_id worsened_by closed_by cost repeat_of"),
     "mosh_ship_crew": ("aboard","character_id ship_id event_id"),
     "mosh_contractors": ("contractors","character_id campaign_id hirer occupation face salary combat instinct loyalty wounds max_wounds armour ap dr controller beneficiary notes owed status"),
     "mosh_contractor_attacks": ("contractor_attacks","attack_id character_id name damage special"),
@@ -155,7 +160,7 @@ SCHEMA = journal.SCHEMA | {
     "mosh_skills": ("skill", "skill_id character_id code"),
     "mosh_conditions": ("condition", "condition_id character_id code note"),
 }
-LINKS = journal.LINKS | {"ship_id": "sheet", "item_id": "ship_item", "closed_by": "event", "hirer": "sheet", "seal_event": "event", "duration_event": "event", "loss_event": "event",
+LINKS = journal.LINKS | {"worsened_by": "event", "ship_id": "sheet", "item_id": "ship_item", "closed_by": "event", "hirer": "sheet", "seal_event": "event", "duration_event": "event", "loss_event": "event",
                          "attack_id": "armament", "source_id": "sheet", "last_event": "event", "weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
 KNOWN = (("bug_reports", "report_id", "report"),
          ("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
@@ -238,7 +243,7 @@ class Inventory(scan.Inventory):
         if fn == "event" and target.endswith(".journal.event"):
             dynamic = {
                 ("moshbot/ships.py", "'ship_' + kind"): tuple("ship_" + k for k in (
-                    "crew", "set", "damage", "fuel", "adjust", "retire", "import")),
+                    "crew", "set", "damage", "fuel", "adjust", "retire", "import", "inspection", "issue", "repair")),
                 ("moshbot/contractors.py", "'contract_' + kind"): tuple("contract_" + k for k in (
                     "weapon", "gear", "kit", "control", "adjust", "damage", "dismiss", "job", "extreme", "rename")),
                 ("moshbot/warden.py", "op"): ("adjust", "condition", "crew", "call", "withdraw"),

@@ -133,6 +133,8 @@ class Screen:
         """Optional consequences to show and recheck on leave, removal or end."""
         return ""
 
+    unlink_terms = None  # Optional decisions that would lose their audience on unlink.
+
     def end_terms(self, tx, campaign):
         """Campaign-wide consequences to show and recheck even when the cast is empty."""
         return {}

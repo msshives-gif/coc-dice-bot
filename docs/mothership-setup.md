@@ -1236,9 +1236,10 @@ both creation and combat data.
 ### Installation and data
 
 Back up the database and private file together. Migration `109_mosh_ships.sql`
-adds ship cards, installed items and current berths. A previous release can open
-the migrated database with its own file. It cannot run ship actions. Resume play
-with the matching release and data. Without the optional `ships` object, keep
+adds ship cards, installed items and current berths. Migration
+`111_mosh_ship_repairs.sql` adds one table for numbered issues. Back up and
+rehearse on a copy first. Roll back code with its matching private file.
+An older bot will ignore open issues, so avoid playing across versions. Without the optional `ships` object, keep
 the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
 
 - `list` accepts 1–30 profiles. Supply a unique name, make and model,
@@ -1267,6 +1268,37 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
   `ships.rules.explosion`. Keep these bindings consistent across installs.
   Install care for the shared oxygen roll. Pending rolls keep their recorded
   results. Live restrictions follow the installed tracker.
+
+### Optional upkeep data
+
+Add `upkeep` under `ships`. With only the older tables, Wardens manage
+starting wear and repairs in Notes. The extra actions and check purposes
+require upkeep. Existing open effects remain attached to their ship.
+
+- `issues.die` takes 2–100. Cover faces zero through die minus one once
+  each in `issues.rows` using inclusive `low` and `high`. Use the d100
+  table on SBT p. 39 for the private installation. Give each row a
+  `kind` (minor or major) and a single-line `name` up to 48 characters.
+  Optional `effect` is a reminder up to 120 characters. Avoid @ in both.
+  Write original summaries. Set `effects` to a list of up to four
+  objects with a `code` and the matching parameters below.
+- `repairs` needs `start`, `minor_days` and `major_cost`. Each has
+  `dice` (1–10) and `sides` (2–100). Include `add` (0–10) for start,
+  keeping the maximum at 20 entries. Also give `maintenance` and
+  `after_battle` their own `failure` and `critical` counts (1–4 each).
+  Follow SBT pp. 35 and 38. The fixture uses different dice.
+- Bind `minor_repairs` and `major_repairs` to the two text areas of the
+  ship form. Export prints numbered open issues and effective numbers.
+  Inspect omissions for overflow or an undecided capacity. Import reports
+  repair text without creating issues. On updates it skips impaired numbers
+  to avoid counting losses twice. The private export notes give stored
+  bases and individual losses. On any import with repair text, compare
+  those notes with the form first. Put the bases back in the PDF if
+  effective Battle or reduced slots conflict with the fitted equipment.
+  Re-upload after correcting any conflicts. If wear was imported in the
+  numbers, restore the bases with `/ship adjust` first. Use
+  `/ship issue ship:N move:add` for missing work. Adding by face applies
+  the effects with fresh rolls. A typed name only records a reminder.
 
 ### Running a ship
 
@@ -1309,8 +1341,8 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
 5. Wardens preview one hit with `/ship damage`. Confirm rolls any dice.
    Use `/ship fuel` for spend, add and jump. Record cores with signed
    adjustments. Correct ship numbers with `/ship adjust`. This records a
-   new entry without rolling effects or undoing calls. Track repairs and
-   deck details in Notes. Use cargo for the freight list. For temporary
+   new entry without rolling effects or undoing calls. Keep deck details in Notes.
+   Use `/ship repair` for work. Use cargo for the freight list. For temporary
    restoration keep the total unchanged (SBT p. 37). Resolve affected
    checks by hand, including Stress for everyone aboard on failure and
    Panic on critical failure. The tracker still enforces the current row.
@@ -1362,10 +1394,101 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
   duration at confirmation. Allow about two weeks to approach a jump point.
   Pay approach fuel separately. Time dilation and travel estimates stay
   with the Warden. No clock advances automatically.
-- SBT pp. 29–35, 38–41. Resolve combat, detection, pursuit, fuel bids,
-  fighters, boarding, weapon specials, Morale and post-battle checks by hand
-  pending S2. No secret ship checks. Roll initial repairs by hand (p. 38).
-  For yearly maintenance use `/ship check ship:N subject:systems` and roll
-  issues by hand on failure. S3 covers issues, repairs, costs, employer bills,
-  refuelling, resupply, siphoning, travel tickets, upgrades including Medbay
-  Rest effects, distress and bankruptcy. Decide scanning results at the table.
+- SBT pp. 28–31, 35 and 40–41. Handle combat, range, scanning, detection,
+  pursuit, fuel bids, fighters, boarding, weapon effects, ammunition and
+  Morale manually. Ship checks are public. Keep your own records of
+  upgrades and installation, weapon and fuel prices, siphoning, tickets,
+  resupply, distress calls, employer bills and bankruptcy. Resolve Machine
+  Shop exceptions, Redundant Systems, Emergency Systems, fuel injectors and
+  Medbay benefits at the table. Equipment names have no automatic effects.
+
+### Wear and repairs
+
+- SBT p. 38. At Confirm, `/ship new` rolls 1d5+1 starting issues. Set
+  `condition:False` to skip. A new import also skips. On these and older
+  ships the Warden can roll once with `/ship issue ship:N move:start`.
+  To finish setting the condition by hand use `/ship issue ship:N move:manual`.
+  This closes the starting roll option without adding issues. Closing
+  entries never resets this option.
+- SBT pp. 6–7, 35 and 38. Once a year, crew aboard or a Warden use
+  `/ship check ship:N subject:systems purpose:maintenance`. A lead
+  engineer aboard may warrant `advantage:True` if the Warden agrees.
+  After a fight in which the ship gained MDMG, use
+  `/ship check ship:N subject:systems purpose:after_battle`.
+  Our reminder counts a hit that increased the total since the last
+  such check. Earlier recorded hits can prompt on first view after the
+  upgrade. Nothing rolls on viewing. Correct mistaken totals with
+  `/ship adjust`. If no battle report is owed, the Warden can confirm
+  `/ship issue ship:N move:dismiss_report` to clear the prompt without
+  a roll. This covers all hits so far. A later increase from a hit
+  prompts again. Decide when the fight ends. Both checks add one issue
+  on failure or two on critical failure, alongside the usual crew Stress
+  and critical Panic procedure. Our reading applies the general failure
+  rule to the after-battle check too. Success adds nothing.
+- SBT pp. 38–39. Wardens use `/ship issue` to add by face, add a typed
+  minor or major name without automatic effects, strike errors or worsen
+  an entry. Our convention counts repeats separately. To merge a repeat
+  with its predecessor use **Same issue** and confirm the strike. Fixed
+  and struck entries leave the manifest. History retains the signatures.
+- SBT p. 38. A Warden or crew member aboard can use
+  `/ship repair ship:N target:issue entry:E` for minor work during
+  flight. Allow roughly 2d10 days. Under pressure or short of supplies,
+  ask the Warden before confirming. Resolve any requested Stat Check
+  with `/test`. Failure needs more time and materials. On critical
+  failure cancel the repair. The Warden uses
+  `/ship issue ship:N move:worsen entry:E` to make it major.
+- SBT pp. 35, 37–38 and 40. Major work is for Wardens in port and can
+  take months to a year. Select the entry or use
+  `/ship repair ship:N target:hull amount:1` or
+  `/ship repair ship:N target:megadamage amount:1`. Set the number of
+  points needed. Each point or major issue costs a separate 1d5 times
+  Class in mcr. We leave Class 0 pricing to the table. The company pays
+  approved bills, the military covers mission costs, and freelancers and
+  owner-operators pay their own way. No automatic payments. Use
+  `/warden pay` or `/credits change` in credits. Repairs stop at the
+  effective maximum. Restoring a tracker row never replays its hit.
+  Retired or destroyed ships cannot take work. Use `/ship adjust` only
+  to correct a stored value.
+
+### How open effects work
+
+These are our implementation choices for SBT p. 39. The book leaves
+stacking, rounding and some consequences to interpretation.
+
+- `score` lowers `field` (thrusters, battle, systems, max_hull or
+  upgrade_slots) by `amount` (1–100) or a `dice` and `sides` pool
+  rolled once on opening. Values bottom out at zero. Current Hull is
+  capped while impaired. We preserve the stored values until changed.
+- `maintenance_sign` gives disadvantage on annual maintenance only.
+  `all_rolls_sign` gives it on every ship check. Decide separately about
+  personal rolls aboard, travel times, malfunctions, work durations and
+  other dice. Apply those rulings manually. As on other
+  checks, multiple sources of one sign count once and opposite signs
+  cancel (PSG p. 19).
+- `fuel_leak` costs one additional unit per spend. With the tracker leak
+  (SBT p. 35), choose whether the two overlap or add. `fragile` adds
+  `amount` (1–100) to each hit. Choose whether to add it before comparing
+  Hull or to the remainder afterward. Review the choice at Confirm.
+- `core_failure` and `jump_delay` take `chance` (1–100 percent).
+  Check the core first. We stop on failure without consuming a core.
+  Rule on the jump and consumption manually. Correct cores with
+  `/ship adjust`. A delay replaces the normal travel time (SBT p. 31)
+  with a pool using `dice`, `sides` and a `unit` word up to 16 letters.
+  Decide between simultaneous replacement durations at the table.
+- `capacity_half` halves capacity. For fractions choose either adjacent
+  integer, including for oxygen (SBT p. 35 and PSG p. 33). Check the
+  number of breathers separately. `minimum_stress` gives an `amount`
+  (1–100). Wardens adjust each affected sheet individually with
+  `/warden adjust sheet:N field:minimum amount:1`. Use the actual amount,
+  track boarding and departures, and reverse only applied changes when
+  they end. Ship actions never edit a passenger's Minimum Stress.
+- `low_air` and `cryo_delay` require the row's `effect` text. The first
+  names the ship on campaign info and oxygen changes. Match the campaign
+  supply to the right vessel. When low, handle the extra daily loss
+  with `/warden oxygen move:adjust amount:-1` using the actual loss.
+  The second adds the extension to a passenger's cryosickness offer
+  and saved reminder. Track time yourself (PSG pp. 32–33).
+- `hazard` needs an installed care code in `hazard`. Use `/hazard` for
+  each exposed player. Check shielding first (PSG p. 33). Follow text
+  reminders manually, including oxygen loss, journey changes, longer
+  cryosickness, temperature, power, range and legal complications.

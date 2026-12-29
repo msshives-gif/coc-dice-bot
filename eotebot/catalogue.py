@@ -3,20 +3,22 @@
 from engine.text.neutral import FORM_MESSAGES, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
 
+from eotebot.catalogue_fights import FIGHTS
+
 NOTICE = ("Unofficial Star Wars fan tool. No affiliation with or endorsement from "
           "Fantasy Flight Games, Edge Studio or Lucasfilm.")
 OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary strain threshold "
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
-    **TABLE_UTILITIES,
+    **TABLE_UTILITIES, **FIGHTS,
     "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
     "give_hold": "Destiny reservation. {action}",
     **CAMPAIGNS,
     **FORM_MESSAGES,
     "pdf_help": "Use /pdf export for your draft or finished character. Give a sheet number to choose one. "
                 "GMs can use /cast pdf for active participants they can read with /gm sheet. Personal notes stay off the PDF. "
-                "Check the editable fields if the print is small. History and campaign links stay in Discord.",
+                "Check the editable fields if the print is small. Weapons, injuries, history and campaign links stay in Discord.",
     "pdf_import_help": "Use /pdf import with a filled copy to make a new draft. Keep the original form structure. "
                        "Mark ranks from the left without gaps. Use Y or N for career status. The optional number "
                        "after it preserves list order. Review the report and Edit before Finish. "
@@ -37,7 +39,7 @@ ENGLISH = {
     "pdf_control": "Not taken · unsupported control character",
     "pdf_soak_label": "Soak",
     "pdf_checked": "Checked",
-    "pdf_history": "History, signed changes, completion status and campaign membership",
+    "pdf_history": "Weapons, injuries, history, signed changes, completion status and campaign membership",
     "pdf_local": "Stay in Discord. An import always creates a new draft.",
     "pdf_hidden": "Omitted · depends on a result you cannot read",
     "pdf_invalid": "Not taken · check the format or limits in Edit",
@@ -265,13 +267,10 @@ ENGLISH = {
                  "Kinds · {kinds}. Maximum {limit} dice. Omit sheet, difficulty and modifiers. Resource rolls "
                  "have no pass or fail. Only /gm session sets Destiny from pips. Typed checks use Destiny "
                  "spends and applicable reservations.",
-    "help_manual": "By hand",
-    "help_table": "The table checks eligibility, including incapacitation and recovery. Apply conditions, equipment, "
-                  "defence, talent effects, rerolls and fixed symbols by hand. Settle "
-                  "combat, injuries, Force use and costs at the table. The roller spends advantage "
-                  "and triumph, the GM handles threat and despair. Handle adversary cards, healing, "
-                  "Motivation, XP, gear and guided creation by hand. "
-                  "No history undo. Track injuries, wounds and strain except automatic fear costs. Creation limits, career costs and "
+    "help_manual": "At the table",
+    "help_table": "See Fights for attacks, injuries and GM cards. Agree eligibility, defence sources, other spends, "
+                  "conditions, talents, rerolls, Force use, recovery, gear, Motivation and guided creation. "
+                  "No history undo. Creation limits, career costs and "
                   "advancement are manual.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "
                   "Build the full pool by hand with /test pool and account for any difference in soak.",
@@ -312,7 +311,7 @@ ENGLISH = {
     "sheet_draft": "Draft · Review",
     "sheet_deleted": "Deleted {name}.",
     "sheet_saved": "Sheet saved.",
-    "sheet_wound_over": "Incapacitated. Resolve the Critical Injury by hand when wounds cross the threshold.",
+    "sheet_wound_over": "Incapacitated. Resolve a Critical Injury by hand for a manual crossing. Agree with the GM whether further hits cause another.",
     "sheet_wound_equal": "Wounds at threshold. No new incapacitation. For recovery the table decides whether "
                          "reaching this value suffices or wounds must fall below it.",
     "sheet_strain_over": "Above the entered threshold. Strain incapacitates you. " + OBLIGATION,

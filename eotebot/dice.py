@@ -16,7 +16,7 @@ RULES = (
 )
 LIMIT = 20
 ADJUSTMENTS = {
-    "boost": "boo", "setback": "set",
+    "add_difficulty": "dif", "boost": "boo", "setback": "set",
     "upgrade_ability": "upa", "upgrade_difficulty": "upd",
     "downgrade_ability": "doa", "downgrade_difficulty": "dod",
     "remove_setback": "res", "remove_boost": "reb",
@@ -31,7 +31,7 @@ def adjustment_list():
 def adjustments(text):
     """Accept either count order per pair. The build always applies the usual operation order."""
     values = dict.fromkeys(ADJUSTMENTS, 0)
-    words = re.sub(r"\b(upgrade|downgrade|remove)\s+(ability|difficulty|boost|setback)\b", r"\1_\2",
+    words = re.sub(r"\b(add|upgrade|downgrade|remove)\s+(ability|difficulty|boost|setback)\b", r"\1_\2",
                    (text or "").casefold().replace(",", " ")).split()
     if len(words) % 2:
         raise ValueError("Unpaired adjustment")
@@ -95,6 +95,10 @@ def build(data, subject, options, upgrades=()):
     elif subject.kind != "pool":
         level = data.difficulties[options["difficulty"]]
         plan.add(kinds["difficulty"], level["count"], level["label"])
+    if n := options.get("add_difficulty"):
+        plan.add(kinds["difficulty"], n, render("why_difficulty"))
+    if n := options.get("defence"):
+        plan.add(kinds["setback"], n, render("fight_defence"))
     if options.get("aid"):
         plan.add(kinds["boost"], 1, render("help_boost"))
     for role in ("boost", "setback"):

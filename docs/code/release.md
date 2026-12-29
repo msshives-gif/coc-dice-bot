@@ -145,6 +145,17 @@ Check each upgraded database separately before going back across any migration.
   or any count still above zero, repair forward or use a compatible backup, reconcile
   subsequent writes and observe generation and roll numbering safeguards. Preserve
   the migration ledger and 022 objects.
+- Before crossing EotE migration 101 backwards, stop writes and back up the database.
+  Use a copy and the newer reader. Count all rows in each of `eote_weapons`,
+  `eote_cards` and `eote_injuries`, including archived sheets. Count open attack
+  parts across **all** campaigns, including ended ones, with the newer reader's
+  `eotebot.hits.opened` at the stop time. Include hits, injury decisions and unexpired
+  purchases. A single channel's pending list cannot establish that count.
+  **All four counts must be zero.** With any positive or unknown count, stay stopped.
+  The older reader can expose cards as ordinary characters. Repair forward or reconcile
+  later writes against a compatible pre-upgrade backup. Never delete rows to clear this
+  check. Roll back the executable and its matching content file together and rehearse
+  startup on the copy before resuming play.
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

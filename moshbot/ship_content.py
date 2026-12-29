@@ -1,4 +1,5 @@
 """Installed manifests and tracker (SBT 4–7, 10–26, 31, 35)."""
+from moshbot import upkeep_content
 from engine.storage.content import entries, fields, integer, member, reference, require, text, unique
 
 CODES = ("fuel_leak", "weapons_offline", "navigation_offline", "hull_breach", "life_support", "destroyed")
@@ -7,7 +8,8 @@ LIMITS = dict(jump=9, hull=9, thrusters=99, battle=99, battle_base=99, systems=9
               upgrades=99, cost=999999999999, page=999)
 LIMITS["class"] = 9
 KEYS = {
-    "root.ships": "list megadamage rules",
+    **upkeep_content.KEYS,
+    "root.ships": "list megadamage rules upkeep",
     "root.ships.list[]": "name make model weapons installed output needs_weapon note " + " ".join(LIMITS),
     "root.ships.list[].weapons[]": "name bonus",
     "root.ships.list[].output": "dice sides",
@@ -32,7 +34,9 @@ def pool(item, key):
 
 
 def validate(raw, book):
-    shape(raw, "")
+    shape(raw, "", ("upkeep",))
+    if "upkeep" in raw:
+        upkeep_content.validate(raw["upkeep"], book)
     names = set()
     for i, row in enumerate(entries(raw["list"], "ships.list", 30)):
         shape(row, ".list[]")

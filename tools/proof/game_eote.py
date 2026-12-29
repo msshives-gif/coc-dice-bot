@@ -20,7 +20,7 @@ ID_START = 100000
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = ("sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
@@ -29,6 +29,10 @@ QUESTIONS = ("sheet/delete//delete/False/delete:", "sheet/finish//review/False/f
              "roll/start_test//pool/True/invitation private", "roll/start_test//counts/True/invitation private",
              "sheet/counts//counts/False/change:", "sheet/gm//cast/False/change:")
 GREYED_PAIRS = (
+    (("engine.discord.sheets.show,key=rows,section=weapons", "Remove weapon"),
+     ("engine.discord.sheets.change,section=weapons", "Remove weapon")),
+    (("engine.discord.sheets.show,key=rows,section=injuries", "Remove healed injury"),
+     ("engine.discord.sheets.change,section=injuries", "Remove healed injury")),
     # With no selection removal has only the section navigation address. Selecting a skill enables its writer.
     (("engine.discord.sheets.show,key=rows,section=skills", "Reset and remove"),
      ("engine.discord.sheets.change,section=skills", "Reset and remove")),
@@ -36,10 +40,11 @@ GREYED_PAIRS = (
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup = adapter.randomness, adapter.Setup
-shift = partial(adapter.shift, sections_with_ids=("eote_skills",))
+shift = partial(adapter.shift, sections_with_ids=("eote_skills", "eote_weapons", "eote_injuries"))
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
-absent = partial(adapter.absent, adapter.TABLES | {"contest": ("contests", "contest_id"), "campaign": ("campaign_records", "campaign_id")})
+absent = partial(adapter.absent, adapter.TABLES | {"weapon": ("eote_weapons", "weapon_id"),
+                                          "contest": ("contests", "contest_id"), "campaign": ("campaign_records", "campaign_id")})
 
 
 class Mixin(adapter.Mixin):
@@ -51,6 +56,11 @@ class Mixin(adapter.Mixin):
         custom = bare(item.custom_id) if getattr(item, "custom_id", None) else ""
         if msg and not msg.flags.ephemeral and custom.startswith("jr:c:"):
             button, _ = roll_posts.decode(custom)
+            if button.about.kind == "test" and button.key.startswith(("hit_", "inj_", "crit_")):
+                test = results.recorded_test(self.db, button.about.id)
+                target = test.history[0].record["labels"]["attack"]["target"]
+                people, _ = results.holder(self.db, test.character if button.key.startswith("crit_") else target)
+                return next((name for name, ids in self.players.items() if str(ids[0]) in people), "!" + msg.poster)
             if button.key == "answer":
                 match = results.contest(self.db, button.about.id, 0)
                 _, users, _ = results.answerer(self.db, match)
@@ -144,23 +154,28 @@ def prepare(g, instructions):
 
 
 SCHEMA = journal.SCHEMA | {
+    "eote_cards": ("card", "character_id campaign_id"),
+    "eote_weapons": ("weapon", "weapon_id character_id name skill damage adds rating band qualities note"),
+    "eote_injuries": ("injury", "injury_id character_id total code severity label effect test_id version"),
     "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
                     "strain_threshold strain soak_extra ranged melee notes"),
     "eote_scores": ("score", "character_id code score"),
     "eote_skills": ("skill", "skill_id character_id code rank career_skill"),
 }
-LINKS = journal.LINKS | {"skill_id": "skill"}
+LINKS = journal.LINKS | {"skill_id": "skill", "weapon_id": "weapon", "injury_id": "injury"}
 KNOWN = (("bug_reports", "report_id", "report"),
          ("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("question_records", "question_id", "question"), ("contests", "contest_id", "contest"),
-         ("eote_skills", "skill_id", "skill"))
+         ("eote_skills", "skill_id", "skill"), ("eote_weapons", "weapon_id", "weapon"),
+         ("eote_injuries", "injury_id", "injury"))
 
 
 class Handles(journal.Handles):
     KNOWN = KNOWN
     NUMBER = re.compile(r"(#|report-|code:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
-    ROW_GROUPS = {"eote_skills": "skill"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question",
+    ROW_GROUPS = {"eote_skills": "skill", "eote_weapons": "weapon", "eote_injuries": "injury"}
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"weapon_id": "weapon", "character_id": "sheet", "weapon": "weapon", "target_seat": "event",
+                                             "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet", "sheet": "sheet",
                                              "copy": "roll",
                                              "helper_seat": "event", "opponent_seat": "event", "rival_seat": "event",
@@ -175,6 +190,11 @@ class Handles(journal.Handles):
         return super().text(value)
 
     def nested(self, obj, key="", table=""):
+        if isinstance(obj, dict) and obj.get("row"):
+            if obj.get("key") in ("weapon_name", "weapon_skill", "profile", "qualities", "weapon_note"):
+                obj = dict(obj, row=self.get("weapon", obj["row"]))
+            if obj.get("key") == "injury":
+                obj = dict(obj, row=self.get("injury", obj["row"]))
         if key == "button" and isinstance(obj, str) and obj.startswith("contest:") and ":answer:" in obj:
             _, number, version, action, _ = obj.split(":")
             return f"contest:{self.get('contest', number)}:{version}:{action}:⟨digest⟩"
@@ -208,7 +228,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI

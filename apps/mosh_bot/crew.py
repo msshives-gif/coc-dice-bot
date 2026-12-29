@@ -73,7 +73,8 @@ async def complete(it, path, ask, lang, outcome, host):
 
 
 def kinds():
-    return (decision_types.Kind("crew_check", audience.ACTOR, draw, lambda *_: None, answer,
+    from apps.mosh_bot import ship_choices
+    return (ship_choices.kind(), decision_types.Kind("crew_check", audience.ACTOR, draw, lambda *_: None, answer,
                            lambda ask, viewer, lang: ask.snapshot["label"], complete=complete, validate=validate,
                            check_archive=True,
                            ended=lambda ask, lang: render("camp_closed") if ask.answer == "campaign.end" else None,
@@ -118,6 +119,9 @@ def called(it, outcome):
             return remember(view, path, event, calls.values())
         for event in outcome.events:
             retire(tx, it, event)
+            from apps.mosh_bot import ship_choices
+            if view := ship_choices.on_event(tx, event):
+                return view
             if view := contractors.on_event(tx, event, it):
                 return view
             if view := downtime.on_event(tx, event, it):
@@ -218,6 +222,9 @@ def button(label, code, *, disabled=False):
 
 
 def controls(tx, test, viewer=None):
+    if test.history[0].record.get("repeats"):
+        from apps.mosh_bot import ship_choices
+        yield from ship_choices.on_roll(tx, test, viewer)
     if button_override := contractors.override(tx, test, "history" if viewer else "override"):
         yield button_override
     yield from downtime.on_roll(tx, test)

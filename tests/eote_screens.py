@@ -1,4 +1,4 @@
-"""Carry an unanswered pool preview across a change of reader in either direction."""
+"""Carry a pool preview both ways and exercise new public and private controls on rollback."""
 import asyncio
 from dataclasses import replace
 from itertools import count
@@ -58,6 +58,41 @@ def interaction(bot, user, channel, request):
     return it
 
 
+def seed(bot):
+    from engine.discord import sheets
+    from eotebot.content import content
+
+    with get_conn(DB) as db:
+        cid = db.execute("INSERT INTO campaign_records(name, created_by) VALUES ('Bay','7')").lastrowid
+        db.execute("INSERT INTO campaign_people(campaign_id,user_id,role,status) VALUES (?,'7',?,'active')",
+                   (cid, GAME.campaign_gm_role))
+        db.execute("INSERT INTO campaign_links(channel_id,campaign_id,guild_id,added_by) VALUES ('85',?,'81','7')",
+                   (cid,))
+        db.execute("INSERT INTO characters(character_id,owner,name,variant) VALUES (12,'8','Pip','eote')")
+        db.execute("INSERT INTO eote_sheets(character_id,finished) VALUES (12,1)")
+        db.executemany("INSERT INTO eote_scores VALUES (12,?,3)", [(code,) for code in content().characteristics])
+        db.commit()
+    if not (tree / "eotebot/attacks.py").exists():
+        return {}
+    from tools.proof.eote_press import fight
+    buttons = fight(DB, "85", cid)
+    _, view = sheets.draw(message(bot, user=8, channel=85), 12)
+    buttons.update({b.label: b.custom_id for b in view.children if b.label in ("Weapons", "Injuries")})
+    assert set(buttons) == {"Weapons", "Injuries", "hit_apply", "hit_decline", "crit_buy", "crit_pass"}
+    return buttons
+
+
+async def rollback(bot, buttons):
+    before = query("SELECT test_id,version FROM test_versions")
+    for key, address in buttons.items():
+        press = await click(bot, address, user=7 if key.startswith("crit_") else 8, channel=85)
+        data = reply(press)
+        assert data["ephemeral"] and data["body"], key
+        assert query("SELECT test_id,version FROM test_versions") == before
+    assert query("SELECT sum(wounds) FROM eote_sheets") == [(0,)]
+    print("EotE rollback refused", sorted(buttons))
+
+
 async def check():
     bot = GameBot(DB)
     bot._connection.user = SimpleNamespace(id=432)
@@ -65,21 +100,27 @@ async def check():
     bot.tree.sync = AsyncMock(return_value=[])
     try:
         await bot.setup_hook()
+        if attack := bot.tree.get_command("attack"):
+            missing = message(bot)
+            await attack.callback(missing, weapon=999999)
+            assert reply(missing)["ephemeral"] and reply(missing)["body"]
         if phase == "make":
             it = message(bot)
             await bot.tree.get_command("test").callback(it, subject="Wind", pool="1 Reed")
             view = reply(it)["view"]
             custom, = [b.custom_id for b in view.children if b.label == "Confirm"]
-            transfer.write_text(json.dumps(custom), encoding="utf8")
             assert not query("SELECT test_id FROM tests")
+            transfer.write_text(json.dumps([custom, seed(bot)]), encoding="utf8")
         else:
-            custom = json.loads(transfer.read_text(encoding="utf8"))
+            custom, buttons = json.loads(transfer.read_text(encoding="utf8"))
+            if buttons and not (tree / "eotebot/attacks.py").exists():
+                await rollback(bot, buttons)
             faces = iter([1])
             dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
             first = await click(bot, custom)
             assert first.sent and "Wind" in first.sent[0].data["embed"].title
             await click(bot, custom)
-            assert query("SELECT label, visibility FROM tests") == [("Wind", "public")]
+            assert query("SELECT label, visibility FROM tests WHERE label='Wind'") == [("Wind", "public")]
         bot.http.request.assert_not_awaited()
         print("EotE mixed", phase, "OK")
     finally:

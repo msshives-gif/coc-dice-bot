@@ -1228,14 +1228,14 @@ def _discord(first, second):
 
     # The same stored name has different handlers. Load only the providers under
     # test, without importing both games' command trees for legacy button IDs.
-    from engine.discord import campaign_confirmations
+    from engine.discord import campaign_confirmations, campaign_screen
     for game, provider, callback in (
         (second, "apps.im_bot.extended:campaign_decisions", extended.publish_archive),
         (first, "engine.discord.campaign_confirmations:decision_kinds", None),
     ):
         assert provider in game.commands.decisions
         sample = replace(game, commands=replace(game.commands, decisions=(provider,)))
-        with launch.using(sample), patch.object(campaign_confirmations, "screen", return_value=SimpleNamespace(legacy=None)):
+        with launch.using(sample), patch.object(campaign_confirmations, "screen", return_value=campaign_screen.Screen()):
             assert decisions.kinds()["campaign.end"].complete is callback
 
     with launch.using(first):

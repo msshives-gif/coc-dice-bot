@@ -3,17 +3,17 @@ from cases.eote_campaign import GM, cast, confirm, person
 from cases.eote_table import enter, ready, scalar
 
 
-def attempt(reach, key, owner, fresh, values):
+def attempt(reach, key, owner, fresh, values, feed=()):
     async def play(g):
         posts = await reach(g)
         caption = key(g) if callable(key) else key
-        other = "peer"
+        other = "peer" if owner != "peer" else "hero"
         if values:
             form = await g.press(posts, caption, who=owner)
             if not fresh:
                 for user in (other, owner, owner):
-                    await g.fill(form, *values, who=user)
-            await g.restart(form, "form", who=owner, fields={f"#{i}": v for i, v in enumerate(values)})
+                    await g.fill(form, *values, who=user, feed=feed)
+            await g.restart(form, "form", who=owner, feed=feed, fields={f"#{i}": v for i, v in enumerate(values)})
         else:
             selected = None
             if caption is None:
@@ -21,9 +21,9 @@ def attempt(reach, key, owner, fresh, values):
                 selected = posts.get(caption)[2].options[0].value
             if not fresh:
                 for user in (other, owner, owner):
-                    await g.press(posts, caption, who=user, value=selected)
+                    await g.press(posts, caption, who=user, value=selected, feed=feed)
             if selected is None:
-                await g.restart(posts, caption, who=owner)
+                await g.restart(posts, caption, who=owner, feed=feed)
             else:
                 await g.restart()
                 await g.dead(posts, caption, owner, True, value=selected)

@@ -37,7 +37,7 @@ SHIPS = {
     "ship_range": "{field} must be between 0 and {maximum}.",
     "ship_start": "{name} · {kind}\nThrusters {thrusters} · Battle {battle} · Systems {systems} · Hull {hull} · "
                   "{capacity}\nFuel {fuel}/{maximum} · Warp Cores {cores}. Starting stores are unspecified. "
-                  "Defaults are full fuel and no cores.\nRoll initial repairs by hand (SBT 38). Record them in Notes.",
+                  "Defaults are full fuel and no cores.",
     "ship_target": "Choose one active, finished crew sheet here. Only a Warden can move someone else’s sheet.",
     "ship_hire": "Choose a serving contractor here. Only its maker, controller or a Warden can place it.",
     "ship_others": "Use board to set others to the new total. Clear with zero.",
@@ -112,7 +112,7 @@ SHIPS = {
     "ship_same": "Give at least one changed field.",
     "ship_field": "Choose a manifest number and a nonzero signed change.",
     "ship_bounds": "{field} is {old}. Keep it between {low} and {high}.",
-    "ship_repair": "Current effect · {effect}. Correction only. Settle any calls or dice by hand.",
+    "ship_repair": "Current effect · {effect}. Correction only. Settle any calls or dice by hand.\n↳ Use /ship repair for work in port.",
     "ship_amount": "Give an amount for spending or adding fuel. Only spending takes a reason. Omit both for jumps.",
     "ship_drive": "Jump-0 · no jump drive.",
     "ship_core": "No Warp Core left. A Warden can record cores with /ship adjust.",
@@ -122,7 +122,7 @@ SHIPS = {
     "ship_balance": "Fuel {old}/{maximum} would become {new}.{extra} Crew or Wardens can refill with /ship fuel ship:{ship} move:add amount:<units>.",
     "ship_leak": " Leak · one extra fuel required.",
     "ship_payment": "Fuel · {move} {amount} · {reason} · {old} → {new}.",
-    "ship_cost": " Settle the price by hand.",
+    "ship_cost": " Pay for refuelling manually.",
     "ship_ignore": "Hit {amount} below Hull {hull} · ignored · 0 MDMG taken.",
     "ship_break": "Hit {amount} · Hull {hull} → 0 · {net} MDMG taken.",
     "ship_through": "No Hull · {net} MDMG taken.",
@@ -132,7 +132,11 @@ SHIPS = {
     "ship_zero": "If Hull absorbs everything, no new effect.",
     "ship_wipe": "{chance}% · d100 {face} · navigation data wiped.",
     "ship_kept": "{chance}% · d100 {face} · navigation data intact.",
-    "ship_chance": "{chance}% · d100 {face} · triggered {result}.",
+    "ship_chance": "{chance}% · d100 {face} · {result}.",
+    "ship_trigger": "triggered",
+    "ship_miss": "did not trigger",
+    "ship_after_hull": "Hit {amount} · Hull {hull} → {left} · absorbed {absorbed} · {net} through. "
+                       "Fragile +{extra} after Hull · {taken} MDMG taken.",
     "ship_smoke": "Check smoke exposure each round. A rebreather or armour supplying oxygen protects against "
                   "smoke. Otherwise take 1d{sides} damage, halved on a successful {save} Save.",
     "ship_smoke_route": "Exposed players · /hazard hazard:{hazard} each round. Handle others by hand.",
@@ -153,11 +157,135 @@ SHIPS = {
                  "accept outstanding shares together. Excess still needs a score choice. Answer calls in /campaign required. "
                  "Correct sheet Stress with /warden adjust. There is no Undo on ship rolls. "
                  "Keep stations in Notes. On typed ships the table checks weapons before rolling Battle.",
+    "ship_upkeep": "Wardens roll starting issues at Confirm. Use /ship new name:<name> condition:False to skip. Imports skip them. "
+                   "Use /ship issue to roll later, mark wear set by hand, add, strike, worsen or dismiss a mistaken battle prompt. "
+                   "Wardens or crew aboard use /ship check ship:<number> subject:systems purpose:maintenance yearly "
+                   "(Warden may grant advantage for a lead engineer aboard) or purpose:after_battle after taking MDMG in a fight. "
+                   "Use /ship repair for minor work in flight. Before confirming, check with the Warden about a Stat Check "
+                   "under pressure or without supplies. Failure costs extra time and materials. On critical failure worsen instead. "
+                   "Only Wardens record major work, Hull and MDMG in port. Track time and employer payments manually. "
+                   "Decide odd capacity rounding and failed core consumption. Handle Machine Shop exceptions, Redundant Systems "
+                   "and Emergency Systems by hand. Upgrade names have no automatic effects.",
+    "ship_no_upkeep": "No upkeep data installed. The Warden keeps repairs in Notes.",
+    "ship_manual_start": "Starting condition is manual. The Warden rolls wear and keeps repairs in Notes.",
+    "ship_skip": "Starting condition skipped. The Warden can roll later with /ship issue.",
+    "ship_start_roll": "At Confirm roll {dice} starting issues, then their effects.",
+    "ship_condition": "Starting issues · {roll}",
+    "ship_start_later": "Starting condition not rolled.\n↳ Warden · /ship issue ship:{ship} move:start "
+                        "or move:manual to mark it set by hand.",
+    "ship_unrolled": "Starting condition skipped. No issues rolled.",
+    "ship_started": "Starting condition already rolled for this ship, including any closed entries.",
+    "ship_purpose": "This purpose requires /ship check ship:{ship} subject:systems purpose:{purpose}.",
+    "ship_due": "↳ After-battle report due when fighting ends. Crew aboard or Warden · /ship check ship:{ship} subject:systems purpose:after_battle.",
+    "ship_after_battle": "After battle",
+    "ship_saved": "The reading was chosen and the work was saved.",
+    "ship_chosen": "A reading was already chosen. Check the separate confirmation for the outcome.",
+    "ship_report_manual": "After the fight, make a Systems check and resolve any issues by hand. Keep them in Notes.",
+    "ship_dismiss_report": "Mistaken hit? Warden · /ship issue ship:{ship} move:dismiss_report after correcting it.",
+    "ship_no_report": "There is no pending after-battle report.",
+    "ship_dismissed_report": "Dismiss the pending after-battle report as mistaken. No check or change to damage.",
+    "ship_set_by_hand": "Starting condition set by hand. No roll. This closes the starting roll option.",
+    "ship_pending_report": "After-battle report due. Ask the Warden to resolve it when play permits.",
+    "ship_inspect": "{purpose} · {verdict}",
+    "ship_inspect_long": "Large repair list. See the complete issue rolls in Ship history.",
+    "ship_options": "Chosen signs · {signs}",
+    "ship_repairs": "Repairs",
+    "ship_face": "face {face}",
+    "ship_reduced": "{field} · base {base} → {now} from {issues}",
+    "ship_capped": "Hull capped at {now} while impaired · stored {base}.",
+    "ship_round": "{low} or {high} (choose rounding)",
+    "ship_rounding": "Choose one capacity rounding at the table.",
+    "ship_condition_note": "Ship #{ship} · issue #{entry} · {name} · {note}",
+    "ship_air_adjust": "Warden · match this supply to the ship below. No extra deduction made. "
+                       "For a low-air loss use /warden oxygen move:adjust amount:<negative change>.",
+    "ship_air_zero": "Zero capacity · resolve loss of air by hand.",
+    "ship_defect_maintenance_sign": "Maintenance Checks [−]",
+    "ship_defect_all_rolls_sign": "All ship checks [−]. Decide crew rolls at the table and supply their signs manually.",
+    "ship_defect_fuel_leak": "Spend one extra fuel each time.",
+    "ship_defect_capacity_half": "Halve crew capacity.",
+    "ship_defect_minimum_stress": "Crew Minimum Stress +{amount} by hand.",
+    "ship_defect_fragile": "+{amount} MDMG per hit.",
+    "ship_defect_jump_delay": "{chance}% at Confirm · replace trip time with {dice}d{sides} {unit}.",
+    "ship_defect_core_failure": "{chance}% at Confirm · check for core failure before travel.",
+    "ship_exposure": "↳ Exposed players · /hazard hazard:{hazard}. Handle others manually.",
+    "ship_exposure_manual": "Exposure · no matching hazard installed. Resolve by hand.",
+    "ship_affected": "Ship #{ship} · affected sheets · {sheets}. No sheet changed.",
+    "ship_floor": "Minimum Stress +{amount} per sheet. Track recipients until departure or repair.",
+    "ship_floor_back": "Minimum Stress −{amount} per sheet. Reverse only increases actually applied.",
+    "ship_floor_route": "↳ Warden · /warden adjust sheet:{sheet} field:minimum amount:{amount} per affected sheet.",
+    "ship_floor_released": "Check the adjustment with each owner after release.",
+    "ship_exposure_start": "Exposure aboard · {hazard}.",
+    "ship_exposure_end": "Ship exposure ends · {hazard}. Review any lingering effects manually.",
+    "ship_repeat_closed": "Repeat of former issue #{entry}.",
+    "ship_repeat": "Repeats #{entry}. Both count until a Warden strikes one.",
+    "ship_same_issue": "Warden · Same issue #{entry}",
+    "ship_crew_floor": "Affected crew · {sheets}. Ask the Warden to track changes to Minimum Stress per sheet.",
+    "ship_work": "Warden · manage #{ship} with /ship issue or /ship repair.",
+    "ship_minor_route": "Crew aboard · /ship repair ship:{ship} target:issue entry:<minor number>.",
+    "ship_pick": "Choose an open entry on this ship by number.",
+    "ship_settled": "Entry #{entry} is now {status}. No change made.",
+    "ship_issue_args": "Add by face alone or by kind and a single-line name up to 48 characters without @. "
+                       "Strike and worsen take an entry only. Start, manual and dismiss_report take no issue fields.",
+    "ship_not_minor": "Only a minor issue can worsen.",
+    "ship_add_issue": "At Confirm add {kind} · {name}.",
+    "ship_fixed_loss": "{field} −{amount}",
+    "ship_issue_strike": "Strike #{entry} {name} and remove its effects.",
+    "ship_issue_same": "Same issue as #{prior} · strike #{entry} {name} and remove its effects.",
+    "ship_issue_worsen": "Move #{entry} {name} to major repairs. In port only.",
+    "ship_worse": "worsened",
+    "ship_repair_args": "For issue give only entry. For hull or megadamage give only amount.",
+    "ship_points": "Cannot repair that much {field}. Points available for repair · {maximum}.",
+    "ship_fix": "Repair {kind} #{entry} {name} and end its effects.",
+    "ship_rig": "Tracker · {effect}\nNo new hit rolls or calls. Jury-rigs are manual and leave MDMG in place.",
+    "ship_impact": "On impact only · {summary}",
+    "ship_ongoing": "Ongoing · {summary}",
+    "ship_navigation_work": "Thrusters checks unavailable. Only the original impact risks data loss.",
+    "ship_life_work": "Life support is offline. Monitor oxygen manually. No new supply roll.",
+    "ship_other_dice": "Issue [−] applied to ship checks only. Decide at the table whether and how to apply it "
+                       "to other rolls here, including chances, durations and costs.",
+    "ship_minor_work": "In flight or in port. Track days manually. If the Warden calls for a Stat Check, resolve it first. "
+                       "Failure costs extra time and supplies. On a critical failure cancel and ask the Warden to "
+                       "use /ship issue ship:{ship} move:worsen entry:{entry} instead.",
+    "ship_minor_done": "Track time by hand. For future repairs resolve any Warden Stat Check before closing the entry."
+                       "\n↳ After a critical failure the Warden uses /ship issue ship:{ship} move:worsen entry:<open number>.",
+    "ship_port": "In port only · allow months to a year. Track time by hand.",
+    "ship_unpriced": "Class 0 · no price computed. Agree a price at the table.",
+    "ship_estimate_days": "Duration at Confirm · {dice} days.",
+    "ship_estimate_cost": "At Confirm · {count} separate {dice} rolls × Class {level} in mcr.",
+    "ship_days": "Days · {roll}",
+    "ship_bill": "{rolls} · sum × Class {level} · {total} mcr",
+    "ship_payer": "Company needs approval. Military covers mission work. Owners and freelancers pay their own bills. "
+                  "No money moved.\n↳ Record credits manually with /warden pay (Warden) or /credits change (player).",
+    "ship_choose": "Choose a reading, then confirm the work. Neither option has been applied.",
+    "ship_reselect": "The ship changed. Start the spend or damage command again to review the readings.",
+    "ship_insufficient": "Not enough fuel for this reading.",
+    "ship_open_loss": "{field} loss · roll {dice} at Confirm",
+    "ship_chance_core_failure": "Core failure",
+    "ship_chance_jump_delay": "Transit delay",
+    "ship_choice_once": "Overlap leaks",
+    "ship_choice_both": "Add both leaks",
+    "ship_choice_before": "Add before Hull",
+    "ship_choice_after": "Add after Hull",
+    "ship_surcharge": " Leak cost · {extra} extra fuel.",
+    "ship_spend": "Spend {amount} fuel · {old} → {new}",
+    "ship_fragile_range": "Extra {extra} · lowest roll\n{low}\nHighest roll\n{high}",
+    "ship_fragile": "Fragile +{extra} · {reading}",
+    "ship_failed_core": "Core failed. No jump or core spent. Decide both at the table.\n↳ Warden · "
+                        "/ship adjust ship:{ship} field:cores amount:-1 if consumed.",
+    "ship_delayed": "Warp Cores {old} → {new} · delayed transit · {duration}. Approach fuel and time dilation are separate.",
+    "ship_many_delays": "Multiple replacement durations. Decide which applies.",
+    "ship_pdf_loss": "Loss on this entry, before any floor.",
+    "ship_pdf_restore": "Repair text found. Figures may already include losses. Check the export notes or original "
+                        "manifest. Restore stored bases in the PDF before import, including Battle, Hull limits "
+                        "and upgrade slots as needed. Correct conflicts and upload again.",
+    "ship_pdf_recreate": "If imported first, restore bases with /ship adjust before adding by face. "
+                         "A face applies effects and rolls fresh losses. A typed issue is a reminder only.",
+    "ship_pdf_issues": "Text only. Warden · /ship issue ship:<number> move:add for missing entries.",
+    "ship_pdf_base": "Effective figure on form. Keep the stored base on the manifest.",
     "ship_manual": "No clock. Pay travel fuel up front and again to change course. Choose starting stores. Count breathers "
                    "for oxygen. Track evacuation, fire and radiation, breach injuries and ejection by hand. Decide Stress "
                    "on automatic Battle failures. For now handle combat, detection, bids, boarding, Morale and weapon effects "
-                   "by hand. Annual maintenance uses /ship check ship:<number> subject:systems. For now roll issues and starting "
-                   "repairs by hand. Keep repairs and deck notes in Notes. For temporary fixes keep MDMG and resolve "
+                   "by hand. Keep deck plans yourself. For temporary fixes keep MDMG and resolve "
                    "restored systems manually, including crew Stress on failure and Panic on critical failure. "
                    "Handle medical upgrades to Rest and other upgrades, equipment, "
                    "resupply, travel costs and times, distress, employer bills and bankruptcy by hand.",

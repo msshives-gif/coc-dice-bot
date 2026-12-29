@@ -387,7 +387,7 @@ including its header. Review registration changes as in section 6.
     command projection and a stamped press as in `tests/test_launch_universal.py`.
     Check the merged upload on one server too. Count each shared command's options
     and each group's children after the union, including optional inputs from other
-    games. Discord permits 25 of each. The merged `/test` has all 25 options
+    games. Discord permits 25 of each. The merged `/test` and `/attack` each use all 25 options
     with Imperium Maledictum, Mothership and Edge of the Empire. The first and
     last of those games already fill all 25 places under `/gm`. Plan new inputs
     around those limits. Exercise the merged options, wrong-channel
@@ -397,6 +397,13 @@ including its header. Review registration changes as in section 6.
   A follow-up through an ordinary offer can append a thrown reading on that same
   test. Do not reserve a second independent test inside its answer. Use an adjustment
   for a choice without dice. Keep the offer terms stable and recheck the owner.
+  For a pending part on a named record use `engine.table.pending.part`. Supply
+  `named_campaign` only where the current GM can share that action. Check the
+  campaign and record again when writing. For maker-owned records requiring a
+  continuing GM role set `made_requires_gm` and register `made_campaign`.
+  Classify pending test offers in the housekeeping policy too. A button on a
+  reading need not have a stored question. Prove both the public button and the
+  private copy in `/rolls`, including the decision maker when different from the roller.
   In `engine/table/journal.py`, an unreversed consequence with a test in its causes
   closes the test to further offers unless it pays for that test. A read of the
   same roll does not cancel the lock.

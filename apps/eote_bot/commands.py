@@ -1,14 +1,14 @@
 """Discord supplies slash options. Shared screens handle edits, questions and history."""
 from discord import app_commands
 
-from apps.eote_bot import checks
+from apps.eote_bot import checks, combat
 from engine.discord import replies, roll_options, rolls, sheet_command as entry
 from engine.discord.help import Help, Page, Topic, campaign_start
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
 from eotebot.campaigns import check_table, has_draft
 from eotebot.content import content
-from eotebot import fear
+from eotebot import cards, fear
 from eotebot.dice import LIMIT, adjustment_list, die_list
 
 
@@ -33,7 +33,10 @@ def guide():
                  Topic("destiny", "dest_title", (Page("help_spending"),)),
                  Topic("together", "help_together", (Page("help_checks_together", params=fear.words),)),
                  Topic("pdf", "pdf_title", (Page("pdf_help"), Page("pdf_import_help"))),
-                 Topic("utilities", "utility_title", (Page("numbered_help"),))))
+                 Topic("utilities", "utility_title", (Page("numbered_help"),)),
+                 Topic("fights", "fight_help", (Page("fight_play", params=combat.play),
+                                                 Page("fight_prepare", params=combat.play),
+                                                 Page("fight_words", params=combat.words)))))
 
 
 async def subjects(it, current: str):
@@ -42,6 +45,15 @@ async def subjects(it, current: str):
     if (choices := checks.fear_skills(it, current)) is not None:
         return choices
     sheet = entry.selected_sheet(it, getattr(it.namespace, "sheet", None) or None)
+    if sheet:
+        with get_conn(it.client.db_path) as tx:
+            if cid := cards.campaign(tx, sheet):
+                table = check_table(tx, it.channel_id, it.user.id)
+                if table.get("cid") != cid or not cards.manager(tx, sheet, it.user.id):
+                    return []
+                from eotebot import rolls as game_rolls
+                items = game_rolls.suggest_subjects(tx, current, None, "private", sheet, None, "check")
+                return [app_commands.Choice(name=f"{r.label} · {r.shown}", value=r.key) for r in items[:25]]
     return (await roll_options.suggestions(it, current, sheet))[:25]
 
 
@@ -50,19 +62,28 @@ async def sheets(it, current: str):
 
 
 def register(bot):
-    rolls.register_history(bot, render("cmd_history"), render("opt_number"))
+    combat.register(bot)
+    rolls.register_history(bot, render("cmd_history"), render("opt_number"),
+                           pending=(render("fight_filter"), combat.pending))
 
     @bot.tree.command(name="sheet", description=render("cmd_sheet"))
     @app_commands.autocomplete(sheet=sheets)
     @app_commands.describe(sheet=render("opt_sheet"), name=render("opt_name"))
     async def sheet_command(interaction, sheet: Sheet = None, name: str = None):
+        if sheet is not None and name is not None and entry.owned(interaction, sheet):
+            with get_conn(interaction.client.db_path) as tx:
+                card = cards.campaign(tx, sheet)
+            if card:
+                # As on /cast card, no collection cap for made records.
+                from engine.discord import sheets as editor
+                return await editor.copy(interaction, sheet, name, limit=None)
         return await entry.typed_sheet(interaction, sheet, name, "eote")
 
     @bot.tree.command(name="test", description=render("cmd_test"))
     @app_commands.describe(subject=render("opt_subject"), sheet=render("opt_sheet"),
                            against=render("opt_against"), helper=render("opt_helper"),
                            **{item.key: item.label for item in rolls.options()})
-    @app_commands.autocomplete(sheet=sheets, subject=subjects, against=checks.against_choices, helper=checks.helpers)
+    @app_commands.autocomplete(sheet=combat.actors, subject=subjects, against=checks.against_choices, helper=checks.helpers)
     @app_commands.autocomplete(difficulty=checks.levels)
     async def test(interaction, subject: Short, sheet: Sheet = None, difficulty: str = None,
                    adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: Sheet = None,
@@ -76,7 +97,7 @@ def register(bot):
                 return await replies.private(interaction, render("roll_conflict"))
         else:
             missing = "roll_sheet" if difficulty is not None or against is not None else "roll_missing"
-            sheet = await entry.owned_sheet(interaction, sheet, missing=missing, denied="sheet_owner")
+            sheet = await combat.actor(interaction, sheet, missing)
             if sheet is None:
                 return
         options = dict(difficulty=difficulty, adjustments=adjustments,

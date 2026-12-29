@@ -339,6 +339,9 @@ async def check():
             faces = iter([*faces, 1])
         if phase == "make" and bot.tree.get_command("contractor"):
             faces = iter([*faces, 2, 3, 2])
+        if phase == "make" and getattr(GAME, "may_unseal", None) and data.get("ships", {}).get("upkeep"):
+            # Each new ship rolls one cosmetic entry, leaving the stored hit and import terms unchanged.
+            faces = iter([*faces, 1, 1, 1, 1])
         await (make(bot) if phase == "make" else resume(bot))
         assert next(faces, None) is None
         if phase == "press" and (folder / "draft.json").exists():

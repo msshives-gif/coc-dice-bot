@@ -170,6 +170,11 @@ def sheet_access(db, user, character, campaign=None, *, gm_page=False) -> Access
             return None
         own = may(tx, OWNER, About(owner=row[0]), user)
         if own and not gm_page:
+            game = launch.current()
+            if game.made_requires_gm and row[1] in game.made_variants:
+                origin = game.resolve_target("made_campaign", game.made_campaign)(tx, character)
+                if not is_gm(tx, origin, user):
+                    return None
             return Access(EDIT)
         if campaign is None or not is_gm(tx, campaign, user):
             return None

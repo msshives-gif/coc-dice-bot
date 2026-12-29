@@ -11,7 +11,7 @@ from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed, split_message
 
-from eotebot import checks, destiny, dice, fear, sheet
+from eotebot import attacks, cards, checks, destiny, dice, fear, hits, sheet
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -53,7 +53,7 @@ def resolve_subject(call, text, character, number, purpose):
     if not character:
         return Subject("pool", "pool", escape_typed(text.strip()), None, {})
     if call.authority != "owner" and not (call.authority in audience.gm_roles()
-                                          and call.action.data["options"].get("concealed")):
+                                          and (call.action.data["options"].get("concealed") or cards.campaign(call.tx, character))):
         return refuse("sheet_owner")
     row = sheet.sheet(call.tx, character)
     if not row["finished"]:
@@ -89,6 +89,10 @@ def start_test(call, subject, options, contest, replaces):
         options.pop(key, None)  # verified under lock by event_scope
     secret = options.pop("concealed", False)
     victim = options.pop("target", None)
+    shot = {k: options.pop(k) for k in ("weapon", "distance") if k in options}
+    if shot and (secret or contest or not call.character or "weapon" not in shot or
+                 options.keys() - {"adjustments", "reason", "destiny"}):
+        return refuse("fight_choose")
     terms = {k: options.pop(k) for k in ("opponent", "opposing_skill", "opposition", "training", "helper", "rival")
              if k in options}
     if error := checks.conflict(contest, terms, options.get("difficulty"), options.get("pool"),
@@ -139,8 +143,10 @@ def start_test(call, subject, options, contest, replaces):
     except ValueError:
         return refuse("roll_adjustments", limit=dice.LIMIT, choices=dice.adjustment_list())
     group = checks.prepare(call, subject, terms, values, contest, victim)
+    attack = attacks.prepare(call, group, shot, values) if shot else None
     owner = None
-    if secret and call.character:
+    made = call.character and cards.campaign(call.tx, call.character)
+    if secret and call.character and not made:
         roster = Roster(call.tx)
         owner = roster.player(call.campaign, call.character)
         # A first membership has no revision, including on older prompts.
@@ -188,10 +194,12 @@ def start_test(call, subject, options, contest, replaces):
         labels["intro"].extend((*quote.lines, destiny.summary(quote.before, quote.after)))
     if participants:
         labels["users"] = " ".join(map(mention, participants))
+    if made and afraid:
+        labels["intro"].append(render("fight_card_fear"))
     if not call.confirmed:
         lines = list(labels["intro"])
         if afraid:
-            details = fear.preview(sheet.sheet(call.tx, call.character), plan, group, values.get("stagger"), secret)
+            details = fear.preview(sheet.sheet(call.tx, call.character), plan, group, values.get("stagger"), secret or bool(made))
             if details is None:
                 return refuse("fear_limit")
             lines.extend(details)
@@ -209,9 +217,11 @@ def start_test(call, subject, options, contest, replaces):
                                 visibility="concealed" if secret else "public")
     record = dice.roll(call, data, plan, labels)
     cost = 0
+    if attack:
+        attacks.resolve(record, attack)
     if afraid:
         row = sheet.sheet(call.tx, call.character)
-        cost = fear.resolve(record, values.get("stagger"), secret, row)
+        cost = fear.resolve(record, values.get("stagger"), secret or bool(made), row)
     version = call.journal.reading(test, record, (), (), source="thrown")
     if cost:
         fear.apply(call, test, version, row["strain"], cost)
@@ -267,11 +277,13 @@ def describe(plan, data):
 def read_result(tx, record, now, sides):
     if sides[0] is not None:
         return checks.compare(record, sides)
-    if record.rules_version != VERSION or record.version != 1:
+    if record.rules_version != VERSION or (record.version != 1 and not hits.attack(record)):
         raise results.UnknownVersion(record)
     entry = record.history[0]
     reading = pool.from_record(entry.record)
     pool.check_draws(reading, entry.throws)
+    if record.version > 1:
+        hits.validate(record)
     check = record.character is not None or dice.has_verdict(reading.dice, reading.kinds)
     passed = reading.net["result"] > 0
     if (reading.rules_version != VERSION or reading.rules != dice.RULES or reading.fixed
@@ -290,7 +302,8 @@ def report_reading(tx, test, result, viewer):
         if any(key not in dice.SYMBOLS or type(n) is not int for key, n in die.symbols):
             return None
         faces.append(" + ".join(f"{n} {key}" for key, n in die.symbols) or "blank")
-    return ReportReading(verdict=result.passed if result.word else None, symbols=tuple(faces))
+    throws = tuple(d for e in test.history[1:] for d in e.throws)
+    return ReportReading(dice=throws, verdict=result.passed if result.word else None, symbols=tuple(faces))
 
 
 def show_result(tx, position, viewer, place, size):
@@ -320,10 +333,11 @@ def show_result(tx, position, viewer, place, size):
     test = position.test
     if not test or not position.reads:
         return Display(render("jr_unknown"), 0, (), (), "")
-    return single(test, position.result, size)
+    private = place == "private" and test.campaign and audience.is_gm(tx, test.campaign, viewer.user)
+    return single(test, position.result, size, private=private, tx=tx, now=position.now)
 
 
-def single(test, result, size, *, joined=False):
+def single(test, result, size, *, joined=False, private=False, tx=None, now=None):
     reading = result.detail
     labels = reading.labels
     name = labels["intro"][0] if test.visibility == "concealed" else test.label
@@ -340,7 +354,10 @@ def single(test, result, size, *, joined=False):
     if size != "line":
         body = (*intro, *dice.explain(reading.trace, labels["kinds"]),
                 *pool.pool_lines(reading.dice, labels["kinds"], labels["symbols"], labels["blank"]))
-        tail = (spending, mention(test.roller))
+        if attack := labels.get("attack"):
+            old = render("fight_pending", count=attack.get("triggers", 0))
+            spending = "\n".join(line for line in spending.splitlines() if line != old)
+        tail = (spending, *hits.describe(tx, test, private, now), mention(test.roller))
         if test.visibility == "concealed":
             tail = (*tail, render("secret_final"))
         lines = (*body, summary, *tail)
@@ -355,8 +372,8 @@ def single(test, result, size, *, joined=False):
 def offers_for(tx, position, viewer, place, now):
     if not position.test and position.contest and position.contest.state == "open":
         return (Offer((), position.contest.until, position.reads, "answer", render("match_button"), "anyone"),)
-    return ()
+    return tuple(hits.offers(tx, position)) if position.test else ()
 
 
 def answer(call, about, key, typed):
-    return Outcome("refused", "out_of_date")
+    return hits.answer(call, about, key)

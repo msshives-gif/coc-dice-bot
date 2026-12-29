@@ -8,7 +8,7 @@ from discord.ext import commands
 from engine import launch
 from engine.table import pings
 from engine.discord import announcer, campaign_requests, replies, rolls, sheet_open
-from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
+from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove, confirm_unlink
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
 from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel, gm_mention, post_channels, primary_gm_id
 from engine.discord.post_views import announce, publish
@@ -380,8 +380,13 @@ async def channel(cog, interaction, link, campaign=None, target=None):
                                  parent_id=parent, manage_channels=_manages_channel(interaction, target))
             else:
                 try:
-                    svc.unlink_channel(interaction.user.id, camp.id, place)
-                    removed = True
+                    with svc.transaction():
+                        review = screen().unlink_terms and screen().unlink_terms(conn, camp.id, place)
+                        if not review:
+                            svc.unlink_channel(interaction.user.id, camp.id, place)
+                            removed = True
+                    if review:
+                        return await confirm_unlink(interaction, ctx, camp, place, parent)
                 except NotFound as error:
                     # An inherited-only link belongs to the parent. Never delete it here.
                     effective = linked_channel(conn, place, parent)

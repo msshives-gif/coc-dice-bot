@@ -9,14 +9,18 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 
-from eotebot import sheet
+from eotebot import cards, sheet, weapons
 from eotebot.content import content
 
 
 def start_sheet(call, name, variant):
-    if not valid_name(name) or variant != "eote":
+    if not valid_name(name) or variant not in ("eote", *cards.KINDS):
         return refuse("sheet_bad_name")
     call.tx.execute("INSERT INTO eote_sheets(character_id) VALUES(?)", (call.character,))
+    if variant in cards.KINDS:
+        if not content().combat:
+            return refuse("fight_missing")
+        cards.create(call)
     if raw := (call.action.data.get("values") or {}).get("pdf"):
         from eotebot import character_pdf
         return character_pdf.draft(call, raw)
@@ -47,16 +51,21 @@ def copy_sheet(call, source, target):
     columns = ",".join(sheet.COLUMNS)
     tx.execute(f"INSERT INTO eote_sheets SELECT ?,{columns} FROM eote_sheets WHERE character_id=?", (target, source))
     tx.execute("INSERT INTO eote_scores SELECT ?,code,score FROM eote_scores WHERE character_id=?", (target, source))
+    tx.execute("INSERT INTO eote_cards SELECT ?,campaign_id FROM eote_cards WHERE character_id=?", (target, source))
     rows = {}
     for key, skill in sheet.skills(tx, source).items():
         rows[skill["skill_id"]] = tx.execute(
             "INSERT INTO eote_skills(character_id,code,rank,career_skill) VALUES(?,?,?,?)",
             (target, key, skill["rank"], skill["career_skill"])).lastrowid
     call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
-    return sheet_done(target, rows={"eote_skills": rows})
+    return sheet_done(target, rows={"eote_skills": rows, **{k: v for k, v in weapons.copy(tx, source, target).items() if v}})
 
 
 def forget_sheet(call, character):
+    from eotebot import hits
+
+    if item := next(hits.blockers(call.tx, character, call.now), None):
+        return Outcome("refused", item.refusal)
     name = sheet.sheet(call.tx, character)["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
     return sheet_deleted(name, "sheet_deleted")
@@ -81,9 +90,16 @@ def wound_limit(row):
 def edit(call, change):
     tx, character = call.tx, call.character
     form = change.data.get("form")
+    if form == "weapon":
+        return weapons.edit(call, change.fields)
     allowed = sheet.forms().get(form, ())
     row = sheet.sheet(tx, character)
     numbers = sheet.scores(tx, character)
+    if row["variant"] == "rival":
+        if form == "tracks":
+            return refuse("sheet_invalid")
+        if form == "rival":
+            allowed = sheet.TRACKS[:2]
     skill = None
     if not allowed or not change.fields:
         return refuse("sheet_invalid")
@@ -142,6 +158,8 @@ def make_change(call, change):
         return refuse("sheet_owner")
     if change.kind == "edit":
         return edit(call, change)
+    if change.kind == "remove" and change.data.get("section") in weapons.TABLES:
+        return weapons.remove(call, change)
     if change.data.get("section") != "skills":
         return refuse("sheet_invalid")
     taken = sheet.skills(tx, character)
@@ -225,8 +243,10 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
     from functools import partial
     from engine.table.recovery import Item, NEVER
 
+    from eotebot import hits
+
     holds = counts.current(tx, campaign).holds if campaign else ()
-    return Policy(blockers=tuple(
+    return Policy(blockers=tuple(hits.blockers(tx, n, now)) + tuple(
         Item("destiny", campaign, NEVER, "owner" if h.actor == old else "gm",
              "/destiny withdraw" + (f" sheet:{n}" if h.character else ""), "give_hold",
              f"Destiny reservation by <@{h.actor}> (released)", partial(release_hold, h, now),

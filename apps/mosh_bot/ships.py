@@ -18,7 +18,7 @@ from engine.text import limits
 from engine.text.i18n import render
 
 from apps.mosh_bot import combat, pdf
-from moshbot import contractors, ships
+from moshbot import contractors, ships, upkeep
 from moshbot.content import content
 
 Number = combat.Number
@@ -42,6 +42,20 @@ async def names(it, current: str):
     with get_conn(it.client.db_path) as tx:
         rows = roster(tx, it, getattr(it.namespace, "campaign", None))
         return combat.choices(((ships.title(row, plain=True), row["character_id"]) for row in rows), current)
+
+
+@at_channel(0)
+async def issues(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        n = getattr(it.namespace, "ship", None)
+        row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
+        if not upkeep.installed() or not row or ships.state(row):
+            return []
+        role = ships.authority(tx, row, it.user.id)
+        if role != "warden" and (role != "crew" or it.command.name != "repair"):
+            return []
+        return combat.choices(((f'#{r["entry"]} {r["name"]} · {r["kind"]}', r["entry"])
+                               for r in upkeep.entries(tx, n) if role == "warden" or r["kind"] == "minor"), current)
 
 
 async def models(it, current: str):
@@ -112,6 +126,10 @@ async def change(it, ship, move, **data):
         row = ships.card(tx, ship)
         if not content().ships or not cid or ship and (not row or cid != row["campaign_id"]):
             return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, row))
+    if move in ("fuel", "damage"):
+        from apps.mosh_bot import ship_choices
+        if await ship_choices.offer(it, ship, cid, move, data):
+            return
     if move == "new":
         return await sheets.change(it, Change("ship_new", None, (), "", dict(data, campaign=cid)), command=True)
     if move == "check":
@@ -129,6 +147,9 @@ def button(view, n, cid, index, label, disabled=False):
 
 
 async def press(it, custom):
+    if same := re.fullmatch(r"ship:same:([1-9]\d{0,18}):([1-9]\d{0,8})", custom):
+        if int(same[1]) < 2**63:
+            return await change(it, int(same[1]), "issue", operation="strike", entry=int(same[2]), same=True)
     match = re.fullmatch(r"ship:(\d{1,19}):(\d{1,19}):(on|off|\d{1,9})", custom)
     if not match or max(int(match[1]), int(match[2])) >= 2**63:
         return await replies.private(it, render("ship_place"))
@@ -151,7 +172,7 @@ async def listing(it, ship=None, campaign=None, index=None):
             return await replies.private(it, ships.unavailable(
                 tx, it.channel_id, it.user.id, ships.card(tx, ship), campaign=campaign))
         if not ship:
-            lines = [ships.summary(row) for row in rows]
+            lines = [ships.summary(upkeep.effective(tx, row)) for row in rows]
         else:
             row = next((r for r in rows if r["character_id"] == ship), None)
             if not row:
@@ -189,14 +210,16 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
 
     @announcer.command(name="new", description="Warden · preview a ship from the list or type the three Stats.")
     @app_commands.autocomplete(model=models)
-    @app_commands.describe(crew="Typed ship · crew capacity. Leave it out if not known yet.")
+    @app_commands.describe(condition="Roll starting issues at Confirm. Choose False to set them by hand.",
+                           crew="Typed ship · crew capacity. Leave it out if not known yet.")
     @app_commands.rename(level="class")
     async def new(self, interaction, name: str, model: str = None, make: str = None, thrusters: Score = None,
                   battle: Score = None, systems: Score = None, hull: Rating = None, crew: Count = None,
-                  level: Rating = None, jump: Rating = None, fuel: Stock = None, cores: Stock = 0, captain: str = None):
+                  level: Rating = None, jump: Rating = None, fuel: Stock = None, cores: Stock = 0, captain: str = None,
+                  condition: bool = True):
         await change(interaction, None, "new", name=name, model=model, make=make, thrusters=thrusters,
                      battle=battle, systems=systems, hull=hull, crew=crew, jump=jump, fuel=fuel, cores=cores,
-                     captain=captain, **{"class": level})
+                     captain=captain, **{"class": level}, **({} if condition else {"condition": False}))
 
     @announcer.command(name="list", description="Read ships or a manifest privately. Supply campaign for an archive.")
     @app_commands.autocomplete(ship=names)
@@ -209,9 +232,9 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
                            helper_effects="Count helper conditions as well as ship-wide effects? Choose signs separately.")
     async def check(self, interaction, ship: Number, subject: Literal["thrusters", "battle", "systems"],
                     skill: str = None, helper: Number = None, advantage: bool = False, disadvantage: bool = False,
-                    helper_effects: bool = None):
+                    helper_effects: bool = None, purpose: Literal["maintenance", "after_battle"] = None):
         await change(interaction, ship, "check", subject=subject, skill=skill, helper=helper, advantage=advantage,
-                     disadvantage=disadvantage, helper_effects=helper_effects)
+                     disadvantage=disadvantage, helper_effects=helper_effects, **({"purpose": purpose} if purpose else {}))
 
     @announcer.command(name="crew", description="Board or leave. Omit the target for your own sheet.")
     @app_commands.autocomplete(ship=names, sheet=cast, card=hires)
@@ -239,10 +262,25 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
                            notes: str = None, transponder: bool = None, name: str = None):
         await change(interaction, ship, "set", captain=captain, cargo=cargo, notes=notes, transponder=transponder, name=name)
 
-    @announcer.command(name="adjust", description="Warden · correct a number by a signed amount. Also use for repairs.")
+    @announcer.command(name="adjust", description="Warden · signed correction to a stored number. For repairs use /ship repair.")
     @app_commands.autocomplete(ship=names, field=fields)
     async def adjust(self, interaction, ship: Number, field: str, amount: app_commands.Range[int, -999999999, 999999999]):
         await change(interaction, ship, "adjust", field=field, amount=amount)
+
+    @announcer.command(name="issue", description="Warden · manage issues, set starting wear or dismiss a mistaken report prompt.")
+    @app_commands.autocomplete(ship=names, entry=issues)
+    @app_commands.describe(face="Add by table face, or give kind and name instead.",
+                           entry="Open issue to strike or worsen.")
+    async def issue(self, interaction, ship: Number, move: Literal["add", "strike", "worsen", "start", "manual", "dismiss_report"],
+                    entry: Number = None, face: Score = None, kind: Literal["minor", "major"] = None,
+                    name: str = None):
+        await change(interaction, ship, "issue", operation=move, entry=entry, face=face, kind=kind, name=name)
+
+    @announcer.command(name="repair", description="Fix an issue by entry. Wardens can also repair Hull or Megadamage by amount.")
+    @app_commands.autocomplete(ship=names, entry=issues)
+    async def repair(self, interaction, ship: Number, target: Literal["issue", "hull", "megadamage"],
+                     entry: Number = None, amount: Number = None):
+        await change(interaction, ship, "repair", target=target, entry=entry, amount=amount)
 
     @announcer.command(name="retire", description="Warden · preview clearing the crew and keeping the ship as a record.")
     @app_commands.autocomplete(ship=names)

@@ -93,6 +93,9 @@ async def check_views():
     from cases.mosh_ships import ALL, board, make, shares
     from cases.mosh_table import cast, enter, person
 
+    from cases.mosh_upkeep import yard
+    await world.scenario(game.spec("mosh_upkeep.yard", False, False), lambda _: None, yard)
+
     async def long_receipt(g):
         install_death(g)
         n = await cast(g, mate=True, stress="2")

@@ -8,8 +8,8 @@ from engine.forms import mapped
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, read_json, reference, require
 
-from eotebot import form_map
-from eotebot.dice import ROLES, RULES, SYMBOLS, digest, short_name
+from eotebot import combat_data, form_map
+from eotebot.dice import ROLES, RULES, SYMBOLS, digest
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ class Content:
     sheet_forms: dict | None = None
     form_source: str = ""
     invalid_forms: tuple = ()
+    combat: combat_data.Combat | None = None
 
 
 catalogue = InstalledContent("EOTE_CONTENT_FILE", "eote-content.json", "Missing dice and sheet data")
@@ -144,7 +145,7 @@ def fear_levels(fear, skills, difficulties):
 
 
 def validate(data, *, source="", log=None):
-    checks.fields(data, (*FIELDS, "sheet_forms"), "root", required=FIELDS, indexed=True)
+    checks.fields(data, (*FIELDS, "sheet_forms", "combat"), "root", required=FIELDS, indexed=True)
     roles, kinds, labels = {}, {}, {}
     spellings = {}
     for path, key, row in rows(data, "dice", len(ROLES)):
@@ -152,10 +153,7 @@ def validate(data, *, source="", log=None):
         labels[key] = row["label"]
         require(all(not word.isdecimal() for word in labels[key].split()) and "  " not in labels[key],
                 path + ".label", "ambiguous count or spacing")
-        short = short_name(labels[key])
-        require(len(short) == 3, path + ".label", "expected at least three letters")
-        for word in (key, labels[key].casefold(), short):
-            require(spellings.setdefault(word, key) == key, path + ".label", "ambiguous die abbreviation")
+        combat_data.spelling(spellings, path, key, labels[key], problem="ambiguous die abbreviation")
     rules = Rules(kinds, RULES)
     characteristics = {}
     soak = None
@@ -182,6 +180,8 @@ def validate(data, *, source="", log=None):
     difficulties.update(fear_levels(data["fear"], skills, difficulties))
     book = Content(kinds, rules, labels, roles, characteristics, soak, skills, difficulties,
                    pairs, data["fear"], digest(data["dice"]), form_source=source)
+    if "combat" in data:
+        book = replace(book, combat=combat_data.validate(data["combat"], skills, difficulties, characteristics, soak))
     if "sheet_forms" not in data:
         return book
     tables, invalid = mapped.load_maps(
@@ -193,7 +193,9 @@ def validate(data, *, source="", log=None):
 def read_file(path, *, log=None):
     def known(where, key):
         if where == "root":
-            return key in FIELDS or key == "sheet_forms"
+            return key in FIELDS or key in ("sheet_forms", "combat")
+        if where.startswith("root.combat"):
+            return combat_data.known(where, key)
         if where == "root.sheet_forms":
             return key == "character"
         if where.startswith("root.sheet_forms."):
@@ -226,4 +228,5 @@ def load_content(conn, settings, log):
                 "root.characteristics lacks a saved code")
     check_saved(conn, path, "SELECT DISTINCT code FROM eote_skills", data.skills,
                 "root.skills lacks a saved code")
+    combat_data.saved(conn, path, data)
     catalogue.install(data)

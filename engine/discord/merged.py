@@ -32,6 +32,7 @@ DESCRIPTIONS = {
     "option roll": "A roll number you can see in this channel.",
     "option sheet": "Choose a character sheet.",
     "test skill": "Choose a skill for this test.",
+    "target": "Choose a target in this campaign.",
     "test target": "Enter the target's sheet number.",
     JOIN_OPTION: "Choose your character for this campaign.",
     "name": "Enter a name.",

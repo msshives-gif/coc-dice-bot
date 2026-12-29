@@ -319,5 +319,5 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
             for kind, label, control in obligations(results.recorded_test(tx, test)):
                 blocks.append(recovery.Item(kind, test, recovery.NEVER, "owner", control, "give_panic",
                                             f"{label} #{number}", details=dict(number=number, channel=channel)))
-    return Policy(notes=tuple(notes), follows=("crew_check",), blockers=tuple(blocks),
+    return Policy(notes=tuple(notes), follows=("crew_check",), personal=("ship_reading",), blockers=tuple(blocks),
                   seal=death.seal_item, host_checks=host_checks)

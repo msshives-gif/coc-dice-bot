@@ -27,7 +27,7 @@ from apps.mosh_bot import combat, downtime
 from apps.mosh_bot.commands import skill_choices
 from apps.mosh_bot.crew import reopen_call
 from apps.mosh_bot.receipt_posts import end_cleanup
-from moshbot import campaigns, combat as hits, contractors, crew, death, gear, oxygen, ships, sheet as records
+from moshbot import campaigns, combat as hits, contractors, crew, death, gear, oxygen, ships, upkeep, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
 
@@ -360,11 +360,11 @@ class CampaignScreen(NumberedSheetScreen):
     leave_cleanup = staticmethod(end_cleanup)
 
     def leave_line(self, tx, character, campaign, lang):
-        if death.carried(tx, character):
-            return render("death_reopen", sheet=character)
+        note = render("death_reopen", sheet=character) if death.carried(tx, character) else ""
+        return (note + upkeep.released(tx, campaign, character)).strip()
 
     def end_lines(self, tx, campaign, lang):
-        return [render("death_reopen", sheet=n) for n in death.released(tx, campaign)]
+        return [render("death_reopen", sheet=n) for n in death.released(tx, campaign)] + list(upkeep.ending(tx, campaign))
 
     def confirmation_warning(self, tx, campaign, kind, target):
         leaving = target if kind != "end" else None
@@ -384,6 +384,8 @@ class CampaignScreen(NumberedSheetScreen):
                       players=limits.fit("\n".join(players) or "—", 3000))
         if role and content().care and (air := oxygen.current(svc.conn, campaign)[1].get("oxygen")):
             body += "\n" + oxygen.summary(air)
+        if role and content().care:
+            body += oxygen.leaks(svc.conn, campaign)
         return body if role else body + "\n" + render("camp_info_join", lang)
 
     def roster(self, ctx, campaign):

@@ -14,7 +14,7 @@ from engine.config import settings
 from engine.discord import (
     picker, pick_layout, pick_listing, replies, screen_tags, sheets, sheet_navigation, sheet_viewer, steps,
 )
-from engine.table import contracts
+from engine.table import audience, contracts
 from engine.text.i18n import localize, render
 
 
@@ -22,6 +22,9 @@ def _entries(tx, viewer):
     owned = {str(number): (name, variant) for number, name, variant in tx.execute(
         "SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id", (viewer.user,))}
     game = launch.current()
+    if game.made_requires_gm:
+        owned = {k: pair for k, pair in owned.items()
+                 if not contracts.made(pair[1]) or audience.sheet_access(tx, viewer.user, int(k))}
     if not game.sheet_entries:
         archived = {str(n) for n, in tx.execute(
             "SELECT character_id FROM archived_characters JOIN characters USING(character_id) WHERE owner=?",

@@ -78,10 +78,10 @@ def test_fear_references_and_private_errors(tmp_path):
 def test_adjustments_accept_both_orders_and_preserve_each_count():
     from eotebot.dice import adjustments
 
-    expected = dict(boost=1, setback=2, upgrade_ability=3, upgrade_difficulty=4,
+    expected = dict(add_difficulty=2, boost=1, setback=2, upgrade_ability=3, upgrade_difficulty=4,
                     downgrade_ability=5, downgrade_difficulty=6, remove_setback=7, remove_boost=8)
-    assert adjustments("boo 1, SET 2 3 upa upd 4 doa 5 dod 6 7 res 8 reb") == expected
-    assert adjustments("remove boost 8 remove_setback 7 downgrade difficulty 6 downgrade_ability 5 "
+    assert adjustments("2 dif boo 1, SET 2 3 upa upd 4 doa 5 dod 6 7 res 8 reb") == expected
+    assert adjustments("add difficulty 2 remove boost 8 remove_setback 7 downgrade difficulty 6 downgrade_ability 5 "
                        "upgrade_difficulty 4 upgrade ability 3 setback 1 1 setback boost 1") == expected
     assert not any(adjustments("  ").values())
     for invalid in ("2 boost 19 boo", "2 upgrade", "downgrade 1", "-1 boost", "2 boo 3", "1.5 set"):

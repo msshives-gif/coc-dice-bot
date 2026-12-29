@@ -7,7 +7,8 @@ from engine.discord import contests, replies, roll_access, rolls, sheet_command 
 from engine.discord.channels import at_channel
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
-from eotebot import checks, dice, fear
+from apps.eote_bot import combat
+from eotebot import cards, checks, dice, fear
 from eotebot.campaigns import Roster, check_table
 from eotebot.content import content
 
@@ -21,7 +22,7 @@ def participants(it, *, helpers=False):
         if not cid and helpers:
             return [(n, name) for n, name in tx.execute(
                 "SELECT character_id, name FROM live_characters JOIN eote_sheets USING(character_id) "
-                "WHERE owner=? AND finished=1 ORDER BY character_id", (str(it.user.id),)) if n != current]
+                "WHERE owner=? AND finished=1 AND variant='eote' ORDER BY character_id", (str(it.user.id),)) if n != current]
         if not table.get("role"):
             return []
         return [(p.character_id, roster.sheet_name(p.character_id))
@@ -42,6 +43,10 @@ def choices(it, current, *, secret=False):
         if all(w in f"{label} {value}".casefold() for w in words):
             items.append(app_commands.Choice(name=label[:100], value=value))
 
+    with get_conn(it.client.db_path) as tx:
+        table = check_table(tx, it.channel_id, it.user.id)
+        others = cards.listed(tx, table["cid"]) if table.get("role") in ("gm", "assistant") else []
+        others = [(n, name) for n, name in others if n != getattr(it.namespace, "sheet", None)]
     data = content()
     subject = checks.skill_key(getattr(it.namespace, "subject", None))
     preferred = data.social.get(subject, ())
@@ -49,7 +54,7 @@ def choices(it, current, *, secret=False):
     def skill_for(n, name, key):
         add(f'{name[:40]} #{n} · {data.skills[key]["label"]}', f"#{n} · {key}")
 
-    for n, name in rows:
+    for n, name in rows + others:
         for key in preferred:
             skill_for(n, name, key)
     if not secret:
@@ -59,7 +64,7 @@ def choices(it, current, *, secret=False):
     for key in data.skills:
         if key in preferred:
             continue
-        for n, name in rows:
+        for n, name in rows + others:
             skill_for(n, name, key)
             if len(items) >= 25:
                 return items[:25]
@@ -115,7 +120,7 @@ async def answer(it, contest, subject, sheet, adjustments, reason, destiny, help
         return
     if named and sheet and named != sheet:
         return await replies.private(it, render("match_sheet", n=named))
-    sheet = await entry.owned_sheet(it, named or sheet, missing="roll_sheet", denied="sheet_owner")
+    sheet = await combat.actor(it, named or sheet, "roll_sheet")
     if sheet is None:
         return
     with get_conn(it.client.db_path) as tx:

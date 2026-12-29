@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from engine.table import pings
+from engine.table import pending, pings
 from engine.storage.channel_links import linked_channel
 from engine.table import audience, results
 from engine.table.journal import Line
@@ -603,18 +603,12 @@ def _part_offers(tx, reads, attack, owner, keys, part, closed, picks):
             elif part.applies and not part.wear:
                 labels[apply_key] = render("attack_" + apply_key)
     for key, label in labels.items():
-        may = audience.NAMED
-        if ((key != manual or part.blocked == "gm" or combatants.card(tx, owner))
-                and results.named_campaign(tx, owner, attack.first, key=key)):
-            may = audience.NAMED_OR_GM
-        yield Offer((), None, reads, key, label, may, sheet=owner)
+        share = key != manual or part.blocked == "gm" or combatants.card(tx, owner)
+        yield pending.part(tx, reads, attack.first, owner, key, label, share=share)
     for key in keys:
         if key not in labels:
-            # A settled part still belongs to its player and the GMs who could decide it.
-            may = audience.NAMED
-            if closed and results.named_campaign(tx, owner, attack.first, key=key):
-                may = audience.NAMED_OR_GM
-            yield Offer((), None, reads, key, render("attack_closed_gone"), may, sheet=owner, unavailable=why)
+            yield pending.part(tx, reads, attack.first, owner, key, render("attack_closed_gone"),
+                               share=closed, unavailable=why)
 
 
 def roll_fumble(call, test):

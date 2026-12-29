@@ -97,7 +97,21 @@ Keep names and tables from your book local.
   (pp. 298–300). Use the example's field names. Enter your own book's values.
   The base and modifier are independent. Row position never selects an effect.
 
+The optional **combat** member enables weapons, attacks and GM cards. Give each skill a
+combat kind and an unambiguous three-letter short form. A ranged skill's **engaged**
+difficulty can be null to prohibit that shot. Set **close** to the close check difficulty
+and **damage** to the characteristic for additive damage. Number the five **bands**
+from 0 at contact to 4 at greatest distance. Each band or quality can override its first three
+letters with an explicit lowercase **short** value. Keep all spellings unambiguous
+within their own list. For qualities specify ranking, activation, base cost if active,
+and the role in `eotebot/combat_data.py`. For **injuries** supply continuous inclusive
+intervals from 1, a null final upper end, severity, kind and a brief effect in your own
+words. Use null severity only for a terminal result with no recovery difficulty.
+Keep the skills, bands and qualities referenced by saved weapons installed.
+
 ## Official sheets
+
+Weapons and injuries stay in the bot. Export and import omit both sections.
 
 Put the publisher's blank fillable character PDF in `eote-data/character.pdf`. Merge the
 **sheet_forms** member from the private `eote-sheet-forms.json` into the top level of
@@ -177,6 +191,8 @@ the saved file with `share` even with the link off.
 
 | Event | Who gets an alert |
 | --- | --- |
+| Public attack | The targeted player. Naming a card gives its maker no alert. |
+| GM follow-up on an attack | One notice to the player for a GM marking damage, saving an injury or rolling a new injury against their sheet. A single action gives one notice even if it does both. Cards and self-actions stay silent. |
 | Cast adjustment | The owner whose wounds or strain someone else changes. A session or Destiny pool update alone alerts nobody. |
 | Destiny reservation | A GM reservation alerts the named player. A player reservation alerts only the primary GM. Withdrawal is silent. Spending a reserved point alerts its holder on publication. |
 | Named contest or answer | The invited owner or the person whose challenge was answered. An open invitation is silent. |
@@ -213,7 +229,7 @@ Check `/gm panel` for applications and `/rolls` for recent checks.
   with names in any order. Use spaces or underscores, for example
   `adjustments:2 boo upgrade_difficulty 1 1 remove setback`. Counts for each adjustment
   add up to at most 20. Spelling ignores case. The preview shows the order applied.
-  Use boost (boo), setback (set), upgrade ability (upa), upgrade difficulty (upd),
+  Use add difficulty (dif), boost (boo), setback (set), upgrade ability (upa), upgrade difficulty (upd),
   downgrade ability (doa), downgrade difficulty (dod), remove setback (res) or remove boost (reb).
 - For a sheetless roll give a label and a pool, for example
   `/test subject:Dawn pool:2 Tide` with the invented data. Use a count followed by a die name
@@ -310,7 +326,109 @@ If a sheet or a seat changes, review the new preview or run the command again.
    GM can use `/gm end` to archive the campaign. Hidden rolls stay hidden. Members at closing
    can read the final pool with `/destiny view campaign` and the number.
 
+### Fighting
+
+1. Open **Weapons** on your sheet. Choose **Add weapon** or select a row to edit or remove.
+   Type its name and combat skill. In the next box enter damage, critical rating and reach,
+   separated by spaces. For example, with the invented tables, `+4 2 nes` adds the close
+   damage characteristic and `6 2 rid` has fixed damage. Use the nearest band for close
+   attacks. Separate qualities with commas and put a space before a required rank.
+   The note appears on the public post. Find full words and abbreviations in **Fights**
+   in `/help`. A key also works.
+2. A GM can create a rival or nemesis with `/cast card` in a linked channel. The maker
+   edits, finishes, copies and deletes it like a sheet. Cards stay with the campaign,
+   outside the character limit and the cast. Its GMs can roll them on `/test`,
+   `/gm test` and `/attack`, and choose them in **against**. Give players a card
+   number to target. Share only names, weapons and notes suitable for public use.
+3. Choose a weapon by autocomplete in `/attack`. Pick the actual distance for a ranged
+   attack. Optionally name another finished cast sheet or a card here. Add adjustments,
+   Destiny or a reason as on a check. Review the pool privately and confirm for a public
+   throw. A changed sheet or table requires a new preview. Without a target, resolve
+   defence, soak, damage and criticals at the table.
+4. The target player or a GM here can **Apply hit** or **Decline hit**. A card needs a
+   campaign GM. Use `/rolls` for fresh controls after another decision or edit. The
+   original damage stands. Public card results show the hit and amount dealt. Check
+   soak privately in `/rolls` and the tracks on the card. Settle pending hits and
+   injuries before moving or deleting either record. Use `/rolls pending:true` in a
+   linked channel for open attacks involving you. GMs see the whole campaign. Use
+   the number in the original channel. Opening a result again sends no alert.
+   Any current campaign GM can settle a card. Unlink and End list affected attacks.
+   Confirming records outstanding card decisions as unsettled at the end. Relinking
+   keeps those decisions closed. Players can still settle their own incoming hits.
+5. Within 15 minutes the attacker can **Buy critical** or pass. Enter the number of
+   triggers to spend together. **Decline hit** skips only the track change. Use
+   **Pass critical** to give up a purchase explicitly. When a bought injury and
+   a threshold injury coexist, agree how many to keep. For one result, apply one
+   injury and decline the other. Or pass the purchase before rolling it.
+   The die is fixed. The preview assumes the current injury count. Apply checks
+   that count again and records the count and final row. After a change, reopen
+   the attack and check the new total before accepting.
+   The GM resolves the stated effects and any death. After healing, the owner or
+   card maker selects the row in **Injuries** and removes it. For a correction ask
+   that person to remove the row. Archiving gives up your optional purchase.
+
+### Before confirming a hit
+
+- For unarmed Brawl enter `+0 5 engaged`, with Disorient 1 and Knockdown. Add
+  the Brawl weapon's bonus and qualities to that profile, keeping the better
+  rank for duplicate qualities. Choose the basic or weapon critical rating.
+  For soaked strain instead of wounds, add a second weapon row with the passive
+  Stun Damage quality. Choose the row when you attack (pp. 157, 211).
+- For a switchable stun setting, make a second row with Stun Damage and cap
+  reach at short. Switching is free. A permanent strain profile keeps its printed
+  reach. The separate active Stun quality costs symbols and adds strain manually
+  without soak (pp. 157, 207).
+- Enter `-` for a missing numeric critical rating, for example `6 - short`.
+  Advantage buys no triggers. A triumph can still pay for a trigger on a penetrating
+  hit under the general rule. Check any weapon exception first. Pass and settle
+  by hand if the weapon rules preclude it (pp. 158, 160–161, 205–206).
+- Check ammunition, reload and preparation manoeuvres. Mark uses yourself.
+  Enter `1 dif` for Auto-fire and another difficulty die per point short of the
+  Cumbersome requirement. For several targets account for the hardest check and
+  highest defence. Add boost or setback per Accurate or Inaccurate rank. Put
+  Superior's +1 or Inferior's −1 in the base damage. Include the automatic advantage
+  or threat respectively in cancellation by hand. If that changes the allowed
+  purchases, pass and settle them manually. For Cortosis armour use an alternate
+  row without Pierce or Breach. These exceptions need your input (pp. 154–158).
+- A voluntary second manoeuvre costs two strain. Mark that on the sheet or ask
+  the GM for `/cast adjust`. Stay within two manoeuvres per turn (p. 200).
+
 ## How we read the rules
+
+- Use the skill on the weapon. Close attacks use a fixed difficulty. At range, use the
+  actual band up to the weapon's reach. At contact the ranged skill determines the
+  increase or prohibition. For an engaged shooter aiming farther away, add
+  `1 dif` for Ranged (Light) or `2 dif` for Ranged (Heavy). Gunnery cannot fire
+  while engaged. If the target is engaged with an ally of the shooter, also type
+  `1 upd`. Apply additions before upgrades. On a successful shot with despair
+  in that case the GM picks another engaged victim. Decline the original hit,
+  pass the purchase and resolve the redirected shot by hand (pp. 21–22, 204–205,
+  208, 210–212). A GM using a card spends dark. Its target
+  determines whose reserved response applies under the target setting (pp. 27–28).
+- Enter final melee and ranged defence separately. Apply general defence to both,
+  choosing the best applicable source and adding explicit increases, up to four.
+  Each point supplies a setback. For the first hit add the indicated characteristic
+  only for a plus profile, then add net successes. Subtract soak once, reducing
+  it by one per piercing rank and ten per breaching rank down to zero. Passive
+  stun damage still faces soak and goes to strain. Resolve other strain costs
+  separately without soak (pp. 103, 120–121, 155–161, 205–207 and the errata).
+- A penetrating hit, including stun, can cause a critical. Count one trigger per
+  unspent triumph plus one for each full rating paid in net advantage. Roll once
+  and add ten per extra trigger, existing injury and applicable vicious rank.
+  A hit taking wounds from at or below threshold to above it rolls a separate
+  critical on Apply. For that roll the weapon modifier is unclear. The post gives
+  both readings of the same die and the target chooses one. The stored severity
+  and effect are reminders only (pp. 157, 205–206, 214–218).
+- Further wounds while already over threshold (pp. 214–216) could mean a fresh
+  critical or just more damage. Apply marks the damage up to the cap. The group
+  decides about an extra injury and rolls it manually if due.
+- Rivals take critical injuries normally, including on crossing the wound threshold.
+  The GM can choose outright death and decline the injury. Rivals convert strain
+  to wounds. For the separate track use the wound threshold as the strain threshold.
+  Track it by hand or use a nemesis card for the two tracks and adjudicate
+  defeat as a rival. A defeated rival's fate is the GM's choice. A nemesis uses
+  player thresholds and incapacitation. Apply the table's decision about death
+  separately (pp. 214–218, 389–391).
 
 - **Opposition** (pp. 20–22, 24). Take the larger opposing rating as the number
   of difficulty dice and change as many to challenge dice as the lower rating.
@@ -396,12 +514,14 @@ If a sheet or a seat changes, review the new preview or run the command again.
 ## Manual steps and accepted limits
 
 The roller spends advantage and triumph. The GM normally spends threat and despair.
-Resolve those effects yourselves. Track eligibility, costs, rerolls, gear, talents,
-fixed symbols, conditions, incapacitation, injuries and recovery by hand. The only
-automatic sheet cost from a check is fear strain on the roller's own sheet.
-Handle combat, Force use and advancement at the table.
-Handle adversary cards, healing, Motivation, XP and guided creation
-yourselves. There is no History undo. Agree timing for multiple checks in one action and
+Use an ordinary check for initiative (pp. 198–199) and arrange slots at the table.
+Handle minion groups, extra hits, talent and quality activations, strain recovery,
+next-check dice, rerolls and other spends yourselves. Apply conditions and durations,
+environmental damage, Medicine, rest, stimpacks and recovery by severity at the table.
+For manual wound changes, roll any consequent critical separately. Track Obligation,
+Motivation, experience and talents, purchases, encumbrance, attachments, vehicles and
+Force use yourselves. Enter final creation values and weapon profiles from your own
+materials. There is no History undo. Agree timing for multiple checks in one action and
 talent costs before rolling. For a manual spend the GM can correct the pool with a reason.
 A GM correction preserves reservations. Withdraw them first if they exceed the new totals.
 
@@ -413,5 +533,5 @@ Account manually for any soak difference from the linked rating (p. 31). The edi
 up to nine digits for strain, thresholds and extra soak. Keep up to
 100 sheets. Checks support up to 20 dice and at most 20 per modifier. Use short public
 labels and reasons (60 characters). Symbols are plain words. Ordinary rolls and signed reasons
-are public. Keep private information in notes. For a session too large to tag all players
+are public. Keep private information out of weapon notes. For a session too large to tag all players
 in one message, roll at the table and use the signed correction.

@@ -9,7 +9,7 @@ CHARACTER = set("name study duration health max_health wounds max_wounds stress 
                 "armour ap dr credits debtors contribution survived".split()).union(CLASS_MARKS)
 SHIP = set("name model make jump class thrusters battle battle_base systems hull max_hull mdmg fuel max_fuel "
            "cores crew_capacity cryopods escape_pods hardpoints upgrade_slots captain cargo notes transponder "
-           "status weapons upgrades aboard weapon_count upgrade_count output crew_count battle_total".split()).union(TRACK)
+           "minor_repairs major_repairs status weapons upgrades aboard weapon_count upgrade_count output crew_count battle_total".split()).union(TRACK)
 SKIP = ("group", "list", "omit_text", "omit_check")
 KEYS = {"root.sheet_forms": "character ship",
         **{f"root.sheet_forms.{key}[]": "field kind keys choices preset" for key in ("character", "ship")},

@@ -159,7 +159,7 @@ class Cases:
                 if name == "attack":
                     options = [dict(name="weapon", type=4, value=1), dict(name="target", type=4, value=2)
                                if k == "im" else dict(name="distance", type=3, value="near")]
-                missing = (k == games.LEGACY and name in ("sheet", "test", "attack")) or (k == "eote" and name == "attack")
+                missing = (k == games.LEGACY and name in ("sheet", "test", "attack"))
                 answer = await self.request("M7", k, name, options=options, refused=missing)
                 if missing:
                     assert self.host.client.titles[k] in answer.text and "no /" + name in answer.text
@@ -229,6 +229,36 @@ class Cases:
         for game, option in (("im", "target"), ("mosh", "distance")):
             line, _ = await self.merged("M13", game, "attack", refused=True, weapon=1)
             assert "needs " + option in line
+
+        line, _ = await self.merged("M13", "eote", "attack", weapon=1)
+        assert line
+
+    async def layout(self):
+        for keys, count in ((("eote",), 7), (("im", "eote"), 22), (("mosh", "eote"), 13),
+                            (("mosh", "im"), 22), (tuple(PLACES), 25)):
+            root = next(c for c in self.host.client.projection(keys).payload if c["name"] == "attack")
+            assert len(root["options"]) == count
+
+    async def foreign(self):
+        from eote_press import fight
+
+        with launch.using(self.host.client.started["eote"]):
+            path = self.host.paths["eote"]
+            with closing(sqlite3.connect(path)) as db:
+                cid, = db.execute("SELECT campaign_id FROM campaign_links WHERE channel_id='85'").fetchone()
+            custom = fight(path, "85", cid)["hit_apply"]
+        press = (custom, next(self.ids["eote"]), [], [])
+        req = self.start("M17", "eote", press=press, room="im", guild=101)
+        await self.host.drain()
+        assert self.check(req).private and not req.row["writes"]
+
+    async def arsenal(self):
+        with launch.using(self.host.client.started["eote"]), closing(sqlite3.connect(self.host.paths["eote"])) as db:
+            weapon, = db.execute("SELECT weapon_id FROM eote_weapons WHERE character_id=13").fetchone()
+        for name, kind, wanted in (("weapon", 4, weapon), ("distance", 3, "nest"), ("target", 4, 12)):
+            focus = [dict(name=name, type=kind, value="", focused=True)]
+            answer = await self.request("M18", "eote", "attack", options=focus, kind=4)
+            assert wanted in [o.value for o in answer.text]
 
     async def suggestions(self):
         for option in ("against", "helper"):
@@ -400,7 +430,8 @@ async def run(host):
     bad = False
     for case, test in (("M7", cases.shared), ("M8", cases.concurrent), ("M11", cases.reads),
                        ("M12", cases.fitted), ("M13", cases.refusals), ("M14", cases.suggestions),
-                       ("M15", cases.old_commands), ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M15", cases.old_commands), ("M16", cases.layout), ("M17", cases.foreign),
+                       ("M18", cases.arsenal), ("M4", cases.identical), ("M5", cases.restart)):
         try:
             await test()
             print(case, "PASS")
