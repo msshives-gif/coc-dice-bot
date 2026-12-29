@@ -209,7 +209,7 @@ def consequences(call, row, item, lines, players, hires, owners):
         pool = item["dice"]
         lines.append(throw(call, pool) + " " + pool["unit"])
     if code == "life_support":
-        count = len(players) + len(hires) + row["others"]
+        count = ships.headcount(row, players, hires)
         if content().care and row["crew_capacity"] and count <= 999999:
             lines.append(render("ship_air", capacity=row["crew_capacity"], people=count))
         else:

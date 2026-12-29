@@ -127,6 +127,9 @@ including its header. Review registration changes as in section 6.
   attachments and private replies. Run file work through `launch.blocking`. The first game
   retains its reader and layout. Draw invented forms in tests and recordings, including
   repeated rows and grouped widgets where relevant (see `tests/eote_sheet_form.py`).
+  For exclusive buttons, declare every radio state and check each choice against
+  the printed position. Declare known blank presets exactly and rehearse clearing
+  them. See `moshbot/form_map.py` and `tests/mosh_sheet_form.py`.
 - **Registration.** The game describes itself in one `engine/game.py::Game` value (the second
   game's is `imbot/game.py`). For a separate launch, a few lines call `engine/launch.py::choose`
   and start the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry

@@ -63,8 +63,8 @@ def _widgets(document):
 
 
 TYPES = {"text": "/Tx", "check": "/Btn", "omit_text": "/Tx", "omit_check": "/Btn",
-         "group": "/Btn", "list": "/Ch", "text_group": "/Tx"}
-GROUPS = ("group", "text_group")
+         "radio": "/Btn", "group": "/Btn", "list": "/Ch", "text_group": "/Tx"}
+GROUPS = ("group", "text_group", "radio")
 
 
 def _on(widget):
@@ -74,7 +74,36 @@ def _on(widget):
     return states.pop()
 
 
-def _check_structure(reader, kinds, fields, widgets, blank):
+def _radio(root, allowed, name):
+    """One named state per child, consistently selected by the parent and appearances."""
+    value = root.get("/V", "/Off")
+    flags = root.get("/Ff", 0)
+    invalid = 1 | 65536 | (1 << 25)  # Read-only, push button, radios in unison.
+    if flags & invalid or len(allowed) < 2:
+        raise Refused("wrong", name)
+    if value != "/Off" and value not in allowed:
+        raise Refused("value", name)
+    seen = set()
+    for ref in root["/Kids"]:
+        child = ref.get_object()
+        bits = child.get("/Ff", flags)
+        if (bits & invalid or not bits & 32768 or child.get("/FT", "/Btn") != "/Btn"
+                or any(k in child for k in ("/V", "/DV", "/RV", "/Kids"))):
+            raise Refused("wrong", name)
+        on = _on(child)
+        if on in seen or "/Off" not in child["/AP"]["/N"]:
+            raise Refused("wrong", name)
+        seen.add(on)
+        if child.get("/AS", "/Off") != (on if value == on else "/Off"):
+            raise Refused("value", name)
+    if value != "/Off" and value not in seen:
+        raise Refused("value", name)
+    if seen != set(allowed):
+        raise Refused("wrong", name)
+    return "" if value == "/Off" else value
+
+
+def _check_structure(reader, kinds, fields, widgets, blank, presets):
     # get_fields can hide duplicate names, child overrides and rich text.
     form = reader.root_object["/AcroForm"]
     roots = [ref.get_object() for ref in form["/Fields"]]
@@ -96,10 +125,20 @@ def _check_structure(reader, kinds, fields, widgets, blank):
         if ("/Kids" in widget and kind not in GROUPS or "/Parent" in widget or not kind
                 or widget.get("/FT") != TYPES[kind]):
             raise Refused("unexpected field structure")
-        if blank and kind in ("text", "check"):
-            for key in ("/V", "/DV", "/RV"):
-                if key in widget and widget[key] != ("/Off" if kind == "check" and key != "/RV" else ""):
-                    raise Refused("nonblank " + key)
+        if blank and kind in ("text", "check", "radio"):
+            empty = "" if kind == "text" else "/Off"
+            if widget["/T"] in presets:
+                preset = _on(widget) if kind == "check" else presets[widget["/T"]]
+                if "/V" not in widget or widget["/V"] != preset:
+                    raise Refused("nonblank /V")
+                if "/DV" in widget and widget["/DV"] not in (preset, empty):
+                    raise Refused("nonblank /DV")
+                if "/RV" in widget and widget["/RV"] != "":
+                    raise Refused("nonblank /RV")
+            else:
+                for key in ("/V", "/DV", "/RV"):
+                    if key in widget and widget[key] != ("" if key == "/RV" else empty):
+                        raise Refused("nonblank " + key)
 
 
 def _positions(reader):
@@ -163,16 +202,22 @@ def _fields(data, kinds, limits, *, blank=False, positions=False):
         if field.get("/Ff", 0) & mask or widget.get("/Ff", 0) & mask:
             raise Refused("wrong", name)
     # An incompatible edition takes priority over a bad value anywhere on the form.
-    if blank or limits["exact"]:
-        _check_structure(reader, kinds, fields, widgets, blank)
+    presets = dict(limits["presets"])
+    radios = dict(limits["radios"])
+    if blank or limits["exact"] or radios:
+        _check_structure(reader, kinds, fields, widgets, blank, presets)
     for name, kind in kinds.items():
+        if kind == "radio":
+            out[name] = _radio(boxes[name]["/Parent"], radios.get(name, ()), name)
+            continue
         if kind not in ("text", "check"):
             continue
         field, widget = fields[name], boxes[name]
         if kind == "check":
             on = _on(widget)
             value = field.get("/V", widget.get("/AS", "/Off"))
-            if value not in (on, "/Off") or widget.get("/AS", value) != value or blank and value != "/Off":
+            if (value not in (on, "/Off") or widget.get("/AS", value) != value
+                    or blank and (value == on) != presets.get(name, False)):
                 raise Refused("value", name)
             out[name] = value == on
         else:
@@ -184,7 +229,7 @@ def _fields(data, kinds, limits, *, blank=False, positions=False):
         return _positions(reader)
     if not blank and limits["report_groups"]:
         for name, kind in kinds.items():
-            if kind in (*GROUPS, "omit_text", "omit_check"):
+            if kind in ("group", "text_group", "omit_text", "omit_check"):
                 root = boxes[name]["/Parent"] if kind in GROUPS else boxes[name]
                 if _occupied(root, kind):
                     out[name] = True
@@ -223,11 +268,19 @@ def _fill(blank, kinds, fields, limits):
     if flexible:
         kinds = dict.fromkeys(fields, "text")
     texts, widgets = (fields if flexible else {}), []
+    presets = dict(limits["presets"])
     for name, widget in _widgets(writer):
         if flexible and name not in fields:
             continue
         kind = kinds[name]
-        if kind == "text":
+        if name in presets:
+            target = widget["/Parent"] if kind == "radio" else widget
+            target.pop("/DV", None)
+        if kind == "radio":
+            selected = fields[name] or "/Off"
+            widget["/Parent"][NameObject("/V")] = NameObject(selected)
+            widget[NameObject("/AS")] = NameObject(selected if selected == _on(widget) else "/Off")
+        elif kind == "text":
             texts[name] = fields[name]
             if fields[name]:
                 widgets.append((name, widget))
@@ -263,7 +316,8 @@ def _fill(blank, kinds, fields, limits):
     buf = BytesIO()
     writer.write(buf)
     data = buf.getvalue()
-    if _fields(data, kinds, limits) != fields:
+    # Presence markers are import diagnostics, never values supplied for filling.
+    if _fields(data, kinds, dict(limits, report_groups=False)) != fields:
         raise Refused("write")
     return check, data
 

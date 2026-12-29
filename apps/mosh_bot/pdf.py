@@ -8,7 +8,7 @@ from engine.discord import announcer, campaign_commands, form_commands, replies,
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.table import audience, contracts
-from engine.text.i18n import Msg, render
+from engine.text.i18n import Msg
 
 from moshbot import character_pdf, manifest, sheet_forms as pdf, ships
 from moshbot.content import content
@@ -72,7 +72,7 @@ async def upload(it, file, kind, n=None):
     if kind == "character":
         return await form_commands.import_draft(
             it, pdf.FORMS, file, "mosh", lambda raw: parse(kind, raw).values.get("name"),
-            lambda: render("field_name") + " · " + render("sheet_bad_name"), limit=100)
+            lambda: Msg("pdf_name", box=Msg("field_name")), limit=100)
     try:
         cid, revision = _target(it, n)
         raw = await form_commands.upload(it, pdf.FORMS, kind, file, scope=cid)

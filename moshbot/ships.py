@@ -92,6 +92,10 @@ def aboard(tx, row, *, viewer=None):
     return players, hires
 
 
+def headcount(row, players, hires):
+    return len(players) + len(hires) + row["others"]
+
+
 def authority(tx, row, user):
     cid = row["campaign_id"]
     if audience.is_gm(tx, cid, user):
@@ -548,12 +552,17 @@ def history(tx, row):
             for part in (entry[i:i+1200] for i in range(0, len(entry), 1200))]
 
 
+def campaign_supply(tx, cid):
+    if content().care:
+        return oxygen.current(tx, cid)[1].get("oxygen")
+
+
 def page(tx, row, user, place):
     cid, n = row["campaign_id"], row["character_id"]
     role = authority(tx, row, user)
     active = results.active(tx, cid)
     players, hires = aboard(tx, row, viewer=user)
-    count = len(players) + len(hires) + row["others"]
+    count = headcount(row, players, hires)
     lines = [escape(row["make"]), state(row), render("ship_stats", **values(row)), render("ship_summary", **values(row))]
     if content().ships:
         lines.append(effect_text(effect(row["mdmg"])))
@@ -569,7 +578,7 @@ def page(tx, row, user, place):
         lines.append(render("ship_contractors", roster=names(hires)))
     if row["others"]:
         lines.append(render("ship_other_people", n=row["others"]))
-    if content().care and (air := oxygen.current(tx, cid)[1].get("oxygen")):
+    if air := campaign_supply(tx, cid):
         lines.append(oxygen.summary(air))
     for kind, maximum in (("weapon", "hardpoints"), ("upgrade", "upgrade_slots")):
         installed = items(tx, n, kind)

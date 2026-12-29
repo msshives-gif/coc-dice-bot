@@ -29,6 +29,48 @@ def test_editable_boxes_and_exclusions():
         forms.run("blank", data, kinds)
 
 
+def test_declared_samples_and_exclusive_choices():
+    pdf = pytest.importorskip("pypdf")
+    from engine.forms import worker
+
+    kinds = dict(Band="radio", Title="text", Waiting="check", Extra="group", Label="text_group")
+    presets = dict(Band="/Pick2", Title="Sample ", Waiting=True)
+    limits = forms.Limits(report_groups=True, presets=tuple(presets.items()),
+                          radios=(("Band", tuple(f"/Pick{i}" for i in range(4))),))
+    blank = form(kinds, dict(presets, Extra=True, Label="Sample"), radios={"Band": 4})
+    assert forms.run("blank", blank, kinds, limits=limits) == presets
+    assert forms.run("read", blank, kinds, limits=limits) == dict(presets, Extra=True, Label=True)
+    for selection in ("/Pick0", ""):
+        values = dict(Band=selection, Title="", Waiting=False)
+        data, _ = forms.run("fill", blank, kinds, values, limits=limits)
+        root = pdf.PdfReader(BytesIO(data)).root_object["/AcroForm"]["/Fields"][0].get_object()
+        assert "/DV" not in root and root["/V"] == (selection or "/Off")
+        assert [c.get_object()["/AS"] for c in root["/Kids"]] == [selection or "/Off"] + ["/Off"] * 3
+        assert forms.run("read", data, kinds, limits=limits) == values
+
+    from dataclasses import asdict
+    for change in (dict(Band="/Pick1"), dict(Title="Sample"), dict(Waiting=False)):
+        with pytest.raises(worker.Refused, match="nonblank"):
+            worker._fields(form(kinds, presets | change, radios={"Band": 4}), kinds, asdict(limits), blank=True)
+    writer = pdf.PdfWriter(clone_from=BytesIO(blank))
+    kids = writer.root_object["/AcroForm"]["/Fields"][0].get_object()["/Kids"]
+    for key, value in (("/AS", pdf.generic.NameObject("/Pick0")), ("/Ff", pdf.generic.NumberObject(0))):
+        kids[0].get_object()[pdf.generic.NameObject("/AS")] = pdf.generic.NameObject("/Off")
+        kids[0].get_object()[pdf.generic.NameObject(key)] = value
+        buffer = BytesIO()
+        writer.write(buffer)
+        with pytest.raises(worker.Refused, match="Band") as fault:
+            worker._fields(buffer.getvalue(), kinds, asdict(limits))
+        assert fault.value.args[0] == ("value" if key == "/AS" else "wrong")
+
+    # A reprint of an unselected button differs from a selection outside the map.
+    for state, reason in ((b"/Pick1", "wrong"), (b"/Pick2", "value")):
+        altered = blank.replace(state, b"/Other")
+        with pytest.raises(worker.Refused) as fault:
+            worker._fields(altered, kinds, asdict(limits))
+        assert fault.value.args == (reason, "Band")
+
+
 def test_widget_faults_precede_bad_values():
     pytest.importorskip("pypdf")
     from imbot import patron_form

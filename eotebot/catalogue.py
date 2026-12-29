@@ -24,7 +24,6 @@ ENGLISH = {
     "pdf_busy": "The PDF workers are busy. Try again shortly.",
     "pdf_waiting": "Your export is waiting for a free PDF worker.",
     "pdf_select": "Choose one of your characters with /pdf export sheet: or find its number with /sheet.",
-    "pdf_name": "Check {box}. Enter a printable character name of 1 to 70 characters and attach the PDF again.",
     "pdf_size": "Attach a filled PDF no larger than 8 MiB.",
     "pdf_wrong": "Attach an unencrypted copy of the installed character form with the original editable boxes.",
     "pdf_fetch": "The attachment download failed. Please attach the PDF again.",

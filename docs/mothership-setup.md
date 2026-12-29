@@ -205,22 +205,33 @@ publisher sheet. Horror cards stay in Discord.
    `keys`. See the invented example in `tests/mosh_fixture.json`. Use `text` or
    `check`, with `score:<code>` for scores and `skill:<code>` for skills. Replace
    ambiguous or unmatched labels with the local code. Use `group`, `list`,
-   `omit_check` or `omit_text` with no keys for unsupported or prefilled fields.
+   `omit_check` or `omit_text` with no keys for unsupported controls.
    Include both `debtors` and `contribution` to preserve earlier adjustments.
+   - A `radio` entry has one key and a `choices` list. Pair each unique PDF `state`
+     (including its leading slash) with its `value`, a local class name or the string
+     "1" or "0" for the transponder. Check each button’s position against the page.
+     Use `career` for class and `class_response` and `class_skills` for the repeats.
+   - Declare `preset` only for a known sample in the original blank. Supply the
+     exact text including spaces, true for a checked box or the selected radio
+     state. See the invented `printed()` map in `tests/mosh_sheet_form.py`.
+     Bind the full `damage:1` through `damage:9` track together with `mdmg`.
 4. From the checkout, with the service interpreter and pypdf installed, run
    `python -m moshbot.sheet_forms` for the defaults, or
    `python -m moshbot.sheet_forms --folder mosh-test-data` for the test installation.
    For a custom installation, pass `--folder` with the data directory and
    `--content` with the chosen content filename. The check uses these arguments
-   directly. Expect two readable files and their field counts before restarting.
-   Correct any reported position and check again. A missing or invalid binding
+   directly. Expect 69 fields, three radio groups and one preset for the character,
+   and 38 fields, one radio group and nine presets for the ship. The check verifies
+   the choices and presets and clears a copy in memory. Correct any mismatch
+   before restarting. Replace the old map when upgrading. A missing or invalid binding
    disables the affected form. Other commands still use the core catalogue.
 
 Install the ship data as well for ship commands. Start with an export and use a
-viewer that preserves the form structure when saving. Each editable field must
-remain a single direct widget with its name, kind and check appearances intact.
-Flattening, splitting a field into parent and child objects or renaming fields
-can make a file unreadable here. A reprint may need a revised map. Upload only
+viewer that preserves the form structure when saving. Exports clear or replace
+samples. Imports handle matching values like other entries and flag them for
+review in the private report. Keep each text or check box as a single widget
+and each radio group with its original buttons and states. Flattening or
+renaming fields can make a file unreadable here. A reprint may need a revised map. Upload only
 a copy you are comfortable leaving on Discord. The bot accepts files up to 1 MiB
 and values up to 2,048 characters per box. It keeps the values needed for a
 confirmation, never the uploaded PDF. Long private reports include the full
@@ -241,19 +252,35 @@ review in `Review.txt` next to the controls.
   ship cannot be updated. If it changed, request another preview.
 
 Keep the labels on multi-value fields. Write one entry per line, such as
-`Thrusters = 43`. For a new ship include the name and all three Stats. The
-design field can carry the Stats that cannot use a preset box. Ship equipment
+`Max hull = 5`. For a new ship include the name and all three Stats. Give
+Thrusters in its own box. Ship equipment
 uses lists of name and bonus pairs, such as `Weapons = [["Spoon",2]]`, with zero
 bonus for upgrades. Character equipment uses the profile format in the combat
 data with the current count in `loaded` and manual tracking in `hand`. Start from
 an export to keep these details. Empty text leaves an existing value alone,
 even after a label and equals sign. An explicit empty equipment list (`[]`)
-clears that list. An unchecked mapped box means off. Check the transponder on a
-partial upload if your map uses a check box for it. The preview warns when
-Battle differs from the base plus weapon bonuses. Checks use the Battle score.
+clears that list. An unchecked mapped box means off. The private report names
+each empty radio group. Choose on or off for the transponder to create a ship.
+An empty switch leaves an existing ship’s setting alone.
 
-The report flags fields with no room, uncertain print fit, unsupported groups
-and preset examples. Check the editable values if printed text looks short.
+- The main class mark sets the class. The other two marks repeat it. If the
+  main mark is empty, choose a class in Edit before Finish. An owner’s copy
+  lists active studies and their original durations in the same order.
+  The bot has no countdown. Track remaining time by hand.
+- The weapons panel shows base Battle and a copy of the Battle score. Checks use
+  the score in the circle. The preview warns about inconsistent totals. Weapon
+  damage has a single stored value, so it stays with the weapon details along
+  with upgrades. Leave the adjacent damage pair for manual use.
+- For incoming damage the export marks the current result and keeps the exact
+  total on the `Mdmg` line. A single mark from 1 through 8 can supply a missing
+  total. The last mark needs the exact total. Repeated totals or conflicting
+  marks leave damage unchanged. To clear it, remove the marks and enter `Mdmg = 0`.
+- The crew count and list follow the viewer’s manifest. Neither transfers people.
+  The private export reply includes a recorded retirement reason and any campaign
+  oxygen supply visible on the ship page. Both stay in Discord.
+
+The export reply names values kept elsewhere and flags uncertain print fit.
+Check the editable values if printed text looks short.
 Invalid values are skipped. Conflicting ship totals stop the preview. Compare
 equipment counts, output and status by hand when the report flags a mismatch.
 Imports never assign crew or change the number of others. Use `/ship crew`.

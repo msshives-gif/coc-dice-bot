@@ -105,7 +105,10 @@ async def exercise():
 
     async def invalid(g):
         setup(g, "form")
+        await g.cmd("pdf import", file=file(g, b"plain text"))
+        assert "not a PDF" in private(g) and "readable" not in private(g)
         await g.cmd("pdf import", file=file(g, blank({"Alias": " " * 8})))
+        assert "⚠" in private(g)
         assert "Name" in private(g) and "Alias" not in private(g) and not scalar(g, "SELECT count(*) FROM characters")
         raw = {"Alias": "Reed", "Cuts": "11", "Capacity": "5", "Root": "3", "Padding": "2",
                "Drift": "?", "Trade 0": "Y", "Knot 0-2": True, "Trade 1": "wrong", "Knot 1-1": True,

@@ -2,7 +2,7 @@
 from io import BytesIO
 
 
-def form(kinds, values=None, *, pages=1, layout=None):
+def form(kinds, values=None, *, pages=1, layout=None, radios=None):
     from pypdf import PdfWriter
     from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, NameObject as Name,
                                NumberObject, RectangleObject, TextStringObject as Text)
@@ -44,16 +44,25 @@ def form(kinds, values=None, *, pages=1, layout=None):
                 kids.append(writer._add_object(child))
             widgets.extend(kids)
             continue
-        elif kind == "group":
+        elif kind in ("group", "radio"):
             del box["/Subtype"]
             kids = ArrayObject()
             box.update({Name("/FT"): Name("/Btn"), Name("/Kids"): kids, Name("/Ff"): NumberObject(32768)})
-            for index in range(2):
+            if kind == "radio" and value:
+                box[Name("/V")] = box[Name("/DV")] = Name(value)
+            for index in range((radios or {}).get(name, 2)):
                 child = DictionaryObject({Name("/Parent"): ref, Name("/Subtype"): Name("/Widget"),
                                           Name("/Rect"): rect, Name("/AS"): Name("/Off")})
-                if value and index == 1:
+                if kind == "radio":
+                    left = x + index * 24
+                    child[Name("/Rect")] = RectangleObject([left, y, left + 20, y + 20])
+                if kind == "radio" and value == f"/Pick{index}":
+                    child[Name("/AS")] = Name(value)
+                elif kind == "group" and value and index == 1:
                     child[Name("/AS")] = Name("/Pick1")
                 state = DictionaryObject({Name(f"/Pick{index}"): writer._add_object(DecodedStreamObject())})
+                if kind == "radio":
+                    state[Name("/Off")] = writer._add_object(DecodedStreamObject())
                 child[Name("/AP")] = DictionaryObject({Name("/N"): state})
                 kids.append(writer._add_object(child))
             widgets.extend(kids)

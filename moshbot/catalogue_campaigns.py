@@ -67,7 +67,7 @@ CAMPAIGNS = {
                    "To delete it, first use `/campaign leave campaign:{id}`.",
     "camp_created_channel": " This channel or thread is linked.",
     "camp_created": "You’re the Warden of **{name}** (#{id}).{channel} Use /warden invite to invite a player.",
-    "camp_info_ended": "The campaign linked here has ended.",
+    "camp_info_ended": "The previous campaign here ended and was unlinked.",
     "camp_info_none": "No campaign is linked here. To join one, add `campaign` with its number to /campaign join. "
                       "A primary Warden can link this place with /warden channel.",
     "camp_quiet": "Until you link a place with /warden channel, nothing is announced. "

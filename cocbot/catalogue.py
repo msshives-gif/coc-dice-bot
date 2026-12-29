@@ -1564,7 +1564,7 @@ CATALOG: Dict[str, tuple] = {
     "camp_created_channel": ("This channel is linked to it. ", "本频道已与之关联。"),
     "camp_info_title": ("🎭 {name}", "🎭 {name}"),
     "camp_info_none": ("This channel is not linked to a campaign.", "本频道未关联任何团。"),
-    "camp_info_ended": ("The campaign linked to this thread has ended. Keepers can read its history with `/keeper panel campaign:{id}`.",
+    "camp_info_ended": ("The previous campaign in this thread has ended and was unlinked. Keepers can read its history with `/keeper panel campaign:{id}`.",
                         "此讨论串原先关联的团已结束。守秘人可用 `/keeper panel campaign:{id}` 查看记录。"),
     "camp_info_body": ("Keeper: {keeper}\nYour role: {role}\nRules v{version}: {rules}",
                        "守秘人：{keeper}\n你的身份：{role}\n规则 v{version}：{rules}"),

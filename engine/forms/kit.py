@@ -31,6 +31,8 @@ class Limits:
     exact: bool = True
     other: tuple = ()
     report_groups: bool = False
+    presets: tuple = ()
+    radios: tuple = ()
 
 
 def precheck(size, maximum, data=None):

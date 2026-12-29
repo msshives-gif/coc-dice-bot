@@ -72,7 +72,7 @@ async def import_draft(it, pdf, file, variant, read_name, name_error, *, limit):
             return
         name = read_name(raw)
         if not valid_name(name):
-            return await replies.private(it, name_error())
+            raise InvalidState(name_error())
         return await sheets.start(it, name, variant, limit=limit, data=dict(pdf=raw), attach_report=True)
     except CharacterError as exc:
         return await replies.reply_error(it, exc, it.client.db_path)

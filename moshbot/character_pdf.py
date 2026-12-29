@@ -8,6 +8,7 @@ from engine.text.i18n import Msg, render
 
 from moshbot import accounts, changes, combat_content, gear, sheet
 from moshbot.content import content
+from moshbot.form_map import CLASS_MARKS
 from moshbot.pdf_values import export, number, packed, parse, report, unpack
 
 
@@ -25,11 +26,19 @@ def values(tx, n, viewer):
         for k in ("special", "bleeding"):
             if suit[k]:
                 record[k] = suit[k]
+    if owner:
+        from moshbot import downtime
+        studies = [terms for stage, terms in downtime.projects(tx, n) if stage == "study"]
+        if studies:
+            record["study"] = ", ".join(item["name"] for item in studies)
+            record["duration"] = render("pdf_duration", years=", ".join(str(item["years"]) for item in studies))
     if owner or sheet.sheet(tx, n)["finished"]:
         money = accounts.account(tx, n)
         record["contribution"] = accounts.contribution(tx, n)
         record.update({k: money[k] for k in ("credits", "debtors", "survived")})
     fields, notes = export("character", record)
+    if owner and money["response"] and money["response"] != record["career"]:
+        notes.append(Omission(render("dock_response"), money["response"], "pdf_discord"))
     if reminders:
         notes.append(Omission(render("sheet_conditions"), "", "pdf_reminders"))
     return record["name"], fields, notes
@@ -130,6 +139,10 @@ def draft(call, raw):
                 if not (career := gear.find(book.classes, value.strip())):
                     raise ValueError
                 row[key] = career
+            elif key in CLASS_MARKS[1:] and value != data.values.get("career"):
+                data.skip(key, "pdf_class_mark")
+            elif key in ("study", "duration"):
+                data.skip(key, "pdf_study")
             elif key in bounds:
                 dest = money if key in money else row
                 dest[key] = number(value, *bounds[key])

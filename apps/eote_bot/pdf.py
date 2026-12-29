@@ -6,7 +6,7 @@ from discord.ext.commands import GroupCog
 from engine.discord import announcer, campaign_commands, form_commands, replies, sheet_command
 from engine.errors import CharacterError, InvalidState
 from engine.table import audience, contracts
-from engine.text.i18n import Msg, render
+from engine.text.i18n import Msg
 from eotebot import character_pdf, sheet
 from eotebot.sheet_forms import FORMS
 
@@ -49,4 +49,4 @@ class Pdf(GroupCog, group_name="pdf", group_description="Private copies of offic
     async def load(self, interaction, file: discord.Attachment):
         return await form_commands.import_draft(
             interaction, FORMS, file, "eote", lambda raw: raw[FORMS.mapping("character").names["name"]],
-            lambda: render("pdf_name", box=sheet.label("name")), limit=100)
+            lambda: Msg("pdf_name", box=sheet.label("name")), limit=100)

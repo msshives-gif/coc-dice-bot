@@ -1,5 +1,6 @@
 """Installed form sets with private bindings. The game supplies the catalogue and refusal texts."""
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from engine.errors import InvalidState
@@ -41,10 +42,14 @@ class FormSet:
     def box(self, kind, field):
         return self.label(self.mapping(kind), field) if self.label else field
 
+    def _limits(self, table, other=()):
+        return replace(self.limits(other), **getattr(table, "options", {}))
+
     def installed(self, kind):
         table = self.mapping(kind)
-        return self.blanks[kind].get(self.log, lambda data: kit.run("blank", data, table.kinds, limits=self.limits()),
-                                    identity=table.kinds)
+        limits = self._limits(table)
+        return self.blanks[kind].get(self.log, lambda data: kit.run("blank", data, table.kinds, limits=limits),
+                                    identity=(table.kinds, limits))
 
     def _transfer(self, kind, action, data, values=None, started=None):
         from engine.text.i18n import Msg  # The operator check runs without a game.
@@ -54,13 +59,15 @@ class FormSet:
             with self.slots.job(action):
                 if started:
                     started()
-                return kit.run(action, data, table.kinds, values, limits=self.limits(other))
+                return kit.run(action, data, table.kinds, values, limits=self._limits(table, other))
         except kit.Failure as exc:
             self.log.warning("Form %s failed for %s (%s)", action, kind, exc.reason)
             if action == "read" and exc.reason == "value" and exc.field in table.kinds:
                 from engine.text.post_text import escape_typed  # No game in the operator check.
-                raise InvalidState(Msg(self.key("bad_value"), box=escape_typed(self.box(kind, exc.field)),
-                                       limit=self.limits().length)) from None
+                box = escape_typed(self.box(kind, exc.field))
+                if table.kinds[exc.field] == "radio":
+                    raise InvalidState(Msg(self.key("bad_radio"), box=box)) from None
+                raise InvalidState(Msg(self.key("bad_value"), box=box, limit=self.limits().length)) from None
             if exc.reason == "other":
                 key = self.other_refusals[kind]
             elif exc.reason == "busy":
@@ -72,7 +79,7 @@ class FormSet:
     def read(self, kind, data):
         from engine.text.i18n import Msg  # The operator check runs without a game.
         if problem := kit.precheck(len(data), self.maximum, data):
-            raise InvalidState(Msg(self.key("size") if problem == "size" else self.key("wrong")))
+            raise InvalidState(Msg(self.key("size" if problem == "size" else "not_pdf")))
         return self._transfer(kind, "read", data)
 
     def fill(self, kind, blank, values, *, started=None):
@@ -99,13 +106,21 @@ class FormSet:
             try:
                 path = kit.operator_path(root, folder, blank.filename)
                 action = "positions" if positions else "blank"
-                result = kit.run(action, path.read_bytes(), table.kinds, limits=self.limits())
+                data, limits = path.read_bytes(), self._limits(table)
+                result = kit.run(action, data, table.kinds, limits=limits)
+                if limits.presets or limits.radios:
+                    # Rehearse clearing every sample without writing a copy to disk.
+                    clear = {name: False if k == "check" else "" for name, k in table.kinds.items()
+                             if k in ("check", "text", "radio")}
+                    kit.run("fill", data, table.kinds, clear, limits=limits)
             except (OSError, RuntimeError, kit.Failure) as exc:
                 print(f"Check {folder / blank.filename} and sheet_forms.{kind} in {source} "
                       f"({exc if isinstance(exc, kit.Failure) else type(exc).__name__})")
                 failed = True
             else:
                 print(f"{path} installed and readable ({len(table.kinds)} fields)")
+                if limits.presets or limits.radios:
+                    print(f"Radio groups {len(limits.radios)} · Presets {len(limits.presets)} · Cleared OK")
                 if positions:
                     positions(table, result)
         return int(failed)

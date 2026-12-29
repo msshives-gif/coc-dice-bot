@@ -8,6 +8,8 @@ from engine.text.post_text import escape_typed as escape
 
 from moshbot import cards, ship_moves, ships
 from moshbot.content import content
+from moshbot.form_map import TRACK
+from moshbot.sheet_forms import mapping
 from moshbot.pdf_values import export, label, number, packed, parse, report, unpack
 
 TEXT = dict(make=65, model=32, **ship_moves.TEXT)
@@ -27,6 +29,13 @@ def _items(tx, n):
 def values(tx, row, viewer):
     record = {k: row[k] for k in (*COLUMNS, "status", "output")}
     players, hires = ships.aboard(tx, row, viewer=viewer)
+    table = mapping("ship")
+    if table.bound("crew_count"):
+        record["crew_count"] = ships.headcount(row, players, hires)
+    if table.bound("battle_total"):
+        record["battle_total"] = row["battle"]
+    if table.bound(TRACK[0]) and row["mdmg"]:
+        record[TRACK[min(row["mdmg"], len(TRACK)) - 1]] = True
     crew = list((players | hires).values())
     if row["others"]:
         crew.append(render("ship_other_people", n=row["others"]))
@@ -35,6 +44,10 @@ def values(tx, row, viewer):
         record[key] = packed(items)
         record[key[:-1] + "_count"] = len(items)
     fields, notes = export("ship", record)
+    if row["status"] == "retired" and row["retired_reason"]:
+        notes.append(Omission(render("pdf_retirement"), row["retired_reason"], "pdf_discord"))
+    if air := ships.campaign_supply(tx, row["campaign_id"]):
+        notes.append(Omission(render("pdf_oxygen"), str(air["total"]), "pdf_supply"))
     return row["name"], fields, notes
 
 
@@ -64,15 +77,40 @@ def _read(key, value):
     raise ValueError
 
 
+def _damage(data):
+    """One current result. The last box is open-ended, so keep the exact counter too."""
+    marks = [key for key in TRACK if data.values.get(key)]
+    if not marks:
+        return
+    first = TRACK.index(marks[0]) + 1
+    if len(marks) == 1 and "mdmg" not in data.disputed:
+        if "mdmg" not in data.values and first < len(TRACK):
+            data.values["mdmg"] = str(first)
+            data.boxes["mdmg"] = data.boxes[marks[0]]
+            return
+        try:
+            total = number(data.values.get("mdmg", ""), 0, ships.FIELDS["mdmg"])
+            if min(total, len(TRACK)) == first:
+                return
+        except ValueError:
+            pass
+    for key in marks:
+        data.notes.append(Omission(data.boxes[key], str(TRACK.index(key) + 1), "pdf_track"))
+    if "mdmg" in data.values:
+        data.skip("mdmg", "pdf_track")
+        del data.values["mdmg"]
+
+
 def _proposal(raw, old):
     data = parse("ship", raw)
     for name, value in data.extras:
         data.notes.append(Omission(name, value, "pdf_unstored"))
+    _damage(data)
     changes = {}
     for key, value in data.values.items():
-        if key == "aboard":
+        if key in ("aboard", "crew_count"):
             data.skip(key, "pdf_crew")
-        elif key in ("status", "output", "weapon_count", "upgrade_count"):
+        elif key in TRACK or key in ("status", "output", "weapon_count", "upgrade_count", "battle_total"):
             continue
         else:
             try:
@@ -88,6 +126,7 @@ def _proposal(raw, old):
     baseline = old or {**dict.fromkeys(NUMBERS, 0), **dict.fromkeys(TEXT, ""), "transponder": 1,
                        "weapons": [], "upgrades": [], "output": "0", "status": "active"}
     proposed = baseline | changes
+    data.compare("battle_total", proposed["battle"])
     for key in ("output", "status"):
         data.compare(key, baseline[key])
     for key in ITEMS:
@@ -114,6 +153,10 @@ def propose(call, data, row=None):
     p, changes, notes = _proposal(data["pdf"], old)
     conflicts = list(_conflicts(p))
     missing = [] if row else [label(k) for k in ("name", *ships.STATS) if k not in changes]
+    if not row and "transponder" not in changes:
+        for name in table.choices:
+            if table.bindings[name] == ("transponder",):
+                missing.append(render("pdf_switch", box=escape(name)))
     if conflicts or missing:
         problems = "\n".join(filter(None, (*conflicts, notes)))
         if missing:

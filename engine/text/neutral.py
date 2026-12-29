@@ -4,6 +4,8 @@ A game's catalogue may override a key only for its own vocabulary, and keeps its
 
 # Opt-in English entries for games using the private form commands.
 FORM_MESSAGES = {
+    "pdf_name": "Check {box}. Enter a printable character name of 1 to 70 characters and attach the PDF again.",
+    "pdf_not_pdf": "This file is not a PDF. Attach a filled PDF and try again.",
     "pdf_title": "Official sheets",
     "pdf_uninstalled": "Ask the operator to add sheet_forms.{kind} to {file} in {folder}.",
     "pdf_failed": "The PDF could not be filled and checked. Ask the operator to check the installed form.",

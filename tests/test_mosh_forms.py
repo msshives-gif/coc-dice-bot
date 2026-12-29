@@ -30,6 +30,17 @@ def test_bindings_are_optional_and_diagnostics_do_not_echo_input(tmp_path):
         assert book.invalid_forms == ("character",) and "ship" in book.sheet_forms and book.skills
         assert "PrivateLabel" not in str(log.mock_calls)
 
+    from tests.mosh_sheet_form import printed
+    data = printed()
+    radio = data["sheet_forms"]["character"][1]
+    for bad in (dict(preset="/PrivateLabel"), dict(choices=radio["choices"] * 2)):
+        data["sheet_forms"]["character"][1] = radio | bad
+        path.write_text(json.dumps(data), "utf8")
+        with pytest.raises(SystemExit) as exc:
+            read_file(path)
+        assert "PrivateLabel" not in str(exc.value)
+        assert read_file(path, log=Mock()).invalid_forms == ("character",)
+
 
 def test_draft_and_private_projection():
     import pytest
@@ -83,6 +94,10 @@ async def exercise():
 
     async def rejected(g):
         install(g, "character")
+        await g.cmd("pdf import", file=file(g, b"plain text"))
+        assert "not a PDF" in private(g) and "readable" not in private(g)
+        await g.cmd("pdf import", file=file(g, blank("character", {"Alias": " "})))
+        assert "⚠" in private(g) and "Name" in private(g)
         raw = dict(Alias="Mint", Kit="Ap = 7\nDr = 1", Minimum="4", Stress="-5",
                    Weather="Clear\n# Heading\n1. Pack tea\n  12) Find a cup", Debtors="3")
         await g.cmd("pdf import", file=file(g, blank("character", raw)))
@@ -110,6 +125,8 @@ async def exercise():
     async def limits(g):
         install(g, "ship")
         await cast(g)
+        await g.cmd("ship import", who=WARDEN, file=file(g, b"plain text"))
+        assert "not a PDF" in private(g)
         bad = vessel(Hull="7", Fuel="10", Hardpoints="0", Battle_Base="34")
         await g.cmd("ship import", who=WARDEN, file=file(g, bad))
         for value in ("Hull 7", "Max hull 5", "Fuel 10", "Max fuel 9", "Hardpoints 0", "Battle base 34"):
@@ -163,7 +180,154 @@ async def exercise():
         finally:
             catalogue.install(original)
 
-    for case in (check, rejected, limits, installation, reprint):
+    async def printed_boxes(g):
+        from mosh_sheet_form import printed, form
+        from cases.mosh_ships import make, board
+        from cases.mosh_downtime import confirmed
+        from moshbot import ships, manifest
+        from moshbot.content import validate
+
+        n = await cast(g)
+        await confirmed(g, "credits change", amount=50, reason="Field work")
+        await confirmed(g, "downtime train", skill="cloud_pleating", full_time=True)
+        ship = await make(g)
+        await board(g, ship)
+        original = content()
+        try:
+            catalogue.install(validate(printed()))
+            owner = Viewing(str(g.uid("hero")), n)
+            gm = Viewing(str(g.uid(WARDEN)), n, campaign=1)
+            _, boxes, notes = character_pdf.values(g.db, n, owner)
+            assert boxes["Trade"] == boxes["Cue"] == boxes["Set"] == "/Pick3"
+            assert boxes["Topic"] == "Cloud Pleating" and "Total years" in boxes["Term"]
+            assert not character_pdf.values(g.db, n, gm)[1]["Topic"]
+            assert not any(note.reason == "pdf_excluded" for note in notes)
+            table = sheet_forms.mapping("character")
+            base = form(table.kinds, table.presets, radios=dict.fromkeys(table.choices, 4))
+            (g.r.folder / "character.pdf").write_bytes(base)
+            data, _ = sheet_forms.fill("character", base, boxes | {"Cue": "/Pick1"})
+            await g.cmd("pdf import", file=file(g, data))
+            assert "main class" in private(g) and "Training stays" in private(g), private(g)
+            assert g.db.execute("SELECT career FROM mosh_sheets ORDER BY character_id DESC").fetchone()[0] == "Pond Singer"
+            assert g.db.execute("SELECT count(*) FROM mosh_projects").fetchone()[0] == 1
+
+            row = dict(ships.card(g.db, ship), mdmg=12, transponder=0)
+            _, boxes, notes = manifest.values(g.db, row, owner.user)
+            assert boxes["Flag9"] and sum(boxes[f"Flag{i}"] for i in range(1, 10)) == 1
+            assert boxes["Seats"] == "1" and "Elm" in boxes["Company"]
+            assert boxes["Beacon"] == "/Pick1" and boxes["Drive"] == str(row["thrusters"])
+            assert boxes["Aim"] == boxes["Battle"] and "Thrusters" not in boxes["Design"]
+            table = sheet_forms.mapping("ship")
+            base = form(table.kinds, table.presets)
+            data, _ = sheet_forms.fill("ship", base, boxes)
+            raw = sheet_forms.read("ship", data)
+            _, changes, notes = manifest._proposal(raw, {})
+            assert changes["mdmg"] == 12 and changes["transponder"] == 0
+            assert "others" not in changes and "Roster ignored" in notes
+            raw.update(Flag2=True, Mdmg="")
+            _, changes, notes = manifest._proposal(raw, {})
+            assert "mdmg" not in changes and "Flag2" in notes and "Flag9" in notes
+            raw.update(Flag9=False, Beacon="/Pick0")
+            _, changes, _ = manifest._proposal(raw, {})
+            assert changes["mdmg"] == 2 and changes["transponder"] == 1
+            _, changes, notes = manifest._proposal(raw | {"Mdmg": "4"}, {})
+            assert "mdmg" not in changes and "Flag2" in notes
+        finally:
+            catalogue.install(original)
+
+        await confirmed(g, "warden end", WARDEN)
+        assert not g.db.execute("SELECT 1 FROM campaign_links").fetchone()
+        await g.cmd("campaign info")
+        assert "was unlinked" in private(g), private(g)
+
+    async def choices(g):
+        from cases.mosh_downtime import confirmed
+        from mosh_sheet_form import printed, form
+        from moshbot import manifest, pdf_values, ships
+        from moshbot.content import validate
+
+        await cast(g)
+        original = content()
+        data = printed()
+        rows = data["sheet_forms"]["ship"]
+        gear_box = next(r for r in rows if r["field"] == "Gear")
+        rows.remove(next(r for r in rows if r["keys"] == ["mdmg"]))
+        gear_box["keys"].append("mdmg")
+        try:
+            catalogue.install(validate(data))
+            char = sheet_forms.mapping("character")
+            sizes = dict.fromkeys(char.choices, 4)
+            (g.r.folder / "character.pdf").write_bytes(form(char.kinds, char.presets, radios=sizes))
+            empty = form(char.kinds, dict(Alias="Rain"), radios=sizes)
+            await g.cmd("pdf import", file=file(g, empty))
+            text = private(g)
+            assert all(f"{box} · No option selected" in text for box in ("Trade", "Cue", "Set")), text
+            latest = "SELECT career,finished FROM mosh_sheets ORDER BY character_id DESC"
+            assert tuple(g.db.execute(latest).fetchone()) == (None, 0)
+
+            filled = form(char.kinds, dict(Alias="Snow", Trade="/Pick0"), radios=sizes)
+            await g.cmd("pdf import", file=file(g, filled.replace(b"/Pick0", b"/Other")))
+            text = private(g)
+            assert "Trade" in text and "Choose exactly one option" in text and "Other" not in text, text
+            await g.cmd("pdf import", file=file(g, filled))
+            assert "Trade · Matches the sheet" in private(g)
+            assert tuple(g.db.execute(latest).fetchone()) == ("Rain Caller", 0)
+
+            table = sheet_forms.mapping("ship")
+            (g.r.folder / "ship.pdf").write_bytes(form(table.kinds, table.presets))
+            vessel = dict(Vessel="Feather", Drive="77", Battle="24", Systems="35")
+            ask = await g.cmd("ship import", who=WARDEN, file=file(g, form(table.kinds, vessel)))
+            assert "Beacon" in private(g) and "choose on or off" in private(g)
+            assert not ask.has("Confirm") and not g.db.execute("SELECT 1 FROM mosh_ships").fetchone()
+
+            vessel.update(Beacon="/Pick1", Flag9=True, Gear="Mdmg = 11")
+            ask = await g.cmd("ship import", who=WARDEN, file=file(g, form(table.kinds, vessel)))
+            text = private(g)
+            assert all(f"{box} · Matches the sheet" in text for box in ("Drive", "Beacon", "Flag9")), text
+            await g.press(ask, "Confirm", who=WARDEN)
+            ship, speed, switch, hits = g.db.execute(
+                "SELECT character_id,thrusters,transponder,mdmg FROM mosh_ships").fetchone()
+            assert (speed, switch, hits) == (77, 0, 11)
+
+            update = dict(Cargo="Jam", Gear="Mdmg = 7\nMdmg = 8", Flag2=True)
+            ask = await g.cmd("ship import", who=WARDEN, ship=ship, file=file(g, form(table.kinds, update)))
+            text = private(g)
+            assert "Beacon · No option selected" in text and "Flag2" in text, text
+            assert "Mdmg" in text and "7" in text and "Mdmg = 8" in text
+            await g.press(ask, "Confirm", who=WARDEN)
+            assert tuple(g.db.execute("SELECT cargo,transponder,mdmg FROM mosh_ships").fetchone()) == ("Jam", 0, 11)
+
+            row = ships.card(g.db, ship)
+            assert not any(n.reason == "pdf_supply" for n in manifest.values(g.db, row, g.uid(WARDEN))[2])
+            await confirmed(g, "warden oxygen", WARDEN, move="set", amount=9876, people=3)
+            await confirmed(g, "ship retire", WARDEN, ship=ship, reason="Moved ashore")
+            await g.cmd("ship pdf", who=WARDEN, ship=ship)
+            text = private(g)
+            assert "Moved ashore" in text and "9876" in text and "/ship list" in text, text
+            row = ships.card(g.db, ship)
+            _, boxes, _ = manifest.values(g.db, row, g.uid(WARDEN))
+            assert "Moved ashore" not in str(boxes) and "9876" not in str(boxes)
+
+            # Legacy editions pack several values together, including real zeros.
+            character = data["sheet_forms"]["character"]
+            kit = next(r for r in character if r["field"] == "Kit")
+            for key in ("debtors", "contribution"):
+                character.remove(next(r for r in character if r["keys"] == [key]))
+                kit["keys"].append(key)
+            rows.remove(next(r for r in rows if r["field"] == "Beacon"))
+            gear_box["keys"].append("transponder")
+            catalogue.install(validate(data))
+            _, boxes, notes = manifest.values(g.db, row, g.uid(WARDEN))
+            assert "Transponder = 0" in boxes["Gear"]
+            assert any(n.reason == "pdf_detail" and n.value == "Off" for n in notes)
+            empty = dict(armour="", dr=0, debtors=0, contribution=0)
+            assert not pdf_values.export("character", empty)[1]
+            _, notes = pdf_values.export("character", dict(empty, armour="Felt", debtors=2))
+            assert {n.field for n in notes if n.value == "0"} == {"Damage reduction", "Contribution to minimum Stress"}
+        finally:
+            catalogue.install(original)
+
+    for case in (check, rejected, limits, installation, reprint, printed_boxes, choices):
         await world.scenario(game.spec("mosh_sheet_forms." + case.__name__, False, False), lambda row: None, case)
 
 
