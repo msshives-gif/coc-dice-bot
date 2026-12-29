@@ -2,9 +2,8 @@
 from dataclasses import dataclass, field
 import json
 
-from engine.forms import Omission
+from engine.forms import Omission, mapped
 from engine.text.i18n import render
-from engine.text.post_text import escape_lines as escape
 from moshbot.content import content
 from moshbot.form_map import CLASS_MARKS, SKIP
 from moshbot.sheet_forms import mapping, limits
@@ -15,8 +14,7 @@ def label(key):
 
 
 def report(notes):
-    return "\n".join(render("pdf_note", box=escape(n.field), value=escape(n.value), why=render(n.reason))
-                     for n in notes)
+    return mapped.report(notes, "pdf_note", labels=("box", "why"))
 
 
 def number(value, low, high):

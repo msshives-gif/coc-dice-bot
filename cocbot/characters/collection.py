@@ -88,8 +88,12 @@ def playing_campaign(conn: sqlite3.Connection, investigator_id: Optional[int]) -
     return None if r is None else str(r[0])
 
 
+def at_capacity(conn, owner):
+    return repo.count_live(conn, owner) >= MAX_LIVE_INVESTIGATORS
+
+
 def restore_reason(conn, inv):
-    if repo.count_live(conn, inv.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
+    if at_capacity(conn, inv.owner_user_id):
         return Msg("restore_limit", n=MAX_LIVE_INVESTIGATORS)
     if repo.name_taken(conn, inv.owner_user_id, inv.name, exclude_id=inv.id):
         return Msg("restore_namesake", name=inv.name)
@@ -270,7 +274,7 @@ class Collection:
                 else STATUS_DRAFT
         else:
             status = src.status
-        if repo.count_live(self.conn, src.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
+        if at_capacity(self.conn, src.owner_user_id):
             raise Conflict(Msg("un_copy_limit", max=MAX_LIVE_INVESTIGATORS))
         if repo.name_taken(self.conn, src.owner_user_id, clean):
             raise Conflict(Msg("un_copy_name_taken", name=clean))
@@ -295,6 +299,14 @@ class Collection:
                 tx.discard()
                 return inv
             self._ensure_not_in_campaign(inv)
+            import time
+            from engine.table import housekeeping
+
+            actor = str(actor_id)
+            work = housekeeping.inspect(self.conn, inv.id, actor, int(time.time()))
+            if work.blocks:
+                raise InvalidState(work.blocks[0])
+            housekeeping.settle_archive(self.conn, inv.id, actor, work)
             # trigger trg_investigators_archive_clears_active removes active slots
             self._write(
                 inv,

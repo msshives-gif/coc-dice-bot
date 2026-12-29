@@ -28,7 +28,7 @@ from typing import List, Optional, Tuple
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.standing import roll_campaign
-from engine.table import shown_ids
+from engine.table import recovery, shown_ids
 from engine.errors import InvalidState
 from engine.text.i18n import Msg, age_seconds, render, stored_time
 from cocbot.rulesets import PULP
@@ -151,7 +151,7 @@ def _judge(conn: sqlite3.Connection, talent_key: str, roll_id: int, got=None) ->
     return EMPTY if _empty_at(conn, _root(conn, roll.id)) is not None else None
 
 
-def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None) -> Run:
+def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None, *, quiet=True) -> Run:
     run_id, inv_id, key, created = int(run_row[0]), int(run_row[1]), run_row[2], run_row[3]
     rows = [(int(r[0]), bool(r[1]), r[2]) for r in conn.execute(
         "SELECT roll_id, die_added, created_at FROM talent_run_rolls WHERE run_id=? ORDER BY roll_id", (run_id,))]
@@ -159,7 +159,7 @@ def _walk(conn: sqlite3.Connection, run_row, now: Optional[datetime] = None) -> 
     closed = conn.execute("SELECT reason FROM talent_run_ends WHERE run_id=?", (run_id,)).fetchone()
     last = rows[-1][2] if rows else created
     boundary = closed[0] if closed else None
-    if not boundary and age_seconds(last, now or _now()) > QUIET_SECONDS:
+    if quiet and not boundary and age_seconds(last, now or _now()) > QUIET_SECONDS:
         boundary = QUIET
     for rid, die, _ in rows:
         kept.append((rid, die))
@@ -180,6 +180,21 @@ def current(conn: sqlite3.Connection, investigator_id: int, talent_key: str, now
                      "AND campaign_id IS ? ORDER BY run_id DESC LIMIT 1",
                      (int(investigator_id), talent_key, campaign_id)).fetchone()
     return None if r is None else _walk(conn, r, now)
+
+
+def windows(conn, investigator_id, campaign):
+    """Only the newest run of each talent can still be ended from its controls."""
+    for row in conn.execute(f"""
+        SELECT {_RUN_COLS},campaign_id,utc_epoch(coalesce(
+            (SELECT created_at FROM talent_run_rolls r WHERE r.run_id=t.run_id ORDER BY roll_id DESC LIMIT 1),
+            t.created_at))
+        FROM talent_runs t WHERE run_id IN (
+            SELECT max(run_id) FROM talent_runs WHERE investigator_id=?
+            AND (campaign_id IS NULL OR campaign_id=?) GROUP BY talent_key,campaign_id)
+    """, (investigator_id, campaign)):
+        run = _walk(conn, row, quiet=False)
+        if run.active or run.end == WAIT:
+            yield run, row[4], int(row[5]) + QUIET_SECONDS
 
 
 def of_roll(conn: sqlite3.Connection, roll_id: int) -> Optional[Run]:
@@ -366,6 +381,12 @@ def end_fight(conn, actor, run_id: int) -> str:
     return _hero(conn, iid)
 
 
+def ruling_open(conn, roll):
+    """Closing a ruling on handover never invents a verdict or reopens on a fresh post."""
+    return (roll is not None and roll.replaced_by is None and outcome(roll).waiting
+            and not recovery.abandoned(conn, roll.investigator_id, "talent_ruling", roll.id))
+
+
 def choose(conn, actor, roll_id: int, hit: bool):
     """Re-read under one_tx. A single insert wins, including across duplicate posts."""
     from cocbot.campaigns.service import CampaignService
@@ -378,7 +399,7 @@ def choose(conn, actor, roll_id: int, hit: bool):
     from cocbot.campaigns.standing import require_roll
     require_roll(conn, roll)
     root = _root(conn, roll.id)
-    if roll.replaced_by is not None or not outcome(roll).waiting:
+    if not ruling_open(conn, roll):
         raise InvalidState(Msg("fx17b2_decided"))
     conn.execute("INSERT INTO talent_run_choices (roll_id, hit, actor_user_id) VALUES (?,?,?)",
                  (root, int(hit), str(actor)))

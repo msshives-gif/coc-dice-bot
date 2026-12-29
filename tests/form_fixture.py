@@ -2,7 +2,7 @@
 from io import BytesIO
 
 
-def form(kinds, values=None, *, pages=1, layout=None, radios=None):
+def form(kinds, values=None, *, pages=1, layout=None, radios=None, nested=False):
     from pypdf import PdfWriter
     from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, NameObject as Name,
                                NumberObject, RectangleObject, TextStringObject as Text)
@@ -13,6 +13,7 @@ def form(kinds, values=None, *, pages=1, layout=None, radios=None):
                              Name("/BaseFont"): Name("/Helvetica")})
     fonts = DictionaryObject({Name("/Demo"): writer._add_object(font)})
     fields = ArrayObject()
+    parents = {}
     for i, (name, kind) in enumerate(kinds.items()):
         offset = i % per_page
         if offset == 0:
@@ -27,7 +28,18 @@ def form(kinds, values=None, *, pages=1, layout=None, radios=None):
         box = DictionaryObject({Name("/T"): Text(name), Name("/Rect"): rect,
                                 Name("/Subtype"): Name("/Widget")})
         ref = writer._add_object(box)
-        fields.append(ref)
+        if nested and "." in name:
+            box[Name("/Rect")] = writer._add_object(rect)
+            stem, tail = name.split(".")
+            if stem not in parents:
+                parent = DictionaryObject({Name("/T"): Text(stem), Name("/Kids"): ArrayObject()})
+                parents[stem] = writer._add_object(parent)
+                fields.append(parents[stem])
+            parents[stem].get_object()["/Kids"].append(ref)
+            box[Name("/T")] = Text(tail)
+            box[Name("/Parent")] = parents[stem]
+        else:
+            fields.append(ref)
         value = (values or {}).get(name, "")
         if kind in ("text", "omit_text"):
             box.update({Name("/FT"): Name("/Tx"), Name("/V"): Text(value),
@@ -80,3 +92,47 @@ def form(kinds, values=None, *, pages=1, layout=None, radios=None):
     buf = BytesIO()
     writer.write(buf)
     return buf.getvalue()
+
+
+def check_optional_start(launcher, folder):
+    """Run the separate launcher's preflight in its isolated invented installation."""
+    import json
+    from unittest.mock import patch
+
+    path = launcher.content_path(launcher.settings)
+    assert path.parent.resolve() == folder.resolve()
+    original = path.read_bytes()
+    try:
+        book = json.loads(original)
+        book["sheet_forms"] = {"character": [{"kind": "broken"}]}
+        path.write_text(json.dumps(book), encoding="utf8")
+        with patch.object(launcher, "run_bot") as login:
+            launcher.main()
+            login.assert_called_once_with()
+    finally:
+        path.write_bytes(original)
+
+
+def isolated_check(script, *, timeout):
+    """Share the suite's child pool while keeping each game in its own interpreter."""
+    from importlib.util import find_spec
+    from pathlib import Path
+    import sys
+    import pytest
+    from tests import early
+
+    def run(env):
+        return early.run([sys.executable, "-I", "-B", script], cwd=Path(script).resolve().parents[1],
+                         env=env, encoding="utf8", errors="replace", timeout=timeout)
+
+    def start():
+        if find_spec("pypdf") is not None:
+            return early.start(("forms", script), run, early.environ())
+
+    @early.ahead(start)
+    def check():
+        pytest.importorskip("pypdf")
+        result = start().result()
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    return check

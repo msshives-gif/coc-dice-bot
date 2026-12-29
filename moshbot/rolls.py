@@ -1,10 +1,12 @@
 """One test per post. A required Panic throw adds a reading, leaving the original verdict intact."""
+from dataclasses import replace
 import hashlib
 
-from engine.table import shown_ids
+from engine.table import recovery, shown_ids
 from engine.table import audience, contracts as c, results, standing
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
+from engine.table.records import ReportReading, Throw
 from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, Result, Rules, Subject, Version, option_values
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
@@ -63,7 +65,7 @@ def unfinished(tx, character, channel):
     """A roll and its follow-ups stay in their original channel."""
     last = tx.execute("SELECT test_id FROM tests WHERE character_id=? AND channel=? AND visibility='public' "
                       "ORDER BY test_id DESC LIMIT 1", (character, str(channel))).fetchone()
-    if last and any(required(results.recorded_test(tx, last[0]))):
+    if last and outstanding(tx, results.recorded_test(tx, last[0])):
         return last[0]
 
 
@@ -241,9 +243,9 @@ def throw(call, test, subject, options, skill=None, *, muted=False, effects=None
         roll["recovery"] += " " + care.aid()
     if panic and roll["kept"] is None:
         roll["choices"] = [content().panic[n - 1] for n in faces]
-    if procedure:
-        care.begin(call, procedure, test, roll)
-    return apply_roll(call, test, row, roll, project)
+    offer = care.begin(call, procedure, test, roll) if procedure else None
+    result = apply_roll(call, test, row, roll, project)
+    return replace(result, notify=offer.notify) if offer else result
 
 
 def apply_roll(call, test, row, roll, project=None):
@@ -318,6 +320,26 @@ def read_result(tx, record, now, sides):
     return Result(record.id, record.version, passed, rules.verdict(first), not passed, (), first)
 
 
+def report_reading(tx, test, result, viewer):
+    if test.visibility == "sealed":
+        if not results.reveal_address(tx, test.id):
+            return None
+        face, effect = death.released_reading(test)
+        if type(face) is int and 0 <= face <= 9:
+            return ReportReading((Throw(10, (face,)),), effect)
+        return None
+    # The full card shows these faces, even when it withholds the target.
+    # Follow-up throws and damage have their own display rules.
+    first = result.detail
+    if first["kind"] not in ("stat", "save", "rest", "panic", "ship", "contractor", "horror"):
+        return None
+    faces = tuple(first["faces"])
+    if not all(type(n) is int for n in faces):
+        return None
+    sides = test.history[0].throws[0].sides
+    return ReportReading((Throw(sides, faces),), result.passed)
+
+
 def required(test):
     if test.visibility != "public":
         return False, 0, (), ()
@@ -328,6 +350,31 @@ def required(test):
     last = test.history[-1].record
     return (panic and not any(v.record["kind"] == "panic" for v in test.history),
             last.get("overflow", 0), last.get("choices", ()), last.get("waiting") or last.get("drawing", ()))
+
+
+def obligations(test):
+    panic, loss, choices, waiting = required(test)
+    if loss:
+        yield "overflow", f"overflow ({loss})", render("roll_choose", n=loss)
+    if panic:
+        yield "panic", "Panic", render("roll_required")
+    if choices:
+        yield "choice", "Panic choice", " or ".join(f'{c["face"]} · {c["name"]}' for c in choices)
+    if waiting:
+        if test.history[-1].record.get("drawing"):
+            yield "draw", "Panic draw", render("panic_draw")
+        else:
+            yield "relief", "relief", render("relief_ordinary")
+
+
+def retired(tx, test):
+    # The host ends every outstanding part of this reading together.
+    kind = next(obligations(test), None)
+    return kind and recovery.abandoned(tx, test.character, kind[0], test.id)
+
+
+def outstanding(tx, test):
+    return any(required(test)) and not retired(tx, test)
 
 
 def reversible(tx, test):
@@ -351,6 +398,8 @@ def offers_for(tx, position, viewer, place, now):
     test = position.test
     if not test or test.visibility != "public" or test.history[0].record["kind"] in ("horror", "contractor", "ship") or not test.character or not tx.execute(
             "SELECT 1 FROM characters WHERE character_id=?", (test.character,)).fetchone():
+        return ()
+    if retired(tx, test):
         return ()
     panic, loss, choices, waiting = required(test)
     offers = []
@@ -390,6 +439,8 @@ def answer(call, about, key, typed):
     test = results.position(call.tx, about, call.now).test
     if not test or call.character != test.character or not call.character or call.actor != test.roller:
         return Outcome("refused", "not_yours")
+    if retired(call.tx, test):
+        return refuse("roll_abandoned")
     panic, loss, choices, waiting = required(test)
     row, numbers = sheet.sheet(call.tx, call.character), sheet.scores(call.tx, call.character)
     if (note := sheet.repair(row, numbers)) and key != "undo":
@@ -498,7 +549,10 @@ def show_result(tx, position, viewer, place, size):
             lines.append(render("secret_final"))
         lines.extend(crew.offer_lines(tx, test, viewer if place == "private" else None))
     panic, loss, choices, waiting = required(test)
-    if test.history[-1].record.get("drawing"):
+    if retired(tx, test):
+        lines.append(render("roll_abandoned"))
+        panic, loss, choices = False, 0, ()
+    elif test.history[-1].record.get("drawing"):
         lines.append(render("draw_required", n=test.history[-1].record["pending"]))
     elif waiting:
         relief = [x for x in waiting if "relief" in x and not x.get("deferred")]

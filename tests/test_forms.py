@@ -29,6 +29,20 @@ def test_editable_boxes_and_exclusions():
         forms.run("blank", data, kinds)
 
 
+def test_flat_form_with_older_worker_header():
+    pytest.importorskip("pypdf")
+    from dataclasses import asdict
+    from engine.forms import worker
+
+    header = asdict(forms.Limits())
+    del header["nested"]
+    kinds = {"Meadow": "text"}
+    data = form(kinds)
+    assert worker._fields(data, kinds, header, blank=True) == {"Meadow": ""}
+    _, filled = worker._fill(data, kinds, {"Meadow": "sunny"}, header)
+    assert worker._fields(filled, kinds, header) == {"Meadow": "sunny"}
+
+
 def test_declared_samples_and_exclusive_choices():
     pdf = pytest.importorskip("pypdf")
     from engine.forms import worker
@@ -221,3 +235,21 @@ def test_timed_download_without_timeout_context(monkeypatch):
         pdf.read.assert_not_called()
 
     asyncio.run(exercise())
+
+
+def test_qualified_terminals_require_opt_in():
+    reader = pytest.importorskip("pypdf").PdfReader
+    kinds = dict.fromkeys(("top", "orchard.top", "orchard.west", "lake.top"), "text")
+    sample = form(kinds, {"lake.top": "mint"}, nested=True, pages=2)
+    with pytest.raises(forms.Failure):
+        forms.run("blank", sample, kinds)
+    limits = forms.Limits(nested=True, presets=(("lake.top", "mint"),))
+    centres = forms.run("positions", sample, kinds, limits=limits)
+    assert centres["orchard.top"][0] == 1 and centres["lake.top"][0] == 2
+    values = dict(zip(kinds, ("sun", "soil", "q" * 100, "")))
+    data, fit = forms.run("fill", sample, kinds, values, limits=limits)
+    assert fit == ["orchard.west"]
+    fields = reader(BytesIO(data)).get_fields()
+    assert "/V" not in fields["orchard"] and len(fields["orchard"]["/Kids"]) == 2
+    assert {k: fields[k]["/V"] for k in kinds} == values
+    assert forms.run("read", data, kinds, limits=limits) == values

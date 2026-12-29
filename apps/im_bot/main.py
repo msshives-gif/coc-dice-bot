@@ -1,4 +1,6 @@
 """python -m apps.im_bot.main"""
+import logging
+
 from engine.launch import choose
 from imbot.game import GAME
 
@@ -11,7 +13,7 @@ from engine.discord.bot import main as run_bot
 
 def main():
     # Check the file before login. Bootstrap also checks the saved sheet keys.
-    read_file(content_path(settings))
+    read_file(content_path(settings), log=logging.getLogger(__name__))
     run_bot()
 
 

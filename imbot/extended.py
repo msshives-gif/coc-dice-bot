@@ -65,7 +65,7 @@ def eligible(tx, sheet, actor, campaign):
     if campaign:
         return cast.eligible(tx, campaign, sheet)
     return bool(tx.execute("""
-        SELECT 1 FROM characters JOIN im_sheets USING(character_id)
+        SELECT 1 FROM live_characters JOIN im_sheets USING(character_id)
         WHERE character_id=? AND owner=? AND variant='im' AND finished=1
     """, (sheet, actor)).fetchone() and not Membership(tx).participations(sheet))
 

@@ -23,6 +23,99 @@ For [shared testing](adding-a-game.md#6-how-the-work-is-done), the dispatcher pu
 `python scripts/run_test_bot.py --game im`. The launcher reads the existing test token
 from `COC_ENV_FILE` or `.env.test`. No new paste is needed.
 
+## Free dice and bug reports
+
+Use `/roll expr:2d6+1` for public numbered dice, including damage and table rolls.
+Add or subtract dice and whole numbers. There are no sheet terms or private option.
+It changes no sheet and has no history entry or code. Find recorded tests with `/rolls`.
+On a shared bot, use a server channel set to this game. See **Free dice and bug reports** in `/help`.
+
+Send `/report text:What went wrong` here. Add `roll` or `code` for a test you can see here.
+The private reply gives the report number or tells you to retry. The limit is 1,000
+characters and one report per person every 20 seconds per game database. The host can
+read your text, account and channel IDs, campaign role, sheet revision, Wounds and Fate,
+recent visible tests, open questions and delivery status. Campaign history is included
+for GMs and assistants. A missing or inaccessible test leaves the ticket unlinked.
+
+On a universal host, use `python scripts/reports.py --game im --db PATH list`.
+Replace `PATH` with this installation’s `IM_DB_PATH` (default `im-data/im.sqlite3`).
+Keep the path under the game's data directory. The separate launcher can omit `--db PATH`. Set
+`IM_ISSUES_URL` to an HTTPS issue form to offer a link, or leave it empty to disable it.
+Opening the link sends your text and basic game details to that site. Review the optional
+file before attaching it yourself. It uses stand-ins for people and omits names and typed
+text, but can reveal outcomes. GM files carry a spoiler warning. The host can retrieve
+the saved file with `share` even with the link off.
+
+## Who is pinged
+
+| Event | Who gets an alert |
+| --- | --- |
+| GM damage, critical, healing, treatment, conditions, standing, XP awards or corrections | Each owner whose values change, including group awards and session resets. |
+| Wounds, conditions or combat results | The owner if someone else changes their sheet. A card without a player is silent. |
+| An incoming attack | The aware target's player when a defence is due. Open opposed tests invite everyone silently. |
+| Care | A fresh successful public offer alerts the patient. Failed or repeated offers are silent. Recovery, ongoing effects and checks that settle a condition alert the owner when someone else changes their sheet. |
+| Corruption | The owner on a visible change by someone else or a new decision for them. Reviews, unchanged totals without a new choice or entry, reopened items and private displays are silent. |
+| Standing reminder | Confirming dismissal changes the owner's sheet and alerts them. A mission reminder alone is silent. |
+| Influence request | A new request alerts the primary GM in a separate line in the original linked channel. The old test edit, review, withdrawal and retries are silent. Check **Influence requests** if the channel was unlinked. |
+| Talent request | The primary GM on a new request. Approval or denial alerts the asker. Withdrawal, reviewing the XP request list and editing an old post are silent. |
+| Extended task | GM operations to open, count, correct or set the goal or limit are silent. Check the task for progress. |
+| Concealed GM test | No alert until the first live Reveal, which alerts the sheet owner. |
+| A join request | The campaign GM. Invitations, membership decisions, removals and assistant changes alert the person concerned. |
+
+Only the first live post can ping you. You never ping yourself. Two posts for the same
+action give you one alert at most. Quiet changes, hidden values, unowned cards and open
+challenges have no recipient. Reveal is a new event. Edits, copies, retries and recovered
+posts are silent. A new answer after a restart can still alert someone.
+
+The first 100 distinct recipients can get a ping. The post names the rest. If Discord
+confirms someone is absent or cannot see the channel, the bot tells the sender privately.
+It also names anyone over the limit or whose notification it could not confirm after
+a failed post. An inconclusive membership lookup still allows a ping. Discord settings
+can mute it. If the bot stops before posting, a ping can be lost. Check outstanding
+requests and rolls with the GM after a restart. A missing alert never settles a question.
+Use `/gm panel`, `/xp requests` and `/rolls` to find pending actions.
+
+## Archiving and giving a character
+
+If you lose access to the old account, ask the host to move your character.
+
+Open `/sheet` and choose **Manage sheets** or pick from the list. **Archive**
+clears selections, pending joins and offers. **Restore** under **Archived** brings
+back a sheet with its previous status. Drafts stay drafts. To restore or receive
+a character you need fewer than 100 live sheets. Names can repeat. You can delete
+a live or archived sheet outside a cast. Cards and other made records stay with
+their maker. Leave the campaign or ask the GM to remove you before archiving.
+Settle pending rolls and attacks and close any shared build before archiving.
+
+In a server channel, choose **Give** on your sheet’s card and pick another member.
+The channel sees both accounts and the sheet name. Each sheet has one offer. A new
+offer replaces it. Changing the sheet cancels it. Use **Offers sent** in the sheet
+list to withdraw even if the public post is missing. The recipient has seven days.
+From the post or the sheet list they can decline or choose **Accept**, review the
+details privately and press **Confirm transfer**. If the sheet changes, the owner
+can offer it again. If the other terms change, press **Accept** to review them again.
+Finish pending rolls, attacks and shared creation before moving. Bots cannot receive
+sheets. The recipient must still belong to the original server when they confirm.
+If the post fails, use **Offers waiting** on the recipient’s sheet list.
+For a seat on another server, check access with the GM first. The bot checks
+membership only where the offer was made.
+
+The recipient takes the active seat and player membership. Their invitation or request
+for that table is replaced. A GM, assistant or seated player there cannot take it.
+The GM must invite a removed player back first. The recipient keeps any existing
+selection in each scope. Other selections follow the sheet. Pending joins close.
+Settle open decisions before archiving or giving. Before confirmation the
+private review lists questions that will move or close. Other unresolved
+personal work blocks the change. Finish or cancel personal extended tasks in their original channels. Wait for
+roll and Fate windows to close. Guided drafts keep their saved choices.
+Past events, rolls, posts and roll codes stay with their original accounts.
+After a transfer the bot tries to DM the previous owner and to notify the GM
+and previous owner in linked channels. The sheet list shows the latest settled
+offer. The GM panel shows the five latest moves, including host moves.
+Host moves stay in the campaign event log without a DM or a channel post.
+
+Finish a fight and settle attacks first. Waiting Influence releases on transfer. Talent requests tied to the former player close.
+
 ## Playing in a campaign
 
 You can play without joining a campaign. Everyone can open Campaigns in `/help`.
@@ -302,6 +395,57 @@ After a GM reveals a secret test, the character’s owner can also find it in
 the channel’s recent `/rolls`. Reveal still allows no Fate spending.
 Secret tests keep their code after reveal. Use `/rolls code:a3f91c` with the code shown. Only public tests advance the number.
 
+### Official character and party sheets
+
+Install the optional `pypdf` version from [requirements.txt](../requirements.txt).
+Put your unedited fillable character and party blanks in `im-data/` as
+`character.pdf` and `party.pdf`. Keep the two-page character form intact.
+Merge the operator’s private `sheet_forms` object into the top level of
+`im-data/im-content.json` (or the configured content file). Keep all other
+members. Each of `character` and `party` is a list of bindings with a record
+`key`, a unique PDF `field`, `kind` set to `text`, and an exact `preset` when
+the blank comes with a value. Spaces count. For each skill’s base box, give
+the short characteristic code in `score` so its calculation can be checked. Use `parent.child` for named
+children. Keep the map private alongside the blanks.
+
+From the checkout run `python -m imbot.sheet_forms --positions`. For a different
+installation give `--folder` and `--content` (relative to that folder or absolute).
+Check both clearance results and compare the printed row order with the pages,
+including the skill columns and the three equipment columns. Restart after changing
+the map. A missing blank or a bad binding disables that form independently.
+The patron has its own installation check below.
+
+- `/pdf export` makes a private copy of your character, including drafts. Choose
+  `sheet` if you have several. Only live sheets appear in suggestions or qualify
+  for automatic selection. Enter an archived sheet’s number to export your own copy.
+  **Personal notes print on the owner’s copy.**
+- `/pdf cast` takes a sheet number and optionally a campaign number. The same
+  GMs as for `/gm sheet` can read it. Personal notes, talent notes and private
+  row notes stay hidden. Combatant cards have no character form.
+- `/pdf import` takes a filled character file up to 8 MiB. Keep the original
+  editable boxes. Enter a printable name up to 70 characters. The command
+  creates a new draft in your collection (limit 100 live characters). Review the private report
+  and editor, then choose Finish. No existing sheet changes.
+- `/pdf party` gives an active member a private copy in a linked channel.
+  A GM may give a campaign number, including an archive. It shows up to six
+  active characters in join order, a finished patron and the current Superiority
+  pool when available. Fill the remaining sections by hand. Party import would
+  bypass consent to join, patron decisions and the encounter log. Use those
+  separate controls instead.
+
+The character copy shows scores split into their starting and purchased parts,
+training, Fate, wounds, relationships, talents, afflictions and equipment.
+Calculated values are checked on import. Advances become sheet values without a
+purchase log. Use `/xp award`, `/xp manual` and `/wound corruption` for the
+corresponding history. A campaign supplies the patron. Review talent grants,
+ammunition and gear settings separately. Only critical wounds in the exported
+format can be read back. Unmatched talents go into talent notes if they fit.
+Guided details and handwritten extras go into labelled personal notes as space
+allows (400 characters per notes field). Check the private report for anything
+left out. Track powers and warp charge by hand. Conditions, money, sundries,
+extra Fate and overflow rows have no printed slots. Check fit warnings before
+printing. Long reports arrive as attachments.
+
 ### Official patron PDF
 
 Install the optional `pypdf` version in [requirements.txt](../requirements.txt)
@@ -444,7 +588,7 @@ or process campaign decisions and follow-ups on campaign rolls.
 Follow [the invented example](../tests/im_fixture.json) for the UTF-8 JSON object.
 Replace its sample data before play. Keep names unique within each list, ignoring case.
 Leave colons out of characteristic, skill and specialisation names and short codes.
-Use single lines without surrounding spaces. Unknown or duplicate fields stop startup.
+Use single lines without surrounding spaces. Unknown or duplicate fields outside the optional sheet map stop startup.
 
 - `characteristics` holds nine objects with `name` and `short`, like Spark and Sp.
 - Each object in `skills` has a `name`, the short code in `characteristic`, and a `kind`

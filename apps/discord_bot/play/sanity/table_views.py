@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import discord
 
 from apps.discord_bot.play.sanity.table_targets import Target, amnesia_applies, is_playing_in_campaign
-from apps.discord_bot.posts.questions import Decision, restoring_question
+from apps.discord_bot.posts.questions import Decision, fresh_recipients, restoring_question
 from cocbot.campaigns import questions
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.records import resource_value
@@ -450,8 +450,8 @@ async def _present(it, path, ask, done, lang):
             await replies.private(it, done.lines, done.result, track=True)
         else:
             check()
-            sent = await it.response.send_message(done.lines, view=done.result, ephemeral=False)
-            post_views.hold(done.result, sent)
+            await replies.send_parts(None, None, done.lines, done.result, check=check, ping_it=it,
+                                     notify=fresh_recipients(done.result), ephemeral=False)
             child = done.result.children[0].question.question_id
             if decisions.read(path, child).status != "open":
                 await decision_posts.grey_original(it, path, child)

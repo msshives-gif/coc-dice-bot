@@ -465,8 +465,8 @@ class ReadoutView(OwnedView):
             view = PromptView(self.bot, self.ctx.db_path, ro, interaction.user.id, rows, difficulty, bp, loss, group,
                               down, cannot, self.ctx.lang, creature=self.creature if loss else None, among=among,
                               channel=interaction.channel_id)
-        users = [discord.Object(id=int(r.user_id)) for r in rows]
-        mentions = discord.AllowedMentions(users=users, everyone=False, roles=False)
+        from engine.table import pings
+        users = pings.recipients(interaction.user.id, waiting=(r.user_id for r in rows))
 
         if confirmed:
             await interaction.response.edit_message(content=render("b15r_posted", self.ctx.lang), view=None)
@@ -491,7 +491,8 @@ class ReadoutView(OwnedView):
                 async_context.reset(token)
 
         try:
-            await replies.send_parts(publish, publish, view.text(), view, allowed_mentions=mentions)
+            await replies.send_parts(publish, publish, view.text(), view, notify=users, ping_it=interaction,
+                                     allowed_mentions=discord.AllowedMentions.none())
         except Exception as exc:
             log.warning("Party prompt delivery failed", exc_info=True)
             notice = render("reply_refused", self.ctx.lang)

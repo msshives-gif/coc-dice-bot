@@ -33,7 +33,7 @@ async def publication(c):
     assert all(n in message for n in ("/campaign", "/help", "/rolls", "/bot status"))
     await c.publisher._turn("81")
     row = c.published["81"]
-    shared = {"help", "rolls", "campaign"}
+    shared = {"help", "roll", "rolls", "campaign", "report"}
     assert {n for n, v in row.owners.items() if v == ["coc", "im"]} == shared
     assert row.created == len(uploads[0]) and row.owners["patron"] == "im"
     for key in ("coc", "im"):
@@ -45,7 +45,7 @@ async def publication(c):
     create = next(s for s in uploads[0]["campaign"]["options"] if s["name"] == "create")
     assert [o["name"] for o in create["options"]] == ["name", "link_channel", "ruleset", "game"]
     assert [ch["value"] for ch in create["options"][-1]["choices"]] == ["coc", "im"]
-    assert "/campaign, /help, /rolls" in await ask(c, "status", reads=reads)
+    assert "/campaign, /help, /report, /roll, /rolls" in await ask(c, "status", reads=reads)
 
     for failed in (False, True):
         new = restart(c, failure=failed)

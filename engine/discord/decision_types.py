@@ -160,6 +160,7 @@ class Kind:
     check_archive: bool = False  # departure can settle a question before archival closes the rest
     ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
     close_invalid: Callable | None = None  # async (it, path, ask, lang) -> public expiry reason or None
+    press: Callable | None = None  # choices with different audiences use a locked dispatch
 
 
 def read_in(tx, key) -> Ask | None:

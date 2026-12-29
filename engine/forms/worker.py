@@ -53,6 +53,48 @@ def _preflight(data, limits):
         raise Refused("complex")
 
 
+def _qualify(document):
+    """Expose named children as ordinary fields for validation and appearance generation.
+
+    A name-only container cannot supply inherited values or flags. Temporarily using full
+    names also prevents an unqualified key from writing to a child with the same suffix.
+    """
+    from pypdf.generic import ArrayObject, NameObject, TextStringObject
+
+    form = document.root_object["/AcroForm"]
+    original = form["/Fields"]
+    flat, saved, seen = ArrayObject(), [], set()
+    for ref in original:
+        root = ref.get_object()
+        name = root.get("/T")
+        if not name or "." in name or name in seen or "/Parent" in root:
+            raise Refused("unexpected field structure")
+        seen.add(name)
+        if "/Kids" not in root or "/FT" in root:
+            flat.append(ref)
+            continue
+        if set(root) != {"/Kids", "/T"} or not root["/Kids"]:
+            raise Refused("unexpected field structure")
+        for item in root["/Kids"]:
+            child = item.get_object()
+            leaf = child.get("/T")
+            if (not leaf or "." in leaf or "/Kids" in child or child.get("/Subtype") != "/Widget"
+                    or "/Parent" not in child or child["/Parent"] is not root):
+                raise Refused("unexpected field structure")
+            saved.append((child, leaf, child.pop("/Parent")))
+            child[NameObject("/T")] = TextStringObject(f"{name}.{leaf}")
+            flat.append(item)
+    form[NameObject("/Fields")] = flat
+
+    def restore():
+        form[NameObject("/Fields")] = original
+        for child, leaf, parent in saved:
+            child[NameObject("/T")] = leaf
+            child[NameObject("/Parent")] = parent
+
+    return restore
+
+
 def _widgets(document):
     for page in document.pages:
         for ref in page.get("/Annots", ()):
@@ -178,6 +220,8 @@ def _fields(data, kinds, limits, *, blank=False, positions=False):
     if (sum(map(len, reader.xref.values())) + len(reader.xref_objStm) > objects
             or len({stream for stream, _ in reader.xref_objStm.values()}) > limits["object_streams"]):
         raise Refused("complex")
+    if limits.get("nested", False):
+        _qualify(reader)
     fields = reader.get_fields() or {}
     widgets = list(_widgets(reader))
     if not fields or not widgets:
@@ -261,8 +305,9 @@ def _check_fit(widget, text, length):
 
 def _fill(blank, kinds, fields, limits):
     from pypdf import PdfWriter  # optional
-    from pypdf.generic import NameObject, TextStringObject
+    from pypdf.generic import NameObject, RectangleObject, TextStringObject
     writer = PdfWriter(clone_from=BytesIO(blank))
+    restore = _qualify(writer) if limits.get("nested", False) else None
     # Flexible text forms verify the supplied names, including a partial fill.
     flexible = not limits["exact"] and all(k == "text" for k in kinds.values())
     if flexible:
@@ -273,6 +318,9 @@ def _fill(blank, kinds, fields, limits):
         if flexible and name not in fields:
             continue
         kind = kinds[name]
+        if restore and kind == "text":
+            # The appearance generator indexes /Rect directly, even for an indirect array.
+            widget[NameObject("/Rect")] = RectangleObject(widget["/Rect"])
         if name in presets:
             target = widget["/Parent"] if kind == "radio" else widget
             target.pop("/DV", None)
@@ -313,6 +361,8 @@ def _fill(blank, kinds, fields, limits):
             check.append(name)
     if small:
         writer.update_page_form_field_values(None, small, auto_regenerate=False)
+    if restore:
+        restore()
     buf = BytesIO()
     writer.write(buf)
     data = buf.getvalue()

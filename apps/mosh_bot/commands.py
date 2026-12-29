@@ -31,8 +31,8 @@ def guide():
 
     return Help("help_command", "mosh_title", 0x296575, start,
                 (Topic("table", "help_table", (Page("help_body"),)),
-                 Topic("campaign", "help_campaign", (Page("help_join"),)),
-                 Topic("warden", "help_warden", (Page("help_tools"),), when="warden"),
+                 Topic("campaign", "help_campaign", (Page("help_join"),), pings=True),
+                 Topic("warden", "help_warden", (Page("help_tools"),), when="warden", pings=True),
                  Topic("fight", "help_fight", (Page("help_combat"), Page("help_injuries")), when="fight"),
                  Topic("care", "help_care", (Page("help_medical", params=lambda: dict(aid=procedures.aid())),
                                                       Page("help_survival"))),
@@ -40,7 +40,8 @@ def guide():
                  Topic("dock", "dock_help", (Page("dock_guide"), Page("dock_guide_leave"))),
                  Topic("contractors", "contract_title", (Page("contract_help"),)),
                  Topic("ship", "ship_title", (Page("ship_help"), Page("ship_manual"))),
-                 Topic("pdf", "pdf_title", (Page("pdf_help"),))))
+                 Topic("pdf", "pdf_title", (Page("pdf_help"),)),
+                 Topic("utilities", "utility_title", (Page("utility_help"),))))
 
 
 async def sheets(it, current: str):
@@ -84,7 +85,7 @@ def register(bot):
 
     @app_commands.autocomplete(sheet=sheets)
     async def typed(interaction, sheet: Sheet = None, name: str = None):
-        return await entry.typed_sheet(interaction, sheet, name, "mosh", limit=100)
+        return await entry.typed_sheet(interaction, sheet, name, "mosh")
 
     @app_commands.describe(guided="Start a guided draft. Its working name and rolls are public.")
     @app_commands.autocomplete(sheet=sheets)

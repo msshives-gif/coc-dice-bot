@@ -27,7 +27,7 @@ def register(add):
 async def wound(g):
     n = await cast(g)
     post = await final_wound(g, n)
-    notified(g, "hero")
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     await g.cmd("warden waiting", who=WARDEN)
     assert f"/vitals sheet:{n}" in str(g.line["messages"]) and "Elm" in str(g.line["messages"])
     end = await g.cmd("warden end", who=WARDEN)

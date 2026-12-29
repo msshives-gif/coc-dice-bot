@@ -5,6 +5,7 @@ def notified(g, who):
     """Exactly one new public message addresses the expected recipient."""
     sent = [m for m in g.line["messages"] if (m.get("mentions") or {}).get("users")]
     assert len(sent) == 1 and sent[0]["mentions"]["users"] == [g.uid(who)], g.line["messages"]
+    assert f"<@{g.uid(who)}>" in sent[0]["content"], sent
     assert sent[0]["private"] is False and sent[0]["kind"] != "edit", sent
 
 

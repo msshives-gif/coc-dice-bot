@@ -3,7 +3,7 @@ import logging
 import sys
 
 from engine.forms import InstalledBlank, Limits
-from engine.forms.mapped import FormSet
+from engine.forms.mapped import FormSet, positions
 from eotebot.content import content, read_file
 from eotebot.game import GAME
 
@@ -28,18 +28,6 @@ def label(table, field):
         kind, code, *index = key.split(":")
         return " ".join((content().skills[code]["label"], sheet.label(kind), *index))
     return sheet.label(key)
-
-
-def positions(table, centres):
-    """Group by physical line, independently of the binding order or catalogue order."""
-    items = [(*centres[field], key) for key, field in table.names.items()]
-    lines = []
-    for page, x, y, key in sorted(items, key=lambda item: (item[0], item[2], item[1])):
-        if not lines or page != lines[-1][0] or y - lines[-1][1] > 5:
-            lines.append((page, y, []))
-        lines[-1][2].append((x, key))
-    for page, y, cells in lines:
-        print(f"Page {page}  y={y:.1f}  " + " | ".join(f"x={x:.1f} {key}" for x, key in sorted(cells)))
 
 
 FORMS = FormSet(content, read_file, GAME.data_dir, "eote-content.json",

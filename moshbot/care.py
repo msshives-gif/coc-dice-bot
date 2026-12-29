@@ -3,6 +3,7 @@ import json
 from typing import NamedTuple
 
 from engine.storage.channel_links import linked_to_campaign
+from engine.table import pings
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome
@@ -216,7 +217,7 @@ def begin(call, item, test=None, roll=None):
     call.tx.execute("INSERT INTO mosh_care VALUES(?,?,?,?,?,?,?,?,?)",
                     (event, test, call.campaign, call.channel, call.character, item["patient"],
                      json.dumps(item), stage, event))
-    return Outcome("done")
+    return Outcome("done", notify=pings.recipients(call.actor, tx=call.tx, invited=(item["patient"],)))
 
 
 def pool(item, stage):
@@ -522,4 +523,7 @@ def settle(call, change):
                (next_stage, event, json.dumps(item), offer["event_id"]))
     if stage == "apply" and target in ("condition", "bleeding") and not item.get("cleared"):
         target_cleared(tx, n, "post", condition=item.get("condition"))
-    return Outcome("done", detail=retired)
+    changed = (n,) if any(line.key != "care" for line in lines) else ()
+    invited = (n,) if next_stage != "done" else ()
+    return Outcome("done", detail=retired,
+                   notify=pings.recipients(call.actor, tx=tx, changed=changed, invited=invited))

@@ -112,11 +112,17 @@ def post_channels(db_path: str, campaign_id: int, here: Optional[object]) -> lis
 
 async def destination(interaction, targets):
     """None means use the interaction. Never send to a forum or invent a post in it."""
+    _, channel = await resolve_destination(interaction, targets)
+    return channel
+
+
+async def resolve_destination(interaction, targets):
+    """Keep the exact link key used for the lookup, even for an interaction response."""
     for target in targets:
         if str(getattr(interaction, "channel_id", None)) == target:
             if getattr(getattr(interaction, "channel", None), "type", None) in FORUMS:
                 continue
-            return None
+            return target, None
         client = getattr(interaction, "client", None)
         if client is None:
             break
@@ -124,8 +130,9 @@ async def destination(interaction, targets):
             channel = client.get_channel(int(target)) or await client.fetch_channel(int(target))
         except (discord.HTTPException, discord.InvalidData, PermissionError):
             continue
-        if getattr(channel, "type", None) not in FORUMS and callable(getattr(channel, "send", None)):
-            return channel
+        if (str(getattr(channel, "id", target)) == target and getattr(channel, "type", None) not in FORUMS
+                and callable(getattr(channel, "send", None))):
+            return target, channel
     raise LookupError("no linked message channel")
 
 
@@ -136,8 +143,5 @@ def gm_mention(conn, campaign_id: int) -> str:
 
 
 def primary_gm_id(conn, campaign_id: int):
-    if not GAME.campaign_gm_role:
-        return None
-    r = conn.execute("SELECT user_id FROM campaign_people WHERE campaign_id=? AND role=? AND status='active'",
-                     (int(campaign_id), GAME.campaign_gm_role)).fetchone()
-    return r[0] if r else None
+    from engine.table.pings import primary_gm
+    return primary_gm(conn, campaign_id)

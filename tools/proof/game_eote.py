@@ -98,6 +98,9 @@ def suggestion(ids, option, choice):
 
 
 def prepare(g, instructions):
+    if instructions and instructions[0][0] == "housekeeping":
+        from cases._housekeeping import prepare
+        return prepare(g, instructions[0][1])
     # Only the selected offline installation may import the game's loader.
     from engine.config import settings
     from eotebot.content import load_content
@@ -147,14 +150,15 @@ SCHEMA = journal.SCHEMA | {
     "eote_skills": ("skill", "skill_id character_id code rank career_skill"),
 }
 LINKS = journal.LINKS | {"skill_id": "skill"}
-KNOWN = (("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
+KNOWN = (("bug_reports", "report_id", "report"),
+         ("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("question_records", "question_id", "question"), ("contests", "contest_id", "contest"),
          ("eote_skills", "skill_id", "skill"))
 
 
 class Handles(journal.Handles):
     KNOWN = KNOWN
-    NUMBER = re.compile(r"(#|code:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
+    NUMBER = re.compile(r"(#|report-|code:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"eote_skills": "skill"}
     JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet", "sheet": "sheet",

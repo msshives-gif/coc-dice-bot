@@ -269,9 +269,12 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
         async def unlink(**kw):
             CampaignService(self.reader).unlink_channel(KEEPER, self.cid, TABLE)
 
-        it = self.hit(view.select, actor=KEEPER, restart=False, edit=unlink)
+        with self.assertNoLogs(level="ERROR"):
+            it = self.hit(view.select, actor=KEEPER, restart=False, edit=unlink)
         (args, options), = it.followup.calls
         self.assertTrue(options["ephemeral"])
+        self.assertIn("Saved, but I couldn’t deliver the result.", args[0])
+        self.assertIn(f"<@{ALICE}>", args[0])
         self.assertIn("/rolls roll:1", args[0])
         self.assertEqual(edits, [])
         self.assertEqual(self.q("SELECT roll_id FROM rolls"), [(1,)])

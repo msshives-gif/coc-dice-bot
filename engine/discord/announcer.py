@@ -15,6 +15,7 @@ from engine.discord import (
 )
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
+from engine.game import resolve
 from engine.launch import logger
 from engine.discord.response_watch import measured, watch_response
 from engine.storage import builds
@@ -36,7 +37,8 @@ _active = set()
 async def announce(it, channel_id, *args, check, fallback_on_forbidden=False, notify=(), **options):
     """A public result of a control, including one with no sheet receipt."""
     check()
-    if not it.response.is_done() and hasattr(it, "channel"):
+    if (not it.response.is_done() and hasattr(it, "channel")
+            and getattr(it, "type", None) != discord.InteractionType.application_command):
         await it.response.defer()
         check()
     return await _announce(it, channel_id, *args, check=check, standalone=True, notify=notify,
@@ -58,14 +60,18 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
     body = receipt.with_text(text)
     if not body:
         return delivery.Status.DELIVERED
+    notify = (*notify, *receipt.notify)
     quiet = bool(receipt.req and receipt.req.quiet)
+    if view and not quiet and GAME.commands.fresh_recipients:
+        notify = (*notify, *resolve(GAME.commands.fresh_recipients)(view))
     before = delivery.record(it).sent
+    caller_guarded = check is not None
+    if notify and not quiet and not caller_guarded and not (receipt.req and receipt.req.guarded_link is not None):
+        check = notifications.link_guard(it)
 
     async def send(*args, **kwargs):
         if not quiet:
-            if check:
-                check()
-            elif receipt.req and receipt.req.guarded_link is not None:
+            if not check and receipt.req and receipt.req.guarded_link is not None:
                 raise DestinationChanged
             if standalone:
                 channel = receipt.req.channel if receipt.req else str(it.channel_id)
@@ -76,12 +82,14 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
 
     try:
         sent = await replies.send_parts(send, send, body, view, ephemeral=quiet, parts=parts,
-                                        notify=() if quiet else notify, allowed_mentions=discord.AllowedMentions.none())
+                                        notify=() if quiet else notify, ping_it=it, check=None if quiet else check,
+                                        allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise OSError("No post delivered")
     except (discord.HTTPException, OSError) as error:
-        if check:
-            # Even a failed private fallback must never put this onto a different public table.
+        if caller_guarded or isinstance(error, DestinationChanged):
+            # A sweep cannot replay the caller's guard or safely post after a relink.
+            # Ordinary transport failures on the automatic guard remain retryable.
             receipt.claim(private=True)
         if callable(fallback) and not quiet:
             return await fallback(body, view, error)
@@ -94,7 +102,8 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
             raise
         if fallback and not quiet and (not GAME.facilities.outbox or not receipt.ids):
             lang = replies.language(receipt.req.path if receipt.req else None, it)
-            if await replies.private(it, replies.uncertain_post(lang) + "\n" + body,
+            notice = render("post_private", lang) if isinstance(error, DestinationChanged) else replies.uncertain_post(lang)
+            if await replies.private(it, notifications.failure(it, lang, notice) + "\n" + body,
                                      view if fallback_view else None,
                                      allowed_mentions=discord.AllowedMentions.none()) is None:
                 raise
@@ -104,7 +113,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
         # The actor can still see the ruling if the channel refused the post.
         with get_conn(receipt.req.path) as conn:
             row = conn.execute("SELECT language FROM sheet_outbox WHERE id=?", (receipt.ids[0],)).fetchone()
-        notice = render("change_private", row[0])
+        notice = notifications.failure(it, row[0], render("change_private", row[0]))
         sent = await replies.private(it, notice + "\n" + body, view if fallback_view else None,
                                      allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
@@ -157,6 +166,13 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False, notify=
             groups[-1][1].extend(ids)
         else:
             groups.append([line, ids])
+    live = current.get() if it is not None and not late else None
+    if live and live.key == str(it.id):
+        # An earlier card may have exhausted both routes. Its bare receipt is a copy.
+        owners = sheet_receipts.changed(live, (i for _, ids in groups for i in ids))
+        notify = (*notify, *(uid for uid in owners if uid not in delivery.record(it).pings))
+    if notify and it is not None and not late:
+        notifications.pending(it, notify)
     if targets is not None:
         fallback = render("change_private", rows[0]["language"])
         if req.read_at:
@@ -167,37 +183,57 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False, notify=
             for part in split_message(fallback + "\n" + "\n".join(body for body, _ in groups)):
                 await replies.private(it, part, allowed_mentions=discord.AllowedMentions.none())
             return
-    recipients = notifications.Recipients(() if late else notify)
-    for body, ids in groups:
+    guard = notifications.link_guard(it, channel, path=path) if notify and not late and it is not None else None
+
+    def check():
+        if guarded:
+            with get_conn(path) as conn:
+                if targets is None:
+                    sheet_receipts.guard_link(conn, it.channel_id)
+                else:
+                    sheet_receipts.guard_link(conn, target, expected=expected)
+        if guard:
+            guard()
+
+    async def send(part, **options):
+        if channel is not None:
+            return await channel.send(part, **options)
+        return await _announce(it, rows[0]["channel_id"], part, check=check, **options)
+
+    # Membership and the allowance span all the separately acknowledged receipt groups.
+    recipients = await notifications.prepare(it, notify, channel) if notify and not late and it is not None else None
+    named = set()
+    for index, (body, ids) in enumerate(groups):
         if late:
             await launch.between_items()
-        destination = "public"
-        for part in split_message(body):
-            try:
-                if guarded:
-                    with get_conn(path) as conn:
-                        if targets is None:
-                            sheet_receipts.guard_link(conn, it.channel_id)
-                        else:
-                            sheet_receipts.guard_link(conn, target, expected=expected)
-                options = dict(allowed_mentions=recipients.part(part))
-                if channel is not None:
-                    with notifications.attempt(options):
-                        await channel.send(part, **options)
-                else:
-                    await _announce(it, rows[0]["channel_id"], part, **options)
-            except Exception as exc:
-                tasks.propagate(exc)
-                if late or (channel is not None and targets is None):
-                    raise  # Leave it pending. A private reply is not its destination.
-                destination = "private"
+        if live and notify:
+            owners = sheet_receipts.changed(live, ids)
+            body = notifications.tags(body, (u for u in owners if u not in named))
+            named.update(owners)
+        try:
+            await replies.send_parts(send, send, body, None, check=check, prepared=recipients,
+                                     allowed_mentions=discord.AllowedMentions.none())
+        except Exception as exc:
+            tasks.propagate(exc)
+            if late:
+                raise
+            if isinstance(exc, DestinationChanged):
+                # Never leave the old table's pending lines for a sweep in the new one.
+                remaining = groups[index:]
+                _mark(path, [i for _, group in remaining for i in group], "private")
                 notice = fallback if targets is not None else render("change_private", rows[0]["language"])
-                text = notice + "\n" + part
-                sent = await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
-                if sent is None:
-                    break  # Leave this group pending for the next sweep.
+                text = notifications.failure(it, rows[0]["language"], notice)
+                await replies.private(it, "\n".join([text, *(line for line, _ in remaining)]),
+                                      allowed_mentions=discord.AllowedMentions.none())
+                return
+            if channel is not None and targets is None:
+                raise
+            notice = fallback if targets is not None else render("change_private", rows[0]["language"])
+            if await replies.private(it, notice + "\n" + body, allowed_mentions=discord.AllowedMentions.none()) is None:
+                continue
+            _mark(path, ids, "private")
         else:
-            _mark(path, ids, destination, late, target=target if targets is not None else None)
+            _mark(path, ids, "public", late, target=target if targets is not None else None)
 
 
 @measured("sweep")
@@ -358,6 +394,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 else:
                     log.exception("Sheet delivery failed. Keeping pending rows for retry")
             try:
+                if rec.pings and (warning := notifications.warning(it, replies.language(req.path, it))):
+                    await replies.private(it, warning, allowed_mentions=discord.AllowedMentions.none())
                 if settle and (control or rec.reserved):
                     # This press's own sheet delivery counts; other requests' late lines (sweep) do not.
                     await replies.settle(it, callback, req.path)

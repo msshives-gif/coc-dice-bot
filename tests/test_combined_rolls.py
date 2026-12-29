@@ -254,7 +254,10 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.assertEqual([r.id for r in svc._recent(TABLE, 4, by_channel=True)], [14, 12, 11, 10])
         CampaignService(c).leave(ALICE, self.cid)
         heroes = InvestigatorService(c)
-        heroes.archive(ALICE, self.ada_id)
+        from tests.helpers import archive_after_windows
+        with self.assertRaisesRegex(InvalidState, "contest"):
+            heroes.archive(ALICE, self.ada_id)
+        archive_after_windows(heroes, ALICE, self.ada_id)
         heroes.delete(ALICE, self.ada_id)
 
         codes = dict(c.execute("SELECT test_id, shown_id FROM tests WHERE shown_id IS NOT NULL"))

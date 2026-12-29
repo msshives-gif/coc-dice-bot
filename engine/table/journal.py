@@ -304,7 +304,12 @@ class Journal:
         if any(line.character is not None and line.character not in allowed for line in lines):
             raise UnauthorizedRecord("No authority for this character")
         authority = self.scope.authority if self.scope else req.authority
-        first, = self.tx.execute("SELECT min(event_id) FROM events WHERE request=?", (req.request,)).fetchone()
+        # Some games enforce append-only campaign history. Bind the action on insert,
+        # under the same writer lock as history.append, including after a deletion.
+        first, = self.tx.execute("""
+            SELECT coalesce(min(event_id), (SELECT seq+1 FROM sqlite_sequence WHERE name='events'), 1)
+            FROM events WHERE request=?
+        """, (req.request,)).fetchone()
         if follows is not None and self.tx.execute(
                 "SELECT 1 FROM events WHERE event_id=? AND request IS NOT ?", (follows, req.request)).fetchone() is None:
             raise JournalError("follows needs a previous action")
@@ -337,8 +342,6 @@ class Journal:
             history.reverse(self.tx, number, reverts)
         self.tx.executemany("INSERT INTO event_causes(event_id, kind, record_id, version) VALUES (?, ?, ?, ?)",
                             ((number, c.kind, c.id, c.version) for c in dict.fromkeys(causes)))
-        if first is None:
-            self.tx.execute("UPDATE events SET action=? WHERE event_id=?", (number, number))
         return number
 
     @_operation

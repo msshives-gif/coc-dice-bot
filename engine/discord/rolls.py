@@ -265,6 +265,9 @@ async def follower(it, button, place):
                 await roll_posts.Posts(it, press).redraw(button.about.id)
                 return False
         if offer is None:
+            if results.previous_holder(tx, button.about.id, it.user.id):
+                await replies.private(it, render("give_no_longer", replies.language(it.client.db_path, it)))
+                return False
             # The roller's own controls on a post that names someone else too (a contest naming its answerer):
             # the other person is told whose they are. Elsewhere the runner's words stand.
             found = tx.execute("SELECT t.roller, t.character_id FROM tests t JOIN contests c ON c.contest_id="
@@ -467,7 +470,7 @@ class Input(announcer.Modal):
             self.number = self.add_text(title[:45], required=True, max_length=20)
             return
         with get_conn(it.client.db_path) as tx:
-            rows = tx.execute("SELECT character_id, revision, variant FROM characters WHERE owner=?",
+            rows = tx.execute("SELECT character_id, revision, variant FROM live_characters WHERE owner=?",
                               (str(self.owner),)).fetchall()
         self.sheets = {row[0]: row[1] for row in rows}
         played = [row[0] for row in rows if not contracts.made(row[2])]  # a card is never anyone's only sheet

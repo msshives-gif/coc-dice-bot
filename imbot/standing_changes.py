@@ -76,7 +76,7 @@ def _record(call, changes, *, mission="", skipped=()):
     return Outcome("done", redraw=redraw)
 
 
-def edit(call, change, *, gm=False):
+def edit(call, change, *, gm=False, unrated=False):
     scale = content().personal
     if not scale:
         return refused("off")
@@ -128,7 +128,9 @@ def edit(call, change, *, gm=False):
             return refused("invalid")
         rating, temp = _number(rating), _number(temp)
         bonus = 0 if contact else book.bonus.get(faction.casefold(), 0)
-        if rating is None or not scale["low"] <= rating + bonus <= scale["high"]:
+        # Imported names, like creation contacts, may still await an agreed rating.
+        if not (unrated and contact and rating is None) and (
+                rating is None or not scale["low"] <= rating + bonus <= scale["high"]):
             return refused("range", low=scale["low"], high=scale["high"])
         if temp is None or not 0 <= temp <= 999 or temp and not contact:
             return refused("temporary")

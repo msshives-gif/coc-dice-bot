@@ -2,14 +2,12 @@
 from dataclasses import replace
 import re
 
-from engine.forms import Omission
-from engine.table import results
+from engine.forms import Omission, mapped
 from engine.table.changes import InvalidEdit, counter_edit, text_edit
 from engine.table.contracts import Edit
 from engine.table.journal import Line
 from engine.table.outcomes import sheet_done
 from engine.text.i18n import Msg, render
-from engine.text.post_text import escape_lines
 from eotebot import changes, sheet
 from eotebot.content import content
 from eotebot.form_map import OMITTED
@@ -17,22 +15,11 @@ from eotebot.sheet_forms import FORMS
 
 
 def report(notes):
-    return "\n".join(render("pdf_note", field=escape_lines(n.field), reason=render(n.reason),
-                            value=escape_lines(n.value)) for n in notes)
+    return mapped.report(notes, "pdf_note")
 
 
 def _value(value):
     return render("pdf_checked") if value is True else value
-
-
-def _visible_strain(tx, n, viewer):
-    # Concealed checks currently leave the track alone. Guard the provenance as well.
-    tests = tx.execute("""
-        SELECT DISTINCT json_extract(d.value,'$.id')
-        FROM events e, json_each(e.reads) d
-        WHERE e.character_id=? AND e.kind='fear_strain' AND json_extract(d.value,'$.kind')='test'
-    """, (n,))
-    return all(results.readable(tx, test, viewer.user, "private") for test, in tests)
 
 
 def values(tx, n, viewer):
@@ -41,7 +28,7 @@ def values(tx, n, viewer):
     record = {v.key: v.now for v in sheet.visible(tx, n, viewer, "private", row)}
     notes = []
     record.pop("notes", None)
-    if not _visible_strain(tx, n, viewer):
+    if not sheet.visible_strain(tx, n, viewer):
         record.pop("strain")
         notes.append(Omission(sheet.label("strain"), "", "pdf_hidden"))
     extra = record.pop("soak_extra")

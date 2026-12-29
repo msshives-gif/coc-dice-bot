@@ -5,7 +5,7 @@ from dataclasses import dataclass, fields, replace
 import json
 
 from engine.table import shown_ids
-from engine.table.records import Comparison, Display, Result, Test
+from engine.table.records import Comparison, Display, ReportReading, Result, Test, Throw
 from engine.table.results import UnknownVersion, Unreadable, readable, reveal_address, visible
 from engine.text.i18n import render
 from engine.text.limits import fit
@@ -174,6 +174,16 @@ def read_result(tx, record, now, sides):
     if sides[1] is not None:
         winner, by, margin = compare(sides[0].detail, sides[1].detail, promised, sides[0].detail.profile)
     return Comparison(record.id, record.state, record.version, record.until, sides, promised, winner, by, margin)
+
+
+def report_reading(tx, test, result, viewer):
+    # Both versions of _side show the current percentile. An attack also stores
+    # draws for a later resolution, which are never part of that reading.
+    d = result.detail
+    if isinstance(d, attack_text.Answered):
+        return None
+    dice = (Throw(100, (d.thrown,)),) if d.thrown is not None else ()
+    return ReportReading(dice, d.final.passed)
 
 
 def _number(n):

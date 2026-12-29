@@ -1,6 +1,7 @@
 """PSG 6, 18 and WOM 48–50. The journal is also the credit ledger."""
 import json
 
+from engine.table import pings
 from engine.storage.channel_links import linked_to_campaign
 from engine.table import contracts as c, results
 from engine.table.journal import Line
@@ -172,7 +173,7 @@ def change(call, data):
             protect(tx, n, values[op], values["points"])
         changes.save(tx, n, row, {})
         call.journal.event(data.get("operation", op), n, lines=tuple(lines), reason=why.strip())
-    return Outcome("done")
+    return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=targets))
 
 
 def session_offer(call, event):

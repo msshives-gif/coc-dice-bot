@@ -4,6 +4,7 @@ import hashlib
 import inspect
 import re
 import sys
+from types import SimpleNamespace
 
 import discord
 
@@ -31,13 +32,24 @@ def caption(item):
 
 
 def choices(item, values):
+    if isinstance(item, discord.ui.UserSelect):
+        return [dict(index=0, label=str(values))]
     options = [str(o.value) for o in item.options]
     values = values if isinstance(values, tuple) else (values,)
     return [{"index": options.index(str(v)), "label": item.options[options.index(str(v))].label}
             for v in values]
 
 
+def selected_user(uid, guild_id):
+    """The same bot, non-member and ordinary members in direct and gateway presses."""
+    uid = int(uid)
+    guild = SimpleNamespace(id=None if uid == 660002 else guild_id)
+    return SimpleNamespace(id=uid, bot=uid == 660001, guild=guild)
+
+
 def select(item, options, normalize):
+    if isinstance(item, discord.ui.UserSelect):
+        return [entry["label"] for entry in options]
     result = []
     for entry in options:
         opt = item.options[entry["index"]]
@@ -245,7 +257,7 @@ def install(r, sites, ui):
                     item.proof_site = sites[raw.__module__, raw.__code__.co_firstlineno]
             return result
         discord.ui.View._init_children = decorated
-        for cls in (discord.ui.Button, discord.ui.Select, discord.ui.RadioGroup, discord.ui.CheckboxGroup):
+        for cls in (discord.ui.Button, discord.ui.UserSelect, discord.ui.Select, discord.ui.RadioGroup, discord.ui.CheckboxGroup):
             instrument(cls)
 
     class Post(r.Message):

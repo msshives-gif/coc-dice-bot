@@ -10,6 +10,8 @@ log = logging.getLogger(__name__)
 JOIN_OPTION = "character"
 DESCRIPTIONS = {
     "help": "Show the guide for this channel's game.",
+    "roll": "Roll numbered dice without saving a test.",
+    "expr": "Dice and whole numbers joined by + or - (2d6+1). Use db for the damage bonus where available.",
     "rolls": "Look up your rolls in this channel's game.",
     "campaign": "Create, join or manage a campaign.",
     "gm": "Manage a campaign and its players.",
@@ -26,6 +28,8 @@ DESCRIPTIONS = {
     "test": "Make a test in this channel's game.",
     "attack": "Make an attack in this channel's game.",
     "option campaign": "Choose a campaign.",
+    "text": "What looked wrong? Up to 1,000 characters. One report per person every 20 s per game.",
+    "option roll": "A roll number you can see in this channel.",
     "option sheet": "Choose a character sheet.",
     "test skill": "Choose a skill for this test.",
     "test target": "Enter the target's sheet number.",
@@ -171,7 +175,7 @@ class _Merge:
         if len(descriptions) == 1:
             line = next(iter(descriptions))
         else:
-            field = "option " + name if leaf and name in ("sheet", "campaign") else name
+            field = "option " + name if leaf and name in ("sheet", "campaign", "roll") else name
             if field not in DESCRIPTIONS:
                 self.missing.add(field)
             line = DESCRIPTIONS.get(field, "Depends on this channel's game." if leaf

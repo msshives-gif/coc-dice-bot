@@ -211,8 +211,15 @@ class Returns(KeeperAdjustBase):
         self.assertTrue(all("recovery roll" in t for t in rolled), rolled)
 
     def test_failed_treatment_ruling(self):
-        self.compare(self.failed_treatment, "fatal", lambda v: self.click(v.die, KEEPER, LAMP_CH),
-                     user=BOB, channel=LAMP_CH)
+        def rule(view):
+            reply = self.click(view.die, KEEPER, LAMP_CH)
+            self.assertEqual(reply.response.calls[0][2]["allowed_mentions"].to_dict(), {"parse": []})
+            (args, options), = reply.followup.calls
+            self.assertIn(f"<@{BOB}>", args[0])
+            self.assertEqual(options["allowed_mentions"].to_dict(), {"users": [BOB], "parse": []})
+            return reply
+
+        self.compare(self.failed_treatment, "fatal", rule, user=BOB, channel=LAMP_CH)
 
     def failed_treatment(self):
         self.dying_patient_and_healer()

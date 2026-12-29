@@ -296,6 +296,14 @@ class Throw:
 
 
 @dataclass(frozen=True)
+class ReportReading:
+    """Only displayed faces and a public or viewer-visible verdict. No user-supplied strings."""
+    dice: tuple[Throw, ...] = ()
+    verdict: bool | str | None = None
+    symbols: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Entry:
     version: int
     kind: Literal["reading", "adjust"]

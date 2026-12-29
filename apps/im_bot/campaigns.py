@@ -4,6 +4,7 @@ import logging
 import discord
 from discord import app_commands
 
+from engine.table import pings
 from engine.launch import between_items
 from engine.discord import (
     announcer, campaign_commands, campaign_requests, decisions, decision_types, recovery, replies, sheets,
@@ -389,7 +390,8 @@ def _talent_draw(ask, viewer, lang):
 
 def _talent_answer(call):
     text, post, stored = talent_requests.decide(call.action_call, call.ask, call.choice, call.typed.get("reason", ""))
-    notice = Post.capture(call.tx, call.ask.campaign, call.channel, post)
+    notify = pings.recipients(call.presser, waiting=(call.ask.user,), visible=stored not in ("withdraw", "released"))
+    notice = Post.capture(call.tx, call.ask.campaign, call.channel, post, notify=notify)
     return decision_types.Outcome(text, (notice,), stored=stored)
 
 

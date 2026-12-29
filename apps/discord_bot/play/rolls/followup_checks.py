@@ -138,12 +138,13 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
                        family=line_code or ("party" if args is not None else "con"))
         line = delegation(roll, view, lang, context)
         embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
-        kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
-        if view is not None:
-            kwargs["view"] = view
+        from apps.discord_bot.posts.questions import fresh_recipients
         changes = sheet_receipts.Receipt()
         changes.attach(embed)
-        await sent_roll(interaction, db_path, roll, view, await replies.sender(interaction)(**kwargs), context=context)
+        sent = await replies.send_parts(None, None, None, view, embed=embed, track=False, ping_it=interaction,
+                                        notify=(*changes.notify, *fresh_recipients(view)),
+                                        allowed_mentions=discord.AllowedMentions.none())
+        await sent_roll(interaction, db_path, roll, view, sent, context=context)
         changes.claim()
         if args is not None:            # a list weapon not on the player's sheet: asked of the Keeper
             from apps.discord_bot.play.combat.weapon_pick_views import offer_add_for

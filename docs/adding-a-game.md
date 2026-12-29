@@ -23,8 +23,11 @@ defaults the owner confirms for the game. Tick each item as covered, manual step
   guided creation following the book's steps, with Review before Finish.
 - [ ] **Official sheets.** For each record kind with a publisher’s fillable form, export a filled
   PDF privately and import a copy into a new draft or a previewed change. Name what could
-  not be taken. The second game’s patron offers choices for unknown names. Name record
+  not be taken. The second game’s patron offers choices for unknown names. Its party overview
+  exports only because membership and shared resources have separate approval flows. Name record
   kinds without fillable forms in the setup guide.
+- [ ] **Sheet housekeeping.** Copy, archive and restore, delete. Move a character to another
+  account by owner offer and private acceptance. History stays with the original accounts.
 - [ ] **The core roll.** The game's roll against a sheet value, its modifiers, its result levels,
   and checks involving other characters. Distinguish a single roll against another
   sheet from a contest where another person answers with a roll of their own.
@@ -39,8 +42,14 @@ defaults the owner confirms for the game. Tick each item as covered, manual step
   numbers kept with the campaign; a new-session command where one is needed.
 - [ ] **Visibility.** What the table, the GM and the player each see. A player who may not see a
   number does not see that it changed.
+- [ ] **Who is pinged.** The owner when someone else changes their sheet in a way they may see,
+  the person a roll, contest, attack or question waits for, and the GM on a request. Never for
+  one's own action, never twice for one event. List each event in the setup guide.
 - [ ] **Help.** `/help` with a starting card chosen from the asker's situation and topics for
   players and for GMs (`engine/discord/help.py`; the second game's `imbot/help_situation.py`).
+- [ ] **Table utilities.** A free public dice roll, with a private option where the game has
+  private rolls. It is never recorded. Offer `/report` to whoever runs the bot and `/rolls` with
+  permanent codes for recorded secret tests.
 - [ ] **History and undo.** Every change an event through the journal (`engine/table/journal.py`),
   shown again and reversed where it can be; rolls reviewed with `/rolls` (`engine/discord/rolls.py`).
   The campaign History page with undo (`engine/discord/history.py`, the `history` operation in
@@ -77,12 +86,14 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | Licence and legal statements | standing | Where content may live depends on them: read the publisher's third-party licence and the book's legal page, report what they allow; the owner decides. |
 | Where rules content lives | standing | The second game: public code, private tables (a private content file on the owner's machines, an invented fixture for the public tests). A new game: as its licence allows. Never rulebook prose. |
 | Official sheets | standing | Identify every record kind with a publisher’s fillable form. The owner installs the blanks in the game’s data folder (the first game uses `data/sheets/`). |
+| Housekeeping | default | Include archive, restore and moving a character to another account unless the owner opts out. |
 | Terms | standing | Generic tabletop words in `engine/` (`gm`, `character`, `test`); the game's own words in its package and on its screens. |
 | Language | standing | English only to start. |
 | Readings | standing | From the book's text each time, never from earlier work (section 4). |
 | Controls | standing | The same in every screen of every game: a control the thing has but cannot use now is greyed; one it never has is not shown; a two-way switch shows only the side that applies; a refusal is private and says who can act. |
 | Pushes and deploys | standing | As the Pushing bullet in AGENTS.md says: reviewed work may be pushed and the live bots restarted without asking each time; a force push always asks. |
 | What players see | default | Each secret number gets one switch, starting as the book has it. NPC cards' exact numbers stay with the GM. |
+| Pings | default | Use the same recipients for each event in every game. Name any exception in the setup guide. |
 | Automatic, offered or by hand | default | The bot applies what the book states exactly (the arithmetic of a roll, a hit, a price); a choice the player or GM makes is a control; what needs judgment is a reminder or a named manual step. |
 | What belongs to whom | default | A character's states (conditions, wounds) stay with the character, also outside a campaign; party numbers stay with the campaign. |
 | Rule switches | default | A reading accepted only for now is a switch with its original value kept (section 4). |
@@ -127,9 +138,16 @@ including its header. Review registration changes as in section 6.
   attachments and private replies. Run file work through `launch.blocking`. The first game
   retains its reader and layout. Draw invented forms in tests and recordings, including
   repeated rows and grouped widgets where relevant (see `tests/eote_sheet_form.py`).
+  Set `Limits(nested=True)` for named terminal widgets under a name-only parent and map them as `parent.child`.
   For exclusive buttons, declare every radio state and check each choice against
   the printed position. Declare known blank presets exactly and rehearse clearing
   them. See `moshbot/form_map.py` and `tests/mosh_sheet_form.py`.
+- **Housekeeping.** Register the shared decision and supply `Game.housekeeping` beside
+  `forget_sheet`. Check game-specific blockers for archive and transfer, identify questions
+  that close or explicitly follow the sheet and block unknown work. Declare additional
+  roll participants in `Game.roll_sheets`. Preserve valid draft stamps on revision changes.
+  Use `live_characters` for play and selection. Set `Game.live_sheet_limit` for the shared
+  collection and `archive_in_editor` for a custom archive writer. Document storage and deletion differences.
 - **Registration.** The game describes itself in one `engine/game.py::Game` value (the second
   game's is `imbot/game.py`). For a separate launch, a few lines call `engine/launch.py::choose`
   and start the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry
@@ -150,6 +168,15 @@ including its header. Review registration changes as in section 6.
   that the Finish writer checks under lock. Use a section form with stable row IDs for
   repeated values. A modal holds at most five inputs.
   Register history with `engine/discord/rolls.py::register_history`.
+- **Table utilities.** Set `Game.free_roll=FreeRoll()` for numbered dice. Supply `Game.dice_terms`
+  and the `roller` lookup for named terms, and pair a `hidden` description with `refuse_hidden`
+  only for personal private rolls. Set `Game.reports=Reports.journal("package.sheet:report_resources")`
+  for the engine desk in `engine/table/reports.py`. Add the report tables in the game schema.
+  Return only fixed keys and visible numeric resources from the sheet reader. Pass a second
+  callback to `Reports.journal` for a safe `ReportReading`. Compare both exports with the
+  actual player display, including an unanswered test with reserved draws. Without a safe
+  projection retain only the reference. Check another player's concealed roll and rehearse
+  the host commands with `--game KEY --db PATH` on the universal installation.
 - **Roll visibility.** Choose `public` for an open test, `private` for its roller,
   `concealed` for a campaign secret that current GMs can see, or `sealed` for
   a standalone reading nobody can see before publication. Keep dice and verdict
@@ -222,13 +249,15 @@ including its header. Review registration changes as in section 6.
 - **Shared screens first.** A sheet page, a pick list, a confirmation, a decision post, a roll post,
   History and help exist in `engine/discord/` (`picker.py`, `confirm.py`, `decisions.py` and more).
   A game supplies only what is its own; a second copy of a shared basic inside a game is a defect.
-- **Public posts.** Put the game's own `<@id>` tags in the text and pass the players' IDs in
-  `notify` on the outcome or post. Set `Texts.escape_names=True` for shared names.
+- **Public posts.** Call `engine/table/pings.py` inside the write with visible changes and named
+  invitations. Pass the returned IDs in `notify` on the outcome or post. Delivery adds any missing
+  `<@id>` tags to live content. Set `Texts.escape_names=True` for shared names.
   Use `engine.text.post_text.escape_typed` for the game's own typed values. Put a notification
   tag in message content, even on an embed. Pair each part with its recipients before filtering.
   Each of the first 100 distinct IDs can notify on its first tagged part. Edits, reposts and
   recovery stay silent. A Post with no targets specified uses the live campaign links.
-  Outbox rows store no list. Only an explicit initial `deliver(..., notify=...)` can notify.
+  Outbox rows store no list. Only the first live delivery can notify. Keep sheet recipients on the
+  live request. Tell the actor privately about confirmed access problems, overflow and failures.
 - **Campaigns.** For finished numbered sheets, start with `engine/table/roster.py::FinishedRoster`
   and set its sheet table. Register `Campaign` and subclass `GMCommands` from
   `engine/discord/campaign_commands.py`. Give `TableScreen` the game's campaign words for the
@@ -298,7 +327,7 @@ including its header. Review registration changes as in section 6.
   can answer. The roster must provide `player`. Use `Outcome.notify` for the
   people named on a public post. For a concealed result, save only the public
   acknowledgement in the notice. Keep participant IDs in the reading and use
-  `Commands.reveal_notify` to return them from the position on first publication.
+  `Commands.reveal_notify` with the transaction and position on first publication.
 - **Symbol dice.** Use `engine/rolling/pool.py::Build` for the trace. The game sets
   the order, excess policies and combination rules. Bind the rules to every kind with
   `Rules(kinds, steps)` before calling `combine`. Each `throw` draws only the new slots.

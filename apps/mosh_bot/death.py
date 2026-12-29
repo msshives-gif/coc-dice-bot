@@ -5,6 +5,7 @@ import re
 import discord
 from discord import app_commands
 
+from engine.table import pings
 from engine.discord import announcer, post_views, sheet_receipts, replies, roll_posts, rolls, sheet_command, sheets
 from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
@@ -121,6 +122,7 @@ async def press(it, custom):
         data = roll_posts.Posts(it, rolls.press).draw(number, public=True)
         with get_conn(path) as tx:
             data["view"] = controls(tx, row)
+            data["notify"] = pings.recipients(user, tx=tx, invited=(row["character_id"],))
             receipt_posts.clear(tx, it, row["seal_event"], "covered")
         sent = await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
         if view := data["view"]:

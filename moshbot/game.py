@@ -1,5 +1,5 @@
 """The offline tools and launcher select this installation before reading settings."""
-from engine.game import Commands, Game, Schema, Texts
+from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 class Mothership(Game):
@@ -13,6 +13,8 @@ class Mothership(Game):
 
 GAME = Mothership(
     key="mosh", title="Mothership", env_prefix="MOSH_", env_file="mosh.settings",
+    free_roll=FreeRoll(),
+    reports=Reports.journal("moshbot.sheet:report_resources", "moshbot.rolls:report_reading"),
     data_dir="mosh-data", db_default="mosh-data/mosh.sqlite3", first_migration="001_mosh_sheet.sql",
     made_variants=("horror", "contractor", "ship"), default_variant="mosh",
     made_campaign="moshbot.sheet:made_campaign",
@@ -23,7 +25,7 @@ GAME = Mothership(
     may_unseal="moshbot.death:may_unseal",
     event_scope="moshbot.campaigns:event_scope", delete_refusal="moshbot.campaigns:delete_refusal",
     schema=Schema(("moshbot/schema", "engine/schema")),
-    sheet_starts=("mosh", 100, "build_name", "build_start", "build_entry"),
+    sheet_starts=("mosh", None, "build_name", "build_start", "build_entry"),
     creation_steps="moshbot.creation:creation_steps", step_view="moshbot.creation:step_view",
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
                 "sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help"),
@@ -32,9 +34,10 @@ GAME = Mothership(
                        "apps.mosh_bot.contractors:Contractor", "apps.mosh_bot.horrors:Horror", "apps.mosh_bot.downtime:Credits",
                        "apps.mosh_bot.downtime:Downtime", "apps.mosh_bot.ships:Ship", "apps.mosh_bot.pdf:Pdf"),
                       ("apps.mosh_bot.commands:register",), cast_actions=True, recent_cast_rolls=True,
+                      reveal_notify="engine.table.pings:revealed_owner",
                       sheet_links="apps.mosh_bot.downtime:sheet_links",
                       campaign_screen="apps.mosh_bot.campaigns:CampaignScreen",
-                      decisions=("engine.discord.campaign_confirmations:decision_kinds", "apps.mosh_bot.crew:kinds"),
+                      decisions=("engine.discord.transfer:kinds", "engine.discord.campaign_confirmations:decision_kinds", "apps.mosh_bot.crew:kinds"),
                       dead_press="apps.mosh_bot.crew:dead_press", event_controls="apps.mosh_bot.crew:called",
                       post_controls="apps.mosh_bot.crew:controls", roll_controls="apps.mosh_bot.crew:private_controls"),
     texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", escape_names=True, refusals={
@@ -47,6 +50,8 @@ GAME = Mothership(
     sheet_forms="moshbot.sheet:sheet_forms", read_values="moshbot.sheet:read_values",
     creation_state="moshbot.sheet:creation_state", start_sheet="moshbot.changes:start_sheet",
     finish_sheet="moshbot.changes:finish_sheet", copy_sheet="moshbot.changes:copy_sheet",
+    roll_sheets=("target",),
+    housekeeping="moshbot.changes:housekeeping",
     forget_sheet="moshbot.changes:forget_sheet", sheet_view="moshbot.sheet:sheet_view",
     restore_screen="engine.table.contracts:indexed_screen", name_of="moshbot.sheet:name_of",
     make_change="moshbot.changes:make_change", tell="moshbot.changes:tell",

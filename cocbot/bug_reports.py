@@ -3,6 +3,7 @@ the reporter's shareable file."""
 from __future__ import annotations
 
 import json
+import time
 from itertools import zip_longest
 
 from cocbot import event_kinds as ek
@@ -15,10 +16,10 @@ from cocbot.campaigns.records import RESOURCES, resource_value
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.table.contracts import Filed, Share, Ticket
+from engine.table.reports import REPORTABLE_QUESTION, last, place
 from engine.text.i18n import render
-from cocbot.pulp import con_checks
+from cocbot.pulp import con_checks, psychic, runs
 from cocbot.rolls import improvement, opposed, push
-from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.ui.keeper_text import rules_summary
 
@@ -27,11 +28,10 @@ CONTEXT_BYTES = 20 * 1024
 
 def _rolls(conn, channel):
     for roll in RollService(conn)._recent(channel, 10, by_channel=True):
-        result = outcome(roll)
         item = dict(roll_id=roll.id, user_id=roll.user_id, investigator_id=roll.investigator_id,
                     subject=roll.subject_label, target=roll.target, difficulty=roll.difficulty,
                     dice=roll.dice, bonus_penalty=roll.bonus_penalty, effective=roll.effective,
-                    verdict="waiting" if result.waiting else result.level.name,
+                    verdict=report_context.verdict(conn, roll),
                     attempt=roll.attempt, created_at=roll.created_at)
         if roll.combined:
             item["also"] = dict(subject=roll.combined.label, target=roll.combined.target, mode=roll.combined.mode)
@@ -54,6 +54,17 @@ def _live(conn, q):
     try:
         questions.check_subject(conn, q)
         kind = q["kind"]
+        if kind == "run.end" and q["roll_id"]:
+            run = runs.of_roll(conn, q["roll_id"])
+            return run is not None and (run.active or run.end == runs.WAIT)
+        if kind == "run.verdict" and q["roll_id"]:
+            return runs.ruling_open(conn, RollService(conn)._get(q["roll_id"]))
+        if kind in ("psychic", "psychic.pay", "psychic.amount", "psychic.hit") and q["roll_id"]:
+            # Report what the roll still offers. A retry can refer to the later CON roll.
+            roll = RollService(conn)._get(q["roll_id"])
+            if kind == "psychic.hit":
+                return False if not roll or psychic._expired(conn, roll) else None
+            return psychic.offer(conn, roll) is not None
         if kind.startswith("con."):
             standing.require(conn, q["campaign_id"], q["investigator_id"])
         if kind == "con.wound" and q["event_id"] and q["campaign_id"] and q["investigator_id"]:
@@ -91,13 +102,13 @@ def _live(conn, q):
         return None
 
 
-def _questions(conn, channel, viewer=None):
+def _questions(conn, channel, viewer=None, *, now=None):
     # Console waiting filters by Keeper audience. Here we need every open audience in just this channel.
     rows = conn.execute(
         "SELECT q.*, i.name, max(0, strftime('%s','now') - CAST(utc_epoch(asked_at) AS INTEGER)) AS age_seconds "
         "FROM questions q LEFT JOIN characters i ON i.character_id=q.investigator_id "
-        "WHERE q.channel_id=? AND q.status='open' ORDER BY utc_epoch(asked_at) DESC, question_id DESC LIMIT ?",
-        (channel, 30 if viewer is None else -1))
+        f"WHERE q.channel_id=? AND {REPORTABLE_QUESTION} ORDER BY utc_epoch(asked_at) DESC, question_id DESC LIMIT ?",
+        (channel, int(time.time()) if now is None else now, 30 if viewer is None else -1))
     for row in rows:
         users = ()
         if viewer is not None:
@@ -115,7 +126,12 @@ def _questions(conn, channel, viewer=None):
                                          "event_id", "damage_id", "user_id", "age_seconds")}
         if users:
             item["users"] = users
-        yield "questions", dict(item, created_at=row["asked_at"], live=_live(conn, row))
+        live = _live(conn, row)
+        if viewer is not None and live is False and row["kind"] in (
+                "run.end", "run.verdict", "psychic", "psychic.pay", "psychic.amount", "psychic.hit",
+                "luck", "push", "tick", "tie"):
+            continue
+        yield "questions", dict(item, created_at=row["asked_at"], live=live)
 
 
 def _announcements(conn, channel, viewer=None):
@@ -144,13 +160,14 @@ def _context(conn, channel, campaign, inv, rules, lang):
 
     # Reserve space for the largest possible omission counts. Count via indexes without
     # decoding a backlog of rolls, snapshots or History entries under the write lock.
-    def count(source, key):
-        return conn.execute("SELECT count(*) FROM " + source, (key,)).fetchone()[0]
+    def count(source, *args):
+        return conn.execute("SELECT count(*) FROM " + source, args).fetchone()[0]
 
+    now = int(time.time())
     left = data["omitted"] = dict(
         rolls=count("rolls WHERE channel_id=?", channel),
         history=count("campaign_events WHERE campaign_id=?", campaign.id) if campaign else 0,
-        questions=count("questions WHERE status='open' AND channel_id=?", channel),
+        questions=count(f"questions q WHERE q.channel_id=? AND {REPORTABLE_QUESTION}", channel, now),
         announcer=count("sheet_outbox WHERE delivery IN ('pending','private') AND channel_id=?", channel),
         conditions=len(marks))
     remaining = CONTEXT_BYTES - len(encode(data).encode())
@@ -169,7 +186,7 @@ def _context(conn, channel, campaign, inv, rules, lang):
             add(*entry)
     for mark in marks[:30]:
         add("conditions", mark.name(lang))
-    for pair in zip_longest(_questions(conn, channel), _announcements(conn, channel)):
+    for pair in zip_longest(_questions(conn, channel, now=now), _announcements(conn, channel)):
         for entry in pair:
             if entry:
                 add(*entry)
@@ -178,10 +195,6 @@ def _context(conn, channel, campaign, inv, rules, lang):
     else:
         del data["omitted"]
     return encode(data)
-
-
-def place(guild_id, campaign_id):
-    return "rep_dm" if guild_id is None else "rep_campaign" if campaign_id else "rep_channel"
 
 
 def _named_roll(conn, user, channel, campaign_id, number):
@@ -199,13 +212,6 @@ def _named_roll(conn, user, channel, campaign_id, number):
     if campaign_id is not None and named.campaign_id == campaign_id and standing.may_roll_damage(conn, named, user):
         return named.id
     return None
-
-
-def last(conn, user):
-    """Seconds since this person's latest saved report, or None: the engine's wait between two reports."""
-    row = conn.execute("SELECT utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - utc_epoch(created_at) FROM bug_reports "
-                       "WHERE reporter_id=? ORDER BY utc_epoch(created_at) DESC LIMIT 1", (user,)).fetchone()
-    return row[0] if row else None
 
 
 def save(conn, ticket: Ticket) -> Filed:

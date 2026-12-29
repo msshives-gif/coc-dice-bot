@@ -70,6 +70,13 @@ async def replay(g, steps, check):
         # An edit instead of a new public post can move the same controls and shift later handles.
         # Compare every output first. Only the next input's address follows the unchanged controls.
         prior, current = row["messages"], actual[0]["messages"]
+        if len(current) == len(prior) + 1:
+            # A standalone announcement can precede an edit and its private receipt.
+            # Pair the controls in order only if every original control is still present.
+            left = [m for m in prior if m.get("controls")]
+            right = [m for m in current if m.get("controls")]
+            if left and [m["controls"] for m in left] == [m["controls"] for m in right]:
+                prior, current = left, right
         if len(prior) > 1 and len(current) == 1 and current[0].get("private"):
             # Without a public notice, the sole private screen can move to the first slot.
             private = [m for m in prior if m.get("private")]

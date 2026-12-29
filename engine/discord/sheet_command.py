@@ -9,14 +9,14 @@ from engine.text.i18n import render
 
 def owned(it, sheet):
     with get_conn(it.client.db_path) as tx:
-        return tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
+        return tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=?",
                           (sheet, str(it.user.id))).fetchone() is not None
 
 
 def only_sheet(it):
     """The person's one sheet, when they have exactly one; a maker-owned card is never it."""
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id,variant FROM characters WHERE owner=?",
+        rows = tx.execute("SELECT character_id,variant FROM live_characters WHERE owner=?",
                           (str(it.user.id),))
         rows = [row for row in rows if not contracts.made(row[1])]
         return rows[0][0] if len(rows) == 1 else None
@@ -44,13 +44,15 @@ def sheet_choices(rows, current, label=None):
 
 async def owned_choices(it, current: str, label=None):
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id",
+        rows = tx.execute("SELECT character_id, name, variant FROM live_characters WHERE owner=? ORDER BY character_id",
                           (str(it.user.id),))
         return sheet_choices(rows, current, label)
 
 
-async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=100):
+async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=None):
     """Offer a guided start alongside the usual typed sheet operations."""
+    if limit is None:
+        limit = contracts.current().live_sheet_limit
     if guided:
         if sheet is not None or not name:
             return await replies.private(it, render(usage))
@@ -59,8 +61,10 @@ async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=100):
     return await typed_sheet(it, sheet, name, variant, limit=limit)
 
 
-async def typed_sheet(interaction, sheet, name, variant, *, limit):
+async def typed_sheet(interaction, sheet, name, variant, *, limit=None):
     """List, view, start or copy an owned sheet from one command."""
+    if limit is None:
+        limit = contracts.current().live_sheet_limit
     if sheet is not None and not owned(interaction, sheet):
         return await replies.private(interaction, render("jr_sheet_denied"))
     if name is not None:

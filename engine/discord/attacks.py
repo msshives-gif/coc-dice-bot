@@ -64,13 +64,13 @@ def targets(it, current, more=()):
     game = contracts.current()
     with get_conn(it.client.db_path) as tx:
         rows = tx.execute(f"""
-            SELECT character_id, name, variant FROM characters WHERE character_id IN (
+            SELECT character_id, name, variant FROM live_characters WHERE character_id IN (
                 SELECT character_id FROM tests WHERE channel=? AND character_id IS NOT NULL AND {results.PUBLIC_TEST})
             ORDER BY character_id""", (str(it.channel_id),)).fetchall()
         # A made record is local to the place supplied by the game, even if it answered elsewhere.
         rows = [(n, name) for n, name, variant in rows if not contracts.made(variant)]
         variants = {number: variant for number, variant in tx.execute(
-            f"SELECT character_id, variant FROM characters WHERE character_id IN "
+            f"SELECT character_id, variant FROM live_characters WHERE character_id IN "
             f"({','.join('?' * (len(rows) + len(more))) or 'NULL'})", [n for n, *_ in (*rows, *more)])}
     seen, choices = set(), []
     for number, name in (*map(tuple, rows), *more):
@@ -124,13 +124,8 @@ class Prompt:
                 terms["group"] = row[0] if row else questions.ask(
                     tx, "attack.slot", "{}", "opener", user=data["roller"], character=character,
                     campaign=campaign, channel=it.channel_id, message=post)
-            if kind not in ("action", "option"):
-                raise ValueError("Unknown attack prompt")
-            key = questions.ask(tx, "attack.action" if kind == "action" else "attack.option",
-                                json.dumps(terms, ensure_ascii=False), "opener", user=str(it.user.id),
-                                character=character, campaign=campaign, channel=it.channel_id)
-            if kind == "action":
-                questions.handoff(tx, key)
+            from engine.table.attack_prompts import open_prompt
+            key = open_prompt(tx, kind, terms, it.user.id, character, campaign, it.channel_id)
             return cls(path, decision_types.read_in(tx, key))
 
     def address(self, key):

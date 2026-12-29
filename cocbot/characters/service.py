@@ -24,7 +24,7 @@ from cocbot.rulesets import PULP, default_ruleset
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import BASE_OF, skill_bases
 from cocbot.specializations import drop_unused
-from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS, _clean_name, _clean_text
+from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS, at_capacity, _clean_name, _clean_text
 from cocbot.characters.characteristics import Characteristics, _clamp_resources_for, parse_int
 from cocbot.characters.draft_rules import (
     NOTES_MAX, UNSPENT_NOTE_CODES, AGE_MIN, AGE_MAX, TALENTS_ALLOWED_RANGE, DEFAULT_CREATION_TALENTS, RulesetSwitch,
@@ -46,7 +46,7 @@ class InvestigatorService(Characteristics):
         owner = str(actor_id)
         clean_name = _clean_name(name)
         clean_ruleset = _clean_ruleset(ruleset or default_ruleset())
-        if repo.count_live(self.conn, owner) >= MAX_LIVE_INVESTIGATORS:
+        if at_capacity(self.conn, owner):
             raise Conflict(
                 f"You already have {MAX_LIVE_INVESTIGATORS} investigators. Archive one before creating another."
             )

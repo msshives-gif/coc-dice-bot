@@ -777,6 +777,7 @@ investigator_skills      (investigator_id, skill_key, specialization) -> value
   skill_key → skill_defs.key, including specializations
   specialization         reserved and always empty
 investigator_ticks       improvement checks by investigator and skill
+archived_characters      character_id, archived_at, archived_by (games using separate archive storage)
 active_characters        (user_id, scope) -> character_id
 active_investigators     read view with character_id exposed as investigator_id
   scope = 'global' | 'guild:<id>'
@@ -788,7 +789,54 @@ Database triggers refuse an active selection whose investigator is not owned by 
 
 ### Hand repairs
 
-`investigators` and `active_investigators` are read-only views. Change owner, name or
+Use **Give** on the sheet list for changes of owner. A direct update would miss the seat,
+membership, selections, waiting questions, game-specific controls and signed History.
+If a player has lost their account, the host can move one character offline.
+Verify the request, the new human account ID and access to the campaign’s server
+with the GM first. The tool has no Discord credentials or membership lookup.
+Stop the service, prevent restarts and back up the database. Run from the installed
+checkout as the service user with the same absolute `BOT_LOCK_DIR` (or the same
+default home directory). Use the game’s normal data directory and default installed
+content. The tool uses the launcher’s database lock, path checks and migration
+identity. A running writer may still have Discord deliveries pending after commit,
+so even a dry run refuses a held lock.
+
+```text
+python scripts/move_character.py --game KEY --db PATH --character N --to USER_ID --dry-run
+```
+
+Use `coc`, `im`, `mosh` or `eote`. The dry run executes the transfer and rolls it
+back. It prints counts by kind. Settle the work below with the GM before proceeding.
+The two flags are independent. Rehearse with the applicable flags, check the counts
+and remove `--dry-run` only when ready.
+
+- `--close-open-work` acknowledges routine cancellations and releases, including
+  offers, replaced invitations or requests, personal prompts and waiting Influence.
+- `--abandon-open-work` ends **all** eligible obligations on this character in the
+  move transaction. Check the `abandoned_*` counts. Each item appears in the signed
+  History reason for the GM to adjudicate. No automatic roll, award or charge occurs.
+  A personal prompt associated with a payment may require both flags.
+
+The engine uses one UTC second for Archive, Give and host recovery. A timed decision
+still counts in its last second. Neither flag shortens it. A decision without a
+deadline must name a player or GM control and a History entry. Review the dry run
+with the GM before abandoning work, especially a fight or a hit on another sheet.
+
+| Game | Timed work and who can act | Work the host can end with `--abandon-open-work` |
+| --- | --- | --- |
+| All | Players can answer a contest or the opener can answer a confirmation or attack prompt. Otherwise wait for the stored deadline. | The owner can stop sharing a build. The host stops sharing and keeps the draft. |
+| Call of Cthulhu | The roller has 30 minutes from the original roll for Luck, Push, Tick, a talent or a psychic cost, including a rolled amount awaiting payment or CON. An unpaid cost stays on record after expiry and needs manual settlement. The roller or campaign Keeper can roll damage for a hit. That block lasts 24 hours. Either can end a talent run, including a waiting one, before three quiet hours elapse. | The Keeper can still rule on a waiting shot or Dodge after the run expires. Abandoning closes the ruling without choosing a result. |
+| Imperium Maledictum | Rollers can change a reading during the Fate window. A miss stops blocking both sheets after the later side’s last roll or choice plus that window. | The opener can cancel a personal task with `/extended edit`. Each affected player or authorized GM can settle an outstanding hit. The host cancels the task and closes pending hits on either side without damage. **Abandoning a fight ends combat for the whole campaign and resets Superiority to zero**, as with the GM’s End combat action in `/gm superiority`. |
+| Mothership | No extra timed blocks. | The roller can finish Panic, overflow, choice, draw or relief on the latest public test in each channel. A campaign member or Warden can check vitals in the original channel while the character is seated. Restore the link or seat if needed. Solo saves belong to the owner. Abandoned saves stay sealed. A campaign that ended has no available reveal and no block. |
+| Edge of the Empire | No extra timed blocks. | The spender can use `/destiny withdraw`. The host releases reservations by the departing player or targeting this sheet, keeping the balances. |
+
+The flags cannot override elapsed-time checks, unknown questions,
+ownership or campaign eligibility. Discord Give and Archive still enforce the blocks.
+The transaction signs History as a host move. Verify the seat and selections,
+restart the service and check the GM panel. Tell the players directly. The tool
+sends no messages and cannot edit old offer posts. Their buttons check storage.
+
+`investigators` and `active_investigators` are read-only views. Change the name or
 variant (ruleset) in `characters` by `character_id`, and other sheet fields in
 `coc_sheets` by the same number in `investigator_id`. Selections live in
 `active_characters`, keyed by `user_id` and `scope`, with `character_id` as the choice.
@@ -821,13 +869,24 @@ with closing(connect(backup)) as db, db:
 ### Bug reports
 
 `engine/discord/report.py` owns the command, the checks before saving, the wait between one person's reports and
-the reply. In one transaction `cocbot/bug_reports.py::save` stores the description,
-reporter, location, active sheet revision, optional roll, version, language and ruleset. Only
-`/report` sets a 1 second SQLite busy timeout. It skips announcement delivery and retries.
+the reply. Each game stores its own tickets. One transaction saves the description (up to
+1,000 characters), reporter, location, active sheet revision, optional visible roll, version,
+language, variant and private JSON. The cooldown is per reporter per game database.
+Separate launches use a one-second busy timeout for this command. Universal requests use
+the shared connection budget. Filing skips announcement delivery and retries.
 If the database is busy or the reporter has saved a report in the last 20 seconds, the private
 reply returns their text to copy and explains when to try again.
 
-The 20 KiB JSON snapshot includes the campaign rules and the reporter's resources. It considers
+For journal games `engine/table/reports.py` resolves the current campaign, role, settings
+version and owned cast sheet, or the only personal sheet outside a campaign. It saves
+the sheet's numeric resources and the last ten readable tests in this channel. GMs and
+assistants also get their campaign's concealed tests here and the latest 15 campaign events.
+Unreleased seals are excluded for everyone. The host gets metadata for up to 30 open
+channel questions and 20 pending or privately delivered sheet announcements. The JSON
+limit is 20 KiB. Counts in `omitted` include rows over those limits or too large to fit.
+
+Call of Cthulhu uses `cocbot/bug_reports.py`, with `ruleset` and `investigator_id` in place of
+`variant` and `character_id`. Its 20 KiB JSON snapshot includes the campaign rules and the reporter's resources. It considers
 the latest 10 channel rolls and 15 campaign History events first, then up to 30 conditions,
 30 open questions and 20 pending or privately delivered announcements. Entries that don't fit
 are skipped. `omitted` counts excluded entries by kind, including those beyond the limits.
@@ -836,10 +895,11 @@ can tell about whether an answer is still possible, with `null` for unknown.
 Keep the database and output private. They can include other players' and Keepers' activity
 and the labels they typed.
 
-At startup the log names the issue form host or explains why the link is off. Set `COC_ISSUES_URL`
+At startup the log names the issue form host or explains why the link is off. Set `COC_ISSUES_URL`,
+`IM_ISSUES_URL`, `MOSH_ISSUES_URL` or `EOTE_ISSUES_URL`
 to an HTTPS form URL without credentials or leave it empty to disable the link. The bot keeps
 the configured query, drops the fragment and adds a title and body with the reporter's text,
-bot version, ruleset, language, channel type and a request to attach `report-12.txt` for report
+bot version, variant, language, channel type and a request to attach `report-12.txt` for report
 #12. Opening the link sends those fields to the host. The private reply carries the file only
 when it can include the link. The reporter reads it and chooses whether to upload it. If the
 file cannot be built or sent, the bot still saves the report and tries a private text reply
@@ -847,9 +907,17 @@ without attachment instructions.
 
 #### The shareable file
 
-The report and private snapshot commit first. Only then
-does a second transaction recheck the channel and active sheet, read the reporter's view with
-`cocbot/report_context.py::collect` and store the file. A rollback here costs only the file.
+The report and private snapshot commit first. A second transaction rechecks the channel and
+active sheet and builds a separate file of up to 12 KiB. It never exports the private JSON.
+The journal desk checks `results.readable` before reading a test, uses its displayed reference
+and local aliases for people. The desk asks the game for the displayed reading for both
+the file and the host snapshot. A test without a safe projection retains its reference.
+Reserved draws and raw symbol indexes stay out. A published seal gives its face and effect. It lists the
+reporter's numeric resources, their own open actor questions and undelivered sheet posts.
+Only GMs and assistants get campaign event kinds and the warning at the top. No typed labels,
+notes, raw payloads or Discord IDs go into the file. Review it for spoilers before sharing.
+
+Call of Cthulhu collects its own view with `cocbot/report_context.py::collect`. A rollback here costs only the file.
 The bot acknowledges a save only after the report commits. Filtering comes before the limits, so
 private rows cannot displace public ones. `cocbot/report_context.py::share_text` formats these
 inputs as short English sections in UTF-8. The stored text preserves the original permissions,
@@ -887,8 +955,15 @@ their family. Custom conditions and sheet weapons get generic labels. It exclude
 names, timestamps, descriptions, reasons, backstory, notes, raw question data and other typed
 text. It can still reveal game outcomes, including spoilers for a Keeper. Review before sharing.
 
-Run `python scripts/reports.py list` (or `list --all`), `show 12`, `share 12`, `close 12 --note "Fixed"`
-or `reopen 12`. Put `--db PATH` before the command to select another database. `show` is private.
+On a universal installation run `python scripts/reports.py --game KEY --db PATH list`.
+Use the enabled game's configured database path from the installation inventory or its
+default from the game description. With an explicit path the tool reads no launcher
+settings. It still checks path restrictions and migration identity. Without a path it
+uses separate-launch settings, which may refer to a retired database.
+For the separate bot run `python scripts/reports.py list` (or `list --all`), `show 12`, `share 12`, `close 12 --note "Fixed"`
+or `reopen 12`. Put `--game im`, `--game mosh` or `--game eote` before
+the command for another installation (default `coc`). An explicit `--db PATH` overrides the
+selected database path within the installation's usual path restrictions. `show` is private.
 `share` prints the exact file even if the issue link was disabled. It refuses reports without a
 saved file, including pre-194 reports. Closing records the local account and UTC time. Reopening
 clears the closure details.
@@ -911,7 +986,8 @@ clears the closure details.
 Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
 * `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation), `campaign_conditions`, `campaign_events` (the History view over `events`, `event_reversals` and `event_notes`) and `campaign_rules` (versioned JSON rule profiles).
-* Joining links an investigator; ownership never transfers, and a trigger rejects participants who do not own the investigator.
+* Joining links a player to an investigator they own. Give moves an active seat with the sheet.
+  The receiver confirms privately within seven days. The journal keeps earlier authors, rolls and left seats.
 * `engine/table/campaigns.py::resolve_campaign` selects a campaign. Each action checks access to that campaign.
   Stored questions also check who may answer at the press.
 * An investigator has one set of current HP/MP/SAN/Luck, its own, so `/check`, the player's sheet and the Keeper Console read the same numbers; maxima always come from the characteristics.

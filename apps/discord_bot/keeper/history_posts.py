@@ -28,7 +28,7 @@ from cocbot.pulp.insane_failures import reopened_roll
 from cocbot.pulp.states import dying_added
 from cocbot.pulp.tough_guy import revert_note
 from cocbot.ui.keeper_text import event_line
-from engine.discord import announcer, sheet_receipts, decisions, decision_types, delivery, history, replies
+from engine.discord import announcer, sheet_receipts, decisions, decision_types, delivery, history, notifications, replies
 from engine.discord.post_views import join_views
 from engine.errors import InvalidState
 from engine.storage.connection import get_conn
@@ -247,7 +247,8 @@ async def _post(it, path, ask, lang, text, view, quiet):
         saved = decisions.read(path, ask.key)
         with get_conn(path) as tx:
             note = history_notes.summary(tx, saved, lang, repeat=False)
-        await replies.private(it, note or render("history_reverted", lang), allowed_mentions=mentions)
+        text = notifications.failure(it, lang, note or render("history_reverted", lang))
+        await replies.private(it, text, allowed_mentions=mentions)
         return delivery.Status.SAVED
 
     status = await announcer.post(it, text, view, receipt=receipt, check=check, fallback=fallback)

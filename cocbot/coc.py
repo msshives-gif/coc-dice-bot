@@ -1,5 +1,5 @@
 """Call of Cthulhu's start-up data. Importing this never loads Discord or settings."""
-from engine.game import Commands, Game, Reports, Schema, Texts
+from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 from cocbot import event_kinds
 
 # Old messages in finished heroes' notes predate the book parameter.
@@ -27,6 +27,12 @@ GAME = Game(
     env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_journal.sqlite3",
     first_migration="001_coc.sql",
     variants={"coc7e": "pp_ruleset_coc7e", "pulp": "pp_ruleset_pulp"},
+    free_roll=FreeRoll(
+        "Roll dice like d20, 2d6+1, 1d3+1d4, 1d8+db.",
+        "Dice expression (e.g., d20, 2d6+1, 1d10+1d6, 1d8+db for your damage bonus)",
+        roller="cocbot.campaigns.checks:roller_investigator",
+        hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
+        refuse_hidden="cocbot.campaigns.checks:refuse_hidden_roll"),
     adjust_digits=3, dice_terms="cocbot.campaigns.checks:dice_terms",
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
@@ -75,6 +81,8 @@ GAME = Game(
     rules_in_force="cocbot.campaigns.creation:rules_in_force",
     event_scope="cocbot.rolls.offers:event_scope",
     copy_sheet="cocbot.db.repo_investigators:copy_sheet",
+    archive_in_editor=True,
+    housekeeping="cocbot.handover:housekeeping",
     forget_sheet="cocbot.db.repo_investigators:forget_sheet",
     load_content="cocbot.occupations.catalogue:load_content",
     pick_list="cocbot.ui.weapon_card:pick_list", pick_card="cocbot.ui.weapon_card:pick_card",
@@ -87,17 +95,17 @@ GAME = Game(
                 "apps.discord_bot.campaigns.campaign_cog:CampaignCog",
                 "apps.discord_bot.keeper.keeper_cog:KeeperCog",
                 "apps.discord_bot.play.luck.pulp_cog:PulpCog"),
-        free=("apps.discord_bot.play.rolls.roll_command:register_roll",
-              "apps.discord_bot.coc_commands:register_check",
+        free=("apps.discord_bot.coc_commands:register_check",
               "apps.discord_bot.coc_commands:register_rolls",
               "apps.discord_bot.keeper.adjust_commands:register_adjust"),
         roll_number="roll", rolls_per_channel=False,
         posted="apps.discord_bot.posts.questions:posted",
+        fresh_recipients="apps.discord_bot.posts.questions:fresh_recipients",
         has_open_question="apps.discord_bot.posts.questions:has_open_question",
         step_restore="apps.discord_bot.recovery.dead_buttons:restore_step",
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",
         campaign_screen="apps.discord_bot.keeper.campaign_hooks:CampaignScreen",
-        decisions=("apps.discord_bot.play.combat.damage_offers:decision_kinds",
+        decisions=("engine.discord.transfer:kinds", "apps.discord_bot.play.combat.damage_offers:decision_kinds",
                    "engine.discord.campaign_confirmations:decision_kinds",
                    "apps.discord_bot.creation.arrangement_requests:decision_kinds",
                    "apps.discord_bot.keeper.history_posts:decision_kinds",

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from engine.table import pings
 from engine.discord import decisions, decision_types, replies
 from engine.discord.campaign_screen import key, screen, text
 from engine.discord.channels import gm_mention, post_channels
@@ -250,14 +251,14 @@ def _remove(call):
     if state in ("invited", "requested"):
         code = "invite_revoked" if state == "invited" else "request_closed"
         reply = text(code, lang, user=mention(target), campaign=camp.name)
-        return decision_types.Outcome(reply, (Post(reply, cid, notify=(target,)),), stored="remove")
+        return decision_types.Outcome(reply, (Post(reply, cid, notify=pings.recipients(call.presser, waiting=(target,))),), stored="remove")
     carries = screen().leave_line(tx, character.id, cid, lang) if character else None
     named = {c: text("post_removed_name", c, name=character.name) if character else "" for c in ("en", "zh")}
     post = text("post_removed", lang, user=mention(target), campaign=camp.name, name=named)
     if carries:
         post = limits.fit(f"{post}\n{carries}", limits.MESSAGE)
     reply = text("removed", lang, user=mention(target), campaign=camp.name)
-    return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=(target,)),),
+    return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=pings.recipients(call.presser, waiting=(target,))),),
                                   stored="remove", after_commit=cleanup)
 
 

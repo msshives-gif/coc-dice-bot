@@ -131,7 +131,7 @@ class Reader:
                                          ("campaign", "actor", "role", "action", "characters", "question"))
         if (type(cid) is not int or not isinstance(actor, str) or not actor
                 or role not in (None, "keeper", "assistant", "player")
-                or not offer and kind not in ("campaign.damage", "damage.armour", "console", "table", "table.hit", "table.mark", "amnesia")
+                or not offer and kind not in ("sheet.transfer", "campaign.damage", "damage.armour", "console", "table", "table.hit", "table.mark", "amnesia")
                 and kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
                 or not isinstance(ids, list) or len(ids) != len(set(ids))
                 or any(type(i) is not int or i <= 0 for i in ids)
@@ -178,6 +178,14 @@ class Reader:
                 if not self.db.execute("SELECT 1 FROM questions WHERE question_id=? AND status=? AND answered_by=?",
                                        (q, state, actor)).fetchone():
                     raise ValueError("campaign receipt without closed question")
+        if kind == "sheet.transfer":
+            event = self.db.execute(
+                "SELECT event_id,character_id FROM events WHERE campaign_id=? AND actor=? AND kind=? "
+                "AND json_extract(lines,'$[0].new')=? ORDER BY event_id DESC LIMIT 1", (cid, actor, kind, actor)
+            ).fetchone()
+            if not event or ids != [event[1]] or saved.pop("events") != [event[0]]:
+                raise ValueError("Transfer needs the receiver's event on the offered sheet")
+            saved["events"] = []
         if saved.get("status") == "refused":
             if (q is None or not isinstance(saved.get("why"), str)
                     or saved != dict(status="refused", why=saved["why"], close_question=q)):
@@ -279,6 +287,15 @@ class Reader:
                 if not request or type(created) is not int or confirmation is not None:
                     raise ValueError("invalid campaign request")
                 self.check_campaign(saved)
+                continue
+            if saved.get("events"):
+                row = self.db.execute(
+                    "SELECT event_id FROM events WHERE request=? AND kind='sheet.transfer' AND campaign_id IS NULL",
+                    (request,)).fetchone()
+                if (not row or not request.isdecimal() or confirmation is not None or type(created) is not int
+                        or saved != dict(status="done", tests=[], contests=[], events=[row[0]],
+                                         made=dict(character=None, rows={}), redraw=[])):
+                    raise ValueError("Unknown personal journal receipt")
                 continue
             press = None
             if "build_presses" in self.layout:
@@ -406,13 +423,32 @@ class Reader:
         for row in self.db.execute("SELECT * FROM events ORDER BY event_id"):
             (number, request, action, kind, hero, actor, authority, reason, lines, follows, reads, reverts,
              pays, test, version, stamp, campaign, silent, ref, origin, given) = row
+            if campaign is None and kind == "sheet.transfer":
+                owner = json.loads(lines)[0]["old"]
+                if (not owner or actor == owner or action != number or type(stamp) is not int
+                        or (authority, reason, reads, origin, silent, given) != ("owner", "", "[]", "action", 0, 1)
+                        or any(v is not None for v in (follows, pays, test, version, ref, reverts))
+                        or json.loads(lines) != [dict(key="owner", old=owner, new=actor, asked=None, row=None)]
+                        or not self.db.execute(
+                            "SELECT 1 FROM question_records q JOIN receipts r ON r.request=? "
+                            "WHERE json_extract(r.outcome,'$.events[0]')=? AND q.kind='sheet.give' "
+                            "AND q.answer='accepted' AND q.status='answered' AND q.character_id=? AND q.user_id=? "
+                            "AND q.answered_by=? AND json_extract(q.snapshot,'$.owner')=?",
+                            (request, number, hero, actor, actor, owner)).fetchone()):
+                    raise ValueError("Unmatched personal transfer")
+                continue
             if campaign is None:
                 roll_records.personal_payment(row, personal)
                 continue
-            if (type(stamp) is not str or silent not in (0, 1) or given not in (0, 1)
+            if (type(stamp) is not (int if kind == "sheet.transfer" else str) or silent not in (0, 1) or given not in (0, 1)
                     or any(v is not None for v in (follows, pays, test, version))):
                 raise ValueError("unexpected History metadata")
-            if origin == "action":
+            if kind == "sheet.transfer":
+                if (origin != "action" or not request or action != number or reads != "[]" or not authority
+                        or not self.db.execute("SELECT 1 FROM receipts WHERE request=? AND "
+                                               "json_extract(outcome,'$.events[0]')=?", (request, number)).fetchone()):
+                    raise ValueError("Transfer event without its journal receipt")
+            elif origin == "action":
                 if (not request or not request.startswith("history:") or action != first.setdefault(request, number)
                         or not authority or reads != "[]" or reason is None or (not given and reason != "")):
                     raise ValueError("invalid History action")
@@ -452,12 +488,20 @@ class Reader:
         for table, (group, columns, pk) in self.layout.items():
             if table == "posts":
                 # CoC had no addresses on the reference. Check them against actual public deliveries.
-                reveals = {}
-                for test, mid in journal_facts.addresses(self.db, reveals=reveals).items():
+                reveals, attempts = {}, {}
+                for test, mid in journal_facts.addresses(self.db, reveals=reveals, attempts=attempts).items():
                     message = self.game.deliveries.get(str(mid))
                     channel, = self.db.execute("SELECT channel FROM tests WHERE test_id=?", (test,)).fetchone()
                     if not message or message.to != "everyone" or str(message.place) != channel:
                         raise ValueError(f"not a public post for roll {test} in {channel}")
+                if attempts.keys() & reveals.keys():
+                    raise ValueError("confirmed reveal still has a pending attempt")
+                previous = self.rows.get("publication_attempts", {})
+                for test in previous.keys() | attempts.keys():
+                    if previous.get(test) != attempts.get(test):
+                        key = self.ids.get("roll", test)
+                        changes[f"publicationAttempt/{key}"] = {"channel": attempts[test]} if test in attempts else None
+                self.rows["publication_attempts"] = attempts
                 for test, (channel, mid) in reveals.items():
                     message = self.game.deliveries.get(str(mid))
                     receipt = self.db.execute(

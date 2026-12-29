@@ -20,7 +20,7 @@ def participants(it, *, helpers=False):
         current = getattr(it.namespace, "sheet", None)
         if not cid and helpers:
             return [(n, name) for n, name in tx.execute(
-                "SELECT character_id, name FROM characters JOIN eote_sheets USING(character_id) "
+                "SELECT character_id, name FROM live_characters JOIN eote_sheets USING(character_id) "
                 "WHERE owner=? AND finished=1 ORDER BY character_id", (str(it.user.id),)) if n != current]
         if not table.get("role"):
             return []

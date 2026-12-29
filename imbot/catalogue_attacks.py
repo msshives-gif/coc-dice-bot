@@ -110,6 +110,7 @@ ATTACKS = {
     "attack_fate_end": "Applying, declining or closing either part ends Fate on both tests.",
     "attack_pick_location": "Critical: {name}",
     "attack_location_choice": "Burned Fate allows a Critical location choice on your roll before closing. Otherwise keep the shown location.",
+    "attack_abandoned": "The host closed the hit on {name} during an account move. No damage was applied.",
     "attack_manual": "{name}: settled by hand by the GM’s decision.",
     "attack_manual_back": "Close blow back: settled by hand",
     "attack_waiting_card": "Waiting for {name}’s maker to answer by <t:{until}:T>. To decline, choose No defence. "

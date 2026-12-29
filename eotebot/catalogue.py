@@ -1,6 +1,6 @@
 """English words for typed sheets and checks. The installation supplies the tables."""
 
-from engine.text.neutral import FORM_MESSAGES
+from engine.text.neutral import FORM_MESSAGES, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
 
 NOTICE = ("Unofficial Star Wars fan tool. No affiliation with or endorsement from "
@@ -9,6 +9,9 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
+    **TABLE_UTILITIES,
+    "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
+    "give_hold": "Destiny reservation. {action}",
     **CAMPAIGNS,
     **FORM_MESSAGES,
     "pdf_help": "Use /pdf export for your draft or finished character. Give a sheet number to choose one. "
@@ -62,6 +65,7 @@ ENGLISH = {
     "why_opponent": "Opposition",
     "help_self": "Choose a helper other than the sheet making the check.",
     "help_cast": "Choose a finished helper from this campaign’s cast and roll on a cast sheet. See /campaign info.",
+    "help_live_sheet": "Choose a live helper. The owner can restore an archived sheet from /sheet.",
     "help_owner": "Outside a campaign, choose a second sheet you own. See /sheet.",
     "help_draft_sheet": "Finish the helper in /sheet or choose another finished sheet.",
     "help_other": "Choose different sheets for your opponent and helper or drop helper.",
@@ -213,7 +217,7 @@ ENGLISH = {
     "help_draft": "Finish your draft in /sheet with Edit, Finish and Confirm before joining or rolling skills.\n" + NOTICE,
     "help_players": "Players",
     "help_gm": "GM tools",
-    "help_play": "Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
+    "help_play": "On /sheet choose Manage sheets to archive or restore outside a cast. Give in a server channel. Within seven days the recipient accepts and confirms privately. Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. Past rolls and posts stay. Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
                  "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
     "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. The primary GM can use "
                    "assistant, channel, rename, end and /destiny responders. /cast adjust signs wounds or strain. /gm test hides "

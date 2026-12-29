@@ -959,9 +959,10 @@ async def _startup(root):
     assert launch.peek() is None
     roots = client.game_commands["coc"].roots
     assert {"language", "report"} <= roots.keys() and callable(roots["check"].extras["plain_check"])
-    assert not {"language", "report"}.intersection(client.game_commands["im"].roots)
+    assert "language" not in client.game_commands["im"].roots
     shared = client.projection(["coc", "im"])
-    assert [n for n, keys in shared.owners.items() if keys == ["coc", "im"]] == ["campaign", "help", "rolls"]
+    assert [n for n, keys in shared.owners.items() if keys == ["coc", "im"]] == [
+        "campaign", "help", "report", "roll", "rolls"]
     with patch.dict(client.failed, offline="unavailable"):
         for keys in permutations(("im", "offline", "coc")):
             other = client.projection(keys + keys)

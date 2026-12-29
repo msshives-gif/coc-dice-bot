@@ -16,7 +16,7 @@ async def suggestions(interaction, text, character=None):
     viewer = Viewer(str(interaction.user.id), character)
     with get_conn(interaction.client.db_path) as tx:
         if character is not None and not tx.execute(
-                "SELECT 1 FROM characters WHERE owner=? AND character_id=?", (viewer.user, character)).fetchone():
+                "SELECT 1 FROM live_characters WHERE owner=? AND character_id=?", (viewer.user, character)).fetchone():
             return []
         lang = replies.language(tx, interaction)
         rules = contracts.rules_in_force(tx, None, character)

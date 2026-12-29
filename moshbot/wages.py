@@ -1,4 +1,5 @@
 """Explicit wage decisions. PSG 40–41, WOM 48, 50. No elapsed-time inference."""
+from engine.table import pings
 from engine.table import contracts
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
@@ -191,7 +192,8 @@ def pay(call, row, data):
     tx.execute("INSERT INTO mosh_wages(event_id,character_id,kind,stage,months,amount,due,reading) "
                "VALUES(?,?,?,?,?,?,?,?)", (event, n, item["kind"], stage, item["months"], amount, due, item["reading"]))
     contracts.revise(tx, n)
-    return Outcome("done")
+    charged = (payer,) if stage == "paid" and amount else ()
+    return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=charged))
 
 
 def raise_loyalty(call, row, data):

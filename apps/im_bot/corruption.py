@@ -227,7 +227,8 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
         def check():
             with get_conn(path) as tx:
                 sheet_receipts.guard_link(tx, channel)
-        sent = await announcer.post(it, public, view, check=check, standalone=standalone or bool(result))
+        sent = await announcer.post(it, public, view, check=check, standalone=standalone or bool(result),
+                                    notify=result.notify if result else ())
         if sent is delivery.Status.DELIVERED and source and choice in ("take", "apply"):
             await contests.retire(it, path, it.message, view=source)
         if test and choice in ("apply", "discard"):

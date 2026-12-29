@@ -87,11 +87,14 @@ if not host:
     settings.write_text(f"DISCORD_TOKEN=offline\n{description.GAME.env_prefix}APPLICATION_ID={APPLICATION}\n", encoding="utf8")
 hooks.populate(harness)
 
+from engine import version
+version.bot_version = lambda root: "123456789abc"
+
 if not host:
     dt.datetime = Clock
     from engine.launch import choose
 
-    description.GAME = replace(description.GAME, env_file=str(settings), data_dir=str(folder), db_default=str(folder / (key + ".db")))
+    description.GAME = replace(description.GAME, issues_url="https://example.invalid/issue", env_file=str(settings), data_dir=str(folder), db_default=str(folder / (key + ".db")))
     choose(description.GAME)
     description.GAME.resolve_startup()
 
@@ -184,6 +187,10 @@ def number_ranges(db):
     no stored number is short enough to be mistaken for a count. renumber.py moves the starts, keeping the widths."""
     tables = [name for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name")
               if "AUTOINCREMENT" in (sql or "").upper()]
+    # Reports have their own five-digit range. Some fixtures use every four-digit block.
+    if "bug_reports" in tables:
+        tables.remove("bug_reports")
+        db.execute("INSERT INTO sqlite_sequence VALUES ('bug_reports', 10000)")
     # Keep old ranges stable when a game adds a table ahead of existing ones.
     last = getattr(hooks, "LAST_TABLES", ())
     tables.sort(key=lambda name: name in last)

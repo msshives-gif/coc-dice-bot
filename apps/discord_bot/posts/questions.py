@@ -82,6 +82,7 @@ class Question(StoredQuestion):
             sets=None, amounts=None, typed=None, tx=None, existing=None, **ids):
         self.question_db = db_path
         self.public_cost = kind == "psychic.pay"
+        self.notify = ()
         replay = existing or restoring_question.get()
         self.roll_subject = None
         if kind.startswith("con.") or kind == "int":
@@ -123,6 +124,15 @@ class Question(StoredQuestion):
                     amounts = {k: v for k, v in shown.items() if k not in sets}
                 snapshot = dict(data=data, prompt=prompt, premises=premises, sets=sets, amounts=amounts)
                 self.question_id = store.ask(conn, kind, snapshot, audience, **ids)
+                if request:
+                    from engine.table import pings
+                    # A general damage prompt must not disclose who qualifies for a talent.
+                    self.notify_request = request.key if kind != "tough" else None
+                    player = ids.get("user") if audience in ("either", "owner", "opener") else None
+                    # A request for a ruling, unlike an optional Keeper control, needs an answer.
+                    self.notify = pings.recipients(request.actor, tx=conn, waiting=(player,),
+                                                   request=ids.get("campaign") if kind == "fatal.rule" else None,
+                                                   visible=not request.quiet)
                 if forward:
                     conn.receipt = f"next:{self.question_id}"
         elif replay["kind"] == kind:
@@ -135,10 +145,11 @@ class Question(StoredQuestion):
     async def present(self, interaction, text, *, edit=False, followup=False, check=None, **options):
         """Keep the exact question, including the channel of a private or edited reply."""
         private = options.get("ephemeral") or edit and replies.on_private_control(interaction)
+        notify = fresh_recipients(self) if not (private or edit) else ()
         if check:
             check()
             sent = await announcer.announce(interaction, str(interaction.channel_id), text, view=self,
-                                             check=check, wait=True, **options)
+                                             check=check, wait=True, notify=notify, **options)
         elif edit:
             sent = await interaction.response.edit_message(content=text, view=self, **options)
         elif options.get("ephemeral"):
@@ -147,8 +158,8 @@ class Question(StoredQuestion):
             if sent is None:
                 return
         else:
-            send = interaction.followup.send if followup else interaction.response.send_message
-            sent = await send(text, view=self, **options)
+            sent = await replies.send_parts(interaction.followup.send if followup else None, None,
+                                            text, self, track=False, ping_it=interaction, notify=notify, **options)
         msg = getattr(sent, "resource", sent)
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.question_db) as conn, one_tx(conn):
@@ -200,6 +211,15 @@ def offers(view):
     for part in getattr(view, "parts", ()):
         offers.update(getattr(part, "shared_questions", ()))
     return offers
+
+
+def fresh_recipients(view):
+    """Only questions just created for this action, including combined controls."""
+    req = current.get()
+    if not req or not hasattr(view, "children"):
+        return ()
+    questions = (q for q in offers(view) if getattr(q, "notify_request", None) == req.key)
+    return tuple(dict.fromkeys(u for q in sorted(questions, key=lambda q: q.question_id) for u in q.notify))
 
 
 def has_open_question(view):

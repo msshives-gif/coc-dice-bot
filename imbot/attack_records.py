@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from engine.table import recovery
 from engine.table.records import Comparison
 
 from imbot import attacks, combatants
@@ -108,6 +109,14 @@ def closings(tx, attack: Attack) -> dict:
         part = "back" if kind == "attack_back" or lines[0].get("asked") == "back" \
             else "target"
         out[part] = out[part] or (event, kind, lines)
+    for part, sheet in (("target", attack.target), ("back", attack.attacker)):
+        if sheet and not out[part]:
+            event = recovery.abandoned(tx, sheet, "attack_" + part, attack.first)
+            if not event:
+                other = attack.attacker if part == "target" else attack.target
+                event = other and recovery.abandoned(tx, other, "attack_" + part, attack.first)
+            if event:
+                out[part] = (event[0], "attack_abandoned", [])
     return out
 
 

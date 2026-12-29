@@ -98,6 +98,10 @@ def _prepend(embed, heading):
             embed.add_field(name="\u200b", value=part or "—", inline=False)
         body = body[:cut]
     embed.description = body
+    trim(embed)
+
+
+def trim(embed):
     excess = len(embed) - limits.EMBED_TOTAL
     for index, field in reversed(list(enumerate(embed.fields))):
         if excess <= 0:

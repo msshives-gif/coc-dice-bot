@@ -1,9 +1,11 @@
 """Resolving game callbacks is deferred until the launcher has made its choice."""
-from engine.game import Commands, Game, Schema, Texts
+from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 GAME = Game(
     key="im", title="Imperium Maledictum", env_prefix="IM_", env_file="im.settings",
+    free_roll=FreeRoll(),
+    reports=Reports.journal("imbot.sheet:report_resources", "imbot.history:report_reading"),
     data_dir="im-data", db_default="im-data/im.sqlite3", first_migration="001_im_sheet.sql",
     variants={"im": "im_title", "combatant": "variant_combatant"}, default_variant="im", made_variants=("combatant",),
     roles={"keeper": "role_gm", "assistant": "role_assistant", "player": "role_player"},
@@ -20,8 +22,9 @@ GAME = Game(
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
                        "apps.im_bot.commands:condition_commands", "apps.im_bot.commands:combatant_commands",
                        "apps.im_bot.commands:xp_commands", "apps.im_bot.campaigns:Campaign", "apps.im_bot.campaigns:GM",
-                       "apps.im_bot.extended:commands"),
+                       "apps.im_bot.extended:commands", "apps.im_bot.pdf:Pdf"),
                       ("apps.im_bot.commands:register", "apps.im_bot.patrons:register"),
+                      reveal_notify="engine.table.pings:revealed_owner",
                       quick_answer=True, cast_actions=True, dead_press="apps.im_bot.campaigns:dead_press",
                       after_ready=("apps.im_bot.campaigns:recover_requests",),
                       sheet_links="apps.im_bot.care:sheet_links",
@@ -29,7 +32,7 @@ GAME = Game(
                       roll_controls="apps.im_bot.care:roll_controls",
                       post_controls="apps.im_bot.influence:controls",
                       campaign_screen="apps.im_bot.campaigns:CampaignScreen",
-                      decisions=("apps.im_bot.extended:campaign_decisions",
+                      decisions=("engine.discord.transfer:kinds", "apps.im_bot.extended:campaign_decisions",
                                  "apps.im_bot.campaigns:talent_decisions")),
     texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
@@ -39,10 +42,12 @@ GAME = Game(
     }), adjust_digits=9, help="apps.im_bot.commands:guide",
     value_list="imbot.sheet:value_list", sheet_storage="imbot.sheet:sheet_storage",
     sheet_forms="imbot.sheet:sheet_forms", read_values="imbot.sheet:read_values",
-    sheet_starts=("im", 100, "build_name", "build_guide", "build_enter"),
+    sheet_starts=("im", None, "build_name", "build_guide", "build_enter"),
     creation_steps="imbot.creation:creation_steps", step_view="imbot.creation:step_view",
     creation_state="imbot.sheet:creation_state", start_sheet="imbot.changes:start_sheet",
     finish_sheet="imbot.changes:finish_sheet", copy_sheet="imbot.changes:copy_sheet",
+    roll_sheets=("target",),
+    housekeeping="imbot.changes:housekeeping",
     forget_sheet="imbot.changes:forget_sheet", sheet_view="imbot.sheet:sheet_view",
     delete_refusal="imbot.changes:delete_refusal",
     restore_screen="imbot.sheet:restore_screen", name_of="imbot.sheet:name_of",

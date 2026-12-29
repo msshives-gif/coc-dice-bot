@@ -282,7 +282,7 @@ def _wound_line(tx, line, lines, owner, name):
 
 
 def _closing(kind, lines, name):
-    if kind in ("attack_declined", "attack_manual"):
+    if kind in ("attack_declined", "attack_manual", "attack_abandoned"):
         return render(kind, name=name)
     return render("attack_applied", name=name)
 
@@ -366,7 +366,7 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
                     text.append(render("attack_" + outcome.why, sl=outcome.sl or 0, margin=outcome.margin or 0))
                 text.append(render("attack_card_declined", name=name))
             else:
-                text = [] if kind == "attack_declined" else _project(
+                text = [] if kind in ("attack_declined", "attack_abandoned") else _project(
                     tx, lines, owner, name, visible, source_visible, viewer, place)
                 text.append(_closing(kind, lines, name))
             pending_title = False

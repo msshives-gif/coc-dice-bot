@@ -1,4 +1,5 @@
 """Corruption on a sheet, using only the invented installation."""
+from cases._made import notified
 from cases.im_campaign import GM, player, seated
 from cases.im_experience import award, buy, quote
 from cases.im_talents import take
@@ -54,8 +55,11 @@ async def gm_track(g):
     await g.cmd("campaign join", sheet=str(n))
     await gain(g, n, 3, GM, "Resist · Whistling", (1, 2))
     assert g.has("im_corruption", character_id=n, total=0)
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     due = await gain(g, n, 7, GM)
+    notified(g, "hero")
     post = await g.press(due, "Test · Whistling", who=GM, feed=(7, 6))
+    notified(g, "hero")
     draw = await g.press(post, APPLY, who=GM)
     rolled = await g.press(draw, "Roll for a result", who=GM, feed=(5, 8))
     assert not g.has("im_afflictions", character_id=n)

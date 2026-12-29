@@ -12,7 +12,7 @@ from cocbot.ui.sheet_changes import lines
 from engine.storage.connection import get_conn
 from engine.storage.requests import request, typed
 from tests.helpers import fresh_db, prepared_db
-from tests.test_pulp_discord_play import ALICE, TABLE, LOUNGE, heroes, it
+from tests.test_pulp_discord_play import ALICE, BOB, TABLE, LOUNGE, heroes, it
 from tests.fakes import HAVE_DISCORD
 
 if HAVE_DISCORD:
@@ -246,6 +246,38 @@ def test_deferred_announcement_keeps_only_named_users_on_forbidden_fallback():
         assert payload["allowed_mentions"].to_dict() == {"parse": [], "users": list(range(101, 201))}
 
 
+def test_channel_access_and_limit_span_multiple_posts():
+    discord = pytest.importorskip("discord")
+    from engine.discord import notifications
+
+    press = it(ALICE)
+
+    async def lookup(uid):
+        if uid == 101:
+            raise discord.NotFound(SimpleNamespace(status=404, reason="member"), {"code": 10007})
+        if uid == 102:
+            raise OSError("no response")
+        return SimpleNamespace(id=uid)
+
+    press.channel = SimpleNamespace(guild=SimpleNamespace(fetch_member=lookup),
+                                    permissions_for=lambda m: SimpleNamespace(view_channel=m.id != 103))
+
+    async def send(ids):
+        from engine.discord import replies
+        sent = AsyncMock()
+        await replies.addressed(press, sent, (), {}, ids)
+        return sent.await_args.kwargs["allowed_mentions"].to_dict().get("users", [])
+
+    async def exercise():
+        assert await send([ALICE, 101, 102, 103, 104]) == [102, 104]
+        assert await send([104, *range(105, 202)]) == list(range(105, 201))
+
+    asyncio.run(exercise())
+    warning = notifications.warning(press, "en")
+    assert all(f"<@{uid}>" in warning for uid in (101, 103, 201))
+    assert "<@102>" not in warning and "<@104>" not in warning
+
+
 def test_only_definite_refusals_keep_notifications_on_public_fallback():
     discord = pytest.importorskip("discord")
     from yarl import URL
@@ -320,9 +352,14 @@ def test_refused_sheet_post_tries_the_same_part_once_before_private_delivery(she
     table.arun(callback(press))
     # After a failed recovery card the original final drain tries the bare receipt.
     assert len(attempts) == press.channel.send.await_count == (2 if both_refused and route == "recovery" else 1)
-    for (args, kw), original in zip(attempts, press.channel.send.await_args_list):
+    for index, ((args, kw), original) in enumerate(zip(attempts, press.channel.send.await_args_list)):
         assert change in (args[0] if args else kw["content"])
-        assert kw["allowed_mentions"].to_dict() == {"parse": []}
+        expected = {"history": ALICE, "recovery": BOB}.get(route)
+        allowed = {"parse": []}
+        if expected and index == 0:
+            allowed["users"] = [expected]
+            assert f"<@{expected}>" in (args[0] if args else kw["content"])
+        assert kw["allowed_mentions"].to_dict() == allowed
         assert original.args == args
         assert original.kwargs == {k: v for k, v in kw.items() if k not in ("wait", "ephemeral")}
         if route in ("contest", "recovery") and "content" in kw:

@@ -206,6 +206,9 @@ CATALOG: Dict[str, tuple] = {
         '• Edit it: `/character edit investigator:<name>`\n'
         '• Get the PDF: `/character pdf`\n'
         '• List yours: `/character list`\n'
+        '• Archive outside a campaign and restore with space and a free name. Give in a server channel. '
+        'Finish rolls first. An eligible recipient accepts and confirms privately within seven days. '
+        'The seat and free selections move. Past rolls and posts stay.\n'
         '• Choose who rolls (outside a campaign): `/character select investigator:<name>`\n'
         '• Change HP, MP, SAN or Luck in a campaign: `/adjust hp:-3 reason:Fell`\n'
         '`/adjust`: `+2` or `-3` changes a value; a bare number sets it (`mp:7`). It is posted for the table, and setting a lower number asks first.',
@@ -213,6 +216,7 @@ CATALOG: Dict[str, tuple] = {
         '• 编辑：`/character edit investigator:<name>`\n'
         '• 获取 PDF：`/character pdf`\n'
         '• 列出你的调查员：`/character list`\n'
+        '• 退出战役后可归档，有空位且不重名即可恢复。先处理待定骰点，在服务器频道转让。符合条件的接收者须在七天内私下接受并确认。席位和空闲选择随卡转移，过去的骰点和帖子仍属于原账号。\n'
         '• 选择由谁检定（战役外）：`/character select investigator:<name>`\n'
         '• 在战役中修改 HP、MP、理智或幸运：`/adjust hp:-3 reason:Fell`\n'
         '`/adjust`：`+2` 或 `-3` 增减数值；只写数字则设为该值（`mp:7`）。变动会公布给全桌，设为更低的数值前会先询问。'),
@@ -541,6 +545,7 @@ CATALOG: Dict[str, tuple] = {
                       "#{id} {visibility} {attempt} {target} {difficulty} 奖惩骰 {bp} 骰值 {dice} → {result} {verdict}"),
     "rep_private_roll": ("#{id} {visibility} {target} {difficulty} → {result} {verdict}",
                          "#{id} {visibility} {target} {difficulty} → {result} {verdict}"),
+    "rep_abandoned": ("ruling abandoned", "裁定已终止"),
     "rep_reported_roll": ("reported roll", "报告所指的检定"),
     "rep_spent": ("Luck −{n}", "幸运 −{n}"),
     "rep_talents": ("talents {items}", "天赋 {items}"),
@@ -2809,6 +2814,15 @@ CATALOG: Dict[str, tuple] = {
                          "{skill} 不能超过 99（否则理智上限将为负数）。"),
     "skill_cleared": ("📚 **{name}**: {skill} cleared (back to its base value).",
                       "📚 **{name}**：{skill} 已清除（恢复为基础值）。"),
+    "give_roll_control": ("`/rolls roll:{number}`", "`/rolls roll:{number}`"),
+    "give_damage": ("Damage for hit #{number} is unrolled. {action}", "命中 #{number} 还没掷伤害。{action}"),
+    "give_psychic": ("Unpaid psychic cost for #{number}. {action}", "#{number} 的灵能消耗未结清。{action}"),
+    "give_cost": ("Psychic cost on #{number}. {action}", "#{number} 的灵能消耗。{action}"),
+    "give_talent": ("Talent choice on #{number}. {action}", "#{number} 的天赋选择。{action}"),
+    "give_run": ("Talent run #{number} is open. {action}", "持续天赋 #{number} 尚未结束。{action}"),
+    "give_ruling": ("Roll #{number} needs a ruling. {action}", "检定 #{number} 需要裁定。{action}"),
+    "give_window": ("Roll choice on #{number}. {action}", "检定 #{number} 还有操作。{action}"),
+    "ev_sheet.transfer": ("Transferred from <@{old}> to <@{new}>", "从 <@{old}> 转让给 <@{new}>"),
     "sheets_list": ("Your investigators", "你的调查员"),
     "list_live": ("Live ({n})", "未归档（{n}）"),
     "list_archived": ("Archived ({n})", "已归档（{n}）"),

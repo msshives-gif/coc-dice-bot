@@ -2,7 +2,7 @@
 from dataclasses import asdict, replace
 
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience
+from engine.table import audience, pings, results
 from engine.table.records import NUMBER, Need, Offer, Option, Outcome, Version, number_choice, option_values
 from engine.table.results import position, reveal_address, secret_visible
 
@@ -216,12 +216,18 @@ def start_test(call, subject, options, contest, replaces):
     if task:
         extended.attach(call, task, test)
     if track:
-        return corruption_changes.started(call, track, test)
+        # The new roll gives the owner a fresh Apply or Discard decision.
+        started = corruption_changes.started(call, track, test)
+        return replace(started, notify=pings.recipients(call.actor, tx=call.tx, invited=(call.character,)))
     if "due" in data:
         return care.settle(call, test, data["due"])
     if concealed:
         call.journal.event("secret_test", call.character)
         return Outcome("done")
+    if "care" in data:
+        passed = reconstruct(results.recorded_test(call.tx, test)).reading().final.passed
+        notify = pings.recipients(call.actor, tx=call.tx, invited=(data["care"]["patient"],), visible=passed)
+        return Outcome("done", notify=notify)
     if attack:
         return attack_changes.after_reading(call, test, attack, contest, call.now + profile["R25"]) or Outcome("done")
     if contest == "open":

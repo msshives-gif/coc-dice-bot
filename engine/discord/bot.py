@@ -225,8 +225,8 @@ def log_start(path, applied, *, separate=True):
     else:
         log.info("Database ready (%d migration(s) applied)", len(applied))
     if GAME.reports:
-        link, message = report.issue_link(settings.ISSUES_URL)
-        log.info(message if separate or not link else "Issue reporting enabled")
+        _, message = report.issue_link(settings.ISSUES_URL)
+        log.info(message)
 
 
 def build_group(group, bot, path):
@@ -300,6 +300,9 @@ class GameBot(DiscordBot):
 
 
 def register_free(bot) -> None:
+    if GAME.free_roll:
+        from engine.discord import roll_command
+        roll_command.register_roll(bot)
     for register in GAME.commands.free:
         resolve(register)(bot)
     language.register(bot)

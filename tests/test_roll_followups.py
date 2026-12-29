@@ -48,6 +48,42 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.arun(button.callback(i))
         return i
 
+    def test_late_roll_buttons_and_expiry_redraw(self):
+        import time
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord import action_groups
+        from engine.discord.post_views import hold
+        from engine.table import actions, housekeeping
+
+        CampaignService(self.reader).set_rules(rs.KEEPER, self.cid, improvement_on="failure")
+        view = self.check("Stealth", 65)
+        message = Message()
+        message.id = 670002
+        hold(view, message)
+        buttons = (view.luck_button, view.push_button, view.tick_button)
+        deadline = view.offers.deadline
+        answers = {}
+
+        def inspect(path, request, shown, place, **kwargs):
+            answer = actions.inspect_button(path, request, shown, place, **kwargs)
+            answers[shown.key] = (answer.status, answer.why)
+            return answer
+
+        with (patch("time.time", return_value=deadline + 1), patch("cocbot.rolls.service.datetime") as clock,
+              patch.object(action_groups, "actions", wraps=actions) as runner):
+            runner.inspect_button.side_effect = inspect
+            clock.now.return_value = datetime.fromtimestamp(time.time(), timezone.utc)
+            for button in buttons:
+                reply = self.press(button, message).response.calls[0]
+                assert reply[2]["ephemeral"]
+            assert answers == {k: ("refused", "out_of_date") for k in ("luck", "push", "tick")}
+            assert not housekeeping.inspect(self.reader, self.ada_id, str(ALICE), int(time.time())).blocks
+            # The joined post expires its group separately from the private refusals.
+            self.arun(view.expire(view.offers))
+            assert message.edits[-1]["view"] is None
+
     def test_fumble_ignored_once(self):
         view = self.check("Brawl", 99)
         self.assertIn("10 Luck", view.fumble_button.label)

@@ -14,6 +14,8 @@ from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 from engine.discord.controls import bare
+from engine.errors import InvalidState
+from cocbot.db import repo_investigators
 from cocbot.campaigns.records import COLUMNS
 from cocbot.characters.service import InvestigatorService
 
@@ -92,6 +94,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
 
     def test_keeper_sees_the_players_unsettled_cost_through_con(self):
         from cocbot.campaigns.waiting import keeper_waiting
+        from engine.discord.report import file as report
 
         def waiting():
             return [q.roll_id for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)]
@@ -103,6 +106,9 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         con = self.press(view.psychic_button).response.calls[0][2]["view"].con_button
         self.advance_clock()
         self.assertEqual(waiting(), [view.roll_id])
+        # The debt survives, but the roll no longer offers the payment in the player's report.
+        body = report(self.reader, ALICE, play.GUILD, TABLE, None, "Payment").body
+        self.assertNotIn(" psychic roll ", body)
         play.feed(0, 2)
         self.press(con)
         self.assertFalse(waiting())
@@ -301,7 +307,6 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
     def test_hp_paid_for_mp_starts_treatment_until_reverted(self):
         from cocbot.campaigns.service import CampaignService
         from cocbot.campaigns.wounds import treatment_day
-        from engine.errors import InvalidState
         self.kadjust(hp="-4")
         self.keeper_cmd("day", play.it(KEEPER, TABLE))
 
@@ -323,11 +328,10 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         view = self.check("Divination", 30)
         play.feed(6)
         self.press(view.psychic_button)
-        with self.conn() as c:
+        with self.conn() as c, c:
             CampaignService(c).leave(ALICE, self.cid)
-            svc = InvestigatorService(c)
-            svc.archive(ALICE, self.ada_id)
-            svc.delete(ALICE, self.ada_id)
+            self.assertRaisesRegex(InvalidState, "psychic cost", InvestigatorService(c).archive, ALICE, self.ada_id)
+            repo_investigators.delete(c, self.ada_id, ALICE)  # Simulate a deletion by a pre-022 release.
         i = play.it(ALICE)
         self.arun(self.bot.tree.get_command("rolls").callback(i, view.roll_id))
         fields = i.response.calls[0][2]["embed"].fields

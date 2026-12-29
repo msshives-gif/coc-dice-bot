@@ -150,7 +150,7 @@ class CampaignRoster(Membership):
         return "invited"
 
     def _character(self, character_id):
-        row = self.conn.execute("SELECT character_id, owner, name, revision FROM characters WHERE character_id=?",
+        row = self.conn.execute("SELECT character_id, owner, name, revision FROM live_characters WHERE character_id=?",
                                 (int(character_id),)).fetchone()
         return Character(*row) if row else None
 
@@ -389,7 +389,7 @@ class FinishedRoster(CampaignRoster):
         if campaign and self.role_of(campaign, user):
             return []
         return [self._character(n) for n, in self.conn.execute(
-            f"SELECT character_id FROM characters JOIN {self.sheet_table} USING(character_id) WHERE owner=? AND finished=1 "
+            f"SELECT character_id FROM live_characters JOIN {self.sheet_table} USING(character_id) WHERE owner=? AND finished=1 "
             "AND character_id NOT IN (SELECT character_id FROM campaign_cast WHERE status='active') "
             "ORDER BY name, character_id", (str(user),))]
 

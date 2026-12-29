@@ -267,6 +267,9 @@ async def show(it, character, *, key="page", index=0, place=None, campaign=None,
 async def collection(it, *, category=""):
     """List the presser's sheets, optionally starting on one category."""
     await replies.defer_private(it)
+    if launch.current().housekeeping:
+        from engine.discord import transfer
+        await transfer.refresh(it)
     return await replies.screen(it, *draw(it, key="list", listing={"category": category}))
 
 
@@ -358,6 +361,11 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
     """Only a confirmed request can reach the cleanup contract."""
     write = partial(_delete, it=it)
 
+    async def after(interaction, result):
+        if launch.current().housekeeping:
+            from engine.discord import transfer
+            await transfer.retired(interaction, character, "deleted")
+
     def terms(context):
         return action_preview.preview_input(context, write, Expect())
 
@@ -365,7 +373,7 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
     if listing is not None:
         data["listing"] = listing
     return await perform(it, Action("delete", character), write, confirm=confirm, preview=terms,
-                         redraw=partial(redraw, removed=True),
+                         redraw=partial(redraw, removed=True), after=after,
                          ask=_ask(it, data, danger=True, asked=asked))
 
 

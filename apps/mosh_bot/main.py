@@ -1,4 +1,6 @@
 """python -m apps.mosh_bot.main"""
+import logging
+
 from engine.launch import choose
 from moshbot.game import GAME
 
@@ -10,7 +12,7 @@ from moshbot.content import content_path, read_file
 
 
 def main():
-    read_file(content_path(settings))
+    read_file(content_path(settings), log=logging.getLogger(__name__))
     run_bot()
 
 

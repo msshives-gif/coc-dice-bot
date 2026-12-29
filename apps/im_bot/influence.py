@@ -7,7 +7,10 @@ import discord
 
 from apps.im_bot import patrons
 from apps.im_bot.patron_delivery import _lock, guarded, post_reveal
-from engine.table import shown_ids
+from engine.table import pings, shown_ids
+from engine.storage.channel_links import linked_channel
+from engine.storage.one_tx import one_tx
+from engine.discord import notifications
 from engine.discord import announcer, delivery, pick_controls, replies, roll_posts, roll_address, rolls, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -60,9 +63,27 @@ async def reopen(it, custom):
         return await show(it, address=(number, attempt))
     if not it.response.is_done():
         await it.response.defer()
-    with get_conn(it.client.db_path) as conn:
+    with get_conn(it.client.db_path) as db, one_tx(db) as conn:
         saved, text = requests.player(conn, *identity(it), number, version, attempt, withdraw=key == "withdraw")
         current = requests.latest(conn, number)
+        if saved and key == "ask":
+            link = tuple(linked_channel(conn, it.channel_id) or ())
+            notify = pings.recipients(it.user.id, tx=conn, request=current.campaign)
+            line = render("infl_record", number=shown_ids.shown(conn, number), version=version,
+                          line=requests.post(conn, results.recorded_test(conn, number)))
+    if saved and key == "ask":
+        def check():
+            with get_conn(it.client.db_path) as tx:
+                if (not link or link[0] != current.campaign or tuple(linked_channel(tx, it.channel_id) or ()) != link
+                        or requests.latest(tx, number) != current):
+                    raise notifications.DestinationChanged
+
+        notifications.pending(it, notify)
+        try:
+            await announcer.announce(it, str(it.channel_id), line, check=check, notify=notify,
+                                     allowed_mentions=discord.AllowedMentions.none())
+        except (discord.HTTPException, OSError):
+            text = notifications.failure(it, "en", text + "\n" + render("un_not_notified"))
     if saved:
         try:
             sent = await update(it, number, gm=False)

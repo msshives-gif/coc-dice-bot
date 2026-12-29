@@ -1,4 +1,5 @@
 """Owner writes. Check the new values together before saving a form."""
+from engine.table import pings
 from engine.table import signed
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
 from engine.table.contracts import revise
@@ -204,4 +205,30 @@ def adjust(call, data):
         return Outcome("needs", need=Need(("cast",), text, {"revision": row["revision"]}))
     write_track(call, field, new)
     call.journal.event("adjust", call.character, lines=(Line(field, old, new), signed.notice(text)))
-    return signed.delivered(call, (row["owner"],))
+    return signed.delivered(call, pings.recipients(call.actor, tx=call.tx, changed=(call.character,)))
+
+
+def release_hold(hold, now, tx, campaign, event):
+    from engine.table import counts
+
+    before = counts.current(tx, campaign)
+    counts.append(tx, campaign, "host", now, "release", hold.actor, before, before.release(hold))
+
+
+def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
+    """Pool signers stay with their past actions. A held point needs its original spender."""
+    from engine.table import counts
+    from engine.table.housekeeping import Policy
+
+    if apply or revisions:
+        return
+    from functools import partial
+    from engine.table.recovery import Item, NEVER
+
+    holds = counts.current(tx, campaign).holds if campaign else ()
+    return Policy(blockers=tuple(
+        Item("destiny", campaign, NEVER, "owner" if h.actor == old else "gm",
+             "/destiny withdraw" + (f" sheet:{n}" if h.character else ""), "give_hold",
+             f"Destiny reservation by <@{h.actor}> (released)", partial(release_hold, h, now),
+             settler_id=h.actor if h.character else None)
+        for h in holds if h.character == n or h.actor == old))

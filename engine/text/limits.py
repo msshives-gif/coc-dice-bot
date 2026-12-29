@@ -19,6 +19,7 @@ T = TypeVar("T")
 
 # A message
 MESSAGE = 2000                      # characters of content
+REPORT_TEXT = 1000
 MENTION_USERS = 100
 EMBEDS = 10
 TITLE = 256                         # an embed's title, a field's name, the author's name

@@ -28,11 +28,12 @@ def guide():
     return Help("help_command", "eote_title", 0x254963, start,
                 (Topic("checks", "help_checks", (Page("help_options", params=lambda: dict(words=adjustment_list(), limit=LIMIT)), Page("help_pool", params=kinds))),
                  Topic("manual", "help_manual", (Page("help_table"),)),
-                 Topic("players", "help_players", (Page("help_play"),)),
-                 Topic("gm", "help_gm", (Page("help_manage"),)),
+                 Topic("players", "help_players", (Page("help_play"),), pings=True),
+                 Topic("gm", "help_gm", (Page("help_manage"),), pings=True),
                  Topic("destiny", "dest_title", (Page("help_spending"),)),
                  Topic("together", "help_together", (Page("help_checks_together", params=fear.words),)),
-                 Topic("pdf", "pdf_title", (Page("pdf_help"), Page("pdf_import_help")))))
+                 Topic("pdf", "pdf_title", (Page("pdf_help"), Page("pdf_import_help"))),
+                 Topic("utilities", "utility_title", (Page("numbered_help"),))))
 
 
 async def subjects(it, current: str):
@@ -55,7 +56,7 @@ def register(bot):
     @app_commands.autocomplete(sheet=sheets)
     @app_commands.describe(sheet=render("opt_sheet"), name=render("opt_name"))
     async def sheet_command(interaction, sheet: Sheet = None, name: str = None):
-        return await entry.typed_sheet(interaction, sheet, name, "eote", limit=100)
+        return await entry.typed_sheet(interaction, sheet, name, "eote")
 
     @bot.tree.command(name="test", description=render("cmd_test"))
     @app_commands.describe(subject=render("opt_subject"), sheet=render("opt_sheet"),

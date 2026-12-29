@@ -2,6 +2,8 @@
 
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
+from engine.text import housekeeping
+
 # Opt-in English entries for games using the private form commands.
 FORM_MESSAGES = {
     "pdf_name": "Check {box}. Enter a printable character name of 1 to 70 characters and attach the PDF again.",
@@ -102,6 +104,7 @@ CAMPAIGN_NOTICES = {
 }
 
 ENGLISH = {
+    **housekeeping.ENGLISH,
     "history_pick": "Revert a change (GM)…",
     "history_title": "📜 History — {name}",
     "history_empty": "No recorded changes yet.",
@@ -137,6 +140,7 @@ ENGLISH = {
                       "saved result or screen. Don’t repeat the original action."),
     "screen_channel": "Open this in the original channel.",
     "channel_unresolved": "I couldn’t check this channel. Nothing changed.",
+    "free_roll_refused": "I couldn’t post the roll here. Free rolls aren’t saved.",
     "reply_refused": "I couldn’t reply here. Check the result before trying again.",
     "unexpected_error": "Something went wrong. Please try again.",
     "roll_stored": "The roll was made and stored, but showing it failed: look at `/rolls` to see it.",
@@ -327,6 +331,7 @@ ENGLISH = {
 }
 
 CHINESE = {
+    **housekeeping.CHINESE,
     "history_pick": "撤销某项更改（主持人）…",
     "history_title": "📜 记录 — {name}",
     "history_empty": "暂无记录。",
@@ -361,6 +366,7 @@ CHINESE = {
     "control_newer": "此按钮可能来自较新版本的机器人。请使用能显示已保存结果或界面的命令。请勿重复原操作。",
     "screen_channel": "请在原频道打开。",
     "channel_unresolved": "无法确认此频道。未做任何更改。",
+    "free_roll_refused": "无法在这里发布掷骰结果。自由掷骰不会保存。",
     "reply_refused": "无法在这里回复。请先查看结果，再决定是否重试。",
     "unexpected_error": "出了点问题，请重试。",
     "roll_stored": "这次检定已掷出并记录，但显示时出现故障：请用 `/rolls` 查看。",
@@ -548,6 +554,46 @@ CHINESE = {
     "rep_link_invalid": "问题链接已关闭。主机名、端口或链接字符无效。",
 }
 
+# Journal games opt into these English catalogue rows with their report desk.
+TABLE_UTILITIES = {
+    "rep_roll": "A roll number you can see in this channel (/rolls)",
+    "rep_text": "What looked wrong? Up to {limit} characters. One report per person every 20 s in this game.",
+    "rep_unrecognised": "Roll number not recognised here. Saved without it.",
+    "rep_campaign": "campaign channel",
+    "rep_channel": "other channel",
+    "rep_dm": "DM",
+    "rep_cli": "Read local bug reports.",
+    "rep_db": "SQLite database path",
+    "rep_list": "List open reports",
+    "rep_all": "Include closed reports",
+    "rep_show": "Show a report and its game context",
+    "rep_share": "Print the reporter's shareable file",
+    "rep_unavailable": "No shareable file was saved for report #{id}.",
+    "rep_close": "Close a report",
+    "rep_note": "Closing note",
+    "rep_reopen": "Reopen a report",
+    "rep_missing_db": "No database at {path}.",
+    "rep_missing": "No report #{id}.",
+    "rep_status": "Report #{id} is {status}.",
+    "rep_open": "open",
+    "rep_closed": "closed",
+    "rep_already_closed": "Report #{id} was already closed. The note was not changed.",
+    "rep_none": "No matching reports.",
+    "rep_error": "Could not read or update reports: {error}",
+    "wl_now": "just now",
+    "wl_minutes": "{n} min ago",
+    "wl_hours": "{n} hr ago",
+    "wl_yesterday": "yesterday",
+    "wl_days": "{n} days ago",
+    "utility_title": "Free dice and bug reports",
+    "utility_help": "Use /roll expr:2d6+1 for public dice. Add or subtract dice and whole numbers. "
+                    "No sheet changes or history. Find recorded tests with /rolls by number or permanent code.\n"
+                    "Send /report text:description privately to the host with recent activity. "
+                    "Use up to 1,000 characters, once per person every 20 seconds per game. "
+                    "Check any attached file for spoilers before sharing.",
+}
+
+
 CATALOGUES = {"en": ENGLISH, "zh": CHINESE}
 
 
@@ -555,3 +601,23 @@ def template(code: str, lang: str) -> str:
     if code in CAMPAIGN_REFUSALS:
         return CAMPAIGN_REFUSALS[code][int(lang == "zh")]
     return CATALOGUES.get(lang, {}).get(code, ENGLISH[code])
+
+# Shared delivery notices and the matching /help reminder.
+PING_TEXT = {
+    "missing": ("Discord says these people aren't in the server. I couldn't notify them.",
+                "Discord 显示以下用户不在服务器中，未能通知他们。"),
+    "channel": ("These people can't see the channel. I couldn't notify them.",
+                "以下用户无法查看此频道，未能通知他们。"),
+    "overflow": ("Discord allows 100 people per action. I couldn't notify these others.",
+                 "每次操作最多通知 100 人。以下用户未收到通知。"),
+    "failed": ("I couldn't confirm notification for these people. Please tell them directly.",
+               "无法确认以下用户是否收到通知，请直接联系他们。"),
+    "help": ("The bot tags you for visible changes others make to your sheet or a question or roll waiting for you. "
+             "Requests tag the {role}.",
+             "他人对角色卡作出你可见的更改，或有问题或掷骰等你处理时，机器人会提醒你。申请会提醒{role}。"),
+}
+
+
+def ping_text(key, lang):
+    en, zh = PING_TEXT[key]
+    return en + "\n" + zh if lang == "both" else zh if lang == "zh" else en

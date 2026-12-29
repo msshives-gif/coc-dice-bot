@@ -1,4 +1,5 @@
 """English messages. List entries come from the installation's content file."""
+from engine.text.neutral import TABLE_UTILITIES
 from imbot.catalogue_attacks import ATTACKS
 from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
@@ -7,6 +8,7 @@ from imbot.catalogue_effects import EFFECTS
 from imbot.catalogue_extended import EXTENDED
 from imbot.catalogue_experience import EXPERIENCE, XP_GUIDE, XP_MORE
 from imbot.catalogue_patrons import PATRONS
+from imbot.catalogue_pdf import SHEET_PDF
 from imbot.catalogue_influence import INFLUENCE
 from imbot.catalogue_standing import STANDING
 from imbot.catalogue_talents import TALENTS
@@ -37,6 +39,7 @@ def _fate_guide(session):
 
 
 ENGLISH = {
+    **TABLE_UTILITIES,
     **CAMPAIGNS,
     **PATRONS,
     **INFLUENCE,
@@ -66,7 +69,7 @@ ENGLISH = {
     **EXPERIENCE,
     "help_sheets": "Sheets",
     "help_sheets_text": (
-        "Use /sheet with a name to start. Edit the scores, advances and Fate, then Finish. The "
+        "On /sheet choose Manage sheets to archive or restore outside a cast. Give in a server channel. Within seven days the recipient accepts and confirms privately. Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. Past rolls and posts stay. Use /sheet with a name to start. Edit the scores, advances and Fate, then Finish. The "
         "Specialisations page lists them to add, edit or remove; type - to clear an optional subject. Give a "
         "sheet number and a new name to copy."
     ),
@@ -689,5 +692,6 @@ ENGLISH.update(TALENTS)
 ENGLISH.update(CORRUPTION)
 ENGLISH.update(EFFECTS)
 ENGLISH.update(EXTENDED)
+ENGLISH.update(SHEET_PDF)
 
 ENTRIES = {key: (text,) for key, text in ENGLISH.items()}

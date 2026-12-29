@@ -6,7 +6,7 @@ from engine.discord import action_groups, sheet_receipts, delivery, replies
 from engine.discord.post_views import hold
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
-from engine.table import audience
+from engine.table import audience, results
 from engine.table.journal import JournalError
 from engine.table.records import Viewer
 from engine.text import limits, refusals
@@ -55,6 +55,10 @@ class CheckPost:
         self.path, self.lang = parent.db_path, lang
 
     async def admit(self, it, subject, form):
+        with get_conn(self.path) as tx:
+            if results.previous_holder(tx, self.roll.id, it.user.id):
+                await replies.private(it, render("give_no_longer", self.lang))
+                return False
         public = not (subject.private or form or replies.on_private_control(it))
         about = audience.About(subject.channel, actor=subject.actor, private=not public,
                                name=self.roll.investigator_name if public and self.shown.key != "push" else None)

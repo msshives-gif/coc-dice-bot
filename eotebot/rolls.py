@@ -1,11 +1,12 @@
 """Checks and the session roll. Preview and confirmation both read the current sheet under lock."""
 from collections import Counter
 
+from engine.table import campaign_events, pings
 from engine.rolling import pool
 from engine.table import audience, authority, contracts as c, results, signed, counts
 from engine.table.console_text import mention
 from engine.table.outcomes import refuse
-from engine.table.records import Display, Offer, Footer, Need, Option, Outcome, Result, Rules, Subject, option_values
+from engine.table.records import Display, Offer, Footer, Need, Option, Outcome, ReportReading, Result, Rules, Subject, option_values
 from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed, split_message
@@ -174,15 +175,19 @@ def start_test(call, subject, options, contest, replaces):
     labels["intro"].extend(group.notes)
     if contest:
         labels["level"] = difficulty
-    notify = tuple(dict.fromkeys((*group.users, *(quote.notify if quote else ()))))
+    participants = tuple(dict.fromkeys((*group.users, *(quote.holders if quote else ()))))
     if secret:
-        labels["reveal"] = [*group.users, *([owner] if owner else [])]
-    if contest in ("open", "named") and notify:
-        labels["recipients"] = list(notify)
+        # The seat follows its sheet. A spent reservation still belongs to its signer.
+        labels["reveal"] = list(dict.fromkeys((*participants, *([owner] if owner else []))))
+        others = [terms[k] for k in ("opponent", "helper") if terms.get(k)]
+        if others or quote and quote.holders:
+            labels["reveal_roles"] = dict(characters=others, holders=list(quote.holders) if quote else [])
+    if contest in ("open", "named") and participants:
+        labels["recipients"] = list(participants)
     if quote and quote.lines:
         labels["intro"].extend((*quote.lines, destiny.summary(quote.before, quote.after)))
-    if notify:
-        labels["users"] = " ".join(map(mention, notify))
+    if participants:
+        labels["users"] = " ".join(map(mention, participants))
     if not call.confirmed:
         lines = list(labels["intro"])
         if afraid:
@@ -221,13 +226,38 @@ def start_test(call, subject, options, contest, replaces):
         if quote and quote.lines:
             text += "\n" + "\n".join((*quote.lines, destiny.summary(quote.before, quote.after)))
         call.journal.event("secret_test", call.character, lines=(signed.notice(text),))
-        public = quote.notify if quote else ()
-        return signed.delivered(call, (*public, owner) if owner else public)
-    return Outcome("done", notify=notify)
+        return signed.delivered(call)
+    return Outcome("done", notify=pings.recipients(call.actor, waiting=participants))
 
 
-def reveal_notify(position):
-    return position.result.detail.labels.get("reveal", ()) if position.reads else ()
+def reveal_notify(tx, position):
+    if not position.reads:
+        return ()
+    labels = position.result.detail.labels
+    if "reveal" not in labels:
+        return ()
+    test = position.test
+    if roles := labels.get("reveal_roles"):
+        others = pings.recipients(None, tx=tx, invited=roles["characters"])
+        people = (*others, *roles["holders"])
+    else:
+        # Earlier readings recorded the acting owner last and other players by account only.
+        accounts = labels["reveal"][:-1] if test.character else labels["reveal"]
+        # Recover the seat at the roll, never a different character the user joined with later.
+        people = []
+        for user in accounts:
+            seat = tx.execute("""
+                SELECT seat.character_id FROM tests t JOIN events roll USING(request)
+                JOIN events seat ON seat.campaign_id=t.campaign_id AND seat.event_id<roll.event_id
+                WHERE t.test_id=? AND roll.kind='secret_test' AND seat.kind IN (?, 'sheet.transfer')
+                  AND json_extract(seat.lines,'$[0].new')=?
+                ORDER BY seat.event_id DESC LIMIT 1
+            """, (test.id, campaign_events.JOIN, user)).fetchone()
+            if seat:
+                people.extend(pings.recipients(None, tx=tx, invited=(seat[0],)))
+            else:
+                people.append(user)
+    return pings.recipients(None, tx=tx, waiting=people, invited=(test.character,))
 
 
 def describe(plan, data):
@@ -251,6 +281,16 @@ def read_result(tx, record, now, sides):
     # The journal uses separate boolean flags. Neither applies to a resource roll.
     word = reading.outcome["word"] if check else ""
     return Result(record.id, record.version, check and passed, word, check and not passed, (), reading)
+
+
+def report_reading(tx, test, result, viewer):
+    # The card shows symbols, never face indices, die names supplied by a user or raw draw records.
+    faces = []
+    for die in result.detail.dice:
+        if any(key not in dice.SYMBOLS or type(n) is not int for key, n in die.symbols):
+            return None
+        faces.append(" + ".join(f"{n} {key}" for key, n in die.symbols) or "blank")
+    return ReportReading(verdict=result.passed if result.word else None, symbols=tuple(faces))
 
 
 def show_result(tx, position, viewer, place, size):

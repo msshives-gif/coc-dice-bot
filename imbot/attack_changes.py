@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from engine.table import pings
 from engine.storage.channel_links import linked_channel
 from engine.table import audience, results
 from engine.table.journal import Line
@@ -355,7 +356,7 @@ def after_reading(call, test, record, contest, until):
     if contest not in ("open", "named"):
         return _refuse("attack_contest")
     call.journal.open_contest(test, until, sheet=record["target"])
-    return None
+    return Outcome("done", notify=pings.recipients(call.actor, tx=call.tx, invited=(record["target"],)))
 
 
 def offers(tx, position, until):
@@ -559,14 +560,19 @@ def test_offers(tx, position, viewer, place, visible, fate):
         return tuple(out)
     first = next(t for t in position.histories if t.id == attack.first)
     parts = attack_apply.pending(tx, attack, first, *readings(position))
+    out.extend(part_offers(tx, position, attack, parts, done, viewer, place))
+    return tuple(out)
+
+
+def part_offers(tx, position, attack, parts, done, viewer, place):
+    """The same live and withdrawn controls for the post and the handover scan."""
     for which, owner, keys in (
         ("target", attack.target, ("apply", "decline", "apply_w", "manual")),
         ("back", attack.attacker, ("apply_back", "decline_back", "apply_bw", "manual_back")),
     ):
         if owner is not None:
-            picks = combatants.may_see_numbers(tx, owner, viewer, place)
-            out.extend(_part_offers(tx, position.reads, attack, owner, keys, parts.get(which), done[which], picks))
-    return tuple(out)
+            picks = viewer is not None and combatants.may_see_numbers(tx, owner, viewer, place)
+            yield from _part_offers(tx, position.reads, attack, owner, keys, parts.get(which), done[which], picks)
 
 
 def _part_offers(tx, reads, attack, owner, keys, part, closed, picks):

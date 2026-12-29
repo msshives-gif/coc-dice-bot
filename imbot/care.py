@@ -143,7 +143,7 @@ def settle(call, test, task):
     call.journal.event("condition", call.character, lines=tuple(lines), follows=task.get("event"),
                        causes=(Version("test", test, 1),))
     revise(call.tx, call.character)
-    return Outcome("done")
+    return Outcome("done", notify=cast.changes(call))
 
 
 def offer(info, result):

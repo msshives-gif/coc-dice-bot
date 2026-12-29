@@ -89,6 +89,8 @@ def schema(db):
         declared = with_history(logical)
     if "payments" in names:
         declared = with_tests(declared, shown=shown)
+    if "archived_characters" in names:
+        declared = declared | {"archived_characters": ("archived", "character_id archived_at archived_by")}
     if "campaign_counts" in names:
         declared = declared | journal_facts.COUNT_TABLES
     if names != declared.keys():

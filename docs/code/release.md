@@ -95,13 +95,22 @@ in place. Correct token or identity errors before restarting.
 Only a host still running separate launchers uses each launcher's own settings, backup,
 unit and journal instead. Never share a running application or database between launchers.
 
+### Rehearsing 022 on each live backup
+
+Before upgrading a copy, group open `sheet.give` questions by character and check for
+duplicates. No earlier release issues these offers. Investigate unexpected rows before
+creating the unique index. Compare owners, seats, selections, questions and history
+before and after. Check integrity and foreign keys and run the migration again.
+On disposable copies exercise restore, transfer and rejoining a left seat as the new
+owner. Check the three rollback counts below on the untouched upgraded copy.
+
 ## Rolling back
 
 Stop writers and prevent automatic restarts. Keep the last served files. Prefer repairing
 forward. Check [stored formats](stored-names.md) and [restart behaviour](restart.md)
 before changing versions. Restoring a backup loses subsequent changes.
 
-Check each upgraded database separately before going back across either migration.
+Check each upgraded database separately before going back across any migration.
 
 - **019** — Run `SELECT count(*) FROM tests WHERE visibility='sealed'`. A nonzero
   count bars a pre-019 reader, even after opening the rolls. It can expose covered
@@ -110,6 +119,32 @@ Check each upgraded database separately before going back across either migratio
   `SELECT count(*) FROM tests WHERE shown_id IS NOT NULL` on **each** upgraded game database.
   Zero clears only this check. Otherwise references can open the wrong roll.
   Repair forward or restore a compatible pre-upgrade backup using the rules below.
+- **022** — All three counts must be zero before a pre-022 release serves this file.
+  Older releases can offer archived sheets for play and reactivate a seat under its
+  former owner even if startup succeeded.
+
+  ```sql
+  SELECT count(*) FROM archived_characters;
+  SELECT count(*) FROM question_records WHERE kind='sheet.give' AND status='open';
+  SELECT count(*) FROM events WHERE kind='sheet.transfer';
+  ```
+
+  Use the newer release to restore sheets and settle outstanding offers. Either
+  party opening Offers from the sheet list settles expired offers. There is no
+  background sweep. On a stopped copy the operator may expire just the overdue
+  offers with this statement.
+
+  ```sql
+  UPDATE question_records
+  SET status='stale', answer='expired', answered_by=NULL, ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+  WHERE kind='sheet.give' AND status='open'
+    AND json_extract(snapshot,'$.until') <= unixepoch();
+  ```
+
+  This leaves public posts unchanged. Stop writers and check again. With transfer history
+  or any count still above zero, repair forward or use a compatible backup, reconcile
+  subsequent writes and observe generation and roll numbering safeguards. Preserve
+  the migration ledger and 022 objects.
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

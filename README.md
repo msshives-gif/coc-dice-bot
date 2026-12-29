@@ -12,7 +12,9 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
 ### Core Dice & Checks
 
 * **/roll** – Roll arbitrary dice expressions (`d20`, `2d6+1`, `1d100`, etc.); sums of dice and numbers
-  (`1d3+1d4`, `1D10+1D6+2`) show each term's dice, and `db` adds your active investigator's damage bonus (`1d8+db`)
+  (`1d3+1d4`, `1D10+1D6+2`) show each term's dice, and `db` adds your active investigator's damage bonus (`1d8+db`).
+  The result is public unless you use `hidden:True` where allowed. It has no sheet effect,
+  history entry or roll code.
 * **/check** – Call of Cthulhu 7e skill or target checks
 
   * Accurate d100 mechanics
@@ -155,9 +157,13 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
 * Every change records who did it, when, the old and new value and the reason; a player's edits to a finished
   investigator's skills or characteristics while it plays are listed in the campaign's history too
 
-Use **/report** where something went wrong, even in a DM. Type a short description and optionally
+Use **/report** where something went wrong, even in a DM on the separate bot. On the
+universal bot, use a server channel set to the game. Allow 20 seconds between reports
+per person per game database. Type up to 1,000 characters and optionally
 add a `roll:` number from `/rolls`. Keepers and assistants can name a player's roll in that channel.
-The bot saves your words and recent game activity for its operator (`python scripts/reports.py list`)
+The bot saves your words and recent game activity for its operator
+(`python scripts/reports.py --game coc --db PATH list` on the universal host, using its
+configured CoC database path, or `python scripts/reports.py list` on the separate bot)
 before making the optional file. A private “saved” reply means the report is on file even if
 the attachment failed. **Check your text for private details before opening the
 optional issue form.** Opening it sends your text, bot version, ruleset, language, channel

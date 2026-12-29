@@ -25,4 +25,4 @@ class Waiting:
 
 
 def mention(user_id: object) -> str:
-    return f"<@{user_id}>"
+    return "Host" if user_id == "host" else f"<@{user_id}>"

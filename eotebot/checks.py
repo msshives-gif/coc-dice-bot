@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 import re
 
 from engine.rolling import pool
-from engine.table import audience, authority, results
+from engine.table import audience, authority, housekeeping, results
 from engine.table.console_text import mention
 from engine.table.outcomes import refuse
 from engine.table.records import About, Verdict
@@ -78,6 +78,8 @@ def member(call, number, role):
     roster = Roster(call.tx)
     if call.character == number:
         deny("help_self" if role == "helper" else "against_self")
+    if role == "helper" and housekeeping.archived(call.tx, number):
+        deny("help_live_sheet")
     if call.campaign:
         if not roster.player(call.campaign, number):
             deny("help_cast" if role == "helper" else "against_cast")
@@ -85,8 +87,12 @@ def member(call, number, role):
         deny("against_campaign")
     elif call.action.data["options"].get("cid"):
         deny("help_cast")
-    elif call.actor not in results.holder(call.tx, number)[0]:
-        deny("help_owner")
+    else:
+        owners, _ = results.holder(call.tx, number)
+        if not owners:
+            deny("help_cast")
+        if call.actor not in owners:
+            deny("help_owner")
     row = sheet.sheet(call.tx, number)
     if not row["finished"]:
         deny("help_draft_sheet")
@@ -139,7 +145,7 @@ def prepare(call, subject, options, values, contest, target):
             deny("match_changed")
         group.notes.append(render("match_join", n=contest))
         group.users.append(state.contest.starter)
-        group.users.extend(user for user in opening.get("recipients", ()) if user != call.actor)
+        group.users.extend(opening.get("recipients", ()))
     elif contest:
         group.notes.append(render("match_start", minutes=WINDOW // 60))
     if options.get("opposition"):
@@ -151,8 +157,7 @@ def prepare(call, subject, options, values, contest, target):
             continue
         row = member(call, number, role)
         owner = row["owner"]
-        if owner != call.actor:
-            group.users.append(owner)
+        group.users.append(owner)
         group.revisions[role + "_revision"] = row["revision"]
         if call.campaign:
             group.revisions[role + "_seat"] = Roster(call.tx).membership_revision(call.campaign, owner)

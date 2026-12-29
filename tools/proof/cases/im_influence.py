@@ -1,6 +1,7 @@
 """An optional patron request, always separate from the reading."""
 import json
 
+from cases._made import notified
 from cases.im_controls import five, five_forms
 from cases.im_disclosure import grid, edit, assistant, choose, channel, PICK, MOVE, TARGET
 from cases.im_patron import GM
@@ -39,12 +40,15 @@ async def play(g):
     await grid(g)
     first = await roll(g)
     wait = await g.press(first, ASK)
+    notified(g, GM)
     assert "Amber asks" in channel(g)
     await g.press(first, ASK)
     private(g)
     assert g.shows("waiting for a GM")
     again = await g.press(wait, WITHDRAW)
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     wait = await g.press(again, ASK)
+    notified(g, GM)
     await g.press(wait, OPEN)
     private(g)
     assert g.shows("current GM") and not g.shows("Thorns")
@@ -90,6 +94,7 @@ async def identical(g, conditioned=False):
 
         capture()
         wait = await g.press(first, ASK)
+        notified(g, GM)
         capture()
         review = await g.press(wait, OPEN, who=GM)
         capture()
@@ -104,9 +109,12 @@ async def identical(g, conditioned=False):
                 text = card["content"]
                 assert text.startswith(prefix) and "Breezy" not in text
                 assert text.index("Sheet effect · +1 Advantage") < text.index("Check timing and instructions")
-        # Keep the step boundaries, every edition and every field. Only this roll and its post vary.
+        # Compare both public posts, including the GM alert. Only their addresses and roll number vary.
         post = sequence[0][0]["post"]
+        notice, = [m for m in sequence[1] if m["kind"] == "channel"]
+        assert notice["post"] != post
         full = json.dumps(sequence, sort_keys=True, ensure_ascii=False)
+        full = full.replace(f'"post": "{notice["post"]}"', '"post": "notice"')
         public.append(full.replace(f"#{number}", "#test").replace(f'"post": "{post}"', '"post": "card"'))
         assert "Thorns" not in channel(g) and "Unadjusted result" in channel(g)
     assert all(pair == public[0] for pair in public)

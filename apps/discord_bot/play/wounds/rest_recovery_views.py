@@ -362,7 +362,7 @@ class RecoveryView(QuestionView):
                 log.warning("Could not disable a Roll recovery button")
 
 
-async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp, *, initial=False) -> None:
+async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp, *, initial=False, interaction=None) -> None:
     """Make the post (WD.post_recovery) and send it: the text split at a line when long, the first 25 buttons on its
     last message, each further 25 on a message of their own."""
     with get_conn(db_path) as conn:
@@ -372,13 +372,18 @@ async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str
     parts = split_message("\n".join(lines))
     view = RecoveryView(db_path, lang, camp.id, post.event, rows) if rows else None
     none = discord.AllowedMentions.none()
-    owners = [None] + [w.user_id if str(w.user_id) != str(keeper_id) else None for w in rows]
+    from engine.table import pings
+    users = pings.recipients(keeper_id, waiting=(w.user_id for w in rows))
+    owners = [None] + [w.user_id if str(w.user_id) in users else None for w in rows]
     notify = notifications.row_owners(lines, owners, parts) if initial else None
-    await replies.send_parts(first, rest, None, view, parts=parts, allowed_mentions=none, notify_parts=notify)
+    check = notifications.link_guard(interaction, path=db_path) if interaction else None
+    await replies.send_parts(first, rest, None, view, parts=parts, allowed_mentions=none, notify_parts=notify,
+                             ping_it=interaction, check=check)
     chunks = [rows[i:i + PER_MESSAGE] for i in range(PER_MESSAGE, len(rows), PER_MESSAGE)]
     for n, chunk in enumerate(chunks, start=2):
         more = RecoveryView(db_path, lang, camp.id, post.event, chunk)
-        await replies.send_parts(rest, rest, render("s3_rec_part", lang, i=n, n=len(chunks) + 1), more, allowed_mentions=none)
+        await replies.send_parts(rest, rest, render("s3_rec_part", lang, i=n, n=len(chunks) + 1), more,
+                                 check=check, allowed_mentions=none)
 
 
 async def recovery_command(db_path: str, interaction: discord.Interaction) -> None:
@@ -401,8 +406,8 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
         return
     if last is None:
         try:
-            await _post_recovery(db_path, interaction.response.send_message, interaction.followup.send,
-                                 interaction.user.id, ctx.lang, camp, initial=True)
+            await _post_recovery(db_path, None, interaction.followup.send,
+                                 interaction.user.id, ctx.lang, camp, initial=True, interaction=interaction)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
         return

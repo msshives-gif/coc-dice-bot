@@ -21,7 +21,7 @@ KIND_ARGUMENT = {"event": 0, "_record": 1, "append_change": 4}
 class Inventory(inventory.Inventory):
     TEXT_STEMS = (*inventory.Inventory.TEXT_STEMS, "catalogue_talents", "catalogue_creation", "catalogue_experience",
                   "catalogue_campaigns", "catalogue_patrons", "catalogue_corruption", "catalogue_effects",
-                  "catalogue_influence", "catalogue_standing", "catalogue_extended")
+                  "catalogue_influence", "catalogue_standing", "catalogue_extended", "catalogue_pdf")
     FOLDERS = ("apps/im_bot", "imbot", "engine")
     UI_PATHS = ("apps/im_bot/", "engine/discord/")
     FORM_MODULES = ("apps.im_bot.", "engine.discord.")
@@ -46,7 +46,8 @@ class Inventory(inventory.Inventory):
                 and sql.startswith(("UPDATE {} SET ", "INSERT INTO {}(character_id,")))
 
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
-        if fn not in KIND_ARGUMENT or not path.startswith(("imbot/", "apps/im_bot/")):
+        shared = path in ("engine/table/housekeeping.py", "engine/table/transfer.py")
+        if fn not in KIND_ARGUMENT or not (shared or path.startswith(("imbot/", "apps/im_bot/"))):
             return
         if fn == "event" and not target.endswith(".journal.event"):
             return

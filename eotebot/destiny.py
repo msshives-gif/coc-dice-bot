@@ -1,6 +1,7 @@
 """Session and check accounting, core pp. 18, 21, 27–28, 315–316."""
 from dataclasses import dataclass, replace
 
+from engine.table import pings
 from engine.rolling import pool
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
@@ -99,13 +100,11 @@ def change(call, data):
         if gm:
             if not (owner := Roster(tx).player(cid, sheet)):
                 return refuse("cast_target")
-            notify = (owner,)
+            recipient = owner
         elif sheet is not None:
             return refuse("dest_player")
         else:
-            notify = tuple(u for u, role in tx.execute("SELECT user_id,role FROM campaign_people "
-                                                       "WHERE campaign_id=? AND status='active' ORDER BY user_id",
-                                                       (cid,)) if role in audience.gm_roles())
+            recipient = pings.primary_gm(tx, cid)
         individual = not gm and setting(tx, cid).individual_slots
         hold = next((h for h in before.holds if h.character == sheet and (not individual or h.actor == actor)), None)
         if op == "withdraw":
@@ -120,7 +119,9 @@ def change(call, data):
             after = before.hold(counts.Hold(side, actor, sheet))
             text += " · " + render("dest_order")
         reason = render("dest_held", user=mention(actor), side=side, target=target(sheet))
-        text += " · " + " ".join(map(mention, notify))
+        if recipient:
+            text += " · " + mention(recipient)
+        notify = pings.recipients(actor, waiting=(recipient,), visible=op == "reserve")
     else:
         return refuse("roll_option")
     text = f"{text}\n{reason}\n{summary(before, after)}"
@@ -137,7 +138,7 @@ class Quote:
     after: counts.Counts
     upgrades: tuple
     lines: tuple
-    notify: tuple
+    holders: tuple
     pending: bool
 
     def apply(self, call):
@@ -178,7 +179,7 @@ def quote(call, spend, impossible, victim, check, *, concealed):
     pending = bool(holds and not pc and concealed)
     if pending:
         holds = []
-    debits, upgrades, lines, notify = [], [], [], []
+    debits, upgrades, lines, holders = [], [], [], []
     if spend or impossible:
         side = "dark" if gm else "light"
         if before.available(side) < 1:
@@ -194,10 +195,9 @@ def quote(call, spend, impossible, victim, check, *, concealed):
         upgrades.append("difficulty")
         lines.append(render("dest_flip", user=mention(hold.actor), side=hold.name, other=SIDES[hold.name],
                             use=render("dest_difficulty")))
-        if hold.actor != actor:
-            notify.append(hold.actor)
+        holders.append(hold.actor)
     after = after.spend(debits, [SIDES[s] for s in debits])
-    return Quote(before, after, tuple(upgrades), tuple(lines), tuple(notify), pending)
+    return Quote(before, after, tuple(upgrades), tuple(lines), tuple(holders), pending)
 
 
 def session(call, data, subject):
@@ -222,4 +222,4 @@ def session(call, data, subject):
     labels["spending"] = render("dest_started", pool=balance(after.values))
     call.journal.reading(test, record, (), (), source="thrown")
     counts.apply(call, "session", tags, before, after, gm=True)
-    return Outcome("done", notify=users)
+    return Outcome("done")  # Only the shared pool changes.

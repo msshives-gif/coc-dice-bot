@@ -83,6 +83,7 @@ def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, rec
         if not record:
             return roll  # type: ignore[return-value]
         svc.log_event(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.shown}", ref_id=roll.id)
+        results.end_publication(conn, roll.id)
         if address:
             results.note_reveal(conn, roll.id, *address, parent=parent)
     return roll  # type: ignore[return-value]

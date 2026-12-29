@@ -77,6 +77,9 @@ def suggestion(ids, option, choice):
 
 
 def prepare(g, instructions):
+    if instructions and instructions[0][0] == "housekeeping":
+        from cases._housekeeping import prepare
+        return prepare(g, instructions[0][1])
     for op, *values in instructions:
         if op == "blanks":
             from mosh_sheet_form import blank
@@ -154,7 +157,8 @@ SCHEMA = journal.SCHEMA | {
 }
 LINKS = journal.LINKS | {"ship_id": "sheet", "item_id": "ship_item", "closed_by": "event", "hirer": "sheet", "seal_event": "event", "duration_event": "event", "loss_event": "event",
                          "attack_id": "armament", "source_id": "sheet", "last_event": "event", "weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
-KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
+KNOWN = (("bug_reports", "report_id", "report"),
+         ("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
          ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"),
          ("mosh_weapons", "weapon_id", "weapon"), ("mosh_attacks", "attack_id", "armament"),
@@ -163,7 +167,7 @@ KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "
 
 class Handles(journal.Handles):
     KNOWN = KNOWN
-    NUMBER = re.compile(r"(#|code:|ship:|card:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
+    NUMBER = re.compile(r"(#|report-|code:|ship:|card:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
     JSON_LINKS = journal.Handles.JSON_LINKS | {"helper": "sheet", "hirer": "sheet", "attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",

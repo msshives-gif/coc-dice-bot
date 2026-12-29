@@ -137,6 +137,19 @@ class Cases:
 
     async def shared(self):
         for k in PLACES:
+            for name, field, value in (("roll", "expr", "2+1"), ("report", "text", "Check the table")):
+                options = [dict(name=field, type=3, value=value)]
+                answer = await self.request("M7", k, name, options=options)
+                if name == "report":
+                    assert answer.private and "saved" in answer.text
+                    long = [dict(name="text", type=3, value="x" * 1001)]
+                    answer = await self.request("M7", k, name, options=long, refused=True)
+                    assert answer.private and "1000" in answer.text
+                else:
+                    assert not answer.private and "3" in answer.text
+                with patch.dict(PLACES, empty=899):
+                    answer = await self.request("M7", k, name, options=options, room="empty", refused=True)
+                    assert "game" in answer.text
             for name in ("help", "rolls", "sheet", "test", "attack"):
                 options = []
                 if name == "sheet":

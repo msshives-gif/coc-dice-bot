@@ -25,6 +25,9 @@ COUNT_TABLES = {
     "campaign_counts": ("counts", "campaign_id revision actor request created_at operation reason previous balances holds"),
 }
 SCHEMA = {
+    "bug_reports": ("report", "report_id created_at reporter_id guild_id channel_id campaign_id character_id "
+                              "sheet_rev roll_id text version variant language context_json status closed_by closed_at closing_note"),
+    "bug_report_shares": ("reportShare", "report_id body"),
     "active_characters": ("selection", "user_id scope character_id updated_at"),
     "campaign_cast": ("cast", "campaign_id character_id user_id status joined_at updated_at"),
     "campaign_links": ("link", "link_order channel_id campaign_id guild_id added_by added_at"),
@@ -57,6 +60,7 @@ SCHEMA = {
 }
 # Columns that hold another row's number, by the handle group they name.
 LINKS = {
+    "report_id": "report", "roll_id": "roll",
     "character_id": "sheet", "pending_character_id": "sheet", "investigator_id": "sheet",
     "test_id": "roll", "first_test_id": "roll", "second_test_id": "roll", "paid_test_id": "roll",
     "replaces": "roll", "parent_test_id": "roll",
@@ -109,10 +113,17 @@ def readonly(uri, r):
 POST_COLUMNS = "about_kind about_id side destination part message_id private context"
 
 
-def addresses(db, *, reveals=None, receipts=None):
+def addresses(db, *, reveals=None, receipts=None, attempts=None):
     """Editable public posts in the test's channel. Collect explicit public copies separately."""
     found = {}
     for kind, number, side, channel, part, message, private, context in db.execute("SELECT * FROM posts"):
+        if kind == "publication_attempt" and attempts is not None:
+            if (side or part or private != 1 or message or not channel or context is not None or number in attempts
+                    or not db.execute("SELECT 1 FROM tests WHERE test_id=? AND visibility='concealed'",
+                                      (number,)).fetchone()):
+                raise ValueError(f"invalid private publication attempt for {number}")
+            attempts[number] = channel
+            continue
         if kind == "event" and receipts is not None:
             purpose = json.loads(context)
             if (side or private or not channel or not message or not isinstance(purpose, str)
@@ -148,6 +159,8 @@ def schema(db, declared):
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not t.startswith("sqlite_")}
     if "posts" in names:
         declared = declared | {"posts": (None, POST_COLUMNS)}
+    if "archived_characters" in names:
+        declared = declared | {"archived_characters": ("archived", "character_id archived_at archived_by")}
     if "open_builds" in names:
         declared = declared | BUILD_TABLES
     if "campaign_counts" in names:
@@ -223,6 +236,12 @@ class Handles:
                 value = pattern.sub(lambda m: m[1] + "⟨" + self.get(group, m[2]) + "⟩", value)
         return value
 
+    def report(self, body):
+        # Attachments arrive before the fact read that ordinarily allocates a new handle.
+        match = re.search(r"Report #(\d+)", body)
+        self.get("report", match[1])
+        return self.text(body)
+
     def tag(self, value):
         """A redraw tag such as sheet:3 or row:7 names a stored row."""
         kind, _, number = value.partition(":")
@@ -234,6 +253,10 @@ class Handles:
     def nested(self, obj, key="", table=""):
         """A JSON cell: numbers under link keys become handles; text goes through the shown-text contexts."""
         if isinstance(obj, dict):
+            if key == "listing" and str(obj.get("entry", "")).isdecimal():
+                return dict(obj, entry=self.get("sheet", obj["entry"]))
+            if table == "question_records" and {"owner", "guild", "until", "revision", "name"} <= obj.keys():
+                return dict(self.nested({k: v for k, v in obj.items() if k != "owner"}, key, table), owner=obj["owner"])
             if key == "rows" and table == "receipts":     # made.rows: table -> {old row: new row}
                 return {t: {self.row(t, k): self.row(t, v) for k, v in m.items()} for t, m in obj.items()}
             if obj.keys() == {"kind", "id", "version"}:   # a version read or caused: its kind names the row
@@ -267,6 +290,14 @@ class Handles:
     def field(self, table, column, value, raw, messages, links, interactions=None):
         if value is None:
             return None
+        if table == "bug_reports" and column == "context_json":
+            def linked(value, key=""):
+                if isinstance(value, dict):
+                    return {k: linked(v, k) for k, v in value.items()}
+                if isinstance(value, list):
+                    return [linked(v, key) for v in value]
+                return self.get(links.get(key), value)
+            return linked(json.loads(value))
         if column == "shown_id":
             return self.get("shown", value)
         if column in POSTS:

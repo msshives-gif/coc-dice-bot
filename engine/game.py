@@ -117,7 +117,7 @@ PICKERS = FAMILIES["pick_screens"]
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
               "answer_with", "sheet_entries", "sheet_editor", "editor_form", "editor_save", "delete_sheet",
-              "may_unseal", "delete_refusal", "unanswered_by", "named_campaign", "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
+              "housekeeping", "may_unseal", "delete_refusal", "unanswered_by", "named_campaign", "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -166,6 +166,7 @@ class Commands:
     dead_press: str | None = None
     after_ready: tuple[str, ...] = ()  # async callbacks taking the bot
     posted: str | None = None  # (view, message) after sending controls
+    fresh_recipients: str | None = None  # (view) -> people asked by this action
     has_open_question: str | None = None  # (view) -> preserve its buttons
     editor_return: str | None = None  # redraw an adjacent step after cancelling its question
     build_text: str | None = None  # game-specific sharing controls and recovery commands
@@ -173,7 +174,7 @@ class Commands:
     editor_link: str | None = None  # hand-off from an editor to another screen
     sheet_answer: tuple[str, str] | None = None  # Sheet label key and options callback (tx, channel, actor)
     cast_invitations: bool = False  # Named sheets require an active seat at the opening table.
-    reveal_notify: str | None = None  # (position) -> user IDs for the first publication only
+    reveal_notify: str | None = None  # (tx, position) -> user IDs for the first publication only
     quick_answer: bool = False  # Subject and optional value only, using default options.
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
     # decision post (its screen opt-in is "decisions")
@@ -213,6 +214,15 @@ class Texts:
 
 
 @dataclass(frozen=True)
+class FreeRoll:
+    description: str = "Roll numbered dice in public without saving a test."
+    expr: str = "Add or subtract dice and whole numbers, for example d100 or 2d6+1."
+    roller: str | None = None  # (tx, user, guild, channel) -> character for named terms
+    hidden: str = ""
+    refuse_hidden: str | None = None  # same arguments, raises CharacterError if refused
+
+
+@dataclass(frozen=True)
 class Reports:
     """`/report` (engine/discord/report.py). The game keeps its private tickets in its own database; the engine
     owns the command, the checks before saving, the wait between one person's tickets and the reply."""
@@ -221,6 +231,17 @@ class Reports:
                                  # the game recognises or ignores the roll number the person named
     snapshot: str | None = None  # (tx, Ticket, Filed) -> Share or None: the file the person may share, kept by
                                  # the game in a second transaction, so that a failure loses only the file
+
+    missing_roll: str = "jr_missing"  # catalogue key for an unavailable reference
+    resources: str | None = None  # (tx, character, viewer) -> visible numeric resources by fixed key
+
+    reading: str | None = None  # (tx, test, result, viewer) -> ReportReading or None for a reference only
+
+    @classmethod
+    def journal(cls, resources: str, reading: str | None = None):
+        return cls("engine.table.reports:last", "engine.table.reports:save",
+                   "engine.table.reports:snapshot", missing_roll="rep_unrecognised", resources=resources,
+                   reading=reading)
 
 
 @dataclass(frozen=True)
@@ -246,6 +267,7 @@ class Game:
     commands: Commands
     texts: Texts
     adjust_digits: int
+    free_roll: FreeRoll | None = None
     dice_terms: str | None = None  # (character or None) -> word -> expression.NamedTerm
     variant_aliases: dict[str, str] = field(default_factory=dict)
     issues_url: str = ""
@@ -275,7 +297,7 @@ class Game:
     sheet_forms: str | None = None
     read_values: str | None = None
     # List starts, with variant, collection limit and the name, guided and ordinary text keys.
-    sheet_starts: tuple[str, int, str, str, str] | None = None
+    sheet_starts: tuple[str, int | None, str, str, str] | None = None
     creation_steps: str | None = None
     step_view: str | None = None
     step_valid: str | None = None
@@ -284,6 +306,11 @@ class Game:
     finish_sheet: str | None = None
     copy_sheet: str | None = None
     forget_sheet: str | None = None
+    live_sheet_limit: int = 100
+    # Additional sheets named by roll options, including another player’s helper.
+    roll_sheets: tuple[str, ...] = ()
+    archive_in_editor: bool = False
+    housekeeping: str | None = None  # Archive and account transfer checks and consequences
     delete_refusal: str | None = None  # (tx, character) -> reason to disable Delete, or None
     history_browser: str | None = None  # () -> campaign History feed, host and undo decision
     waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
@@ -347,10 +374,12 @@ class Game:
         for path, value in (
             ("texts.entries", self.texts.entries), ("texts.defaults", self.texts.defaults),
             ("texts.names", self.texts.names), ("dice_terms", self.dice_terms),
+            *(("free_roll." + name, getattr(self.free_roll, name, None))
+              for name in ("roller", "refuse_hidden")),
             ("schema.functions", self.schema.functions), ("schema.before_open", self.schema.before_open),
             ("load_content", self.load_content),
             ("help", self.help), *(("reports." + name, getattr(self.reports, name, None))
-                                   for name in ("last", "save", "snapshot")),
+                                   for name in ("last", "save", "snapshot", "resources", "reading")),
             ("commands.editor_return", commands.editor_return),
             ("commands.open_draft", commands.open_draft),
             ("commands.build_text", commands.build_text),
@@ -368,7 +397,7 @@ class Game:
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
-            ("commands.posted", commands.posted),
+            ("commands.posted", commands.posted), ("commands.fresh_recipients", commands.fresh_recipients),
             ("commands.has_open_question", commands.has_open_question),
             ("made_campaign", self.made_campaign), ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),
             ("mark_changes", self.mark_changes), ("loggers", self.loggers),
@@ -468,6 +497,9 @@ class Game:
         if assistant is not None and (not self.campaign_gm_role or assistant == self.campaign_gm_role
                                       or assistant not in self.gm_roles):
             raise SystemExit(f"{self.title} field campaign_assistant_role must name a distinct second GM role.")
+        if self.free_roll and (bool(self.free_roll.hidden) != bool(self.free_roll.refuse_hidden)
+                               or self.dice_terms and not self.free_roll.roller):
+            raise SystemExit(f"{self.title} needs matching free roll options and callbacks.")
         if self.reports is not None and not (isinstance(self.reports, Reports) and isinstance(self.reports.last, str)
                                              and isinstance(self.reports.save, str)):
             raise SystemExit(f"{self.title} field reports must be a Reports naming last and save.")

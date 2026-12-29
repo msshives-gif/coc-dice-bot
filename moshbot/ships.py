@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 
+from engine.table import pings
 from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.table import audience, contracts as c, results
 from engine.table.changes import valid_name
@@ -430,7 +431,7 @@ def roll(call, subject, options):
         if players and not amount:
             decision.append(render("ship_manual_stress"))
     call.journal.reading(test, reading, (), (), source="thrown")
-    return Outcome("done", notify=tuple(reading.get("summon", ())[:SUMMONS]))
+    return Outcome("done", notify=pings.recipients(call.actor, waiting=reading.get("summon", ())))
 
 
 def display(tx, test, result, size):
@@ -475,15 +476,13 @@ def display(tx, test, result, size):
                    content=summon(users))
 
 
-SUMMONS = 50  # Discord notifies at most 100 listed users. Fifty mentions keep the post's text well inside its limit.
+SUMMONS = 50  # Keep the card short. Live delivery adds the remaining names and splits long posts.
 
 
 def summon(users):
     if not users:
         return None
     shown = " ".join(f"<@{user}>" for user in users[:SUMMONS])
-    if len(users) > SUMMONS:
-        return render("ship_summon_more", users=shown, n=len(users) - SUMMONS)
     return render("ship_summon", users=shown)
 
 

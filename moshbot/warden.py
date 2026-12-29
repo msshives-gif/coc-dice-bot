@@ -1,6 +1,9 @@
 """Signed receipts, confirmed adjustments and accepted crew effects."""
 import json
 
+from dataclasses import replace
+
+from engine.table import pings
 from engine.table import shown_ids
 from engine.storage import questions
 from engine.table import audience, contracts, results
@@ -92,7 +95,7 @@ def change(call, change):
             if result.status != "done":
                 return result
             owners.extend(result.notify)
-        return Outcome("done", notify=tuple(owners))
+        return Outcome("done", notify=pings.recipients(call.actor, waiting=owners))
     return individual(call, change, call.character)
 
 
@@ -106,12 +109,12 @@ def individual(call, change, n, pending=()):
     op = data["operation"]
     if op in ("pay", "debt", "score"):
         return accounts.change(call, data)
-    if op == "close":
-        return downtime.close(call, data)
-    if op == "ruling":
-        return downtime.choose_basis(call, data)
-    if op == "graduate":
-        return downtime.complete(call, data)
+    if op in ("close", "ruling", "graduate"):
+        writer = {"close": downtime.close, "ruling": downtime.choose_basis, "graduate": downtime.complete}[op]
+        result = writer(call, data)
+        if result.status == "done":
+            return replace(result, notify=pings.recipients(call.actor, tx=tx, changed=(n,)))
+        return result
     if op == "oxygen":
         return oxygen.change(call, data)
     if op == "care" or "care_event" in data:
@@ -189,11 +192,10 @@ def individual(call, change, n, pending=()):
         if call.confirmed:
             accounts.protect(tx, n, accounts.account(tx, n)["debtors"], row["minimum"])
     panic = op == "crew" and effect.get("panic")
-    notify = ()
+    changed = op in ("adjust", "condition") or op == "crew" and not save and effect["amount"]
     if save or panic:
         prompt = "crew_due" if panic or save == "panic" else "crew_save_due"
         owner = campaigns.player(tx, cid, n)
-        notify = (owner,)
         lines.append(Line("call", None, render(prompt, owner=owner)))
     if row["health"] == 0 or row["wounds"] >= row["max_wounds"]:
         lines.append(Line("call", None, render("sheet_danger")))
@@ -233,7 +235,8 @@ def individual(call, change, n, pending=()):
     event = call.journal.event(op, n, lines=tuple(lines), follows=source, reads=reads)
     if save or panic:
         crew.ask(call, event, "panic" if panic else save, character=n)
-    return Outcome("done", notify=notify)
+    return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=(n,) if changed else (),
+                                                   invited=(n,) if save or panic else ()))
 
 
 SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")

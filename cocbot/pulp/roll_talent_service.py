@@ -512,8 +512,8 @@ class RollTalentService:
                     raise InvalidState(Msg("roll_changed"))
                 return ApplyOutcome(self.rolls._get(prior.roll_id), int(roll_id), replayed=True)
             old = self.rolls.get(user_id, roll_id)
-            from cocbot.campaigns.standing import require_roll      # ended, or the hero gone
-            require_roll(self.conn, old)
+            from cocbot.campaigns.standing import require_player_roll
+            require_player_roll(self.conn, old)
             from cocbot.rolls.service import Change
             why = batch.allow(old, Change(self, "talent", (talent_key, part_id, effect)))
             if why is not None:

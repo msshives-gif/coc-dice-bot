@@ -271,6 +271,13 @@ class Actions(screens.Screens):
     def person(self, item, msg):
         """Who a shown control is for: a private post's person; on a public post, whoever's step made the post. A game
         overrides this for a public control meant for anyone but the poster ('!hero')."""
+        code = getattr(item, "custom_id", "") or ""
+        if "jd:" in code and code.endswith((":accept", ":decline", ":withdraw")):
+            row = self.db.execute("SELECT user_id,json_extract(snapshot,'$.owner') FROM question_records "
+                                  "WHERE kind='sheet.give' AND question_id=?", (int(code.split(":")[-2]),)).fetchone()
+            if row:
+                uid = row[int(code.endswith(":withdraw"))]
+                return next((who for who, ids in self.players.items() if str(ids[0]) == uid), uid)
         if msg is None:
             return self.line["actor"]
         return msg.to if msg.flags.ephemeral else msg.poster
@@ -587,12 +594,22 @@ class Actions(screens.Screens):
                         i.data = dict(custom_id=view.custom_id, components=screens.submitted(view, fields, normalize))
                 elif "choose" in action:
                     item._values = screens.select(item, choices, normalize)
+                    if isinstance(item, discord.ui.UserSelect):
+                        item._values = [screens.selected_user(uid, i.guild_id) for uid in item._values]
                 if action.get("expire_group"):
                     await view.expire(view.offers)
                 if await view.interaction_check(i):
                     await r.as_discord(view.on_submit if mode == "submit" else item.callback, i)
 
         async def dispatch(i):
+            if "housekeeping." in self.scenario:
+                i.user.guild = SimpleNamespace(id=i.guild_id)
+                async def dm(*args, **kw):
+                    if host:
+                        host.sending()
+                    message = self.r.Message(self, private=True)
+                    message.to = "hero"
+                    return message.record("dm", args, kw)
             if not hasattr(i, "client"):
                 i.client = self.bot
             # The replay clock normally advances one second per step. Keep an explicit wait across restarts.
@@ -624,7 +641,8 @@ class Actions(screens.Screens):
                     if action["fail_edit"] == "forbidden":
                         raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Edit refused")
                     raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Post gone")
-                public = [m for m in self.deliveries.values() if m.to == "everyone"]
+                # Fail the card edit even if a newer, standalone notice followed the card.
+                public = [m for m in self.deliveries.values() if m.to == "everyone" and m.view is not None]
                 with patch.object(public[-1], "edit", fail):
                     return await invoke(i)
             if action.get("fail_public"):
@@ -640,6 +658,11 @@ class Actions(screens.Screens):
             if self.added:
                 i.permissions = i.user.guild_permissions = discord.Permissions(action["permissions"])
                 i.channel = unpack(self, action.get("place", self.channel(self.ch)))
+            if "cannot_view" in action:
+                import wire
+                wire.restrict(i.channel, action["cannot_view"])
+            if "housekeeping." in self.scenario and hasattr(i, "channel") and not hasattr(i.channel, "send"):
+                i.channel.send = i.followup.send
             if failure := action.get("channel_failure"):
                 original_send = i.channel.send
 
@@ -670,6 +693,14 @@ class Actions(screens.Screens):
                     who = other["actor"]
                     click = r.play.it(self.uid(who), self.ch, next(self.ids), post)
                     click.client, click.channel = self.bot, i.channel
+                    if action.get("overlap_dm"):
+                        click.user.guild = i.user.guild
+
+                        async def private_edit(**kw):
+                            assert click.reserved_private
+                            return r.Message(self, True).record("edit_original", (), kw)
+
+                        click.edit_original_response = private_edit
                     click.response, click.followup = r.Response(self, click), r.Followup(self)
                     click.data = {"custom_id": item.custom_id, "component_type": 2}
                     if "choose" in other:
@@ -705,6 +736,10 @@ class Actions(screens.Screens):
                     with patch.object(i.message, "edit", click_during_edit):
                         await invoke(i)
                     await asyncio.gather(*tasks)
+                elif action.get("overlap_dm"):
+                    send = functools.partial(overlapping, dm)
+                    with patch.object(self.bot, "get_user", lambda uid: SimpleNamespace(id=uid, send=send)):
+                        await invoke(i)
                 elif followup:
                     i.followup.send = functools.partial(overlapping, i.followup.send)
                     channel = i.channel if action.get("overlap_channel") else self.bot.get_channel(i.channel_id)
@@ -731,6 +766,9 @@ class Actions(screens.Screens):
                     except Stopped:
                         return
                 raise ValueError("did not reach the public send")
+            if "housekeeping." in self.scenario:
+                with patch.object(self.bot, "get_user", lambda uid: SimpleNamespace(id=uid, send=dm)):
+                    return await invoke(i)
             if action.get("busy"):
                 # Acquire the write lock without changing any row. Closing
                 # this connection releases it before the step is projected.

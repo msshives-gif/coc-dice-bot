@@ -22,12 +22,29 @@ def _entries(tx, viewer):
         "SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id", (viewer.user,))}
     game = launch.current()
     if not game.sheet_entries:
+        archived = {str(n) for n, in tx.execute(
+            "SELECT character_id FROM archived_characters JOIN characters USING(character_id) WHERE owner=?",
+            (viewer.user,))}
+        revisions = dict(tx.execute("SELECT character_id,revision FROM characters WHERE owner=?", (viewer.user,)))
+        lang = viewer.lang
+
         def entry(key, name, variant):
             # A record its maker answers for (a card) says so wherever records are listed.
             mark = f" · {render(game.variants[variant], viewer.lang)}" if contracts.made(variant) else ""
-            return contracts.SheetEntry(key, f"#{key} {name}{mark}")
+            label = f"#{key} {name}{mark}"
+            if not game.housekeeping or contracts.made(variant):
+                return contracts.SheetEntry(key, label, category="live")
+            retired = key in archived
+            actions = [] if retired else [("view", render("archive_view", lang))]
+            actions.append(("delete", render("sheets_delete", lang)))
+            card = contracts.Card(() if retired else (render("archive_note", lang),),
+                                  tuple(actions), danger=("delete",))
+            return contracts.SheetEntry(key, label, category="archived" if retired else "live", card=card,
+                                        toggle="restore" if retired else "archive", revision=revisions[int(key)])
 
-        return contracts.Picks(tuple(entry(key, *row) for key, row in owned.items()))
+        categories = (("live", render("archive_live", lang)), ("archived", render("archive_old", lang)))
+        return contracts.Picks(tuple(entry(key, *row) for key, row in owned.items()),
+                               categories if archived.intersection(owned) else ())
     picks = pick_listing._checked(contracts.sheet_entries(tx, viewer))
     if any(not isinstance(entry, contracts.SheetEntry) or entry.key not in owned for entry in picks.entries):
         raise ValueError("A sheet list may only offer the viewer's own sheets")
@@ -51,6 +68,10 @@ def _state(spot):
 
 async def _move(it, there):
     return await replies.screen(it, *sheets.draw(it, key="list", listing=_state(there)))
+
+
+async def _manage(it):
+    return await replies.screen(it, *sheets.draw(it, key="list", listing={"page": 0}))
 
 
 def _detail(it, view, spot, entry, lang):
@@ -81,9 +102,15 @@ def _detail(it, view, spot, entry, lang):
     if entry.toggle and game.uses("sheet_edit"):
         from engine.discord import sheet_editor
         key = {"archive": "sheets_archive", "restore": "sheets_restore"}[entry.toggle]
-        view.add(render(key, lang), partial(sheet_editor.write, character=number, key=entry.toggle,
-                                           revision=entry.revision, token=entry.token, listing=_state(spot)),
+        from engine.discord import transfer
+        if game.archive_in_editor:
+            write = partial(sheet_editor.write, token=entry.token, listing=_state(spot))
+        else:
+            write = transfer.toggle
+        view.add(render(key, lang), partial(write, character=number, key=entry.toggle, revision=entry.revision),
                  disabled=entry.toggle_disabled)
+        if entry.toggle == "archive" and game.housekeeping:
+            view.add(render("give_button", lang), partial(transfer.picker, character=number))
     return (pick_layout._listed(entry), *card.lines)
 
 
@@ -92,10 +119,21 @@ def draw(tx, it, viewer, index, listing):
     picks = _entries(tx, viewer)
     title = picks.title or render("sheets_list", lang)
     view = sheets.Controls(it)
-    menu = bool(picks.categories or any(e.card for e in picks.entries))
+
+    def inbox():
+        if launch.current().housekeeping:
+            from engine.discord import transfer
+            transfer.inbox_button(tx, view, viewer)
+
+    # Keep the short list's direct-open buttons. Manage opens the same entries as cards.
+    direct = not launch.current().sheet_entries and not picks.categories and (not listing or listing == {'category': ''})
+    menu = not direct and bool(picks.categories or any(e.card for e in picks.entries))
     starts = launch.current().sheet_starts if launch.current().uses("step_start") else None
     if not menu and not picks.entries:
-        return render("sheets_empty", lang), steps.starts(it, view, lang, starts) if starts else None
+        inbox()
+        if starts:
+            steps.starts(it, view, lang, starts)
+        return render("sheets_empty", lang), sheet_navigation.tag(view, it, "list", None, 0) if view.children else None
     state = listing or {}
     spot = picker.Spot(category=state.get("category", ""), page=state.get("page", index), entry=state.get("entry", ""))
     if "code" in state:
@@ -114,13 +152,22 @@ def draw(tx, it, viewer, index, listing):
                 view.add(pick_layout._marked(item), partial(sheets.show, character=int(item.key)))
             sheets._arrows(view, count, page, "list", None, lang)
 
+        # Reserve two arrows and Manage. With all three offer controls and
+        # both creation buttons, a direct list has room for 17 sheets.
+        if not menu:
+            inbox()
+        room = 22 - len(view.children) - (2 if starts else 0)
         lines, spot = pick_listing.listing(
             view, picks, spot._replace(entry=""), lang, title=title, notes=notes, move=_move, search=None,
-            page_size=10 if menu else sheets._BATCH,
+            page_size=10 if menu else min(room, sheets._BATCH),
             buttons=None if menu else buttons)
         if starts:
             steps.starts(it, view, lang, starts)
+        if menu:
+            inbox()
     if not menu:
+        if any(e.toggle for e in picks.entries):
+            view.add(render("give_manage", lang), _manage)
         return title, sheet_navigation.tag(view, it, "list", None, spot.page)
     code = pick_listing.code(spot.category, 10**4)
     # Even the longest user/channel pair keeps the category. Drop the selection before the page.

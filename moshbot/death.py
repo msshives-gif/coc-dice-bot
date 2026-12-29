@@ -1,8 +1,9 @@
 """PSG 27–29. One covered reading per injury, one release, independent signed costs."""
 import json
 
+from engine.table import pings
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, campaign_events, contracts, results, shown_ids
+from engine.table import audience, campaign_events, contracts, recovery, results, shown_ids
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Need, Outcome
@@ -35,9 +36,21 @@ def departure(tx, row):
                       sheet=row["character_id"])
 
 
+def seal_item(tx, character, campaign, test, shown):
+    if campaign and not results.active(tx, campaign):
+        return None  # An ended campaign's sealed result is permanently inaccessible.
+    control = f"/vitals sheet:{character} · " + render("death_check")
+    if campaign and not campaigns.player(tx, campaign, character):
+        control = render("give_rejoin", control=control)
+    return recovery.Item("sealed", test, recovery.NEVER, "either" if campaign else "owner", control,
+                         "give_hidden", f"sealed test #{shown} (still sealed)", details=dict(number=shown))
+
+
 def eligible(tx, row, channel, user, *, check=False):
     cid = row["campaign_id"]
     if row["test_id"] and row["channel"] != str(channel):
+        return False
+    if row["test_id"] and recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"]):
         return False
     if cid is None:
         return row["owner"] == str(user) and row["channel"] == str(channel)
@@ -85,6 +98,7 @@ def waiting(tx, campaign, leaving=None):
           AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.about_kind='reveal' AND p.about_id=d.test_id
               AND p.side=0 AND p.part=0 AND p.private=0)
         ORDER BY d.test_id""", (campaign, leaving, leaving)).fetchall()
+    rows = [row for row in rows if not recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"])]
     shown = shown_ids.shown_many(tx, (row["test_id"] for row in rows))
     return [render("death_pending", name=escape(row["name"]), number=shown[row["test_id"]],
                     sheet=row["character_id"], channel=row["channel"]) for row in rows]
@@ -154,6 +168,8 @@ def revealed_effect(tx, row):
 def pending(tx, row):
     if not row["test_id"]:
         return ("seal",)
+    if recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"]):
+        return ()
     effect = revealed_effect(tx, row)
     if effect is None:
         return ("check",)
@@ -166,12 +182,13 @@ def pending(tx, row):
 
 
 def existing_save(tx, n, campaign, later=False):
-    return tx.execute("""
+    rows = tx.execute("""
             SELECT test_id,channel FROM mosh_deaths d WHERE character_id=? AND campaign_id IS ?
             AND (test_id IS NOT NULL OR ?)
             AND NOT EXISTS (SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=d.test_id
                             AND side=0 AND part=0 AND private=0)
-            ORDER BY test_id IS NULL, event_id LIMIT 1""", (n, campaign, later)).fetchone()
+            ORDER BY test_id IS NULL, event_id""", (n, campaign, later))
+    return next((r for r in rows if not r[0] or not recovery.abandoned(tx, n, "sealed", r[0])), None)
 
 
 def change(call, data):
@@ -235,7 +252,8 @@ def change(call, data):
                 lines.extend((Line("health", health, new), Line("combat", None, render("death_ceiling"))))
         event = call.journal.event("vitals", n, lines=tuple(lines))
         tx.execute("UPDATE mosh_deaths SET loss_event=? WHERE event_id=?", (event, key))
-    return Outcome("done")
+    changed = (n,) if move in ("loss", "plus", "minus") and new >= 1 else ()
+    return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=changed))
 
 
 def receipts(tx, events):
@@ -249,12 +267,17 @@ def receipts(tx, events):
                          body=warden.summary([Line(**item) for item in json.loads(raw)]))
 
 
+def released_reading(test):
+    saved = test.history[0].record
+    return saved["face"], render("death_" + saved["effect"])
+
+
 def display(tx, test, size):
     if not results.reveal_address(tx, test.id):
         return Display(render("death_title"), 0, (render("death_wait", number=test.shown, sheet=test.character),), (), "")
     saved = test.history[0].record
-    face = saved["face"]
-    lines = [render("death_result", face=face, result=render("death_" + saved["effect"]))]
+    face, effect = released_reading(test)
+    lines = [render("death_result", face=face, result=effect)]
     if size == "line":
         return Display(render("death_title"), 0, (escape(saved["name"]) + " · " + lines[0],), (), "")
     row = tx.execute(READ + "WHERE test_id=?", (test.id,)).fetchone()

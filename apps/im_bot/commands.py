@@ -274,7 +274,7 @@ async def _attack_weapons(it, current: str):
         else:
             return []
         names = {wid: f"{name} · {owner}" for n in sheets_shown for wid, name, owner in tx.execute(
-            "SELECT w.weapon_id,w.name,c.name FROM im_weapons w JOIN characters c USING(character_id) "
+            "SELECT w.weapon_id,w.name,c.name FROM im_weapons w JOIN live_characters c USING(character_id) "
             "WHERE character_id=?", (n,))}
     found = []
     for number in sheets_shown:
@@ -349,7 +349,7 @@ async def _criticals(it, current: str):
     sheet = it.namespace.sheet
     with get_conn(it.client.db_path) as tx:
         rows = tx.execute("SELECT w.critical_id, w.location, w.entry, c.name FROM im_critical_wounds w "
-                          "JOIN characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
+                          "JOIN live_characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
                           "AND w.treated=0 ORDER BY w.critical_id", (str(it.user.id), sheet, sheet)).fetchall()
     table = content().critical_wounds
     sheets_shown = len({name for *_, name in rows}) > 1 and sheet is None
@@ -363,7 +363,7 @@ async def _criticals(it, current: str):
 def _wound_sheet(it, critical):
     """The player's sheet that holds this Critical Wound, so treat needs no sheet when the number says it."""
     with get_conn(it.client.db_path) as tx:
-        row = tx.execute("SELECT w.character_id FROM im_critical_wounds w JOIN characters c USING(character_id) "
+        row = tx.execute("SELECT w.character_id FROM im_critical_wounds w JOIN live_characters c USING(character_id) "
                          "WHERE w.critical_id=? AND c.owner=?", (critical, str(it.user.id))).fetchone()
     return row[0] if row else None
 
@@ -374,7 +374,7 @@ async def _weapons(it, current: str):
     sheet = it.namespace.sheet
     with get_conn(it.client.db_path) as tx:
         rows = tx.execute("SELECT w.weapon_id, w.name, w.loaded, w.spares, c.name, w.entry FROM im_weapons w "
-                          "JOIN characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
+                          "JOIN live_characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
                           "AND w.magazine IS NOT NULL ORDER BY w.weapon_id", (str(it.user.id), sheet, sheet)).fetchall()
     named = len({row[4] for row in rows}) > 1 and sheet is None
     return [app_commands.Choice(name=(f"#{n} · " + (f"{who} · " if named else "") +
@@ -386,7 +386,7 @@ async def _weapons(it, current: str):
 def _weapon_sheet(it, weapon):
     """The player's sheet that holds this weapon, so /reload needs no sheet when the number says it."""
     with get_conn(it.client.db_path) as tx:
-        row = tx.execute("SELECT w.character_id FROM im_weapons w JOIN characters c USING(character_id) "
+        row = tx.execute("SELECT w.character_id FROM im_weapons w JOIN live_characters c USING(character_id) "
                          "WHERE w.weapon_id=? AND c.owner=?", (weapon, str(it.user.id))).fetchone()
     return row[0] if row else None
 
@@ -478,7 +478,7 @@ def condition_commands(bot, db_path):
 
 async def _player_sheets(it, current: str):
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id,name FROM characters WHERE owner=? AND variant='im' ORDER BY character_id",
+        rows = tx.execute("SELECT character_id,name FROM live_characters WHERE owner=? AND variant='im' ORDER BY character_id",
                           (str(it.user.id),))
         return _sheet_choices(rows, current)
 
@@ -489,7 +489,7 @@ async def _xp_target(it, sheet):
         await replies.private(it, render("select_sheet"))
         return None
     with get_conn(it.client.db_path) as tx:
-        found = tx.execute("SELECT variant FROM characters WHERE owner=? AND character_id=?",
+        found = tx.execute("SELECT variant FROM live_characters WHERE owner=? AND character_id=?",
                            (str(it.user.id), target)).fetchone()
     if found and found[0] == "im":
         return target
@@ -572,14 +572,16 @@ TOPICS = (
     _topic("talentsc", "help_talents", "camp_talents_text", "campaign"),
     Topic("xp", "help_xp", (Page("help_xp_text", params=help_situation.rewards), Page("help_xp_more_text")), "!campaign"),
     Topic("xpc", "help_xp", (Page("camp_xp_text", params=help_situation.rewards), Page("camp_xp_more_text")), "campaign"),
-    _topic("players", "camp_players", "camp_players_text"),
-    Topic("gm", "camp_help", (Page("camp_help_text"), Page("camp_help_more_text")), "gm"),
+    Topic("players", "camp_players", (Page("camp_players_text"),), pings=True),
+    Topic("gm", "camp_help", (Page("camp_help_text"), Page("camp_help_more_text")), "gm", pings=True),
     _topic("standing", "help_standing", "help_standing_text"),
     _topic("standinggm", "help_standing_gm", "help_standing_gm_text", "gm"),
     Topic("reminders", "help_reminders", (Page("help_reminders_text", params=help_situation.reminders, lines="reminders"),)),
     _topic("corruption", "help_corr", "help_corr_text"),
     _topic("superiority", "sup_help", "sup_guide"),
     _topic("extended", "help_extended", "help_extended_text"),
+    _topic("pdf", "sheetpdf_help", "sheetpdf_guide"),
+    _topic("utilities", "utility_title", "utility_help"),
 )
 
 

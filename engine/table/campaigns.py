@@ -78,7 +78,7 @@ class Membership:
         if request:
             where, args = "actor=? AND kind=?", (str(user_id), ek.REQUEST)
         else:
-            where = "CAST(json_extract(lines,'$[0].new') AS TEXT)=? AND kind IN (?,?)"
+            where = "CAST(json_extract(lines,'$[0].new') AS TEXT)=? AND kind IN (?,?, 'sheet.transfer')"
             args = (str(user_id), ek.JOIN, ek.ASSISTANT_ADD)
         rows = self.conn.execute(f"SELECT event_id FROM events WHERE campaign_id=? AND {where} "
                                  "ORDER BY event_id DESC LIMIT 2", (campaign_id, *args)).fetchall()

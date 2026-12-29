@@ -9,6 +9,12 @@ TALENT_REQUEST = (
 TALENT_PURCHASE = "\nTo buy a talent with XP in a campaign, use /xp spend talent:True. " + TALENT_REQUEST
 
 CAMPAIGNS = {
+    "give_fight": "Combat is in progress. {action}",
+    "give_attack": "Attack #{number} against sheet #{sheet} awaits a decision. {action}",
+    "give_attack_window": "The rollers can still change attack #{number} on its post. {action}",
+    "give_task": "Personal task #{task} {name} in <#{channel}>. {action}",
+    "give_fate_window": "Fate or roll choice on #{number}. {action}",
+    "give_influence": "The waiting Influence request will be released.",
     **CAMPAIGN_NOTICES,
     "sup_command": "Change the party’s Superiority for this encounter.",
     "sup_input": "Total for a new foe or Set. Change for Raise or Lower. Leave blank for the other actions.",

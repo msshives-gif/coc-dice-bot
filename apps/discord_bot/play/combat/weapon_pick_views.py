@@ -81,6 +81,9 @@ class _PickedResponse:
         try:
             return await announcer.announce(self._inner, req.channel, content, check=check,
                                             fallback_on_forbidden=True, wait=True, **kw)
+        except sheet_receipts.DestinationChanged:
+            # The committed roll's presenter has the right recovery hint for its audience.
+            raise
         except Exception:
             await replies.delivery_problem(self._inner, req.roll_id, path=self.path, stage="luck_update")
             raise

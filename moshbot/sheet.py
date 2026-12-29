@@ -213,6 +213,11 @@ def visible(tx, character, viewer, place):
     return owner, shown, reminders
 
 
+def report_resources(tx, character, viewer):
+    _, items, _ = visible(tx, character, viewer, "private")
+    return {item.key: item.now for item in items if item.key in COUNTERS}
+
+
 def sheet_view(tx, character, page, viewer, place):
     reading = getattr(viewer, "access", None) == c.VIEW
     if card := ships.card(tx, character):

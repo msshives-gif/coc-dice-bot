@@ -6,6 +6,47 @@ This English installation is for First Edition. Use a separate Discord applicati
 database. The code is public. The operator supplies the game data privately from their
 own books. Do not distribute the content file or put it in source control.
 
+## Archiving and giving a character
+
+If you lose access to the old account, ask the host to move your character.
+
+Open `/sheet` and choose **Manage sheets** or pick from the list. **Archive**
+clears selections, pending joins and offers. **Restore** under **Archived** brings
+back a sheet with its previous status. Drafts stay drafts. To restore or receive
+a character you need fewer than 100 live sheets. Names can repeat. You can delete
+a live or archived sheet outside a cast. Cards and other made records stay with
+their maker. Leave the campaign or ask the Warden to remove you before archiving.
+Settle pending rolls and attacks and close any shared build before archiving.
+
+In a server channel, choose **Give** on your sheet’s card and pick another member.
+The channel sees both accounts and the sheet name. Each sheet has one offer. A new
+offer replaces it. Changing the sheet cancels it. Use **Offers sent** in the sheet
+list to withdraw even if the public post is missing. The recipient has seven days.
+From the post or the sheet list they can decline or choose **Accept**, review the
+details privately and press **Confirm transfer**. If the sheet changes, the owner
+can offer it again. If the other terms change, press **Accept** to review them again.
+Finish pending rolls, attacks and shared creation before moving. Bots cannot receive
+sheets. The recipient must still belong to the original server when they confirm.
+If the post fails, use **Offers waiting** on the recipient’s sheet list.
+For a seat on another server, check access with the Warden first. The bot checks
+membership only where the offer was made.
+
+The recipient takes the active seat and player membership. Their invitation or request
+for that table is replaced. A Warden, assistant or seated player there cannot take it.
+The Warden must invite a removed player back first. The recipient keeps any existing
+selection in each scope. Other selections follow the sheet. Pending joins close.
+Settle open decisions before archiving or giving. Before confirmation the
+private review lists questions that will move or close. Other unresolved
+personal work blocks the change. Make any required Panic throw in the original channel. Guided drafts keep
+their saved choices.
+Past events, rolls, posts and roll codes stay with their original accounts.
+After a transfer the bot tries to DM the previous owner and to notify the Warden
+and previous owner in linked channels. The sheet list shows the latest settled
+offer. The Warden panel shows the five latest moves, including host moves.
+Host moves stay in the campaign event log without a DM or a channel post.
+
+Release a sealed Death Save first. Open crew checks follow the character. A ship berth follows the character. Control of serving contractors hired by this character moves only if the previous owner held it.
+
 ## Setup
 
 Install the project dependencies. Invite the application with slash commands, channel
@@ -317,6 +358,52 @@ Check the report for anything left out.
    a recovered button reopens the screen. Press again to act. Resubmit any
    unsaved form. **Delete** then **Confirm** abandons a draft permanently.
    Public rolls remain in the channel.
+
+## Free dice and bug reports
+
+Use `/roll expr:2d6+1` for public numbered dice, including damage and table rolls.
+Add or subtract dice and whole numbers. There are no sheet terms or private option.
+It changes no sheet and has no history entry or code. Find recorded tests with `/rolls`.
+On a shared bot, use a server channel set to this game. See **Free dice and bug reports** in `/help`.
+
+Send `/report text:What went wrong` here. Add `roll` or `code` for a test you can see here.
+The private reply gives the report number or tells you to retry. The limit is 1,000
+characters and one report per person every 20 seconds per game database. The host can
+read your text, account and channel IDs, campaign role, sheet revision, Health, Wounds and Stress,
+recent visible tests, open questions and delivery status. Campaign history is included
+for GMs and assistants. A missing or inaccessible test leaves the ticket unlinked.
+
+On a universal host, use `python scripts/reports.py --game mosh --db PATH list`.
+Replace `PATH` with this installation’s `MOSH_DB_PATH` (default `mosh-data/mosh.sqlite3`).
+Keep the path under the game's data directory. The separate launcher can omit `--db PATH`. Set
+`MOSH_ISSUES_URL` to an HTTPS issue form to offer a link, or leave it empty to disable it.
+Opening the link sends your text and basic game details to that site. Review the optional
+file before attaching it yourself. It uses stand-ins for people and omits names and typed
+text, but can reveal outcomes. GM files carry a spoiler warning. The host can retrieve
+the saved file with `share` even with the link off.
+
+## Who is pinged
+
+| Event | Who gets an alert |
+| --- | --- |
+| Warden adjustment, damage, equipment, condition, pay, close or completion | Each owner whose personal values change. Session offers and a shared oxygen clock alone change no personal value. |
+| Care, contractor, wage or ship result | The named patient when asked, and each owner whose sheet someone else changes. The ship itself has no player. |
+| Panic Check, Save, Death Save or ship call | Each player asked to act, including owners with a share or a breach Save. There is no opposed test invitation. |
+| Sealed Death Save or concealed test | No alert while hidden. Checking vitals or revealing the test alerts the owner on first publication. |
+| A join request | The primary Warden. Invitations, membership decisions, removals and assistant changes alert the person concerned. |
+
+Only the first live post can ping you. You never ping yourself. Two posts for the same
+action give you one alert at most. Quiet changes, hidden values, unowned cards and open
+challenges have no recipient. Reveal is a new event. Edits, copies, retries and recovered
+posts are silent. A new answer after a restart can still alert someone.
+
+The first 100 distinct recipients can get a ping. The post names the rest. If Discord
+confirms someone is absent or cannot see the channel, the bot tells the sender privately.
+It also names anyone over the limit or whose notification it could not confirm after
+a failed post. An inconclusive membership lookup still allows a ping. Discord settings
+can mute it. If the bot stops before posting, a ping can be lost. Check outstanding
+requests and rolls with the Warden after a restart. A missing alert never settles a question.
+Use `/warden waiting` to find outstanding calls and `/campaign required` to reopen them.
 
 ## At the table
 
@@ -1206,9 +1293,9 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
    Decide proximity individually for Close effects (PSG p. 21). Excess
    waits for an individual Stat or Save selection.
    The recipients are fixed at the roll. Leaving the campaign closes a share.
-   The first post tags and notifies up to 50 owners with shares. Edits show open shares
-   silently. Check receipts, including breach Saves, can notify up to 100 owners.
-   Above either limit the post tells the Warden how many others to alert.
+   The first post names owners with shares. Edits show open shares silently.
+   Shares and check receipts, including breach Saves, can notify up to 100 owners.
+   The sender gets a private list of any others to alert.
    On a critical failure each acceptance calls Panic for that character.
    Reopen calls with `/campaign required`, also after restarting. Wardens
    use `/warden waiting` to find calls and offers and `/warden withdraw` to

@@ -10,12 +10,12 @@ from weakref import WeakValueDictionary
 
 import discord
 
-from engine.discord import announcer, sheet_receipts, campaign_screen, delivery, replies
+from engine.discord import announcer, sheet_receipts, campaign_screen, delivery, notifications, replies
 from engine.text import limits
-from engine.storage import builds
+from engine.storage import builds, requests
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.discord.channels import THREADS, destination, post_channels
+from engine.discord.channels import THREADS, resolve_destination
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
@@ -27,11 +27,11 @@ log = logger(__name__)
 # --- public lines in the campaign's channel ----------------------------------------
 
 async def _destination(interaction, targets, screen):
-    channel = await destination(interaction, targets)
+    target, channel = await resolve_destination(interaction, targets)
     if channel is None and screen and screen.standalone_posts:
         # A followup would refer to the private acknowledgement other players cannot see.
         channel = sheet_receipts._announcement_channel(interaction, str(interaction.channel_id))
-    return channel
+    return target, channel
 
 
 async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
@@ -40,34 +40,34 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     stands whatever happens here: when the line cannot be posted (no channel, no permission, the channel gone), the
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
     here = getattr(interaction, "channel_id", None)
+    notifications.pending(interaction, notify)
     try:
         screen = campaign_screen.screen() if GAME.commands.campaign_screen else None
-        targets = post_channels(db_path, campaign_id, here)
+        with get_conn(db_path) as tx:
+            targets = dict(requests.destinations(tx, campaign_id, here))
         if not targets and screen and "no_post" in screen.words:
-            await replies.private(interaction, render(screen.words["no_post"], lang))
+            await replies.private(interaction, notifications.failure(interaction, lang, render(screen.words["no_post"], lang)))
             return False
-        channel = await _destination(interaction, targets, screen)
+        target, channel = await _destination(interaction, targets, screen)
+        check = notifications.link_guard(interaction, channel, path=db_path, target=target, expected=targets[target])
         # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         if channel is None:
-            status = await announcer.post(interaction, text, view, signed=True, notify=notify)
+            status = await announcer.post(interaction, text, view, signed=True, check=check, notify=notify)
             return status is delivery.Status.DELIVERED
         else:
             standalone = screen and screen.standalone_posts
             options = {"allowed_mentions": discord.AllowedMentions.none()} if standalone else {}
             send = channel.send
-            if standalone and str(channel.id) == str(here):
-                def check():
-                    with get_conn(db_path) as conn:
-                        sheet_receipts.guard_link(conn, here, campaign=campaign_id, require_link=True)
-
+            if standalone and target == str(here):
                 send = sheet_receipts.campaign_sender(interaction, send, check)
-            await replies.send_parts(send, send, text, view, notify=notify, **options)
+            await replies.send_parts(send, send, text, view, notify=notify, ping_it=interaction,
+                                     ping_channel=channel, check=check, **options)
             delivery.shown(interaction)   # the public line is what the press shows
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
         log.info("campaign %s: public line not posted", campaign_id, exc_info=True)
     try:
-        await replies.private(interaction, render("un_not_notified", lang))
+        await replies.private(interaction, notifications.failure(interaction, lang, render("un_not_notified", lang)))
     except Exception:                                   # noqa: BLE001
         log.warning("campaign %s: could not tell the actor either", campaign_id)
     return False
@@ -78,18 +78,20 @@ class _Reassigned(Exception):
 
 
 async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset(), *,
-                  receipt=None, notify=(), unposted=None) -> bool:
+                  receipt=None, notify=(), unposted=None, require_link=False) -> bool:
     """Publish once to a captured destination. After a definite refusal
     before the first part, try the next eligible link. Never retry an ambiguous send.
     With an unposted callback, require a current link and build the replacement reply only on failure."""
     sent = False
+    notifications.pending(interaction, notify)
     screen = campaign_screen.screen() if GAME.commands.campaign_screen else None
     if not targets and screen and "no_post" in screen.words:
-        await replies.private(interaction, render(screen.words["no_post"], lang))
+        await replies.private(interaction, notifications.failure(interaction, lang, render(screen.words["no_post"], lang)))
         return False
+    guards = {target: notifications.link_guard(interaction, path=path, target=target) for target in targets}
     for target in targets:
         try:
-            channel = await _destination(interaction, [target], screen)
+            _, channel = await _destination(interaction, [target], screen)
         except LookupError:
             continue
         except Exception:
@@ -97,11 +99,12 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
             continue
 
         def check():
+            guards[target]()
             # Fetching a channel and even sending an earlier part can outlive the original link.
             resolved = channel or getattr(interaction, "channel", None)
             with get_conn(path) as conn:
                 link = linked_channel(conn, target, getattr(resolved, "parent_id", None))
-            if unposted and (not link or link[0] != campaign):
+            if (require_link or unposted) and (not link or link[0] != campaign):
                 raise _Reassigned
             # Unlinking a thread can expose its existing parent link. Only a new claim bars the send.
             if link and link[0] != campaign and (link[0], link[1]) not in prior_links:
@@ -113,7 +116,6 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
 
         async def send(*args, **options):
             nonlocal sent
-            check()
             if channel is not None:
                 await post(*args, **options)
             elif interaction.response.is_done():
@@ -124,7 +126,8 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
             delivery.shown(interaction)
 
         try:
-            await replies.send_parts(send, send, text, None, notify=notify, allowed_mentions=discord.AllowedMentions.none())
+            await replies.send_parts(send, send, text, None, notify=notify, ping_it=interaction,
+                                     ping_channel=channel, check=check, allowed_mentions=discord.AllowedMentions.none())
         except Exception as exc:
             log.info("Public line not posted to %s", target, exc_info=True)
             if sent or not (isinstance(exc, _Reassigned)
@@ -137,10 +140,10 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
                 return True
     try:
         if unposted:
-            await replies.edit_private(interaction, unposted(), fallback=True,
+            await replies.edit_private(interaction, notifications.failure(interaction, lang, unposted()), fallback=True,
                                        allowed_mentions=discord.AllowedMentions.none())
         else:
-            await replies.private(interaction, render("un_not_notified", lang))
+            await replies.private(interaction, notifications.failure(interaction, lang, render("un_not_notified", lang)))
     except Exception:
         log.warning("Could not tell the actor either")
     return False

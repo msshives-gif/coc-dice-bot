@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 
+from engine.table import pings
 from engine.table import contracts
 from engine.table.changes import InvalidEdit
 from engine.table.journal import Line
@@ -132,13 +133,14 @@ def change(call, change):
         tx.execute("UPDATE mosh_care SET last_event=? WHERE event_id=?", (event, data["care_event"]))
     if death_due:
         death.offer(call, event)
-        owner = death.character(tx, n)["owner"]
-        return replace(sheet_done(n), notify=(owner,))
-    return sheet_done(n)
+    changed = row != previous or scores != numbers or suit != before or write
+    notify = pings.recipients(call.actor, tx=tx, changed=(n,) if changed else (),
+                               invited=(n,) if death_due else ())
+    return replace(sheet_done(n), notify=notify)
 
 
 def injury_post(text, notify):
-    # Only a Wound calling for a Death Save supplies an owner on a damage or signed fight receipt.
+    # Damage, equipment and any accompanying Death Save share one address.
     return f"<@{notify[0]}> · {text}" if notify else text
 
 

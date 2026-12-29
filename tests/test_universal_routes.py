@@ -39,6 +39,9 @@ async def routes(c):
         return patch.object(root.get_command(subs[0]) if subs else root, "_callback", received)
 
     expected = None
+    for game, room in ((second, 82), (third, 83)):
+        message = await send("roll", room, expr="1d6", hidden=True)
+        assert "hidden" in message and game.title in message
     with observe(second, "test"):
         ns, params = await send("test", 82, second, subject="x", no_spend=False, advantage=3)
         assert ns == dict(subject="x", no_spend=False, advantage=3)
@@ -334,8 +337,8 @@ async def busy_lookup(c, base):
     for key, game in c.started.items():
         await check(key, "rolls", code="abc123")
         await check(key, "rolls", **{game.commands.roll_number: 17})
-    await check("coc", "report", text="Example", code="abc123")
-    await check("coc", "report", text="Example", roll=17)
+        await check(key, "report", text="Example", code="abc123")
+        await check(key, "report", text="Example", roll=17)
     with patch.object(extended, "read") as task, patch.object(extended, "available", return_value=True):
         task.return_value.id = 1
         task.return_value.character = 1
@@ -375,6 +378,25 @@ async def shared_loop(c, base):
     with patch.dict(c.server_games, {"81": {"im"}}), closing(sqlite3.connect(c.database_paths["im"])) as db:
         db.execute("BEGIN EXCLUSIVE")
         from engine.discord import help
+        from tests import conftest
+        import discord
+
+        # This reader is locked before any game can see the command. No handler may run.
+        draft = "@everyone https://example.invalid/ " + "z" * 1000
+        options = [dict(name="text", type=3, value=draft)]
+        with patch.object(sqlite3, "connect", conftest._real_connect), \
+                patch.object(discord.InteractionResponse, "send_message") as send, \
+                patch.object(c.tree, "_call") as handler, TestCase().assertLogs(level="WARNING") as logged:
+            c._connection.parse_interaction_create(base._payload(None, 2, name="report", options=options))
+            await base._drain()
+        handler.assert_not_called()
+        send.assert_awaited_once()
+        line, = send.await_args.args
+        args = send.await_args.kwargs
+        assert "NOT saved" in line and line.endswith("\n" + draft[:1000])
+        assert args["ephemeral"] and args["suppress_embeds"] and not args["allowed_mentions"].to_dict()["parse"]
+        assert all("@everyone" not in log for log in logged.output)
+        assert db.execute("SELECT count(*) FROM bug_reports").fetchone() == (0,)
 
         draw = help.draw
         menus = []
@@ -384,7 +406,6 @@ async def shared_loop(c, base):
             menus.append((start.card, len(result[1].menu.options)))
             return result
 
-        from tests import conftest
         # Avoid the fixture's extra synchronous pragma on the exclusively locked file.
         with patch.object(sqlite3, "connect", conftest._real_connect), patch.object(help, "draw", capture), \
                 patch.object(routing.resolver, "active_links", return_value={}):

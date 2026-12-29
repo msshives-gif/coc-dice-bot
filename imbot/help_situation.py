@@ -45,7 +45,7 @@ def read(tx, user, channel) -> Situation:
     link = linked_channel(tx, channel)
     here = campaigns.record(tx, link[0]) if link else None
     here = here if here and here[2] == "active" else None
-    sheets = tx.execute("SELECT character_id, name, finished FROM characters JOIN im_sheets USING(character_id) "
+    sheets = tx.execute("SELECT character_id, name, finished FROM live_characters JOIN im_sheets USING(character_id) "
                         "WHERE owner=? AND variant='im' ORDER BY character_id DESC", (str(user),)).fetchall()
     played = tx.execute("SELECT character_id FROM campaign_cast WHERE campaign_id=? AND user_id=? AND status='active'",
                         (here[0], str(user))).fetchone() if here else None

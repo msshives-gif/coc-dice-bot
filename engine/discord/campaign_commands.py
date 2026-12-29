@@ -6,6 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from engine import launch
+from engine.table import pings
 from engine.discord import announcer, campaign_requests, replies, rolls, sheet_open
 from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
@@ -152,7 +153,7 @@ def join_action(conn, user_id, campaign_id, character_id, lang):
     gm = primary_gm_id(conn, campaign_id)
     repeated = before and before.status == "requested" and before.pending_character_id == character.id
     new_request = status == "requested" and not repeated
-    notify = (gm,) if new_request and gm is not None and str(gm) != str(user_id) else ()
+    notify = pings.recipients(user_id, waiting=(gm,), visible=new_request)
     post = text("post_joined" if status == "active" else "post_requested", lang, name=character.name,
                 user=mention(user_id), campaign=camp.name, gm=mention(gm) if gm is not None else "")
     if replaced is not None:
@@ -278,7 +279,7 @@ async def invite(cog, interaction, user, campaign=None):
             notes = (screen().notes(svc, camp.id, character, ctx.lang)
                      if status == "active" and character is not None else Notes())
             repeated = before and before.status == status
-            notify = () if repeated or user.id == interaction.user.id else (user.id,)
+            notify = pings.recipients(interaction.user.id, waiting=(user.id,), visible=not repeated)
             return status, character, notes, notify
 
         status, character, notes, notify = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
@@ -348,7 +349,7 @@ async def assistant(cog, interaction, user, enabled, campaign=None):
         return await replies.private(interaction, unposted())
     await replies.private(interaction, reply)
     await publish(interaction, ctx.db_path, camp.id, targets, reply, ctx.lang,
-                  notify=(user.id,), unposted=unposted)
+                  notify=pings.recipients(interaction.user.id, waiting=(user.id,)), unposted=unposted)
 
 
 async def channel(cog, interaction, link, campaign=None, target=None):

@@ -64,6 +64,17 @@ def _visibility(conn, roll, user, cid, keeper=False):
     return None
 
 
+def verdict(conn, roll):
+    result = outcome(roll)
+    if not result.waiting:
+        return result.level.name
+    # The roll keeps its original partial result even after the host retires the ruling.
+    if conn.execute("SELECT 1 FROM question_records WHERE test_id=? AND kind='run.verdict' "
+                    "AND status='stale' AND answered_by='host' AND answer='abandoned'", (roll.id,)).fetchone():
+        return render("rep_abandoned")
+    return "waiting"
+
+
 def _visible_rolls(conn, channel, user, cid, keeper, catalogue):
     service = RollService(conn)
     # Don't hydrate a backlog of other people's rolls to find ten visible ones.
@@ -87,7 +98,7 @@ def _visible_rolls(conn, channel, user, cid, keeper, catalogue):
             # A Keeper reading another roller's private History sees the chosen number,
             # not every candidate die or the equipment from the roller's private post.
             history_only = roll.user_id != user and visibility in ("concealed", "hidden")
-            yield roll, visibility, weapon, talents, history_only
+            yield roll, visibility, weapon, talents, None if history_only else verdict(conn, roll)
 
 
 def _public_changes(conn, channel):
@@ -163,17 +174,15 @@ def _subject(key, skills):
     return key if key in STAT_LABELS or key in skills else "skill"
 
 
-def _roll_line(roll, visibility, weapon, talents, history_only, skills):
+def _roll_line(roll, visibility, weapon, talents, verdict, skills):
     target = f"{_subject(roll.subject_key, skills)} {roll.target}"
     if other := roll.combined:
         target += f" {other.mode} {_subject(other.key, skills)} {other.target}"
-        if not history_only:
+        if verdict is not None:
             target += f" (bp {other.bp:+})"
-    if history_only:
+    if verdict is None:
         return render("rep_private_roll", id=roll.shown, visibility=visibility, target=target,
                       difficulty=roll.difficulty, result=shown_numbers(roll, True), verdict=roll.natural_level.name)
-    result = outcome(roll)
-    verdict = "waiting" if result.waiting else result.level.name
     dice = "/".join(str(int(d)) for d in roll.dice["candidates"])
     line = render("rep_roll_line", id=roll.shown, visibility=visibility, attempt=roll.attempt, target=target,
                   difficulty=roll.difficulty, bp=f"{roll.bonus_penalty:+}", dice=dice, result=shown_numbers(roll),
@@ -280,8 +289,8 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
         line = " · ".join(filter(None, (age, person(uid) if uid else "", hero(iid), detail)))
         sections[section].append((order(then), line, linked_change))
 
-    for roll, visibility, weapon, talents, history_only in rolls:
-        detail = _roll_line(roll, visibility, weapon, talents, history_only, skills)
+    for roll, visibility, weapon, talents, result in rolls:
+        detail = _roll_line(roll, visibility, weapon, talents, result, skills)
         if roll.id == report["roll_id"]:
             detail += " · " + render("rep_reported_roll")
         add("rolls", roll.created_at, roll.user_id, roll.investigator_id, detail)

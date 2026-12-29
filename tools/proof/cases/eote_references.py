@@ -30,7 +30,7 @@ async def references(g):
     assert reply(g) == absent
     g.at(965)
     await confirm(g, "gm session", feed=[1])
-    notified(g, "hero")
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     assert f"#{first+1}" in messages(g) and f"#{first+2}" not in messages(g)
     await g.cmd("rolls", who=GM)
     assert f"#{code}" in messages(g) and f"#{first+1}" in messages(g)

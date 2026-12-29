@@ -1,11 +1,14 @@
 """Public announcements and sheet receipts check their channel before delivery."""
 from __future__ import annotations
 
+from functools import partial
+
 import discord
 
 from engine.discord import cards, delivery, notifications, replies
-from engine.discord.channels import FORUMS, destination
+from engine.discord.channels import FORUMS, resolve_destination
 from engine.config import GAME
+from engine.table import pings
 from engine.game import resolve
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
@@ -36,8 +39,7 @@ def _visible(req, message):
     return channel is None or str(channel) == req.channel
 
 
-class DestinationChanged(OSError):
-    """The original public destination no longer belongs to the subject of this action."""
+DestinationChanged = notifications.DestinationChanged
 
 
 def guard_link(tx, channel, *, campaign=None, require_link=False, expected=None, parent=None):
@@ -59,12 +61,19 @@ def guard_link(tx, channel, *, campaign=None, require_link=False, expected=None,
         raise DestinationChanged
 
 
+def changed(req, ids):
+    """Only the live writer knows the owners. Net-zero changes have no rendered line."""
+    if req and not req.quiet:
+        return pings.recipients(req.actor, waiting=(u for i in ids for u in req.sheet_pings.get(i, ())))
+    return ()
+
+
 class Receipt:
     """A snapshot. Acknowledge these IDs only after the post carrying them succeeded."""
 
     def __init__(self, it=None, *, character_id=None, fields=None, asked=None, message=None, signed=False):
         self.req = req = current.get()
-        self.text, self.ids = "", []
+        self.text, self.ids, self.notify = "", [], ()
         if not req or not req.path or not GAME.facilities.outbox:
             return
         if message is not None and (req.quiet or not _visible(req, message)):
@@ -75,7 +84,10 @@ class Receipt:
             chosen = [r for r in rows if (character_id is None or r["investigator_id"] == character_id)
                       and (fields is None or r["field"] in fields)]
             rendered = _lines(conn, chosen, it=None if req.quiet else it, asked=asked, signed=signed and not req.quiet)
-            self.text = "\n".join(line for line, _ in rendered if line)
+            visible = [(line, ids) for line, ids in rendered if line]
+            self.text = "\n".join(line for line, _ in visible)
+            if not message:
+                self.notify = changed(req, (i for _, ids in visible for i in ids))
             self.ids = [r["id"] for r in chosen]
 
     def with_text(self, text):
@@ -83,15 +95,16 @@ class Receipt:
 
     async def followup(self, it, *, notify=(), **options):
         """A new public roll post after the answer, with its message for later edits."""
-        if notify and not (self.req and self.req.quiet):
-            notifications.address(notify, (), options)
+        notify = (*notify, *self.notify)
         if self.text and not self.req.quiet:
-            return await _announce(it, self.req.channel, wait=True, **options)
-        with notifications.attempt(options):
-            return await it.followup.send(wait=True, **options)
+            return await _announce(it, self.req.channel, wait=True, notify=notify, **options)
+        if notify and not (self.req and self.req.quiet):
+            return await replies.addressed(it, partial(it.followup.send, wait=True), (), options, notify)
+        return await it.followup.send(wait=True, **options)
 
     def attach(self, embed):
         if self.text and not cards.with_receipt(embed, self.text):
+            self.notify = ()
             self.ids = []  # leave a full embed intact and deliver separately
 
     def claim(self, *, private=False, attack=None, message=None):
@@ -136,6 +149,7 @@ def campaign_sender(it, send, check):
     async def part(*args, **options):
         nonlocal first, followup
         if not followup:
+            check()
             try:
                 result = await send(*args, **options)
             except discord.HTTPException as error:
@@ -157,7 +171,13 @@ def campaign_sender(it, send, check):
 async def _announce(it, channel_id, *args, check=None, standalone=False, fallback_on_forbidden=False,
                     notify=(), **options):
     """Prefer a standalone post. Only an explicit HTTP refusal is safe to send again."""
-    notifications.address(notify, args, options)
+    if notify:
+        check = check or notifications.link_guard(it)
+        send = partial(_announce, it, channel_id, check=check, standalone=standalone,
+                       fallback_on_forbidden=fallback_on_forbidden)
+        return await replies.addressed(it, send, args, options, notify, check)
+    if check:
+        check()
     if not it.response.is_done():
         if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
             raise DestinationChanged
@@ -200,8 +220,7 @@ async def _announce(it, channel_id, *args, check=None, standalone=False, fallbac
 
 async def campaign_target(it, path, targets):
     """Resolve one captured destination. The caller checks the link again at each send."""
-    channel = await destination(it, [target for target, _ in targets])
-    target = str(channel.id if channel else it.channel_id)
+    target, channel = await resolve_destination(it, [target for target, _ in targets])
     expected = dict(targets).get(target)
     if not expected:
         raise DestinationChanged

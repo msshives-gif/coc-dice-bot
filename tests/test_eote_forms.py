@@ -34,15 +34,6 @@ def test_optional_map_fails_independently(tmp_path, caplog):
         validate_content("eote", [path])
 
 
-def test_two_page_import_and_export():
-    import pytest
-    from tests import early
-    pytest.importorskip("pypdf")
-    child = early.run([sys.executable, "-I", "-B", __file__], cwd=ROOT, env=early.environ(),
-                      encoding="utf8", errors="replace", timeout=90)
-    assert not child.returncode, child.stdout + child.stderr
-
-
 async def exercise():
     sys.path.insert(0, str(ROOT / "tools/proof"))
     import driver
@@ -59,7 +50,11 @@ async def exercise():
     from pypdf import PdfReader
     from eotebot.sheet_forms import FORMS
 
+    from apps.eote_bot import main
+    from form_fixture import check_optional_start
+
     async def roundtrip(g):
+        check_optional_start(main, g.r.folder)
         setup(g, "form")
         values = {"Alias": "Brook", "Family": "Bee", "Job": "Weaver", "Paths": "Mist", "Root": "3",
                   "Drift": "1", "Glimmer": "6", "Echo": "2", "Mist": "4", "Bloom": "5",
@@ -145,7 +140,7 @@ async def exercise():
         n = scalar(g, "SELECT character_id FROM characters")
         viewer = Viewing(str(g.uid("hero")), n)
         assert character_pdf.values(g.db, n, viewer)[1]["Effort"] == "8"
-        with patch.object(character_pdf, "results", Mock(readable=Mock(return_value=False))):
+        with patch.object(sheet, "results", Mock(readable=Mock(return_value=False))):
             _, fields, notes = character_pdf.values(g.db, n, viewer)
             assert not fields["Effort"] and any(note.reason == "pdf_hidden" and not note.value for note in notes)
 
@@ -156,3 +151,6 @@ async def exercise():
 if __name__ == "__main__":
     import asyncio
     asyncio.run(exercise())
+else:
+    from tests.form_fixture import isolated_check
+    test_two_page_import_and_export = isolated_check(__file__, timeout=90)

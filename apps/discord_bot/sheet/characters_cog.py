@@ -314,6 +314,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
+        from engine.discord import transfer
+        await transfer.retired(interaction, inv.id, "archived", path=self.db_path)
         await replies.private(interaction, f"🗄️ **{inv.name}** archived. Restore with `/character restore`.")
 
     @announcer.command(name="restore", description="Restore an archived investigator")

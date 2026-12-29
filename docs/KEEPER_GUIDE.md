@@ -3,6 +3,43 @@
 Use the campaign channel or a thread under it. Give the bot and everyone playing access to the thread. A thread linked separately uses its own campaign. “Only you” means a private reply. Button lifetimes vary. Press an expired button to recover a saved question.
 A button marked (Keeper) is yours; the bot refuses it to players.
 
+## Archiving and giving a character
+
+If you lose access to the old account, ask the host to move your character.
+
+Open `/character list` and select an investigator. **Archive** clears selections
+and cancels an outstanding offer. Use **Restore** under **Archived** to bring the
+sheet back. Only archived investigators can be deleted. To restore or receive an
+investigator you need a free name and fewer than 25 live investigators.
+Leave the campaign or ask the Keeper to remove you before archiving.
+
+In a server channel, choose **Give** on your sheet’s card and pick another member.
+The channel sees both accounts and the sheet name. Each sheet has one offer. A new
+offer replaces it. Changing the sheet cancels it. Use **Offers sent** in the sheet
+list to withdraw even if the public post is missing. The recipient has seven days.
+From the post or the sheet list they can decline or choose **Accept**, review the
+details privately and press **Confirm transfer**. If the sheet changes, the owner
+can offer it again. If the other terms change, press **Accept** to review them again.
+Finish pending rolls, attacks and shared creation before moving. Bots cannot receive
+sheets. The recipient must still belong to the original server when they confirm.
+If the post fails, use **Offers waiting** on the recipient’s sheet list.
+For a seat on another server, check access with the Keeper first. The bot checks
+membership only where the offer was made.
+
+The recipient takes the active seat and player membership. Their invitation or request
+for that table is replaced. A Keeper, assistant or seated player there cannot take it.
+The Keeper must invite a removed player back first. The recipient keeps any existing
+selection in each scope. Other selections follow the sheet. Pending joins close.
+Settle open decisions before archiving or giving. Before confirmation the
+private review lists questions that will move or close. Other unresolved
+personal work blocks the change. Settle damage, psychic costs and fights first. Finish Luck, Push and Tick choices
+or wait for their windows to close. Open personal sheet forms close.
+Past events, rolls, posts and roll codes stay with their original accounts.
+After a transfer the bot tries to DM the previous owner and to notify the Keeper
+and previous owner in linked channels. The sheet list shows the latest settled
+offer. The Keeper panel shows the five latest moves, including host moves.
+Host moves appear in History without a DM or a channel post.
+
 ## Before the first session
 - `/campaign create name:Blackwater ruleset:Pulp Cthulhu` in the channel you play in.
 - To use a whole forum, run `/keeper channel link:True target:#scenes` from the campaign channel in the same server. Use `link:False` to unlink it. Pick an individual post instead to give it a separate campaign. Without `target`, you link or unlink the place you are in.
@@ -74,6 +111,46 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 - `/keeper luck_recovery` skips Dead heroes. If another Keeper already ran it, check the
   warning before pressing **Run it again**. A ruleset switch asks you to confirm the new rule.
 - `/keeper development` gives each player 📈 Roll my improvements (you may press for them).
+
+## Who is pinged
+
+| Event | Who gets an alert |
+| --- | --- |
+| A visible sheet or draft change, including Apply to, a ruling, a roll on a player's behalf, rest or recovery | Each investigator's owner when someone else changed a value. A disabled creation log sends nothing. |
+| A new damage choice, table effect, development, talent, Luck or follow-up roll | Each named player asked to act. Optional Keeper controls and open opposed checks send no alert. |
+| A draft rearrangement request or a request for a first aid ruling | The primary Keeper. |
+| A party prompt or first recovery call | Each player asked to roll. |
+| A concealed check | No alert until the Keeper uses **Post it** to publish the result for the first time. That post alerts the investigator's owner. |
+| A join request | The primary Keeper. Invitations, membership decisions, removals and assistant changes alert the person concerned. |
+
+Only the first live post can ping you. You never ping yourself. Two posts for the same
+action give you one alert at most. Quiet changes, hidden values, unowned cards and open
+challenges have no recipient. **Post it** is a new event. Edits, copies, retries and recovered
+posts are silent. A new answer after a restart can still alert someone.
+
+The first 100 distinct recipients can get a ping. The post names the rest. If Discord
+confirms someone is absent or cannot see the channel, the bot tells the sender privately.
+It also names anyone over the limit or whose notification it could not confirm after
+a failed post. An inconclusive membership lookup still allows a ping. Discord settings
+can mute it. If the bot stops before posting, a ping can be lost. Check outstanding
+requests and rolls with the Keeper after a restart. A missing alert never settles a question.
+Keep an eye on **Waiting on you** in `/keeper panel`.
+
+### 谁会收到提醒
+
+| 事件 | 收到提醒的人 |
+| --- | --- |
+| 他人更改你能看到的角色卡或草稿数值，包括代掷、应用结果、裁定、休息和恢复 | 角色卡主人。关闭创建日志后，草稿更改不会发出提醒。 |
+| 伤害选择、表格效果、成长、天赋、幸运或后续检定 | 每位需要回答或掷骰的指定玩家。守秘人可选的按钮和公开征集的对抗检定不提醒任何人。 |
+| 申请重排草稿数值、请求急救裁定或申请入团 | 主守秘人。邀请、成员变动和助理任免会提醒当事人。 |
+| 全队检定或首次恢复检定通知 | 每位需要掷骰的玩家。 |
+| 暗中检定 | 保密时不提醒。守秘人首次按“公开结果”时提醒角色卡主人。 |
+
+自己的操作不会提醒自己。同一事件只提醒一次。静默更改、隐藏数值和无主角色卡不触发提醒。
+编辑、重发、重试和恢复旧消息不会再次提醒。重启后作出新回答仍可触发提醒。
+一次最多提醒 100 人，其余人会列在消息中。若确认某人已离开服务器或看不到频道，或超出上限、
+发送失败无法确认通知，机器人会私下告诉操作者。查询超时仍会尝试提醒。个人设置可能屏蔽提醒。
+发帖前若机器人停止运行，提醒可能丢失。问题仍然待处理，请守秘人在守秘人面板查看。
 
 ## After a bot restart
 - Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on

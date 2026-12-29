@@ -28,7 +28,7 @@ from cocbot.rolls.rules import (
     threshold,
 )
 from cocbot.rolls.service import RollService
-from tests.helpers import SeqRandom, fresh_db, prepared_image
+from tests.helpers import SeqRandom, archive_after_windows, fresh_db, prepared_image
 from engine.storage.connection import connect
 
 KEEPER, ALICE, BOB = "100", "1001", "1002"
@@ -651,7 +651,7 @@ class SpendTests(Base):
 
     def test_archived_investigator_cannot_spend(self):
         roll = self.check(ALICE, "STR", 62)
-        self.inv.archive(ALICE, self.ada.id)
+        archive_after_windows(self.inv, ALICE, self.ada.id)
         with self.assertRaises(InvalidState):
             self.rolls.spend_luck(ALICE, roll.id, "regular")
 

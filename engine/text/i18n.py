@@ -243,9 +243,11 @@ def both(en: str, zh: str) -> str:
     return f"{en}\n{zh}"
 
 
-def stored_time(at: str | datetime | None) -> datetime | None:
+def stored_time(at: str | int | datetime | None) -> datetime | None:
     """Read a database time as UTC. Legacy rows without a zone were written in UTC."""
     try:
+        if type(at) is int or (isinstance(at, str) and at.isascii() and at.isdecimal()):
+            return datetime.fromtimestamp(int(at), timezone.utc)
         if isinstance(at, str):
             if len(at) < 16 or at[10] not in "T ":
                 return None
@@ -253,7 +255,7 @@ def stored_time(at: str | datetime | None) -> datetime | None:
         if not isinstance(at, datetime):
             return None
         return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
-    except (ValueError, OverflowError):
+    except (ValueError, OverflowError, OSError):
         return None
 
 
@@ -263,13 +265,13 @@ def age_seconds(at: str, now: datetime) -> float:
     return (now - start).total_seconds() if start is not None else float("inf")
 
 
-def utc_epoch(at: str | datetime | None) -> float | None:
+def utc_epoch(at: str | int | datetime | None) -> float | None:
     """A sortable instant for SQLite and Discord. Unknown times compare as SQL NULL."""
     when = stored_time(at)
     return when.timestamp() if when is not None else None
 
 
-def timestamp(at: str | datetime | None, style: str = "f") -> str:
+def timestamp(at: str | int | datetime | None, style: str = "f") -> str:
     """Discord renders timestamps in message text and embed bodies in each reader's zone."""
     seconds = utc_epoch(at)
     return f"<t:{int(seconds)}:{style}>" if seconds is not None else "—"

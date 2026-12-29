@@ -9,6 +9,13 @@ from engine.storage.connection import get_conn
 from engine.text.preferences import get_language
 
 
+def capture_owner(req, row_id, owner):
+    """Both receipt writers keep the live audience off the stored row."""
+    if req and not req.quiet:
+        from engine.table import pings
+        req.sheet_pings[row_id] = pings.recipients(req.actor, waiting=(owner,))
+
+
 def _stats(row, mythos):
     from cocbot.db.repo_investigators import _row_to_investigator
     from cocbot.campaigns.records import LUCK_MAX
@@ -137,6 +144,7 @@ def install(conn, path=None):
             """, (req and req.key, req and req.channel, actor, iid, row["name"], field, detail,
                   names(field, detail), a, b, maximum,
                   eid, req and req.reason, req and get_language(conn, req.actor, req.locale), state))
+            capture_owner(req, cur.lastrowid, row["owner_user_id"])
             if not eid:
                 writes[key] = cur.lastrowid
 

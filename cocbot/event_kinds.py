@@ -104,3 +104,6 @@ PULP_LUCK = {
     "recover_luck": PULP_RECOVER_LUCK,
     "hh_back": PULP_HH_BACK,
 }
+
+
+TRANSFER = "sheet.transfer"

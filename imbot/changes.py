@@ -41,6 +41,9 @@ def start_sheet(call, name, variant):
     fate = content().starting_fate  # pp. 88, 108
     call.tx.execute("INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES (?,?,?)",
                     (call.character, fate, fate))
+    if raw := (call.action.data.get("values") or {}).get("pdf"):
+        from imbot import character_pdf
+        return character_pdf.draft(call, raw)
     if (call.action.data.get("values") or {}).get("guided"):
         call.tx.execute("INSERT INTO im_creation(character_id) VALUES(?)", (call.character,))
     return sheet_done(call.character)
@@ -351,6 +354,7 @@ def _gm_change(call, change):
     name = campaigns.record(call.tx, call.campaign)[1]
     heading = render("cast_question", name=escape_markdown(name), id=call.campaign)
     terms, shown = [heading], {}
+    changed, invited = [], []
     for permit in call.journal.scope.required:
         number = permit.character
         # Keep the original scoped journal. Only the existing single-sheet writer's subject changes.
@@ -378,7 +382,15 @@ def _gm_change(call, change):
                 return Outcome("refused", Msg("cast_blocked", sheet=sheet, why=Msg("cast_other_award", id=cid)))
             result = experience.refund(one, entry)
         elif operation == "corruption":
+            before = corruption.read(call.tx, number)
             result = corruption_changes.make(one, change.data)
+            if result.status == "done":
+                after = corruption.read(call.tx, number)
+                if before.total != after.total or before.entries != after.entries:
+                    changed.append(number)
+                if ((before.pending, before.due, before.test) != (after.pending, after.due, after.test)
+                        and any(corruption_changes.options(after))):
+                    invited.append(number)
         elif operation == "fumble":
             return wound_changes.fumble(one)
         else:
@@ -400,7 +412,7 @@ def _gm_change(call, change):
                 shown["entry"] = entry
     if shown:
         return Outcome("needs", need=Need(("cast",), "\n".join(terms), shown))
-    return Outcome("done")
+    return Outcome("done", notify=cast.changes(call, changed=changed, invited=invited))
 
 
 def make_change(call, change):
@@ -410,7 +422,8 @@ def make_change(call, change):
         from imbot import care  # care uses the sheet writers
         if why := creation.busy(call.tx, call.character):
             return Outcome("refused", why)
-        return (care.recover if change.kind == "recover" else care.ongoing)(call, change.data)
+        result = (care.recover if change.kind == "recover" else care.ongoing)(call, change.data)
+        return replace(result, notify=cast.changes(call)) if result.status == "done" else result
     if not call.character:
         return Outcome("refused", "unavailable")
     if change.kind == "step":
@@ -661,3 +674,15 @@ def tell(tx, result, viewer, place):
             if key.startswith("stat:") and value and value > 60:
                 output.append(render("sheet_high", fields=name))
     return tuple(output) or (() if public else (render("action_saved"),))
+
+
+def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
+    from imbot.handover import check
+
+    if revisions:
+        before, after = revisions
+        tx.execute("UPDATE im_creation SET guided_revision=? WHERE character_id=? AND handed=0 "
+                   "AND guided_revision=? AND EXISTS (SELECT 1 FROM im_sheets WHERE character_id=? AND finished=0)",
+                   (after, n, before, n))
+    elif not apply:
+        return check(tx, n, old, campaign, now)

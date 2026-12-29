@@ -78,6 +78,13 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 * Occupation search and suggestions start with the draft's own ruleset. If a standard draft finds no match in its Pulp campaign's channel, it can preview Pulp occupations. Switch the draft to Pulp to take one.
 * In a campaign channel, the player's sheet carries a note naming the campaign. The editor's HP button is disabled there (labelled **Use /adjust here**) and in other channels while the investigator plays (§7).
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
+* **Give.** The owner offers a live investigator to a server member. Acceptance and confirmation
+  are private. A current seat and player membership move together, replacing an invitation or
+  request. The Keeper must invite a removed player back first. Keepers, assistants and players
+  already seated here cannot receive the seat. Earlier rolls, events and past seats stay with
+  their original accounts. The transfer appears in History and the panel. The bot tries to
+  post a signed notice in linked channels. An offer expires in seven days. For a lost
+  account ask the host about [offline recovery](ARCHITECTURE.md#hand-repairs).
 * **Copies.** `/character copy` saves a separate investigator with the sheet (characteristics, skills, talents, weapons, story and gear) and its current values, but not the marks a campaign or the hero carries (conditions, Dead, the insanities) nor its improvement ticks, so a copy of a dead hero plays alive (batch 16, the owner's decision to keep this), in the source's state (a draft stays a draft), in no campaign and not active; nothing links it to the source afterwards. Finishing character creation also saves "<name> (as created)" with the archived investigators (`/character restore` brings it back). To play the same character in a second campaign, play a copy there. A hero finished in a campaign's channel by someone who does not run that campaign is offered a **Join** button that does what `/campaign join` does.
 
 ## 4. Roles and permissions

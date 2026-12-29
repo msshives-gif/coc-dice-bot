@@ -20,7 +20,7 @@ else:
     import games
     import offline_game
 
-UI = {"Button": "button", "button": "button", "Select": "menu", "select": "menu",
+UI = {"Button": "button", "button": "button", "Select": "menu", "UserSelect": "menu", "select": "menu",
       "RadioGroup": "menu", "CheckboxGroup": "menu"}
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 EXCEPTIONS = {n for n, t in vars(builtins).items() if isinstance(t, type) and issubclass(t, Exception)}
@@ -179,6 +179,7 @@ class Inventory:
     def scan(self, path, text):
         module = path[:-3].replace("/", ".")
         stem = module.split(".")[-1]
+        vocabulary = stem in self.TEXT_STEMS or module == "engine.text.housekeeping"
         ui = path.startswith(self.UI_PATHS)
         tree = ast.parse(text, path)
         parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
@@ -203,10 +204,10 @@ class Inventory:
                 self.uses[n.value] += 1
                 # Direct guard replies can bypass the exception hierarchy.
                 # Index the entire vocabulary, including dynamically built keys.
-                if stem in self.TEXT_STEMS and isinstance(parents.get(n), ast.Dict):
+                if vocabulary and isinstance(parents.get(n), ast.Dict):
                     if n in parents[n].keys:
                         self.add("text", n.value, f"{path}:{n.lineno}")
-                if stem not in self.TEXT_STEMS and n.value.isidentifier():
+                if not vocabulary and n.value.isidentifier():
                     ancestor = parents.get(n)
                     while ancestor:
                         if (isinstance(ancestor, ast.Raise) or

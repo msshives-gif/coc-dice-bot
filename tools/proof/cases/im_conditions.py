@@ -1,6 +1,7 @@
 """Invented concert mishaps, treatment and the maximum check."""
 from functools import partial
 
+from cases._made import notified
 from cases.im_attacks import armed, attack, seated
 from cases.im_campaign import GM, armed_cast, player
 from cases.im_controls import five, five_forms
@@ -130,6 +131,7 @@ async def treat_prompt(g):
 
 async def healing(g):
     post = await aid(g)
+    notified(g, "peer")
     n = g.number("Patient")
     await g.press(post, "Apply treatment")
     await g.press(post, "Apply treatment", who="peer")
@@ -137,6 +139,7 @@ async def healing(g):
     repeat = await g.cmd("wound aid", sheet=g.number("Healer"), patient=n, feed=(4, 2))
     ask = await g.press(repeat, "Apply treatment", who=GM)
     await g.press(ask, "Confirm", who=GM)
+    notified(g, "peer")
     assert g.has("im_sheets", character_id=n, wounds=12)
     await g.wounds_page(n, "peer")
 

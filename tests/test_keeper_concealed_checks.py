@@ -411,6 +411,25 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         self.assertNotEqual(opened["embed"].description, edited["embed"].description)
         self.assertEqual(edited["embed"].to_dict(), detail()["embed"].to_dict())
 
+    def test_retry_after_lost_reveal_response_has_no_second_ping(self):
+        view = self.concealed()[2]["view"]
+        press = it(KEEPER, TABLE)
+        press.followup.send = AsyncMock(side_effect=[TimeoutError(), SimpleNamespace()])
+        self.arun(view.post_button.callback(press))
+        first = press.followup.send.await_args_list[0].kwargs
+        self.assertEqual(first["allowed_mentions"].to_dict()["users"], [ALICE])
+        from engine.table import results
+        from apps.discord_bot.keeper.sheet_and_check import recover_post
+        with self.conn() as db:
+            self.assertIsNone(results.reveal_address(db, view.roll_id))
+            self.assertTrue(results.publication_pending(db, view.roll_id))
+            restored = recover_post(db, self.db, KEEPER, TABLE, view.roll_id, "Keeper", "en")
+        retry = self.press(restored)
+        with self.conn() as db:
+            self.assertFalse(results.publication_pending(db, view.roll_id))
+        self.assertNotIn("content", retry.followup.calls[0][1])
+        self.assertNotIn("allowed_mentions", retry.followup.calls[0][1])
+
     def test_post_it_posts_once(self):
         view = self.concealed()[2]["view"]
         press = self.press(view)
@@ -418,6 +437,8 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         (posted,) = press.followup.calls
         self.assertNotIn("ephemeral", posted[1])
         self.assertIn("Rolled by the Keeper", posted[1]["embed"].description)
+        self.assertIn(f"<@{ALICE}>", posted[1]["content"])
+        self.assertEqual(posted[1]["allowed_mentions"].to_dict(), {"users": [ALICE], "parse": []})
         again = it(KEEPER, TABLE)
         self.arun(view.post_button.callback(again))
         self.assertIn("already been posted", str(again.response.calls[0]))

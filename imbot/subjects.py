@@ -123,7 +123,7 @@ def _choice_label(subject, sheet, value, number=None):
 
 def finished_sheets(tx, user):
     return tx.execute("""
-        SELECT character_id, name FROM characters JOIN im_sheets USING(character_id)
+        SELECT character_id, name FROM live_characters JOIN im_sheets USING(character_id)
         WHERE owner=? AND finished=1 AND variant='im' ORDER BY character_id
     """, (user,))
 
@@ -164,7 +164,7 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
     if character is None:
         return _across_sheets(tx, query, viewer, place, purpose)
     if not tx.execute("""
-        SELECT 1 FROM characters JOIN im_sheets USING(character_id)
+        SELECT 1 FROM live_characters JOIN im_sheets USING(character_id)
         WHERE character_id=? AND owner=? AND finished=1
     """, (character, viewer.user)).fetchone():
         return ()
@@ -226,7 +226,7 @@ def target_problem(call, character, target):
         row = call.tx.execute(f"""
             SELECT c.owner, c.name, k.character_id, k.channel, EXISTS (
                 SELECT 1 FROM tests WHERE character_id=c.character_id AND channel=? AND {PUBLIC_TEST})
-            FROM characters c LEFT JOIN im_combatants k USING(character_id) WHERE c.character_id=?
+            FROM live_characters c LEFT JOIN im_combatants k USING(character_id) WHERE c.character_id=?
         """, (call.channel, target)).fetchone()
         if row:
             owner, name, card, channel, seated = row

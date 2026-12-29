@@ -759,7 +759,7 @@ class LineTests(KeeperAdjustBase):
         words = self.wound_words(10, 5)
         for run in (lambda: self.adjust(hp="5"), lambda: self.kadjust(hp="5")):
             self.put(hp=10)
-            self.assertEqual(play.text_of(run()).split("\n")[1:], [words])
+            self.assertEqual(play.text_of(run()).removeprefix(f"<@{ALICE}>\n").splitlines()[1:], [words])
         # a standard 7e investigator (Bob in Lamp): no Pulp line (a regular hit, below half of 12, says nothing
         # more; a Major Wound gets its own lines)
         text = play.text_of(self.adjust(BOB, LAMP_CH, hp="-5"))

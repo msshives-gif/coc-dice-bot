@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 
+from engine.table import pings
 from engine.errors import InvalidState
 from engine.storage import history, questions
 from engine.storage.channel_links import linked_channel
@@ -46,8 +47,9 @@ def hold(call, cid, row, price, checks):
                            character=character, campaign=cid, channel=call.channel)
     label = escape_markdown(data["label"])
     public = render("request_post", sheet=_name(tx, character), talent=label, number=number, campaign=cid)
+    notify = pings.recipients(call.actor, tx=tx, request=cid)
     return Outcome("done", detail=Msg("request_wait", number=number, talent=label, price=price),
-                   announcements=(Post.capture(tx, cid, call.channel, public),), redraw=(f"sheet:{character}",))
+                   announcements=(Post.capture(tx, cid, call.channel, public, notify=notify),), redraw=(f"sheet:{character}",))
 
 
 def scope(tx, request):

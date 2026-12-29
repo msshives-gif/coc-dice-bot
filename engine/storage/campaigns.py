@@ -113,7 +113,7 @@ def set_person(tx, campaign, user, role, status, invited_by=None, pending=None):
 def activate(tx, campaign, character, user):
     tx.execute("""
         INSERT INTO campaign_cast(campaign_id, character_id, user_id) VALUES (?,?,?)
-        ON CONFLICT(campaign_id, character_id) DO UPDATE SET status='active',
+        ON CONFLICT(campaign_id, character_id) DO UPDATE SET status='active', user_id=excluded.user_id,
           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
     """, (int(campaign), character, str(user)))
 
@@ -131,3 +131,14 @@ def save_settings(tx, campaign, version, settings, actor):
 def latest_settings(tx, campaign):
     return tx.execute("SELECT version, settings FROM campaign_settings WHERE campaign_id=? "
                       "ORDER BY version DESC LIMIT 1", (int(campaign),)).fetchone()
+
+
+def clear_pending(tx, cid, user):
+    tx.execute("DELETE FROM campaign_people WHERE campaign_id=? AND user_id=? "
+               "AND status IN ('requested','invited')", (cid, user))
+
+
+def move_seat(tx, cid, n, old, new):
+    tx.execute("UPDATE campaign_people SET user_id=? WHERE campaign_id=? AND user_id=?", (new, cid, old))
+    tx.execute("UPDATE campaign_cast SET user_id=? WHERE campaign_id=? AND character_id=? AND status='active'",
+               (new, cid, n))

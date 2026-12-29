@@ -94,7 +94,7 @@ def check_routes(tree, out):
                 options = {p.display_name for p in getattr(cmd, "parameters", ())}
                 # A first word even before lowercase prose can look like a subcommand. Allow shorthand for a real option.
                 word = re.match(r"\s+([a-z][a-z0-9_-]*)(?=\s*$|\s+[a-z][\w-]*\b|\s+[A-Z][\w-]*[:：])", tail)
-                prose = {"and", "or", "here", "first", "again", "for", "to", "with", "in", "once",
+                prose = {"and", "or", "by", "here", "first", "again", "for", "to", "with", "in", "once",
                          "privately", "before", "there", "after", "without"}
                 verbs = {("/rolls", "reopens"), ("/treat", "name"), ("/rest", "enter"), ("/sheet", "go"),
                          ("/sheet", "hold"), ("/reload", "refills"), ("/test", "uses"), ("/fumble", "rolls")}
@@ -134,6 +134,8 @@ if __name__ == "__main__":
     problems = []
     for command in tree.get_commands():
         _problems(command, "", problems, tree)
+    if len(tree.get_commands()) > 100:
+        problems.append(("registration", "more than 100 roots"))
     check_routes(tree, problems)
     print(json.dumps(problems))
     sys.exit(0)

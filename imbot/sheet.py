@@ -375,6 +375,12 @@ def creation_state(tx, character):
     return c.Creation((), "entry", notes=notes, need=need)
 
 
+def report_resources(tx, character, viewer):
+    values = read_values(tx, character, POINTS, viewer, "private", "show")
+    wounds, _, _, _ = wound_facts(tx, character)
+    return {"wounds": wounds, **{v.key: v.now for v in values.items if v.key in POINTS}}
+
+
 def sheet_view(tx, character, page, viewer, place):
     reading = getattr(viewer, "access", None) == audience.VIEW
     found = combatants.card(tx, character)

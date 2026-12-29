@@ -143,5 +143,5 @@ def event_scope(tx, request):
 
 
 def has_draft(tx, user):
-    return tx.execute("SELECT 1 FROM characters JOIN eote_sheets USING(character_id) "
+    return tx.execute("SELECT 1 FROM live_characters JOIN eote_sheets USING(character_id) "
                       "WHERE owner=? AND finished=0", (str(user),)).fetchone()

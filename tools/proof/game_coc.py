@@ -227,6 +227,9 @@ class Setup:
 
 
 def prepare(g, instructions):
+    if instructions and instructions[0][0] == "housekeeping":
+        from cases._housekeeping import prepare
+        return prepare(g, instructions[0][1])
     r = g.r
     for op, *args in instructions:
         if op == "hp":

@@ -5,6 +5,7 @@ import logging
 import discord
 
 from engine.discord import tasks
+from engine.text import limits, neutral
 
 
 log = logging.getLogger(__name__)
@@ -113,6 +114,13 @@ async def reply(it, reason="unrouted", title=None, *, text=None, view=None, choi
                 title=title or ("此游戏" if chinese else "This game"), **fields)
             send = it.followup.send if it.response.is_done() else it.response.send_message
             options = dict(ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            if reason == "busy" and it.type is discord.InteractionType.application_command and it.data.get("name") == "report":
+                drafts = [o.get("value") for o in it.data.get("options", ())
+                          if o.get("name") == "text" and o.get("type") == 3]
+                if len(drafts) == 1 and isinstance(drafts[0], str):
+                    notice = (neutral.CHINESE if chinese else neutral.ENGLISH)["rep_busy"]
+                    content = notice + "\n" + drafts[0][:limits.REPORT_TEXT]
+                    options["suppress_embeds"] = True
             if view is not None:
                 options["view"] = view
         await send(content, **options)

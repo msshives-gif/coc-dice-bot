@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 import discord
 
-from engine.discord import announcer, sheet_receipts, controls, delivery, notifications, post_views, replies
+from engine.discord import announcer, sheet_receipts, controls, delivery, post_views, replies
 from engine.discord.decision_types import TIMEOUT, available, read_in
 from engine.discord.decisions import View, _ID, kind_for, legacy, read
 from engine.storage import questions
@@ -11,7 +11,7 @@ from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 
 
-async def publish(it, path, ask, lang, channel, link, *, notify=()):
+async def publish(it, path, ask, lang, channel, link, *, notify=(), guard=None):
     """One verified public copy of a stored decision. Never retry an uncertain send."""
     view = View(path, [ask], lang)
     text = kind_for(ask).draw(ask, None, lang).text
@@ -21,18 +21,50 @@ async def publish(it, path, ask, lang, channel, link, *, notify=()):
         if current.status != "open":
             return
     target = channel or getattr(it, "channel", None)
-    mentions = notifications.Recipients(() if current.message else notify).part(text)
-    options = dict(view=view, allowed_mentions=mentions)
-    with notifications.attempt(options):
+
+    def check():
+        if guard:
+            guard()
+        with get_conn(path) as tx:
+            sheet_receipts.guard_link(tx, ask.channel, expected=link)
+            fresh = read_in(tx, ask.key)
+            if fresh.status != "open" or fresh.message != current.message:
+                raise sheet_receipts.DestinationChanged
+
+    async def send(part, **options):
         if target is None and not hasattr(it, "channel") and str(it.channel_id) == ask.channel:
-            sent = await it.followup.send(text, wait=True, **options)
-        elif str(getattr(target, "id", None)) == ask.channel:
-            sent = await target.send(text, **options)
-        else:
+            return await it.followup.send(part, wait=True, **options)
+        if str(getattr(target, "id", None)) != ask.channel:
             raise sheet_receipts.DestinationChanged
+        return await target.send(part, **options)
+
+    sent = await replies.send_parts(send, send, text, view, check=check, track=False,
+                                    notify=() if current.message else notify, ping_it=it, ping_channel=target,
+                                    allowed_mentions=discord.AllowedMentions.none())
     with get_conn(path) as conn, one_tx(conn) as tx:
         questions.posted(tx, ask.key, str(sent.id), ask.channel, delivery=("public", None))
     post_views.hold(view, sent)
+
+
+async def grey_saved(it, path, key, lang):
+    """Disable a standalone public decision, even from another channel or after restart."""
+    ask = read(path, key)
+    if not ask or ask.status == "open" or not ask.message:
+        return
+    where = ask.snapshot.get("delivery") or {}
+    if (where.get("visibility"), where.get("channel"), where.get("message")) != (
+            "public", ask.channel, ask.message):
+        return
+    await replies.defer_private(it)
+    async with delivery.edit_lock(path, ask.channel, ask.message):
+        message = getattr(it, "message", None)
+        if str(getattr(message, "id", None)) != ask.message:
+            held = post_views.held(int(ask.message))
+            message = getattr(held, "message", None)
+            if message is None:
+                channel = it.client.get_partial_messageable(int(ask.channel))
+                message = channel.get_partial_message(int(ask.message))
+        await message.edit(view=View(path, [ask], lang), allowed_mentions=discord.AllowedMentions.none())
 
 
 async def update_post(it, path, key, lang, text, link):

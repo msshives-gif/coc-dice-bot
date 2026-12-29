@@ -1,5 +1,6 @@
 """Persistent decisions. The game supplies the meaning of the links and snapshot."""
 from contextlib import contextmanager
+import json
 
 from engine.storage.one_tx import one_tx
 
@@ -184,3 +185,22 @@ def answering(conn, key, actor, answer, *, read, closed, withdrawn=False, defer_
                 after(tx, row, result)
     if refusal is not None:
         raise refusal
+
+
+def redirect(tx, keys, new):
+    tx.executemany("UPDATE question_records SET user_id=? WHERE status='open' AND question_id=?", [(new, q) for q in keys])
+
+
+def join_prompt(raw):
+    data = json.loads(raw).get("data")
+    return isinstance(data, dict) and ("deny" in data or "user" in data)
+
+
+def cancel_join(tx, cid, user, character):
+    """The first denial has a deny marker but no request event."""
+    close_matching(tx, "stale", """
+        SELECT question_id FROM question_records WHERE status='open'
+        AND campaign_id=:cid AND character_id=:n AND (
+            (kind='join' AND CAST(json_extract(snapshot,'$.data.user') AS TEXT)=:user)
+            OR (kind='console' AND CAST(json_extract(snapshot,'$.data.deny') AS TEXT)=:user))
+        """, dict(cid=cid, n=character, user=str(user)), answer="replaced")

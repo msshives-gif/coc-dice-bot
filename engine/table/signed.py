@@ -1,7 +1,7 @@
 """Store the public explanation once. Read it back for delivery and the sheet log."""
 import json
 
-from engine.table import contracts
+from engine.table import contracts, pings
 from engine.table.journal import Line
 from engine.table.records import Outcome
 from engine.text.i18n import render
@@ -12,7 +12,7 @@ def notice(text):
 
 
 def delivered(call, notify=()):
-    return Outcome("done", notify=tuple(str(user) for user in notify if str(user) != call.actor))
+    return Outcome("done", notify=pings.recipients(call.actor, waiting=notify))
 
 
 def notices(tx, signature, *, events=(), character=None):

@@ -7,11 +7,11 @@ from typing import Dict, Optional
 import discord
 
 from engine.table import shown_ids
-from engine.discord.post_views import current_view, drop_buttons, hold
+from engine.discord.post_views import current_view, drop_buttons
 from engine.rolling.dice import current_rng
 from engine.discord import announcer, delivery, replies
 
-from apps.discord_bot.posts.questions import Decision, QuestionView
+from apps.discord_bot.posts.questions import Decision, QuestionView, fresh_recipients
 
 from cocbot import skill_names
 from cocbot.rolls.outcome import outcome
@@ -509,15 +509,13 @@ async def keeper_development(interaction, ctx, camp) -> None:
     none = discord.AllowedMentions.none()
     for n in range(0, len(people), BUTTONS_PER_MESSAGE):
         view = DevelopmentView(ctx.db_path, camp.id, people[n:n + BUTTONS_PER_MESSAGE], ctx.lang)
-        if n == 0:                          # a long list of tallies goes on in more messages, not cut
-            sent = await replies.send_parts(interaction.response.send_message, interaction.followup.send,
-                                    _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name) + "\n"
-                                               + render("sw_k_dev_more", ctx.lang), used, ctx.lang),
-                                    view, allowed_mentions=none)
+        if n == 0:
+            text = _with_used(render("b3_dev_open", ctx.lang, campaign=camp.name) + "\n"
+                              + render("sw_k_dev_more", ctx.lang), used, ctx.lang)
         else:
-            sent = await interaction.followup.send(render("b3_dev_more", ctx.lang, campaign=camp.name), view=view,
-                                                   allowed_mentions=none)
-        hold(view, sent)
+            text = render("b3_dev_more", ctx.lang, campaign=camp.name)
+        await replies.send_parts(None, None, text, view, ping_it=interaction,
+                                 notify=fresh_recipients(view), allowed_mentions=none)
     await post_recovery(interaction, offers)
     if used is not None and not used[0]:
         # the command run again in the same phase (its buttons live in memory only) offers
@@ -528,9 +526,8 @@ async def keeper_development(interaction, ctx, camp) -> None:
             if helper is None:
                 continue
             text = render("fx13k_sh_again", ctx.lang, name=name) + "\n" + helper.stakes()
-            sent = await interaction.followup.send(text, view=helper,
-                                                   allowed_mentions=none)
-            hold(helper, sent)
+            await replies.send_parts(None, None, text, helper, ping_it=interaction,
+                                     notify=fresh_recipients(helper), allowed_mentions=none)
 
 
 __all__ = ["DevelopmentView", "OpposedTickView", "SelfHelpView", "self_help_text", "self_help_view",

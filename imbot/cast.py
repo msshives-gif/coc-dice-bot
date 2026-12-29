@@ -2,6 +2,7 @@
 import json
 from dataclasses import replace
 
+from engine.table import pings
 from engine.table import shown_ids
 from engine.storage import campaigns
 from engine.table.records import Post
@@ -143,6 +144,24 @@ DECISIONS = ("secret_test", "card", "card_answer", "attack", "attack_back", "att
              "xp_spend", "talent_decision", "talent_cancel")
 
 
+def changes(call, *, changed=(), invited=()):
+    """Read only this write's value lines. A new session may reset nothing."""
+    sheets = list(changed)
+    for sheet, kind, raw in call.tx.execute("SELECT character_id,kind,lines FROM events WHERE request=? ORDER BY event_id",
+                                            (call.request,)):
+        if kind in ("xp_award", "xp_refund"):
+            sheets.append(sheet)
+        elif kind in EVENTS.values() or kind in ("attack", "attack_back"):
+            keys = {"standing", "condition", "critical", "treated", "wounds", "settled", "added_source",
+                    "shield_broken", "field_collapsed", "rend", "armour_destroyed"}
+            if kind == "standing":
+                keys.add("reminder")  # A confirmed dismissal changes the reminder on the sheet.
+            if any((kind == "session" or line["key"] in keys) and line["old"] != line["new"]
+                   for line in json.loads(raw)):
+                sheets.append(sheet)
+    return pings.recipients(call.actor, tx=call.tx, changed=sheets, invited=invited)
+
+
 def announced(call, outcome):
     """An extra signed post for a GM roll, including when the original post is only edited."""
     if outcome.status != "done" or call.authority not in audience.gm_roles():
@@ -151,7 +170,8 @@ def announced(call, outcome):
         SELECT e.character_id,c.name,e.actor,e.created_at,e.kind,e.lines,e.campaign_id
         FROM events e JOIN characters c USING(character_id) WHERE e.request=? AND e.character_id=?""",
         (call.request, call.character)).fetchone()
-    post = Post.capture(call.tx, call.campaign, call.channel, notice(call.tx, event, public=True))
+    post = Post.capture(call.tx, call.campaign, call.channel, notice(call.tx, event, public=True),
+                        notify=changes(call))
     return replace(outcome, announcements=(post,))
 
 

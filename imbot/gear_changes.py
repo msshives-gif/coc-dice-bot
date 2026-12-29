@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from engine.storage.one_tx import one_tx
+from engine.table.contracts import Change, Edit
 from engine.table.journal import Line
 from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Need, Outcome
@@ -117,7 +119,7 @@ def insert_item(call, section, entry):
     if section == "weapons" and entry in armoury["weapons"]:
         found = armoury["weapons"][entry]
         # p. 132: a ranged weapon comes with two magazines, one of them loaded. One that recharges has no spare.
-        spares = 1 if found["magazine"] is not None and found["reload"] == "magazine" else 0
+        spares = gs.starting_spares(found)
         # A quality the item always has is on the row; the weight the table prints already counts it (W30).
         weight = found["encumbrance"] - sum(armoury["qualities"][q]["encumbrance"] for q in found["qualities"])
         row = tx.execute("INSERT INTO im_weapons(character_id,entry,name,type,skill,specialisation,damage,bonus,range,"
@@ -304,10 +306,37 @@ NEW_WEAPON = {"traits": "", "qualities": "", "modifications": "", "bonus": "", "
 NEW_ARMOUR = {"areas": "", "armour": None, "protection": "", "overload": None, "powered": 1, "traits": "", "qualities": ""}
 
 
-def section_form(call, change, form):
+def import_row(call, form, values):
+    """Take the named item with any printed corrections, or roll back the whole row."""
+    section = CREATES[form]
+    matches = gs.import_matches(section, values[gs.FORMS[form][0]])
+    if len(matches) > 1 or _count(call, section) >= gs.ROW_LIMIT:
+        return False
+    with one_tx(call.tx) as tx:
+        added = None
+        if matches:
+            added = insert_item(call, section, matches[0][0])
+            current = gs.form_values(tx, call.character)
+            values = {k: v for k, v in values.items() if v and current[k, added.row] != v}
+            if not values:
+                _record(call, [added], added.row)
+                return True
+        edits = tuple(Edit(k, "set", v, added.row if added else None) for k, v in values.items() if v)
+        change = Change("edit", call.character, edits, "")
+        if section_form(call, change, form, together=True, added=added).status != "done":
+            tx.discard()
+            return False
+    return True
+
+
+def section_form(call, change, form, *, together=False, added=None):
     """Every field is checked against the row as it would be after the save; nothing is saved in part."""
     fields = {e.key: e for e in change.fields}
-    if (len(fields) != len(change.fields) or not fields.keys() <= set(gs.FORMS[form])
+    allowed = set(gs.FORMS[form])
+    if together and form == "weapon":
+        # A single printed row spans three editor tabs. Validate it as one final profile.
+        allowed.update(gs.WEAPON_MORE, gs.WEAPON_LOAD)
+    if (len(fields) != len(change.fields) or not fields.keys() <= allowed
             or len({e.row for e in change.fields}) != 1):
         return Outcome("refused", Msg("sheet_invalid"))
     section, row = SECTION[form], change.fields[0].row
@@ -345,13 +374,15 @@ def section_form(call, change, form):
         return _record(call, lines + [replace(line, row=row) for line in notes], row, before=before)
     changed = {column: value for column, value in values.items() if old[column] != value}
     if not changed:
-        return _done(call, row)
+        return _record(call, [added], row) if added else _done(call, row)
     call.tx.execute(f"UPDATE {table} SET {', '.join(c + '=?' for c in changed)} WHERE {key}=?", (*changed.values(), row))
     shown = gs.form_values(call.tx, call.character)
     lines = [Line(name, None, shown.get((name, row), ""), None, row) for name in fields
              if any(column in changed for column in (PARSE[name][0] if isinstance(PARSE[name][0], tuple)
                                                      else (PARSE[name][0],)))]
     lines.append(Line("about", None, old["name"] if "name" not in changed else changed["name"], section, row))
+    if added:
+        lines.insert(0, added)
     return _record(call, lines + notes, row, before=before)
 
 

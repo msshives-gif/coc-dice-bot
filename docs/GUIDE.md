@@ -211,4 +211,5 @@ Private. Shows the roster and what is waiting on you. **Inspect an investigatorâ
 - **A screen expired or vanished:** run its command again (`/keeper panel`, `/character view`). For a draft, use the command on your `/help` card or see Making an investigator. Saved work is kept; unsaved form entries are not.
 - **"Saved, but the table post failed."** The Keeper reverts it in History before anyone enters it again.
 - **Development buttons expired:** the Keeper runs `/keeper development` again in the campaign channel. Unrolled ticks stay.
-- **A bug:** `/report text:<what looked wrong>` in that channel (`roll:<number>` to point at a roll). Only you see the reply.
+- **Free dice.** Use `/roll expr:2d6+1` or include `db` from your investigator. It has no sheet effect or history. Only you see `/roll expr:d20 hidden:True` when allowed. Campaign players cannot hide rolls in campaign channels.
+- **A bug:** `/report text:<what looked wrong>` in that channel (`roll:<number>` to point at a roll). Only you see the reply. The host can read your text (up to 1,000 characters), location and recent activity. Wait 20 seconds between reports in this game. Check the optional file for spoilers before sharing. It replaces people's names and Discord IDs.

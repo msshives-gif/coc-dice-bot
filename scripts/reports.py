@@ -10,19 +10,17 @@ import sqlite3
 import sys
 from contextlib import closing
 from datetime import datetime, timezone
+from importlib import import_module
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cocbot.bug_reports import place
-from engine.config import settings
-from engine.storage.connection import connect, connect_read_only
-from engine.storage.migrate import check_database
-from engine.text.i18n import render
-from engine.text.preferences import language_from_locale
+from tools.packages import DEFAULT, GAMES
 
 
 def _age(asked: datetime, now: datetime, lang: str) -> str:
+    from engine.text.i18n import render
+
     minutes = int((now - asked).total_seconds() // 60)
     days = minutes // (24 * 60)
     if minutes < 1:
@@ -82,9 +80,36 @@ def _execute(conn, args):
 
 
 def main():
+    choice = argparse.ArgumentParser(add_help=False)
+    choice.add_argument("--game", choices=GAMES, default=DEFAULT)
+    choice.add_argument("--db", type=Path, help="Explicit game database (no launcher settings)")
+    selection, _ = choice.parse_known_args()
+    from engine import launch
+
+    package = GAMES[selection.game]
+    if selection.db is None or launch.peek() is not None:
+        # An embedded invocation must keep the already chosen installation.
+        package.choose()
+        return _run(choice)
+
+    # Use the universal path checks with just this path. No credential file is needed.
+    launch.universal()
+    game = import_module(package.description).GAME
+    with launch.using(game):
+        from engine.config import ConfigurationError, configure_universal
+        configure_universal({game.env_prefix + "DB_PATH": str(selection.db)})
+        try:
+            return _run(choice)
+        except ConfigurationError as error:
+            sys.exit(str(error))
+
+
+def _run(choice):
+    from engine.text.i18n import render
+    from engine.text.preferences import language_from_locale
+
     lang = language_from_locale(locale.getlocale()[0])
-    parser = argparse.ArgumentParser(description=render("rep_cli", lang))
-    parser.add_argument("--db", type=Path, default=settings.DB_PATH, help=render("rep_db", lang))
+    parser = argparse.ArgumentParser(parents=[choice], description=render("rep_cli", lang))
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("im-unrevealed", help="Count unrevealed secret tests in an IM database (read only).")
     listing = commands.add_parser("list", help=render("rep_list", lang))
@@ -95,6 +120,13 @@ def main():
         if action == "close":
             sub.add_argument("--note", required=True, help=render("rep_note", lang))
     args = parser.parse_args()
+    from engine.config import settings
+    from engine.storage.connection import connect, connect_read_only
+    from engine.storage.migrate import check_database
+    from engine.table.reports import place
+
+    if args.db is None:
+        args.db = settings.DB_PATH
     if not args.db.is_file():
         sys.exit(render("rep_missing_db", lang, path=args.db))
     try:

@@ -1,4 +1,5 @@
 """Signed ship changes. Travel SBT 30–31, Hull and effects SBT 4, 35."""
+from engine.table import pings
 from engine.table.changes import valid_name
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
@@ -192,10 +193,11 @@ def damage(call, row, data):
     owners = []
     if total > row["mdmg"]:
         consequences(call, row, item, lines, players, hires, owners)
-    if warning := crew.call_overflow(owners):
+    notify = pings.recipients(call.actor, waiting=owners)
+    if warning := crew.call_overflow(notify):
         lines.append(warning)
     ships.record(call, row, "damage", "\n".join(lines))
-    return Outcome("done", notify=tuple(owners))
+    return Outcome("done", notify=notify)
 
 
 def consequences(call, row, item, lines, players, hires, owners):

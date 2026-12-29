@@ -1,7 +1,8 @@
 """Installation data. Names double as persistent sheet keys."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import logging
 from pathlib import Path
 
 from engine.storage.content import (
@@ -9,8 +10,8 @@ from engine.storage.content import (
     integer as _integer, load_error as _load_error, member, read_json, reference, require as _require,
     text as _text, unique,
 )
-from engine.table.contracts import sheet_storage
 
+from imbot import form_map
 from imbot import attack_content, corruption_content, creation_content, detail_content, effect_content, gear_content, patron_content, standing_data, talent_content
 
 
@@ -47,6 +48,9 @@ class Content:
     effects: bool = False
     superiority: dict = None
     personal: dict = None
+    sheet_forms: dict | None = None
+    form_source: str = ""
+    invalid_forms: tuple = ()
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -308,10 +312,10 @@ def _experience(data, skills):
             discount, *_training_rules(data, skills, steps))
 
 
-def validate(data):
+def validate(data, *, source="", log=None):
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | set(talent_content.KEYS) | set(creation_content.KEYS) | set(detail_content.KEYS)
-           | {"corruption", "superiority", "personal", "care", "patrons", "starting_fate", "reminders", "wound_scores",
+           | {"sheet_forms", "corruption", "superiority", "personal", "care", "patrons", "starting_fate", "reminders", "wound_scores",
               "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
@@ -376,25 +380,33 @@ def validate(data):
     combat = attack_content.validate(data, CHECK, armoury, skills, wounds[3], wounds[1])
     armoury["adding"] = (combat["attack_traits"]["pierces"],)  # W36: ammunition's piercing adds to the weapon's
     talents = talent_content.validate(data, CHECK, stats, skills, armoury)
-    return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
+    book = Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
                    *wounds, armoury, combat, talents, *_experience(data, skills),
                    creation_content.validate(data, CHECK, stats, skills, talents) |
                    detail_content.validate(data, CHECK, armoury), patron_content.validate(data, CHECK),
                    corruption_content.validate(data, CHECK, skills, talents, uses),
                    data.get("care"), effect_content.validate(data, stats, skills, difficulties, wounds[3], wounds[2], CHECK),
-                   battle, standing_data.validate(data, CHECK))
+                   battle, standing_data.validate(data, CHECK), form_source=source)
+    if "sheet_forms" not in data:
+        return book
+    tables, invalid = form_map.load(data["sheet_forms"], book, source, log)
+    return replace(book, sheet_forms=tables, invalid_forms=invalid)
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named, member, reference)
 
 
-def read_file(path: Path) -> Content:
-    return read_json(path, validate, hidden=("root.patrons",))
+def read_file(path: Path, *, log=None) -> Content:
+    branches = tuple("root.sheet_forms." + k for k in form_map.KINDS)
+    optional = ("root.sheet_forms", *branches) if log is not None else ()
+    return read_json(path, lambda data: validate(data, source=str(path), log=log),
+                     hidden=("root.patrons", *branches), optional=optional)
 
 
 def load_content(conn, settings, log):
+    from engine.table.contracts import sheet_storage  # Offline checks need no selected game.
     path = content_path(settings)
-    data = read_file(path)
+    data = read_file(path, log=logging.getLogger(__name__))
     # Check the schema before checking saved catalogue references.
     required = {item.table for item in sheet_storage()}
     missing = required - {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}

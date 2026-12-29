@@ -29,6 +29,17 @@ def armoury():
     return content().armoury
 
 
+def import_matches(section, name):
+    """A PDF row starts with the unique catalogue match, or with a typed row."""
+    shelves = (section, "force_fields") if section == "armour" else (section,)
+    return [(key, item) for shelf in shelves for key, item in armoury()[shelf].items()
+            if item["name"].casefold() == name.casefold()]
+
+
+def starting_spares(weapon):
+    return int(weapon.get("magazine") is not None and weapon["reload"] == "magazine")
+
+
 def _split(row, *keys):
     out = dict(row)
     for key in keys:

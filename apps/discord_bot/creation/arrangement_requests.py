@@ -16,7 +16,7 @@ from engine.storage import builds, requests
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.storage.questions import finish, revise
-from engine.table import audience
+from engine.table import audience, pings
 from engine.table.console_text import mention
 from engine.text.i18n import Msg, decode_msgs, render
 from engine.text.post_text import escape_markdown
@@ -212,8 +212,9 @@ async def request(it, preview, reason):
         key = questions.ask(tx, "creation.arrange", dict(data, link=link), "keeper", user=str(ctx.owner_id),
                             campaign=campaign, investigator=inv.id, channel=target)
         ask = decision_types.read_in(tx, key)
+        notify = pings.recipients(it.user.id, tx=tx, request=campaign)
     try:
-        await decision_posts.publish(it, path, ask, lang, channel, link)
+        await decision_posts.publish(it, path, ask, lang, channel, link, notify=notify)
     except (discord.DiscordException, OSError, AttributeError, LookupError):
         with get_conn(path) as conn, one_tx(conn) as tx:
             finish(tx, key, "stale", str(ctx.owner_id), "undelivered")

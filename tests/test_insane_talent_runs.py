@@ -54,6 +54,30 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.assertFalse(view.damage_buttons)
         return {b.label: b for b in view.children}
 
+    def test_handover_after_quiet_run_still_needs_the_ruling(self):
+        import time
+        from unittest.mock import patch
+        from engine.table import contracts, housekeeping, recovery, transfer
+        from engine.storage.one_tx import one_tx
+
+        self.partial_shot()
+        db, n, owner = self.reader, self.ada_id, str(ALICE)
+        now = int(time.time())
+        policy = contracts._read("housekeeping", db, n, owner, "804", self.cid, now)
+        run = next(i for i in policy.blockers if i.kind == "run")
+        assert "End of fight" in run.refusal
+        assert run in housekeeping.inspect(db, n, owner, run.until, policy).items
+        assert run not in housekeeping.inspect(db, n, owner, run.until + 1, policy).items
+        with one_tx(db, dry=True) as tx, patch("time.time", return_value=now + 86401):
+            errors, _ = transfer.host_move(self.db, tx, n, "804", close=True)
+            assert errors and all(i.until is recovery.NEVER and "/rolls" in i.refusal for i in errors), errors
+            errors, counts = transfer.host_move(self.db, tx, n, "804", close=True, abandon=True)
+            assert not errors and counts["abandoned_talent_ruling"] >= 1
+            from cocbot.pulp import runs
+            from cocbot.rolls.service import RollService
+            assert not runs.ruling_open(tx, RollService(tx)._get(2))
+            assert not tx.execute("SELECT 1 FROM question_records WHERE kind='run.verdict' AND status='open'").fetchone()
+
     def test_partial_augmented_shot_needs_one_keeper_ruling_before_damage(self):
         buttons = self.partial_shot()
         self.arun(buttons["Miss"].callback(play.it(ALICE, TABLE)))

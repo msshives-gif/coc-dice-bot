@@ -49,7 +49,10 @@ def _destination(it):
 
 async def send_public(it, *args, from_private=False, channel_only=False, notify=(), **data):
     """Avoid a reply to a message that only the presser can see."""
-    notifications.address(notify, args, data)
+    if notify:
+        _destination(it)
+        send = partial(send_public, it, from_private=from_private, channel_only=channel_only)
+        return await replies.addressed(it, send, args, data, notify)
     flags = getattr(getattr(it, "message", None), "flags", None)
     if from_private or getattr(flags, "ephemeral", False):
         if not it.response.is_done():
@@ -104,7 +107,7 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
         send = sheet_receipts.campaign_sender(it, send, partial(_destination, it))
     try:
         view = resolve(GAME.commands.event_controls)(it, outcome) if GAME.commands.event_controls else None
-        sent = await replies.send_parts(send, send, body, view, notify=outcome.notify,
+        sent = await replies.send_parts(send, send, body, view, notify=outcome.notify, ping_it=it,
                                         allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise RuntimeError("No public response")
@@ -119,6 +122,7 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
         notice = replies.uncertain_post(lang)
     private = (render("action_saved", lang) + " " + notice if receipt_shown
                else notice + "\n" + _lines(it, outcome, viewer, "private", lang))
+    private = notifications.failure(it, lang, private)
     # Never track this as a public post.
     sent = await replies.private(it, private, allowed_mentions=discord.AllowedMentions.none(),
                                  log_failure=False)
@@ -157,7 +161,8 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     elif result.why:
         prompt = reason(result.why, lang) + "\n" + prompt
     view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
-    prompts.remember(it.client.db_path, view.button, view.asked, clock=clock)   # the runner's clock
+    prompts.remember(it.client.db_path, view.button, view.asked, clock=clock,
+                     parts=result.confirmation)
     if builds.current.get():
         return await replies.edit_private(it, prompt, view, **fields)
     # The screen becomes the question: one more try if Discord refuses that first edit, then a new message (the

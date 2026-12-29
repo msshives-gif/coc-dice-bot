@@ -9,6 +9,7 @@ from inspect import signature
 
 import discord
 
+from engine.table import pings
 from engine.discord import announcer, confirm, replies
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
 from engine.discord.post_views import announce
@@ -153,7 +154,7 @@ class RequestView(_Review):
         if overflow:
             await replies.private(interaction, "\n".join(overflow))
         post = approved_post(self.user_id, character, camp, notes, ctx.lang)
-        await screen().announce_join(interaction, ctx, cid, post, notes.offers, notify=(self.user_id,))
+        await screen().announce_join(interaction, ctx, cid, post, notes.offers, notify=pings.recipients(interaction.user.id, waiting=(self.user_id,)))
 
     async def _deny(self, interaction):
         data = dict(deny=self.user_id, guild=self.ctx.guild_id)
@@ -220,7 +221,7 @@ class Denial(_Review):
         if not cancel:
             post = text("post_denied", ctx.lang, user=mention(self.user_id),
                         name=character.name if character else "?", campaign=camp.name)
-            await announce(interaction, ctx.db_path, cid, post, ctx.lang, notify=(self.user_id,))
+            await announce(interaction, ctx.db_path, cid, post, ctx.lang, notify=pings.recipients(interaction.user.id, waiting=(self.user_id,)))
 
 
 
@@ -247,6 +248,8 @@ def request_panel(ctx, cid, name, pending, *, fields=(), items=()):
     card = discord.Embed(title=text("panel", ctx.lang, name=name),
                          description=limits.fit("\n".join(lines) or text("panel_none", ctx.lang), limits.DESCRIPTION),
                          color=discord.Color.dark_purple())
+    from engine.discord import transfer
+    transfer.panel(ctx, cid, card)
     for field, value in fields:
         card.add_field(name=field, value=value, inline=False)
     if not options and not items:

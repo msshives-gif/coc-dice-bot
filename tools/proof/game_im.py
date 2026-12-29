@@ -22,7 +22,7 @@ CASE_PREFIX = "im_"
 UI = ("apps.im_bot.", "engine.discord.")                 # where controls are built
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
-HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
+HANDLES = {"roll": "roll", "sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
            "target": "sheet", "patient": "sheet", "row": "affliction", "card": "sheet", "request": "question", "task": "task"}
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
@@ -120,6 +120,9 @@ def suggestion(ids, option, choice):
 
 def prepare(g, instructions):
     """Replay the casebook's fixture changes, each a named change the harness makes before the step's input."""
+    if instructions and instructions[0][0] == "housekeeping":
+        from cases._housekeeping import prepare
+        return prepare(g, instructions[0][1])
     for op, *args in instructions:
         values = args.pop()["values"] if args and isinstance(args[-1], dict) and "values" in args[-1] else {}
         FIXTURES[op](g, *(g.reader.ids.raw[a["handle"]] if isinstance(a, dict) and "handle" in a else a for a in args),

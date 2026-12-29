@@ -39,8 +39,11 @@ TEXT = [
              r"Psychoanalysis #|精神分析 #|Luck #|幸运 #|reconsider treatment #|(?:treatment|First Aid|roll|injury|today) \(#|治疗（#|"
              r"(?:Auto|Manual|自动|手动) · #|#(?=\d+ (?:\[|\*\*\d))|> · #(?=\d+(?:\n|$)))"),
     ("roll", r"(?:pushed as #|pushed from #|孤注一掷为 #|孤注一掷自 #)"),
+    ("roll", r"(?:The roller must settle [^\n]+? on|请投掷者先处理) #"),
+    ("hero", r"(?:Offer for|<@\d+> 将) #"),
     ("roll", r"(?i)(?:rolls? #|/rolls roll:|检定 #|CON #|体质 #|SAN loss #|理智损失 #|push #|孤注一掷 #|"
              r"replaced by #|replaces #|取代 #|第 #|(?:^|\s)\x60#(?=\d+\x60)|第 (?=\d+ 号掷骰))"),
+    ("hero", r"(?:offers you|Confirm to move|Moved|accepted|Last offer ·|邀请你接收|确认将|已将|接收了|最近的转让 ·) #"),
     ("hero", r"(?i)(?:hero #|investigator #|英雄 #|调查员 #|#(?=\d+ <@))"),
     ("history", r"(?i)(?:reverted #|已撤销 #|撤销了 #|(?:^|\n)[* ]*#(?=\d+ (?:·|<t:)))"),
     ("report", r"(?i)(?:report #|报告 #|report-(?=\d+\.txt))"),
@@ -145,6 +148,8 @@ class Handles:
 
     def snapshot(self, obj, row):
         kind, data = row["kind"], obj.get("data")
+        if kind in ("confirm", "attack.action", "attack.option") and "characters" in obj:
+            obj["characters"] = [self.get("hero", n) for n in obj["characters"]]
         if kind == "confirm":
             # Only the opaque confirmation fingerprint varies with the file's numbering.
             from engine.table.confirmation import Button

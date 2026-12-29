@@ -157,8 +157,8 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
     conn = svc.conn
     with run_set(conn) as batch:
         first = svc.get(user_id, roll_id)
-        from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
-        require_roll(conn, first)
+        from cocbot.campaigns.standing import require_player_roll
+        require_player_roll(conn, first)
         why = batch.allow(first, Change(svc, "push"))
         if why is not None:
             raise InvalidState(why)

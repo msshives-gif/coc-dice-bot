@@ -7,7 +7,7 @@ import discord
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.play.wounds.wound_followups import dying_view
-from engine.discord import sheet_receipts, replies
+from engine.discord import replies
 from apps.discord_bot.play.once_views import post_followup
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT, OwnedView
 from engine.discord.post_views import drop_buttons
@@ -176,9 +176,8 @@ class FatalPickView(Question, OwnedView):
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
             await post_followup(interaction, text, view)
         else:
-            receipt = sheet_receipts.Receipt(message=getattr(interaction, "message", None))
-            await interaction.response.edit_message(content=receipt.with_text(text), view=view, allowed_mentions=discord.AllowedMentions.none())
-            receipt.claim()
+            # An edit cannot alert the patient. Leave the change for the same fresh receipt as a reopened ruling.
+            await interaction.response.edit_message(content=text, view=view, allowed_mentions=discord.AllowedMentions.none())
         await redraw_roll(self.parent, self.roll_message, interaction)
         return True
 

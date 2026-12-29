@@ -6,6 +6,46 @@ Edge Studio or Lucasfilm.
 This English installation supports typed sheets, campaigns, Destiny, public checks and concealed GM checks.
 The person rolling sees the pool privately before any dice are drawn.
 
+## Archiving and giving a character
+
+If you lose access to the old account, ask the host to move your character.
+
+Open `/sheet` and choose **Manage sheets** or pick from the list. **Archive**
+clears selections, pending joins and offers. **Restore** under **Archived** brings
+back a sheet with its previous status. Drafts stay drafts. To restore or receive
+a character you need fewer than 100 live sheets. Names can repeat. You can delete
+a live or archived sheet outside a cast. Cards and other made records stay with
+their maker. Leave the campaign or ask the GM to remove you before archiving.
+Settle pending rolls and attacks and close any shared build before archiving.
+
+In a server channel, choose **Give** on your sheet’s card and pick another member.
+The channel sees both accounts and the sheet name. Each sheet has one offer. A new
+offer replaces it. Changing the sheet cancels it. Use **Offers sent** in the sheet
+list to withdraw even if the public post is missing. The recipient has seven days.
+From the post or the sheet list they can decline or choose **Accept**, review the
+details privately and press **Confirm transfer**. If the sheet changes, the owner
+can offer it again. If the other terms change, press **Accept** to review them again.
+Finish pending rolls, attacks and shared creation before moving. Bots cannot receive
+sheets. The recipient must still belong to the original server when they confirm.
+If the post fails, use **Offers waiting** on the recipient’s sheet list.
+For a seat on another server, check access with the GM first. The bot checks
+membership only where the offer was made.
+
+The recipient takes the active seat and player membership. Their invitation or request
+for that table is replaced. A GM, assistant or seated player there cannot take it.
+The GM must invite a removed player back first. The recipient keeps any existing
+selection in each scope. Other selections follow the sheet. Pending joins close.
+Settle open decisions before archiving or giving. Before confirmation the
+private review lists questions that will move or close. Other unresolved
+personal work blocks the change. An archived sheet cannot help on a check. Restore it before choosing it.
+Past events, rolls, posts and roll codes stay with their original accounts.
+After a transfer the bot tries to DM the previous owner and to notify the GM
+and previous owner in linked channels. The sheet list shows the latest settled
+offer. The GM panel shows the five latest moves, including host moves.
+Host moves stay in the campaign event log without a DM or a channel post.
+
+Use or withdraw any Destiny reservation held by the departing player or for the character first.
+
 ## Installation
 
 Follow [Adding a game](adding-a-game.md#6-how-the-work-is-done) for the shared test application.
@@ -104,6 +144,54 @@ as appropriate. The [invented example](../tests/eote_sheet_form.py) shows the st
 
 The publisher's vehicle, base and group sheets have no fillable form, so they are left out.
 
+## Free dice and bug reports
+
+Use `/roll expr:2d6+1` for public numbered dice, including damage and table rolls.
+Add or subtract dice and whole numbers. There are no sheet terms or private option.
+It changes no sheet and has no history entry or code. Find recorded tests with `/rolls`.
+For recorded symbol dice use `/test subject:Dawn pool:2 Tide` with the invented data.
+On a shared bot, use a server channel set to this game. See **Free dice and bug reports** in `/help`.
+
+Send `/report text:What went wrong` here. Add `roll` or `code` for a test you can see here.
+The private reply gives the report number or tells you to retry. The limit is 1,000
+characters and one report per person every 20 seconds per game database. The host can
+read your text, account and channel IDs, campaign role, sheet revision, wounds, strain and their thresholds,
+recent visible tests, open questions and delivery status. Campaign history is included
+for GMs and assistants. A missing or inaccessible test leaves the ticket unlinked.
+
+On a universal host, use `python scripts/reports.py --game eote --db PATH list`.
+Replace `PATH` with this installation’s `EOTE_DB_PATH` (default `eote-data/eote.sqlite3`).
+Keep the path under the game's data directory. The separate launcher can omit `--db PATH`. Set
+`EOTE_ISSUES_URL` to an HTTPS issue form to offer a link, or leave it empty to disable it.
+Opening the link sends your text and basic game details to that site. Review the optional
+file before attaching it yourself. It uses stand-ins for people and omits names and typed
+text, but can reveal outcomes. GM files carry a spoiler warning. The host can retrieve
+the saved file with `share` even with the link off.
+
+## Who is pinged
+
+| Event | Who gets an alert |
+| --- | --- |
+| Cast adjustment | The owner whose wounds or strain someone else changes. A session or Destiny pool update alone alerts nobody. |
+| Destiny reservation | A GM reservation alerts the named player. A player reservation alerts only the primary GM. Withdrawal is silent. Spending a reserved point alerts its holder on publication. |
+| Named contest or answer | The invited owner or the person whose challenge was answered. An open invitation is silent. |
+| Public opposed or assisted check | The named participants can get an alert even when there is no button to press. |
+| Concealed GM test | The public notice gives no alert. First live Reveal alerts the acting, opposing and helping owners and anyone whose reserved point was spent. |
+| A join request | The campaign GM. Invitations, membership decisions, removals and assistant changes alert the person concerned. |
+
+Only the first live post can ping you. You never ping yourself. Two posts for the same
+action give you one alert at most. Quiet changes, hidden values, unowned cards and open
+challenges have no recipient. Reveal is a new event. Edits, copies, retries and recovered
+posts are silent. A new answer after a restart can still alert someone.
+
+The first 100 distinct recipients can get a ping. The post names the rest. If Discord
+confirms someone is absent or cannot see the channel, the bot tells the sender privately.
+It also names anyone over the limit or whose notification it could not confirm after
+a failed post. An inconclusive membership lookup still allows a ping. Discord settings
+can mute it. If the bot stops before posting, a ping can be lost. Check outstanding
+requests and rolls with the GM after a restart. A missing alert never settles a question.
+Check `/gm panel` for applications and `/rolls` for recent checks.
+
 ## At the table
 
 - Open `/sheet` to list your sheets. Give a name to create one, a sheet number to open one,
@@ -152,10 +240,10 @@ If a sheet or a seat changes, review the new preview or run the command again.
   or conceal a pool or cast skill with `/gm test`. Leave out purple and red dice in a
   typed pool. A cast opponent also sets **target** for a typed GM roll. Omit that
   option or use the same sheet. For a concealed check the channel and sheet log
-  show only the usual GM notice and public spends. The cast owner the GM rolled
-  for gets that notice. Opposition and help stay private until **Reveal**.
-  The first confirmed channel post shows the full details and alerts the acting,
-  opposing and helping owners, even if it takes **Post again** to deliver it.
+  show only the usual GM notice and public spends. That notice sends no ping.
+  Opposition and help stay private until **Reveal**. The first live Reveal shows
+  the full details and alerts the acting, opposing and helping owners and holders of spent reservations.
+  **Post again** stays silent even if the original delivery failed.
   The GM pressing the button gets no alert. Later copies and lookups are quiet.
   Older concealed checks saved without recipients reveal without alerts.
 - **Competitive** checks take two public sheet rolls. On `/test`, choose the GM's

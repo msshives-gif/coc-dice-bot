@@ -40,7 +40,7 @@ class Roster(CampaignRoster):
 
     def _available(self, character, *, owner=False):
         if self.conn.execute(
-                "SELECT 1 FROM characters JOIN im_sheets USING(character_id) "
+                "SELECT 1 FROM live_characters JOIN im_sheets USING(character_id) "
                 "WHERE character_id=? AND variant='im' AND finished=1", (character.id,)).fetchone():
             return character
         return None

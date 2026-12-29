@@ -181,6 +181,9 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 roller = True
                 request = at_table(tx, request)
                 action = request.action
+                if action.character is not None and action.kind not in ("delete", "sheet.restore") and tx.execute(
+                        "SELECT 1 FROM archived_characters WHERE character_id=?", (action.character,)).fetchone():
+                    _refuse("unavailable")
                 if contracts.current().event_scope is not None:
                     with _preview(conn, path, request) as reader:
                         scope = contracts.event_scope(reader, request)
@@ -199,7 +202,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 metadata = {}
                 if scope and request.campaign is not None and contracts.current().campaign_gm_role:
                     role = campaigns.role(tx, request.campaign, request.actor)
-                    scope = replace(scope, authority=role or "anyone")
+                    if scope.authority != "host":
+                        scope = replace(scope, authority=role or "anyone")
                     metadata = dict(campaign=request.campaign, actor=request.actor, role=role, action=action.kind,
                                     characters=scope.subjects(action.character), question=scope.question)
                 if confirm and not in_time(now, confirm.until):

@@ -1,9 +1,11 @@
 """Registration shared by the standalone and universal launchers."""
-from engine.game import Commands, Game, Schema, Texts
+from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 GAME = Game(
     key="eote", title="Edge of the Empire", env_prefix="EOTE_", env_file="eote.settings",
+    free_roll=FreeRoll("Roll numbered dice in public without saving. For recorded symbol dice use /test pool:."),
+    reports=Reports.journal("eotebot.sheet:report_resources", "eotebot.rolls:report_reading"),
     data_dir="eote-data", db_default="eote-data/eote.sqlite3", first_migration="001_eote_sheet.sql",
     default_variant="eote", variants={"eote": "eote_title"}, roles={"gm": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     campaign_gm_role="gm", gm_roles=("gm", "assistant"), campaign_assistant_role="assistant",
@@ -19,7 +21,7 @@ GAME = Game(
                       cast_invitations=True, reveal_notify="eotebot.rolls:reveal_notify",
                       cast_actions=True, recent_cast_rolls=True,
                       campaign_screen="apps.eote_bot.campaigns:CampaignScreen",
-                      decisions=("engine.discord.campaign_confirmations:decision_kinds",),
+                      decisions=("engine.discord.transfer:kinds", "engine.discord.campaign_confirmations:decision_kinds",),
                       dead_press="engine.discord.campaign_screen:reopen_request"),
     texts=Texts({"en": "English"}, "eotebot.catalogue:ENTRIES", escape_names=True,
                 uncertain_post="delivery_uncertain", refusals={
@@ -34,6 +36,8 @@ GAME = Game(
     sheet_forms="eotebot.sheet:sheet_forms", read_values="eotebot.sheet:read_values",
     creation_state="eotebot.sheet:creation_state", start_sheet="eotebot.changes:start_sheet",
     finish_sheet="eotebot.changes:finish_sheet", copy_sheet="eotebot.changes:copy_sheet",
+    roll_sheets=("helper", "opponent", "rival"),
+    housekeeping="eotebot.changes:housekeeping",
     forget_sheet="eotebot.changes:forget_sheet", sheet_view="eotebot.sheet:sheet_view",
     restore_screen="engine.table.contracts:indexed_screen", name_of="eotebot.sheet:name_of",
     make_change="eotebot.changes:make_change", tell="eotebot.changes:tell",

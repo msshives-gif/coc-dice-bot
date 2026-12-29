@@ -275,6 +275,9 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
         return _back(interaction, {**terms, "origin": None})
 
     async def after(interaction, result):
+        if key == "archive":
+            from engine.discord import transfer
+            await transfer.retired(interaction, character, "archived")
         for tag in result.redraw:
             if tag.startswith("link:"):
                 with get_conn(interaction.client.db_path) as tx:

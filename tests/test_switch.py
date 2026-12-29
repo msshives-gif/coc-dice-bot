@@ -4,6 +4,7 @@ from contextlib import closing
 import os
 from pathlib import Path
 import sqlite3
+from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -69,13 +70,20 @@ def test_different_applications(tmp_path, monkeypatch):
     assert not path.exists() and not other.exists()
 
 
-def test_private_backup(tmp_path):
-    checkout = tmp_path / "repo"
+@pytest.fixture
+def outside_checkout():
+    # pytest's --basetemp can be inside the real checkout. Only the invented repo should be inside Git.
+    with TemporaryDirectory() as folder:
+        yield Path(folder).resolve()
+
+
+def test_private_backup(outside_checkout):
+    checkout = outside_checkout / "repo"
     (checkout / ".git").mkdir(parents=True)
     with pytest.raises(Stop):
-        workspace(checkout / "inside", tmp_path / "different")
+        workspace(checkout / "inside", outside_checkout / "different")
     assert not (checkout / "inside").exists()
-    work = workspace(tmp_path / "outside", checkout)
+    work = workspace(outside_checkout / "outside", checkout)
     if os.name == "posix":
         work.chmod(0o755)
         with pytest.raises(Stop):

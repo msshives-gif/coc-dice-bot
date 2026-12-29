@@ -208,6 +208,7 @@ async def delivery_problem(it, number=None, *, partial=False, saved=True, path=N
             except Exception as error:
                 tasks.propagate(error)
                 log.exception("Could not prepare a roll hint for request %s", it.id)
+        text = notifications.failure(it, lang, text)
         if await private(it, text, log_failure=False, allowed_mentions=discord.AllowedMentions.none()) is None:
             log.warning("Delivery notice refused for request %s", it.id)
     except Exception as error:
@@ -231,7 +232,7 @@ async def committed(it, send, *, number=None, path=None, stage="send"):
             return await delivery_problem(it, number, path=path, stage=stage)
     except Exception as exc:
         tasks.propagate(exc)
-        if not busy(exc):
+        if not isinstance(exc, notifications.DestinationChanged) and not busy(exc):
             log.exception("Display failed for committed request %s", getattr(it, "id", None))
         return await delivery_problem(it, number, partial=rec.sent > start, path=path, stage=stage)
     if not rec.noted and rec.status is not delivery.Status.PARTIAL:
@@ -268,11 +269,26 @@ async def defer_private(it):
             rec.reserved = True
 
 
+async def _clear_defer(interaction):
+    # The first followup to a public defer inherits its visibility. Don't remove
+    # an actual message if the send succeeded but its response was lost.
+    try:
+        original = await interaction.original_response()
+        if getattr(getattr(original, "flags", None), "loading", False):
+            await interaction.delete_original_response()
+    except discord.NotFound:
+        pass
+
+
 async def private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                   track: bool = False, **options):
     """Answer only the presser. None means delivery failed, so leave any receipt unclaimed. A screen drawn as a card
     carries it on its controls (``view.card``), and the card goes with it."""
     rec = delivery.record(interaction)
+    if interaction.response.is_done():
+        if rec.public_pending and rec.pings and hasattr(interaction, "original_response"):
+            await _clear_defer(interaction)
+            rec.public_pending = False
     if rec.build and view:
         view = None  # No private fork of a shared working screen on a refusal.
     if rec.reserved and not rec.shown:
@@ -461,11 +477,35 @@ def uncertain_post(lang, fallback="post_private", **params):
     return render(key, lang) if key else render(fallback, lang, **params)
 
 
+async def addressed(it, send, args, options, notify, check=None):
+    """Route a Discord payload through the same split and first-attempt accounting as text."""
+    body = args[0] if args else options.pop("content", None)
+
+    async def part(text, **fields):
+        if args:
+            return await send(text, **fields)
+        if text is not None:
+            fields["content"] = text
+        return await send(**fields)
+
+    return await send_parts(part, part, body, options.pop("view", None), notify=notify, ping_it=it,
+                            track=False, check=check, **options)
+
+
 async def send_parts(first, rest, text: str | None, view: discord.ui.View | None, *, parts=None, track=True,
-                     log_failure=True, notify=(), notify_parts=None, **options):
+                     log_failure=True, notify=(), notify_parts=None, ping_it=None, ping_channel=None,
+                     check=None, prepared=None, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
+    if notify and ping_it is not None and notify_parts is None:
+        users = notifications.targets(ping_it, notify)
+        if parts:
+            missing = [u for u in users if not any(f"<@{u}>" in p for p in parts)]
+            if missing:
+                parts = [*split_message(notifications.tags(parts[0], missing)), *parts[1:]]
+        else:
+            text = notifications.tags(text, users)
     if notify_parts is not None:
         source = parts if parts is not None else split_message(text or "")
         pairs = [(part, tuple(ids)) for part, ids in zip(source, notify_parts, strict=True) if part.strip()]
@@ -479,7 +519,12 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
         return None
     if notify_parts is not None:
         notify = [uid for group in notify_parts for uid in group]
-    recipients = notifications.Recipients(notify) if notify else None
+    recipients = prepared
+    if notify:
+        if check is None and ping_it is not None:
+            check = notifications.link_guard(ping_it, ping_channel)
+        recipients = (await notifications.prepare(ping_it, notify, ping_channel) if ping_it is not None
+                      else notifications.Recipients(notify))
     earlier = []
     for n, part in enumerate(parts):
         last = n == len(parts) - 1
@@ -495,8 +540,11 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
         elif view is not None:
             extra["view"] = view
         try:
+            if check:
+                check()
+            send = (first if n == 0 else rest) or sender(ping_it)
             with notifications.attempt(extra):
-                sent = await (first if n == 0 else rest)(part, **extra)
+                sent = await send(part, **extra)
         except discord.HTTPException:
             if not options.get("ephemeral"):
                 raise

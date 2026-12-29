@@ -40,7 +40,8 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
                            ended=camp.status != "active", requests=lines[:len(options)],
                            requests_after=lines[len(options):])
     view = tag(RosterView(ctx, campaign_id, entries, options), "console", 0, campaign_id)
-    return waiting.panel(to_embed(screen), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
+    from engine.discord import transfer
+    return waiting.panel(transfer.panel(ctx, campaign_id, to_embed(screen)), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
                          lang=ctx.lang, campaign=campaign_id, start=start,
                          feed=waiting_feed, row=2)
 

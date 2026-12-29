@@ -33,8 +33,12 @@ def installation(folder, *, bad_maps=False):
         data.mkdir()
         if key != "coc":
             source = Path(f"tests/{key}_fixture.json").read_bytes()
-            if bad_maps and key in ("mosh", "eote"):
+            if bad_maps:
                 book = json.loads(source)
+                if key == "im":
+                    from imbot.content import validate
+                    from tests.im_sheet_form import bindings
+                    book["sheet_forms"] = bindings(validate(book))
                 if key == "eote":
                     from tests.eote_sheet_form import bindings
                     book["sheet_forms"] = bindings()
@@ -104,9 +108,13 @@ def real(client):
                         assert len(required["description"]) <= 100
                     assert counts == expected
                 elif name == "pdf":
-                    assert set(layout.leaves) == {"pdf export", "pdf import"}
-                    for leaf in layout.leaves.values():
-                        assert set(leaf.own) == {"mosh", "eote"}
+                    shared = {"pdf export", "pdf import"}
+                    extra = {"pdf cast", "pdf party"} if "im" in sources else set()
+                    assert set(layout.leaves) == shared | extra
+                    for command in shared:
+                        assert set(layout.leaves[command].own) == set(sources)
+                    for command in extra:
+                        assert set(layout.leaves[command].own) == {"im"}
                 elif name == "gm":
                     assert len(layout.root["options"]) == 25
                     assert len(layout.leaves["gm test"].declared) == 15
@@ -114,7 +122,8 @@ def real(client):
                 else:
                     test_options = {frozenset(("im", "mosh")): 19, frozenset(("im", "eote")): 23,
                                     frozenset(("mosh", "eote")): 14, frozenset(("im", "mosh", "eote")): 25}
-                    expected = dict(help=0, rolls=3 if "coc" in sources else 2, sheet=3,
+                    expected = dict(help=0, report=3, roll=2 if "coc" in sources else 1,
+                                    rolls=3 if "coc" in sources else 2, sheet=3,
                                     answer=19, attack=22, test=test_options.get(frozenset(sources)))
                     assert len(layout.root["options"]) == expected[name], name
                 if name == "test" and "eote" in sources:
@@ -193,10 +202,11 @@ async def declarations(client):
     from contextlib import closing
     import sqlite3
     from engine import config, launch
+    from imbot import content as second
     from eotebot import content as fourth
     from moshbot import content as third
 
-    for key, module in (("mosh", third), ("eote", fourth)):
+    for key, module in (("im", second), ("mosh", third), ("eote", fourth)):
         with launch.using(client.started[key]), closing(sqlite3.connect(client.database_paths[key])) as db:
             # Universal bootstrap passed None. Separate launches and offline migrations pass callbacks.
             for progress in (None, print):
@@ -204,7 +214,7 @@ async def declarations(client):
                     module.load_content(db, config.settings, progress)
                 installed = module.content()
                 assert installed.skills and installed.invalid_forms == ("character",)
-                assert set(installed.sheet_forms or {}) == ({"ship"} if key == "mosh" else set())
+                assert set(installed.sheet_forms or {}) == {"im": {"party"}, "mosh": {"ship"}, "eote": set()}[key]
     real(client)
     synthetic()
 

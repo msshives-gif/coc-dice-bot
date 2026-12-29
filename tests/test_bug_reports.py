@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import sqlite3
 import tempfile
 import unittest
+from tests import early
 from tests.test_event_kinds import record_event
 from contextlib import closing, nullcontext
 from dataclasses import replace
@@ -169,14 +170,21 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("NewSecret", text)
 
     def test_private_activity_cannot_displace_or_count_against_visible_entries(self):
+        from engine.storage import questions as stored
         path, ids = self.enterContext(prepared_db(_table))
         with get_conn(path) as conn:
+            now = int(time.time())
+            self.enterContext(patch("time.time", return_value=now))
             with conn:
                 questions.ask(conn, "sheet.roll", {}, "opener", user=ALICE, channel=TABLE)
+                for deadline in (now - 1, now):
+                    stored.ask(conn, "confirm", json.dumps({"until": deadline}), "actor",
+                               user=str(ALICE), channel=str(TABLE))
             before = conn.serialize()
             self._freeze_time(conn)
             clean = report(conn, ALICE, GUILD, TABLE, None, TEXT).body
             self.assertIn("sheet.roll", clean)
+            self.assertEqual(clean.count(" confirm ·"), 1)
             conn.deserialize(before)
             _secrets(conn, *ids)
             self.assertEqual(clean, report(conn, ALICE, GUILD, TABLE, None, TEXT).body)
@@ -553,7 +561,41 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(bot_version(root), "b" * 40)
 
 
+def _report_list(key, game, env):
+    import sys
+    root = Path(__file__).resolve().parents[1]
+    # Explicit paths still have to be inside each journal game's data directory.
+    directory = root / game.data_dir
+    directory.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as folder:
+        path = Path(folder) / "queue.db"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT, applied_at TEXT)")
+            db.execute("INSERT INTO schema_migrations VALUES(1, ?, 'now')", (game.first_migration,))
+            db.execute("CREATE TABLE bug_reports(report_id, created_at, status, guild_id, channel_id, "
+                       "campaign_id, reporter_id, text)")
+            db.execute("INSERT INTO bug_reports VALUES(7, '2026-01-15T00:00:00Z', 'open', 2, 3, NULL, 4, ?)",
+                       ("Invented draft " + key,))
+        return early.run([sys.executable, "scripts/reports.py", "--game", key, "--db", str(path), "list"],
+                         cwd=root, env=env, timeout=30)
+
+
+def _report_processes():
+    from importlib import import_module
+    from tools.packages import GAMES
+    return {k: early.start(("report list", k), _report_list, k, import_module(p.description).GAME, early.environ())
+            for k, p in GAMES.items()}
+
+
 class ScriptTests(unittest.TestCase):
+    @early.ahead(_report_processes)
+    def test_report_list_from_a_fresh_interpreter(self):
+        for key, child in _report_processes().items():
+            with self.subTest(game=key):
+                run = child.result()
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn("Invented draft " + key, run.stdout)
+
     def test_every_script_loads(self):
         """A script is not imported by the bot or by any other test, so a helper it borrows can vanish unnoticed."""
         import importlib.util
@@ -625,3 +667,33 @@ def help_keys(declared):
     """Every text key /help can show: its starting cards and their lines (help_start_*, help_also_*), and its pages."""
     return [*(k for k in CATALOG if k.startswith(("help_start_", "help_also_"))),
             *(page.body for topic in declared.topics for page in topic.pages)]
+
+
+class JournalQueueTests(unittest.TestCase):
+    def test_host_actions_and_attachment_failure_in_each_game(self):
+        from scripts.reports import _execute
+        root = Path(__file__).resolve().parents[1]
+        for script in ("imbot/schema/118_reports.sql", "moshbot/schema/110_reports.sql",
+                       "eotebot/schema/100_reports.sql"):
+            with self.subTest(script=script), closing(sqlite3.connect(":memory:")) as db:
+                db.row_factory = sqlite3.Row
+                db.executescript((root / script).read_text("utf8"))
+                with db:
+                    db.execute("""INSERT INTO bug_reports
+                        (reporter_id, text, version, variant, language, context_json)
+                        VALUES ('7', 'Wrong button', 'build', 'game', 'en', '{}')""")
+                with self.assertRaises(sqlite3.IntegrityError), db:
+                    db.execute("INSERT INTO bug_report_shares VALUES (1,?)", ("字" * 4097,))
+
+                def run(action):
+                    return _execute(db, SimpleNamespace(action=action, number=1, all=False, note="Done"))
+
+                self.assertIsNone(run("share")["body"])
+                self.assertEqual(run("list")[0]["text"], "Wrong button")
+                db.execute("INSERT INTO bug_report_shares VALUES (1, 'Public view')")
+                run("close")
+                self.assertFalse(run("list"))
+                self.assertEqual(run("show")["closing_note"], "Done")
+                run("reopen")
+                self.assertIsNone(run("show")["closed_at"])
+                self.assertEqual(run("share")["body"], "Public view")

@@ -49,4 +49,4 @@ class Pdf(GroupCog, group_name="pdf", group_description="Private copies of offic
     async def load(self, interaction, file: discord.Attachment):
         return await form_commands.import_draft(
             interaction, FORMS, file, "eote", lambda raw: raw[FORMS.mapping("character").names["name"]],
-            lambda: Msg("pdf_name", box=sheet.label("name")), limit=100)
+            lambda: Msg("pdf_name", box=sheet.label("name")))

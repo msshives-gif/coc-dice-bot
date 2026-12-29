@@ -182,7 +182,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 | Records, reads, atomic spend | `cocbot/rolls/service.py` (`RollService`) |
 | Luck deduction on a campaign roll + audit | `CampaignService.spend_luck_in_tx` |
 | Text (no Discord) | `cocbot/ui/roll_text.py` |
-| `/roll` | `apps/discord_bot/play/rolls/roll_command.py` |
+| `/roll` | `engine/discord/roll_command.py` |
 | `/check` and its suggestions | `apps/discord_bot/play/rolls/check_command.py`, `apps/discord_bot/play/rolls/check_subjects.py` |
 | Keeper talent request | `apps/discord_bot/play/rolls/keeper_pick_views.py` |
 | Check result | `apps/discord_bot/play/rolls/check_post.py` |

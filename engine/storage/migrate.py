@@ -50,6 +50,8 @@ class Migration:
         # 019 and 020 must follow 016 and its import partner, including when their steps tie.
         # Fresh installs run later contiguous batch SQL before this tail. Future
         # rebuilds must preserve the widened check and test both upgrade orders.
+        if self.version == 22:  # archive triggers require both the cast and question tables
+            return max(self.version, *(GAME.schema.apply_with.get(i, i) for i in (13, 15)))
         if self.version in (19, 20):
             return max(self.version, GAME.schema.apply_with.get(16, 16))
         return GAME.schema.apply_with.get(self.version, self.version)

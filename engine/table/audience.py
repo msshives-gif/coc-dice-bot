@@ -148,6 +148,16 @@ def _made_here(tx, character, campaign, variant):
     return lookup(tx, character) == int(campaign)
 
 
+def previous_holder(tx, test, user):
+    """A delegated roll alone is not proof of a handover."""
+    return tx.execute("""
+        SELECT 1 FROM tests t JOIN characters c USING(character_id)
+        JOIN events e ON e.character_id=c.character_id AND e.kind='sheet.transfer'
+        WHERE t.test_id=? AND t.roller<>c.owner AND ? IN (t.roller,c.owner)
+          AND json_extract(e.lines,'$[0].old')=t.roller LIMIT 1
+    """, (test, str(user))).fetchone() is not None
+
+
 def sheet_access(db, user, character, campaign=None, *, gm_page=False) -> Access | None:
     """The owner edits. A GM may read the named campaign's active cast and the records made there.
     Only a GM page can use the made-record grant, including in an archive. It stays read-only

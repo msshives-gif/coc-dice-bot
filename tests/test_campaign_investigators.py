@@ -404,8 +404,8 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.arun(modal.on_submit(submit))
         self.assertIn("Saved", submit.response.calls[0][2]["content"])
         ((args, kw),) = submit.followup.calls
-        self.assertEqual(args[0], f"**Ada** · HP 20 → 22 of 24 (+2) — _First \\*aid\\*_ · by <@{play.KEEPER}>")
-        self.assertEqual(kw["allowed_mentions"].to_dict(), {"parse": []})
+        self.assertEqual(args[0], f"<@{play.ALICE}>\n**Ada** · HP 20 → 22 of 24 (+2) — _First \\*aid\\*_ · by <@{play.KEEPER}>")
+        self.assertEqual(kw["allowed_mentions"].to_dict(), {"parse": [], "users": [play.ALICE]})
         self.assertFalse(kw.get("ephemeral"))
 
 

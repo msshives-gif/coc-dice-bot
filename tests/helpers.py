@@ -348,3 +348,12 @@ def as_posted(run, i, it, value: str = "none"):
     call = posted(run, i, it, value)
     return SimpleNamespace(id=i.id, user=i.user, response=SimpleNamespace(calls=[call]),
                            followup=SimpleNamespace(calls=list(posted.rest)))
+
+
+def archive_after_windows(service, owner, character):
+    """Advance only the archive clock. The original post can still be pressed on its own clock."""
+    import time
+    from unittest.mock import patch
+
+    with patch("time.time", return_value=time.time() + 86400):
+        service.archive(owner, character)

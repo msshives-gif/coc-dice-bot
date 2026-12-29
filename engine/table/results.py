@@ -13,6 +13,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import audience, contracts
+from engine.table.audience import previous_holder
 from engine.table.contracts import Reader
 from engine.table.roster import roster
 from engine.table.journal import KIND, NAMED_AUDIENCES, UNANSWERED, Dependency, closed  # noqa: F401
@@ -46,7 +47,7 @@ def answerer(tx: Reader, match: Contest) -> tuple[str, tuple[str, ...], int | No
         origin, _ = test_subject(tx, match.first)
         player = roster(tx).player(origin.campaign, sheet)
         return rule, ((player,) if player else ()), sheet
-    owner = tx.execute("SELECT owner FROM characters WHERE character_id=?", (sheet,)).fetchone()
+    owner = tx.execute("SELECT owner FROM live_characters WHERE character_id=?", (sheet,)).fetchone()
     if rule == audience.NAMED and named_campaign(tx, sheet, contest=match.id) is not None:
         rule = audience.NAMED_OR_GM
     return rule, ((owner[0],) if owner else ()), sheet
@@ -110,6 +111,9 @@ def unlinked(why):
 def offer_refusal(tx, offer, subject, viewer, sheet, test):
     """Use the same audience for a fresh quote and the write. A charge still needs the payer's sheet."""
     rule = audience.ACTOR if offer.may == "roller" else offer.may
+    if (test is not None and rule in (audience.ACTOR, audience.OWNER)
+            and subject.actor != subject.owner and previous_holder(tx, test, viewer.user)):
+        return audience.NOT_YOURS
     if rule in NAMED_AUDIENCES:
         if offer.price or offer.confirm or type(offer.sheet) is not int:
             raise ValueError("A named follow-up must be free, unconfirmed and name its record")
@@ -283,6 +287,21 @@ def unseal(path, test, channel, user, *, parent=None):
             return "published"
         _publish(tx, test, str(channel), "", parent, "sealed")
         return "revealed"
+
+
+def publication_pending(tx, test):
+    """A lost acknowledgement can survive a restart. This is never a reveal address."""
+    return tx.execute("SELECT 1 FROM posts WHERE about_kind='publication_attempt' AND about_id=?",
+                      (test,)).fetchone() is not None
+
+
+def begin_publication(tx, test, channel):
+    tx.execute("""INSERT INTO posts(about_kind,about_id,side,destination,part,message_id,private)
+                  VALUES('publication_attempt',?,0,?,0,'',1)""", (test, str(channel)))
+
+
+def end_publication(tx, test):
+    tx.execute("DELETE FROM posts WHERE about_kind='publication_attempt' AND about_id=?", (test,))
 
 
 def note_reveal(tx, test: int, channel: str, message: str, *, parent: str | int | None = None) -> None:

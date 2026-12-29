@@ -104,6 +104,7 @@ class Record:
     sent: int = 0
     shown: bool = False          # the person saw a result of this press
     replaced: bool = False       # a replacement view reached them, including by private fallback
+    public_pending: bool = False  # a public deferred response can absorb the first followup
     reserved: bool = False       # a new private answer reserved by defer_private
     selection: bool = False      # a deliberate defer that only remembers a choice on the screen
     control: bool = False        # a button, menu or form
@@ -115,6 +116,7 @@ class Record:
     form: bool = False           # the response successfully opened a modal
     editing: asyncio.Task | None = None  # this press's task inside card_edit
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
+    pings: dict[str, str] = field(default_factory=dict)  # per press, never saved
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
     # What the interaction's original response became: "" not used yet, "update" the pressed message itself
     # (edited, or deferred as an update), "message" a new message (a reply sent, or a defer that will send one).
@@ -232,8 +234,10 @@ class _Call:
             press.acknowledged = True
         if self._name == "defer":
             update = getattr(self._it, "type", None) in _UPDATES and not kwargs.get("thinking")
+            rec.public_pending = not update and not kwargs.get("ephemeral", False)
             rec.original = rec.original or ("update" if update else "message")
             return result                # an acknowledgement, not an answer
+        rec.public_pending = False
         if self._name:
             rec.original = rec.original or ("update" if self._name == "edit_message" else "message")
         shown(self._it)
@@ -254,6 +258,7 @@ async def _edit_original(self, **kwargs):
     except discord.HTTPException as error:
         refused(self, error)
         raise
+    record(self).public_pending = False
     shown(self)
     _remember_prompt(kwargs.get("view"), result)
     return result

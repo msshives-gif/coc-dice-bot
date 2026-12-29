@@ -7,6 +7,30 @@ from engine.errors import InvalidState
 from engine.forms import kit
 
 
+def positions(table, centres):
+    rows = []
+    for page, y, x, key in sorted((centres[f][0], centres[f][2], centres[f][1], k) for k, f in table.names.items()):
+        if not rows or page != rows[-1][0] or y - rows[-1][1] > 5:
+            rows.append((page, y, []))
+        rows[-1][2].append((x, key))
+    for page, y, cells in rows:
+        print(f"Page {page}  y={y:.1f}  " + " | ".join(f"x={x:.1f} {key}" for x, key in sorted(cells)))
+
+
+def report(notes, message, *, labels=("field", "reason"), trim=False):
+    """Render private omissions with the game's template and argument names."""
+    from engine.text.i18n import render
+    from engine.text.post_text import escape_lines
+
+    field, reason = labels
+    lines = []
+    for note in notes:
+        params = {field: escape_lines(note.field), reason: render(note.reason)}
+        line = render(message, value=escape_lines(note.value), **params)
+        lines.append(line.rstrip() if trim else line)
+    return "\n".join(lines)
+
+
 class FormSet:
     def __init__(self, content, reader, folder, filename, blanks, limits, maximum, log, *, prefix,
                  other_refusals=None, label=None):

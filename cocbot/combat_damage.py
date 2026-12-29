@@ -105,6 +105,9 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
         if key == NPC_KEY:
             _check_npc(conn, roll, user_id)
         elif roll is None or not may_roll_damage(conn, roll, user_id):
+            from engine.table.results import previous_holder
+            if roll and previous_holder(conn, roll.id, user_id):
+                raise InvalidState(Msg("give_no_longer"))
             raise NotFound(Msg("cb_not_roller"))
         else:
             damage_gate(conn, roll)

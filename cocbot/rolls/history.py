@@ -18,7 +18,7 @@ from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.membership import roll_access
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.service import CampaignService
-from cocbot.pulp.psychic import AlreadyPaid, CLOSED, PASSED, PENDING, needs_amount, stored
+from cocbot.pulp.psychic import ABANDONED, AlreadyPaid, CLOSED, PASSED, PENDING, needs_amount, stored
 from cocbot.pulp.roll_actions import heal_roll, heal_candidates, offer_heal
 from cocbot.pulp.psychoanalysis import as_psy, offer_treat, recorded_patient
 from cocbot.combat_damage import damage_choices, damage_gate
@@ -72,6 +72,8 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
 
 def cost_line(p, lang: str, *, posted=False) -> str:
     """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
+    if p.con == ABANDONED:
+        return render("fx18g_unpaid", lang, cost=p.cost)
     if p.con == CLOSED:
         return render("fxca_cost_closed", lang, cost=p.cost, name=p.investigator_name)
     if p.con == PENDING:

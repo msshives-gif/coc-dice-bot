@@ -30,8 +30,8 @@ def campaign_terms(conn, camp, target, character_key, extra):
     def membership(user, state):
         event, = conn.execute(
             "SELECT max(event_id) FROM events WHERE campaign_id=? AND "
-            "((kind=? AND actor=?) OR (kind IN (?,?,?,?) AND CAST(json_extract(lines,'$[0].new') AS TEXT)=?) "
-            "OR (kind IN (?,?,?) AND CAST(json_extract(lines,'$[0].old') AS TEXT)=?))",
+            "((kind=? AND actor=?) OR (kind IN (?,?,?,?,'sheet.transfer') AND CAST(json_extract(lines,'$[0].new') AS TEXT)=?) "
+            "OR (kind IN (?,?,?,'sheet.transfer') AND CAST(json_extract(lines,'$[0].old') AS TEXT)=?))",
             (camp.id, ek.REQUEST, user, ek.INVITE, ek.JOIN, ek.DENY, ek.ASSISTANT_ADD, user,
              ek.LEAVE, ek.REMOVE, ek.ASSISTANT_REMOVE, user)).fetchone()
         return dict(user=user, state="member" if state == "active" else state, event=event)

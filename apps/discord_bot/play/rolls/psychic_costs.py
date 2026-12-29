@@ -30,7 +30,7 @@ from engine.text.i18n import label, render, fallback_name, Msg, localize
 from cocbot.db.repo_skill_defs import skill_names_by_lang
 from cocbot.rulesets import PULP
 from cocbot.pulp.psychic import (FAILED, costs, paid, held_power, offer, CON, VARIES, AlreadyPaid, pay, AMOUNT_MAX,
-                                 needs_amount, CLOSED, PASSED, PENDING, power_failed, stored, pending_gate,
+                                 needs_amount, ABANDONED, CLOSED, PASSED, PENDING, power_failed, stored, pending_gate,
                                  retry_payment, settle)
 from cocbot.pulp.spend_warnings import psychic_untalented
 from cocbot.rolls.service import RollService
@@ -190,7 +190,7 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     """The post for a cost that went to the CON roll: waiting for it (hp_now: the hero's hit points now, when known;
     at 0 the post says nothing more can come off them), or its outcome (hp_max: the hero's maximum, for what a
     personal hero's hit at 0 means)."""
-    if p.con == CLOSED or (p.pending and not p.hp_part):
+    if p.con in (CLOSED, ABANDONED) or (p.pending and not p.hp_part):
         return cost_line(p, lang)
     left = p.spent if p.con == PASSED else p.cost - p.hp_part
     lines = [render("ps_head", lang, name=p.investigator_name, skill=p.skill, how=how, cost=p.cost, mp=left)]

@@ -28,7 +28,7 @@ from engine.text import limits
 from engine.text.i18n import default_lang, render
 from engine.text.preferences import get_language, language_from_locale
 
-TEXT_LIMIT = 1000
+TEXT_LIMIT = limits.REPORT_TEXT
 WAIT_SECONDS = 20
 log = logger(__name__)
 

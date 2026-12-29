@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 from uuid import uuid4
 
@@ -43,6 +43,7 @@ class Request:
 
     read_at: str = ""
     saved: bool = False
+    sheet_pings: dict[int, tuple[str, ...]] = field(default_factory=dict)
 
     def route(self, tx, campaign, *, read_at=""):
         if campaign is None:

@@ -28,6 +28,8 @@ from engine.text.post_text import display_name
 def starts(it, view, lang, config):
     """Add starts without replacing the list's own navigation IDs."""
     variant, limit, caption, guided, ordinary = config
+    if limit is None:
+        limit = launch.current().live_sheet_limit
     for key, label in (("guided", guided), ("ordinary", ordinary)):
         title = render(label, lang)
         button = view.add(title, partial(begin, key=key, title=title, variant=variant, limit=limit,
@@ -70,7 +72,7 @@ async def expired_start(it, custom):
 
 
 def _owner(tx, character):
-    return tx.execute("SELECT owner,name,revision FROM characters WHERE character_id=?", (character,)).fetchone()
+    return tx.execute("SELECT owner,name,revision FROM live_characters WHERE character_id=?", (character,)).fetchone()
 
 
 async def _admit(it, place, channel):

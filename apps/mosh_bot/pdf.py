@@ -72,7 +72,7 @@ async def upload(it, file, kind, n=None):
     if kind == "character":
         return await form_commands.import_draft(
             it, pdf.FORMS, file, "mosh", lambda raw: parse(kind, raw).values.get("name"),
-            lambda: Msg("pdf_name", box=Msg("field_name")), limit=100)
+            lambda: Msg("pdf_name", box=Msg("field_name")))
     try:
         cid, revision = _target(it, n)
         raw = await form_commands.upload(it, pdf.FORMS, kind, file, scope=cid)

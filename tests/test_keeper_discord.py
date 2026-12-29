@@ -547,7 +547,7 @@ class KeeperDiscordTests(unittest.TestCase):
         call, = repeat.response.calls
         self.assertTrue(call[2]["ephemeral"])
         self.assertIsNone(call[2].get("view"))
-        self.assertEqual(self.text_of(call), "This was already saved.\n" + args[0])
+        self.assertEqual(self.text_of(call), "This was already saved.\n" + args[0].removeprefix(f"<@{ALICE}>\n"))
         self.assertFalse(repeat.followup.calls)
 
     def test_interrupted_history_reports_open_question_without_reposting(self):
@@ -605,6 +605,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertTrue(kw["ephemeral"])
         self.assertIsNone(kw.get("view"))
         self.assertIn("/check CON", args[0])
+        self.assertIn(f"<@{ALICE}>", args[0])
         self.assertNotIn("below", args[0])
 
     def test_interrupted_quiet_history_stays_private(self):

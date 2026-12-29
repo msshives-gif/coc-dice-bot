@@ -80,6 +80,7 @@ class Topic:
     heading: str
     pages: tuple[Page, ...]
     when: str = ""
+    pings: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,15 @@ class Help:
     colour: int
     start: Callable[[object, Asker], Start]   # (connection, asker) -> Start, read only
     topics: tuple[Topic, ...]
+
+
+def _ping_help(game, lang):
+    key = game.roles.get(game.campaign_gm_role)
+    if not key:
+        return ""
+    if lang == "both":
+        return _ping_help(game, "en") + "\n" + _ping_help(game, "zh")
+    return neutral.ping_text("help", lang).format(role=render(key, lang))
 
 
 def check(declared: Help, game=None) -> None:
@@ -120,7 +130,10 @@ def check(declared: Help, game=None) -> None:
                     if lang != "both":
                         _checked(page.body, lang, "body", template=True)
                 else:
-                    _checked(page.body, lang, "body", page.params)
+                    room = limits.DESCRIPTION
+                    if topic.pings and page is topic.pages[0]:
+                        room -= 2 + len(_ping_help(game, lang))
+                    _checked(page.body, lang, "body", page.params, limit=room)
     if all(t.when for t in declared.topics):
         raise SystemExit(f"{game.title} /help needs a topic for everyone.")
     if not game.uses("help"):
@@ -199,6 +212,8 @@ def draw(declared: Help, lang: str, start: Start, topic: str | None = None, page
         at, params = pages[page]
         title = render(chosen.heading, lang) + (f" · {render(at.title, lang)}" if at.title else "")
         body = render(at.body, lang, **params)
+        if chosen.pings and page == 0:
+            body += "\n\n" + _ping_help(GAME, lang)
         footer = f"{page + 1}/{len(pages)}" if len(pages) > 1 else None
     embed = discord.Embed(title=title, description=body, colour=declared.colour)
     if footer:

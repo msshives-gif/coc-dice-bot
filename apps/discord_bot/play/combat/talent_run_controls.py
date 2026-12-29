@@ -5,7 +5,6 @@ import discord
 
 from engine.discord import contests, replies
 from engine.discord.post_views import hold
-from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
@@ -21,7 +20,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
     run = runs.of_roll(conn, roll.id)
     if run is None:
         return None
-    waiting = outcome(roll).waiting
+    waiting = runs.ruling_open(conn, roll)
     can_end = run.active or run.end == runs.WAIT
     if not waiting and not can_end:
         return None

@@ -98,7 +98,7 @@ class TableTests(unittest.TestCase):
     def roll(self, i, expr, hidden):
         """/roll driven with its dice function watched; (the watch, campaign_events rows before the call)."""
         from unittest import mock
-        from apps.discord_bot.play.rolls import roll_command
+        from engine.discord import roll_command
         history = self.history_rows()
         with mock.patch.object(roll_command, "roll_terms", wraps=roll_command.roll_terms) as dice:
             self.arun(self.bot.tree.get_command("roll").callback(i, expr, hidden))

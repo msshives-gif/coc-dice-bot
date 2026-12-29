@@ -281,6 +281,10 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
         return await replies.private(it, render("action_gone", lang))
     if kind is None:                         # a kind this version does not answer: a newer version drew it
         return await replies.private(it, render("control_newer", lang))
+    if kind.press:
+        if typed is not None or not ask.snapshot:
+            return await replies.private(it, render("action_gone", lang))
+        return await kind.press(it, path, ask, choice, lang)
     about = _about(kind, ask)
     if (kind.present or kind.public_post) and not ask.snapshot:
         return await replies.private(it, render("action_gone", lang))

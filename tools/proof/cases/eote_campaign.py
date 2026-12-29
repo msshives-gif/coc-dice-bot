@@ -65,7 +65,7 @@ async def balances(g):
     n = await cast(g)
     await g.cmd("campaign info")
     await confirm(g, "gm session", feed=[2])
-    notified(g, "hero")
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     assert state(g) == dict(light=0, dark=2) and "Passed" not in messages(g) and "Failed" not in messages(g)
     await confirm(g, "destiny set", light=3, dark=2, reason="New tide")
     assert state(g) == dict(light=3, dark=2)
@@ -90,7 +90,7 @@ async def secret(g):
     await confirm(g, "destiny set", light=3, dark=2, reason="Harbor")
     post = await confirm(g, "gm test", sheet=n, subject="kite_mending", difficulty="still",
                          destiny=True, feed=[1]*4)
-    notified(g, "hero")
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     assert post.has("Reveal"), messages(g)
     public = str([m for m in g.line["messages"] if not m["private"]])
     assert not any(word in public for word in ("Kite", "Passed", "Failed", "Mint", "Stone"))

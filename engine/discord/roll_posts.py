@@ -9,12 +9,12 @@ from functools import partial
 
 import discord
 
-from engine.table import shown_ids
+from engine.table import pings, shown_ids
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
 from engine.discord import (
-    action_groups, announcer, sheet_receipts, cards, confirm as confirmation, delivery, interactions, replies,
+    action_groups, announcer, sheet_receipts, cards, confirm as confirmation, delivery, interactions, notifications, replies,
 )
 from engine.discord.campaign_screen import text as campaign_text
 from engine.text import limits
@@ -163,9 +163,11 @@ class Posts:
             card = contracts.show_result(tx, state, PUBLIC if public else viewer, place, size)
             embed = cards.draw(card, self.lang)
             if reveal and GAME.commands.reveal_notify:
-                people = resolve(GAME.commands.reveal_notify)(state)
-                notify = tuple(dict.fromkeys(str(u) for u in people if str(u) != self.user))
-                return dict(embed=embed, notify=notify, content=" ".join(map(mention, notify)) or None)
+                people = resolve(GAME.commands.reveal_notify)(tx, state)
+                if people is None:
+                    return dict(embed=embed)
+                notify = pings.recipients(self.user, waiting=people)
+                return dict(embed=embed, notify=notify, content=" ".join(map(mention, dict.fromkeys(people))) or None)
             line = localize(card.content, self.lang) if card.content else None
             # Even an older reading with no live choices can have a public copy to recover.
             secret = None
@@ -440,7 +442,7 @@ class Posts:
                 if tracked:
                     with get_conn(self.path) as tx:
                         pending = not results.reveal_delivered(tx, number, self.channel)
-                if pending:
+                if pending and not again:
                     data = self.draw(number, public=True, reveal=True)
                 else:
                     data = dict(embed=embed if prepared else self.draw(number, public=True)["embed"])
@@ -485,6 +487,7 @@ class Posts:
         view.add_item(self._publication(number, campaign, again=True, disabled=bool(why)))
         text = (campaign_text("secret_blocked", self.lang) if blocked else
                 campaign_text("secret_failed", self.lang, number=self._shown(number)))
+        text = notifications.failure(self.it, self.lang, text)
         if why:
             text += "\n" + self.publication_text(why)
         return await replies.private(self.it, text, view)
@@ -512,6 +515,7 @@ class Posts:
             sent = await interactions.send_public(it, from_private=from_private, notify=notify, **data)
         except (discord.HTTPException, OSError):
             notice = replies.uncertain_post(self.lang, "jr_private", id=self._shown(number))
+            notice = notifications.failure(self.it, self.lang, notice)
             if await self.private(number, notice, saved=True) is None:
                 raise RuntimeError("Private roll delivery failed")
             return delivery.Status.SAVED

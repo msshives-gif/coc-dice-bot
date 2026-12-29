@@ -11,7 +11,7 @@ import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
 from engine.discord import replies
-from engine.discord.post_views import hold
+from apps.discord_bot.posts.questions import fresh_recipients
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from discord import app_commands
 
@@ -146,7 +146,8 @@ async def typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, qu
     if console:
         await view.present(interaction, text, ephemeral=not public)
     else:
-        hold(view, await interaction.response.send_message(text, view=view, ephemeral=not public))
+        await replies.send_parts(None, None, text, view, ephemeral=not public, ping_it=interaction,
+                                 notify=fresh_recipients(view) if public else ())
     return True
 
 
@@ -454,7 +455,7 @@ def _pending_bout(entry, ctx, interaction, campaign_id, investigator_id, name, f
             return
         view, text = offer
         await question._close(it, "fx18p_pending_all" if over else "fx18p_pending_rest")
-        await it.followup.send(text, view=view, ephemeral=private_hit)
+        await view.present(it, text, followup=True, ephemeral=private_hit)
 
     return BoutQuestionView(entry, campaign_id, found[0], name, answer=answer)
 

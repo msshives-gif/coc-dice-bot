@@ -33,7 +33,7 @@ def start(tx, character, owner, guild, channel, request, *, reopen=False):
     old = read(tx, character)
     if (not guild or not channel or bool(old) != reopen
             or old and (old.guild, old.channel) != (str(guild), str(channel))
-            or not tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
+            or not tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=?",
                               (character, str(owner))).fetchone()):
         raise Expired
     if old:

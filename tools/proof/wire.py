@@ -15,6 +15,15 @@ def user(uid):
     return dict(id=str(uid), username="User", discriminator="0", avatar=None)
 
 
+def restrict(channel, uid):
+    """Cold guild cache. The named member exists but cannot view this room."""
+    async def lookup(user):
+        return SimpleNamespace(id=user)
+
+    channel.guild = SimpleNamespace(fetch_member=lookup)
+    channel.permissions_for = lambda person: SimpleNamespace(view_channel=person.id != uid)
+
+
 def member(permissions=0):
     return dict(roles=[], joined_at=WHEN, deaf=False, mute=False, flags=0, permissions=str(permissions))
 
@@ -439,6 +448,16 @@ class Inputs:
                 data.update(component_type=item.type.value)
                 if "choose" in action:
                     data["values"] = screens.select(item, choices, normalize)
+
+        # Without resolved users discord.py passes bare strings to the picker.
+        if isinstance(item, discord.ui.UserSelect) and "values" in data:
+            users, members = {}, {}
+            for uid in data["values"]:
+                person = screens.selected_user(uid, i.guild_id)
+                users[uid] = dict(user(uid), bot=person.bot)
+                if person.guild.id is not None:
+                    members[uid] = member()
+            data["resolved"] = dict(users=users, members=members)
 
         # Radio groups submit one scalar. Other choice controls submit arrays.
         for row in data.get("components", ()):

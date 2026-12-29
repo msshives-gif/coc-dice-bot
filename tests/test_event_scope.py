@@ -76,11 +76,13 @@ def workshop_image():
         """)
         schema = Path(__file__).resolve().parents[1] / "engine/schema"
         with conn:
-            migrate._atomic_batch(conn, (schema / "013_campaigns.sql").read_text("utf8") +
+            migrate._atomic_batch(conn, (schema / "012_active_characters.sql").read_text("utf8") +
+                                  (schema / "013_campaigns.sql").read_text("utf8") +
                                   (schema / "014_history.sql").read_text("utf8") +
                                   (schema / "015_questions.sql").read_text("utf8") +
                                   (schema / "016_tests.sql").read_text("utf8") +
-                                  (schema / "017_posts.sql").read_text("utf8"))
+                                  (schema / "017_posts.sql").read_text("utf8") +
+                                  (schema / "022_archive.sql").read_text("utf8"))
         with conn:
             conn.executescript((schema / "020_shown_ids.sql").read_text("utf8"))
         conn.execute("PRAGMA foreign_keys=ON")

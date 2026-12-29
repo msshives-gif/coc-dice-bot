@@ -42,15 +42,6 @@ def test_bindings_are_optional_and_diagnostics_do_not_echo_input(tmp_path):
         assert read_file(path, log=Mock()).invalid_forms == ("character",)
 
 
-def test_draft_and_private_projection():
-    import pytest
-    from tests import early
-    pytest.importorskip("pypdf")
-    result = early.run([sys.executable, "-I", "-B", __file__], cwd=FIXTURE.parents[1], env=early.environ(),
-                       encoding="utf8", errors="replace", timeout=60)
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
 async def exercise():
     from test_mosh import offline_world
     game, world = offline_world()
@@ -61,7 +52,11 @@ async def exercise():
     from cases.mosh_sheet_forms import file, install, private
     from moshbot.content import catalogue, content, read_file
 
+    from apps.mosh_bot import main
+    from form_fixture import check_optional_start
+
     async def check(g):
+        check_optional_start(main, g.r.folder)
         n = await cast(g)
         own = Viewing(str(g.uid("hero")), n)
         gm = Viewing(str(g.uid(WARDEN)), n, campaign=1)
@@ -335,3 +330,6 @@ if __name__ == "__main__":
     import asyncio
     sys.path.insert(0, str(FIXTURE.parent))
     asyncio.run(exercise())
+else:
+    from tests.form_fixture import isolated_check
+    test_draft_and_private_projection = isolated_check(__file__, timeout=60)

@@ -47,6 +47,7 @@ from cocbot.rulesets import PULP
 TALENT = "psychic_power"
 PENDING, PASSED, FAILED = "pending", "passed", "failed"           # Payment.con
 CLOSED = "closed_dead"
+ABANDONED = "abandoned"
 VARIES = "varies"
 AMOUNT_MAX = 99                     # an entered amount: more than any hero's magic points
 _DICE = re.compile(r"^([1-9])D([1-9][0-9]*)(?:\+([1-9][0-9]?))?$")
@@ -111,7 +112,7 @@ class Payment:
     @property
     def owed(self) -> int:
         """What an older payment left unpaid (a CON-roll payment owes nothing)."""
-        return 0 if self.con else max(0, self.cost - self.spent)
+        return 0 if self.con and self.con != ABANDONED else max(0, self.cost - self.spent)
 
     @property
     def pending(self) -> bool:
@@ -207,7 +208,7 @@ def _expired(conn: sqlite3.Connection, roll) -> bool:
 CON = "con"                         # what offer() gives while the cost waits for its CON roll
 
 
-def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
+def offer(conn: sqlite3.Connection, roll, *, check_time=True) -> Optional[str]:
     """The charge the roll's message offers to pay now, or None; CON while the cost waits for its CON roll."""
     from cocbot.characters.collection import playing_campaign
     if not _chargeable(roll) or roll.replaced_by is not None:
@@ -216,14 +217,14 @@ def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
         return None
     done = paid(conn, roll)
     if done is not None:
-        if not done.pending or _expired(conn, roll):
+        if not done.pending or (check_time and _expired(conn, roll)):
             return None
         return CON if done.hp_part else str(done.cost)
     if suspended_use(conn, roll.investigator_id, roll.subject_key, PULP) is not None:
         return None                 # talents suspended: no Pay the cost offered
     if roll.luck_scope == "personal" and playing_campaign(conn, roll.investigator_id):
         return None                 # a participant's MP change only in the campaign's channels
-    return None if _expired(conn, roll) else charge(roll)
+    return None if check_time and _expired(conn, roll) else charge(roll)
 
 
 def _not_theirs(why: str, roll):
@@ -237,6 +238,9 @@ def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     """Every refusal of a press, in order; AlreadyPaid when the cost is stored. The charge otherwise."""
     if not _chargeable(roll):
         raise NotFound(Msg("roll_not_found"))
+    from engine.table.results import previous_holder
+    if previous_holder(conn, roll.id, user_id):
+        raise InvalidState(Msg("give_no_longer"))
     from cocbot.campaigns.standing import require_pulp
     require_pulp(conn, roll.campaign_id)
     if why := audience.refusal(conn, audience.ACTOR, audience.About(actor=roll.user_id), user_id):

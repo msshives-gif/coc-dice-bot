@@ -32,7 +32,7 @@ class Roster(CampaignRoster):
         if campaign and self.role_of(campaign, user):
             return []
         return [self._character(n) for n, in self.conn.execute(
-            "SELECT character_id FROM characters JOIN mosh_sheets USING(character_id) WHERE owner=? AND finished=1 "
+            "SELECT character_id FROM live_characters JOIN mosh_sheets USING(character_id) WHERE owner=? AND finished=1 "
             "AND character_id NOT IN (SELECT character_id FROM campaign_cast WHERE status='active') "
             "ORDER BY name, character_id", (str(user),))]
 

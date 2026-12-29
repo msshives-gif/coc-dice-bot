@@ -13,9 +13,9 @@ from typing import Optional
 from types import SimpleNamespace
 
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
-from engine.discord.channels import THREADS, destination, post_channels
+from engine.discord.channels import THREADS, resolve_destination
 from engine.discord.post_views import hold
-from engine.discord import announcer, delivery, replies, sheet_open
+from engine.discord import announcer, delivery, notifications, replies, sheet_open
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -29,7 +29,9 @@ from engine.storage.channel_links import thread_parent
 from engine.storage.connection import busy, get_conn
 from engine.text.i18n import label, localize, render
 from engine.table.console_text import mention
-from engine.table import audience
+from engine.storage.requests import destinations
+from engine.storage.one_tx import one_tx
+from engine.table import audience, pings, results
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
 from cocbot.pulp.states import DYING, STABILISED, held
 from cocbot.ui.roll_text import improvement_line
@@ -183,13 +185,18 @@ class PostConcealedView(announcer.View):
             await self._publish(interaction)
 
     async def _publish(self, interaction: discord.Interaction) -> None:
-        """Send first; the reveal is recorded and the button removed only once the post went out. A post that
-        fails records nothing, keeps the button and says so once."""
+        """Keep a private attempt across an ambiguous send. Only confirmed publication grants access."""
         from engine.discord.roll_address import public_address
         ctx = campaign_command_context(self.db_path, interaction)
+        here = getattr(interaction, "channel_id", None)
         try:
             with get_conn(self.db_path) as conn:
                 roll = post_concealed(conn, interaction.user.id, self.roll_id, record=False)
+                targets = dict(destinations(conn, self.campaign_id, here))
+                row = conn.execute("SELECT owner_user_id FROM investigators WHERE investigator_id=? "
+                                   "AND status<>'archived'", (roll.investigator_id,)).fetchone()
+                notify = pings.recipients(interaction.user.id, waiting=row or (),
+                                          visible=not results.publication_pending(conn, roll.id))
             # Someone else's concealed roll reads as not found (it may not be seen).
             if self.publication_only and not audience.may(
                     self.db_path, audience.ACTOR, audience.About(channel=roll.channel_id, actor=roll.user_id),
@@ -202,14 +209,14 @@ class PostConcealedView(announcer.View):
         if not interaction.response.is_done():
             await interaction.response.defer()
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
-        here = getattr(interaction, "channel_id", None)
+        notifications.pending(interaction, notify)
         try:
-            channel = await destination(interaction, post_channels(self.db_path, self.campaign_id, here))
+            dest, channel = await resolve_destination(interaction, targets)
         except Exception as exc:
             if busy(exc):
                 raise
             log.info("campaign %s: no destination for concealed check", self.campaign_id, exc_info=True)
-            await replies.private(interaction, render("ks_not_posted", ctx.lang))
+            await replies.private(interaction, notifications.failure(interaction, ctx.lang, render("ks_not_posted", ctx.lang)))
             return
         from apps.discord_bot.play.combat.talent_run_controls import controls
         with get_conn(self.db_path) as conn:
@@ -224,24 +231,47 @@ class PostConcealedView(announcer.View):
         if pow_check:
             from apps.discord_bot.play.rolls.improvement_views import pow_button
             buttons["view"].add_item(pow_button(self.db_path, roll.id, ctx.lang, False))
+        guard = notifications.link_guard(interaction, channel, path=self.db_path,
+                                         target=dest, expected=targets[str(dest)])
+
+        def check():
+            with get_conn(self.db_path) as conn:
+                post_concealed(conn, interaction.user.id, self.roll_id, record=False)
+            guard()
+
+        async def send(text, **kwargs):
+            if text:
+                kwargs["content"] = text
+            if notifications.addressed(kwargs):
+                with get_conn(self.db_path) as db, one_tx(db) as tx:
+                    results.begin_publication(tx, roll.id, dest)
+            try:
+                if channel is None:
+                    sent = await interaction.followup.send(wait=True, **kwargs)
+                    if getattr(getattr(sent, "flags", None), "ephemeral", None) is not False:
+                        raise RuntimeError("Unconfirmed public followup")
+                else:
+                    sent = await channel.send(**kwargs)
+                    if getattr(getattr(sent, "flags", None), "ephemeral", None) is True:
+                        raise RuntimeError("Private result from a channel send")
+                    delivery.shown(interaction)
+                return sent
+            except discord.HTTPException as error:
+                if error.status in (403, 404) and notifications.addressed(kwargs):
+                    with get_conn(self.db_path) as db, one_tx(db) as tx:
+                        results.end_publication(tx, roll.id)
+                raise
+
         try:
-            if channel is None:
-                sent = await interaction.followup.send(embed=embed, wait=True, **buttons)
-                if getattr(getattr(sent, "flags", None), "ephemeral", None) is not False:
-                    raise RuntimeError("Unconfirmed public followup")
-            else:
-                sent = await channel.send(embed=embed, **buttons)
-                if getattr(getattr(sent, "flags", None), "ephemeral", None) is True:
-                    raise RuntimeError("Private result from a channel send")
-                delivery.shown(interaction)
+            sent = await replies.send_parts(send, send, None, buttons.get("view"), embed=embed, track=False,
+                                            check=check, notify=notify, ping_it=interaction, ping_channel=channel)
         except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
             try:
-                await replies.private(interaction, render("ks_not_posted", ctx.lang))
+                await replies.private(interaction, notifications.failure(interaction, ctx.lang, render("ks_not_posted", ctx.lang)))
             except Exception:                           # noqa: BLE001
                 log.warning("campaign %s: could not tell the Keeper either", self.campaign_id)
             return
-        dest = here if channel is None else getattr(channel, "id", None)
         address = public_address(dest, sent)
         parent = thread_parent(dest)
         target = channel if channel is not None else getattr(interaction, "channel", None)

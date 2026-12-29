@@ -1,5 +1,5 @@
 """A typed draft doubles as its review page. The shared editor owns every control."""
-from engine.table import contracts as c, signed
+from engine.table import contracts as c, results, signed
 from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines, escape_typed
@@ -150,6 +150,22 @@ def visible(tx, character, viewer, place, row):
         if item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
             continue
         yield item
+
+
+def visible_strain(tx, n, viewer):
+    # Concealed checks currently leave the track alone. Guard the provenance as well.
+    tests = tx.execute("""
+        SELECT DISTINCT json_extract(d.value,'$.id')
+        FROM events e, json_each(e.reads) d
+        WHERE e.character_id=? AND e.kind='fear_strain' AND json_extract(d.value,'$.kind')='test'
+    """, (n,))
+    return all(results.readable(tx, test, viewer.user, "private") for test, in tests)
+
+
+def report_resources(tx, character, viewer):
+    items = visible(tx, character, viewer, "private", sheet(tx, character))
+    return {v.key: v.now for v in items if v.key in TRACKS
+            and (v.key != "strain" or visible_strain(tx, character, viewer))}
 
 
 def sheet_view(tx, character, page, viewer, place):

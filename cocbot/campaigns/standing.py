@@ -35,10 +35,23 @@ def may_roll_damage(conn, roll, user_id: object) -> bool:
     if opposed_number(roll) and roll.campaign_id is not None:
         camp = roll.campaign_id
     elif str(roll.user_id) == str(user_id):
-        return True
+        if roll.investigator_id is None or conn.execute(
+                "SELECT 1 FROM investigators WHERE investigator_id=? AND owner_user_id=? AND status<>'archived'",
+                (roll.investigator_id, str(user_id))).fetchone():
+            return True
+        camp = roll_campaign(roll)
     else:
         camp = roll_campaign(roll) if roll.investigator_id is not None else None
     return camp is not None and audience.is_gm(conn, camp, user_id)
+
+
+def require_player_roll(conn, roll):
+    """The original player can read past rolls after a move, but cannot spend or mark the new sheet."""
+    require_roll(conn, roll)
+    if roll.investigator_id is not None and not conn.execute(
+            "SELECT 1 FROM investigators WHERE investigator_id=? AND owner_user_id=? AND status<>'archived'",
+            (roll.investigator_id, str(roll.user_id))).fetchone():
+        raise InvalidState(Msg("give_no_longer"))
 
 
 def require_roll(conn: sqlite3.Connection, roll) -> None:

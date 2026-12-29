@@ -1,5 +1,6 @@
 """English interface. The installation supplies game lists and individual effects."""
 
+from engine.text.neutral import TABLE_UTILITIES
 from moshbot.catalogue_pdf import PDF
 from moshbot.catalogue_ships import SHIPS
 from moshbot.catalogue_contractors import CONTRACTORS
@@ -12,6 +13,12 @@ from moshbot.catalogue_downtime import DOWNTIME
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
+    **TABLE_UTILITIES,
+    "give_contract": "Control of serving contractors this character hired and the old owner controls moves too.",
+    "roll_abandoned": "The host ended the outstanding choices on this roll during an account move.",
+    "give_panic": "Required follow-up on #{number} in <#{channel}>. {action}",
+    "give_rejoin": "the campaign join controls to return, then {control}",
+    "give_berth": "The ship berth stays with the character.",
     **PDF,
     **SHIPS,
     **CONTRACTORS,
@@ -25,7 +32,7 @@ ENGLISH = {
     "help_start": "Use /sheet name for typed entry. Use /test, /panic or /rest. "
                   "Open /rolls here to revisit a result or finish a required choice.\n" + NOTICE,
     "help_table": "At the table",
-    "help_body": "Edit your own sheet. Typed entry takes final scores including class adjustments. "
+    "help_body": "On /sheet choose Manage sheets to archive or restore outside a cast. Give in a server channel. Within seven days the recipient accepts and confirms privately. Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. Past rolls and posts stay. Edit your own sheet. Typed entry takes final scores including class adjustments. "
                  "Check skill warnings with the Warden. Choose a relevant learned skill on /test or /rest. "
                  "Mark advantage or disadvantage once each. Both cancel. "
                  "Press the required buttons on a failed roll before continuing. "

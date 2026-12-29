@@ -276,3 +276,38 @@ def tell(tx, result, viewer, place):
     if lines := tuple(combat.receipts(tx, events, notify)):
         return lines
     return (Msg("sheet_saved"),) if place == "private" else ()
+
+
+def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
+    """Berths identify a character. Only the hiring player's own delegation follows that character."""
+    from engine.table.housekeeping import Policy
+
+    if revisions:
+        before, after = revisions
+        tx.execute("UPDATE mosh_drafts SET revision=? WHERE character_id=? AND manual=0 AND revision=? "
+                   "AND EXISTS (SELECT 1 FROM mosh_sheets WHERE character_id=? AND finished=0)", (after, n, before, n))
+        return
+    handlers = tuple(i for i, in tx.execute("SELECT character_id FROM mosh_contractors WHERE hirer=? "
+                                            "AND controller=? AND status='serving'", (n, old)))
+    if apply:
+        for contractor in handlers:
+            tx.execute("UPDATE mosh_contractors SET controller=? WHERE character_id=?", (new, contractor))
+            revise(tx, contractor)
+        return
+    notes = []
+    if handlers:
+        notes.append("give_contract")
+    if tx.execute("SELECT 1 FROM mosh_ship_crew WHERE character_id=?", (n,)).fetchone():
+        notes.append("give_berth")
+    from engine.table import recovery, results, shown_ids
+    from moshbot.rolls import obligations, unfinished
+
+    blocks = []
+    for channel, in tx.execute("SELECT DISTINCT channel FROM tests WHERE character_id=? AND visibility='public'",
+                               (n,)):
+        if test := unfinished(tx, n, channel):
+            number = shown_ids.shown(tx, test)
+            for kind, label, control in obligations(results.recorded_test(tx, test)):
+                blocks.append(recovery.Item(kind, test, recovery.NEVER, "owner", control, "give_panic",
+                                            f"{label} #{number}", details=dict(number=number, channel=channel)))
+    return Policy(notes=tuple(notes), follows=("crew_check",), blockers=tuple(blocks), seal=death.seal_item)

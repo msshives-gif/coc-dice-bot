@@ -287,8 +287,8 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
     NotFound (RollService.get)."""
     with one_tx(conn):
         roll = RollService(conn).get(user_id, roll_id)
-        from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
-        require_roll(conn, roll)
+        from cocbot.campaigns.standing import require_player_roll
+        require_player_roll(conn, roll)
         _named_again(conn, roll)
         if roll.luck_spent:                             # (KRB p. 99; Pulp Cthulhu p. 61)
             raise InvalidState(Msg("b16p1_tick_luck"))

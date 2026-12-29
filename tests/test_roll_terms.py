@@ -44,6 +44,26 @@ class RollTermsTests(unittest.TestCase):
         self.assertEqual(kw, {"ephemeral": True})
         self.assertTrue(text.startswith("❌ `db` is your investigator's damage bonus"), text)
 
+    def test_padded_roll_and_refused_public_delivery(self):
+        import discord
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        _, (text,), options = self.roll(ALICE, "　" * 199 + "d6")
+        self.assertTrue(options["ephemeral"] and text.startswith("❌"))
+        self.assertIn("`  d6  `", self.roll(ALICE, "  d6  ", 3)[1][0])
+
+        interaction = play.it(ALICE, LOUNGE)
+        play.feed(5)
+        refused = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "No public post")
+        with patch.object(interaction.response, "send_message", side_effect=[refused, object()]) as send:
+            self.arun(self.bot.tree.get_command("roll").callback(interaction, "d6", False))
+        public, private = send.await_args_list
+        self.assertIn("[5]", public.args[0])
+        self.assertTrue(private.kwargs["ephemeral"])
+        self.assertNotIn("[5]", private.args[0])
+        self.assertIn("Free rolls aren’t saved", private.args[0])
+
     def test_2d6_minus_1_shows_its_dice(self):
         self.assertEqual(self.roll(ALICE, "2d6-1", 3, 5),
                          ("send_message", ("🎲 `2d6-1` → 2d6 [3, 5] - 1 = **7**",), {}))

@@ -10,11 +10,12 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
 
 
-async def send(it, pdf, kind, load, report):
+async def send(it, pdf, kind, load, report, *, deferred=False):
     try:
         with get_conn(it.client.db_path) as tx:
             name, fields, notes = load(tx)
-        await it.response.defer(ephemeral=True, thinking=True)
+        if not deferred:
+            await it.response.defer(ephemeral=True, thinking=True)
         notified = False
 
         async def waiting():
@@ -45,12 +46,13 @@ async def send(it, pdf, kind, load, report):
     await forms.private_file(it, data, f"{safe}_{kind}.pdf", lines, lambda: render(pdf.key("spill")))
 
 
-async def upload(it, pdf, kind, file, *, scope=None):
+async def upload(it, pdf, kind, file, *, scope=None, deferred=False):
     if file.size > pdf.maximum:
         raise InvalidState(Msg(pdf.key("size")))
     try:
         with pdf.slots.download(scope or str(it.user.id), pdf.key("busy")):
-            await it.response.defer(ephemeral=True, thinking=True)
+            if not deferred:
+                await it.response.defer(ephemeral=True, thinking=True)
             await launch.blocking(pdf.installed, kind)
             return await forms.attachment(it, file, partial(pdf.read, kind), deferred=True)
     except forms.DownloadError as exc:
@@ -65,14 +67,15 @@ async def export_owned(it, pdf, sheet, export):
     return await export(it, number)
 
 
-async def import_draft(it, pdf, file, variant, read_name, name_error, *, limit):
+async def import_draft(it, pdf, file, variant, read_name, name_error, *, deferred=False):
     try:
-        raw = await upload(it, pdf, "character", file)
+        raw = await upload(it, pdf, "character", file, deferred=deferred)
         if raw is None:
             return
         name = read_name(raw)
         if not valid_name(name):
             raise InvalidState(name_error())
-        return await sheets.start(it, name, variant, limit=limit, data=dict(pdf=raw), attach_report=True)
+        return await sheets.start(it, name, variant, limit=launch.current().live_sheet_limit,
+                                  data=dict(pdf=raw), attach_report=True)
     except CharacterError as exc:
         return await replies.reply_error(it, exc, it.client.db_path)

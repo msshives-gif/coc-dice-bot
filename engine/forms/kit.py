@@ -33,6 +33,7 @@ class Limits:
     report_groups: bool = False
     presets: tuple = ()
     radios: tuple = ()
+    nested: bool = False
 
 
 def precheck(size, maximum, data=None):

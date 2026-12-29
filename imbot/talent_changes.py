@@ -140,7 +140,7 @@ def _gain(call, sheet, row, lines, record_draws=None):
 
 
 def take(call, entry, *, option="", subject="", source="play", count=1, legacy=None, approved=False,
-         manual=False, creation_draw=False, record_draws=None, event=True):
+         manual=False, creation_draw=False, record_draws=None, event=True, existing=False):
     """The Add and purchase seam. Stable catalogue id, one or more takings, inside the caller's
     transaction. Refusals write nothing. On success the caller can charge in this same request.
     Use source="xp" with approved=True for a GM-approved purchase. Only the form sets manual.
@@ -148,7 +148,8 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
     With event=False the lines are returned for the caller's own event (an XP purchase), not journalled here."""
     if combatants.card(call.tx, call.character) or type(count) is not int or not 1 <= count <= talents.LIMIT:
         return refuse("talent_count")
-    if legacy is not None and count != 1:
+    converting = existing or legacy is not None
+    if converting and count != 1:
         return refuse("talent_count")
     sheet = talents.Sheet.read(call.tx, call.character)
     before = list(sheet.held)
@@ -159,10 +160,10 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
             return refuse(row)
         proposed.append(row)
         sheet.held.append(row)
-    if why := corruption.talent_busy(call.tx, call.character, proposed, drawing=legacy is None):
+    if why := corruption.talent_busy(call.tx, call.character, proposed, drawing=not converting):
         return Outcome("refused", why)
     grant = sum(talents.effects(r).get("fate", 0) for r in proposed)
-    if legacy is None and grant and balance(call.tx, call.character).total + grant >= 2**63:
+    if not converting and grant and balance(call.tx, call.character).total + grant >= 2**63:
         return refuse("talent_fate_limit")
     lines = []
     if legacy is not None:
@@ -178,6 +179,7 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
         kept = original[:start] + original[end:]
         call.tx.execute("UPDATE im_sheets SET talents=? WHERE character_id=?", (kept, call.character))
         lines.append(Line("talents", original, kept))
+    if converting:
         number = _insert(call, proposed[0], lines)
         lines.append(Line("talent_warning", None, render("talent_recorded"), row=number))
     else:
@@ -185,7 +187,7 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
             _gain(call, sheet, row, lines, record_draws)
     if manual and source == "xp":
         lines.append(Line("talent_warning", None, render("talent_no_xp")))
-    _changed(call, before, sheet.held, lines, conversion=legacy is not None)
+    _changed(call, before, sheet.held, lines, conversion=converting)
     if not event:
         return lines
     result = done(call, lines, proposed[-1]["talent_id"])

@@ -305,6 +305,9 @@ def action_sheets(reader, request, scope):
 
 def event_scope(tx: Reader, request: Request) -> EventScope | None:
     """Resolve permissions under the lock. None keeps normal journal authorization."""
+    if request.action.kind == "sheet.transfer":
+        from engine.table import transfer
+        return transfer.scope(tx, request)
     if current().event_scope is None:
         return None
     scope = _read("event_scope", tx, request)
@@ -390,19 +393,24 @@ def made(variant: str) -> bool:
     return variant in current().made_variants
 
 
+def full(tx, actor, *, variant=None, limit=None):
+    """Count live sheets separately from records held for their maker."""
+    if limit is None:
+        limit = current().live_sheet_limit
+    kinds = tuple(current().made_variants)
+    where = ""
+    if kinds:
+        test = "IN" if variant is not None and made(variant) else "NOT IN"
+        where = f" AND variant {test} ({','.join('?' * len(kinds))})"
+    count, = tx.execute("SELECT count(*) FROM live_characters WHERE owner=?" + where,
+                        (actor, *kinds)).fetchone()
+    return count >= limit
+
+
 def allocate(tx: Reader, actor: str, name: str, variant: str, limit: int | None) -> int | None:
-    """Use None when the game limits a subset of the collection itself. Records a maker answers for are counted
-    apart from sheets, each against the same limit."""
-    if limit is not None:
-        kinds = tuple(current().made_variants)
-        if kinds:
-            test = "IN" if made(variant) else "NOT IN"
-            count, = tx.execute(f"SELECT count(*) FROM characters WHERE owner=? AND variant {test} "
-                                f"({','.join('?' * len(kinds))})", (actor, *kinds)).fetchone()
-        else:
-            count, = tx.execute("SELECT count(*) FROM characters WHERE owner=?", (actor,)).fetchone()
-        if count >= limit:
-            return None
+    """Use None when the game limits a subset of the collection itself."""
+    if limit is not None and full(tx, actor, variant=variant, limit=limit):
+        return None
     return tx.execute("INSERT INTO characters(owner, name, variant) VALUES (?, ?, ?)",
                       (actor, name, variant)).lastrowid
 

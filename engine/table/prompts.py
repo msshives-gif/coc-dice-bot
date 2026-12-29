@@ -18,11 +18,12 @@ import json
 import time
 from typing import NamedTuple
 
+from engine import launch
 from engine.storage import builds
 from engine.storage import questions
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import one_tx
-from engine.table.confirmation import Button
+from engine.table.confirmation import Button, OfferButton
 from engine.table.receipts import answered
 from engine.table.records import Outcome, in_time
 
@@ -105,11 +106,71 @@ def matches(tx, button: Button) -> bool:
         return False
 
 
-def remember(path: PathLike, button: Button, asked: Asked, *, clock=None) -> None:
+def subjects(tx, parts):
+    """Use the runner's resolved subjects, even when the player selected a default."""
+    action = parts.action
+    ids = {action.character}
+    if action.kind == "start_test":
+        options = action.data.get("options") or {}
+        ids.update(options.get(k) for k in launch.current().roll_sheets)
+    links = [(v.kind, v.id) for v in parts.expect.versions]
+    links.extend((("test", action.test), ("contest", action.contest)))
+    for kind, number in links:
+        if type(number) is not int:
+            continue
+        if kind == "sheet":
+            ids.add(number)
+        if kind in ("test", "contest"):
+            column = "test_id" if kind == "test" else "contest_id"
+            ids.update(n for n, in tx.execute(f"SELECT character_id FROM tests WHERE {column}=?", (number,)))
+    return {n for n in ids if type(n) is int}
+
+
+def concerns(tx, snapshot):
+    """Compatibility reader for confirmations stored before subjects were declared."""
+    terms = snapshot.get("terms") or {}
+    if not isinstance(terms, dict):
+        return set()
+    sheets = set()
+    for data in (terms, terms.get("change"), terms.get("start"), terms.get("answer")):
+        if not isinstance(data, dict):
+            continue
+        if type(data.get("character")) is int:
+            sheets.add(data["character"])
+        options = data.get("options") or {}
+        if isinstance(options, dict):
+            sheets.update(options[k] for k in launch.current().roll_sheets
+                          if type(options.get(k)) is int)
+        if snapshot.get("asker") == "roll" and data.get("button"):
+            try:
+                about = OfferButton.decode(data["button"]).about
+            except (TypeError, ValueError):
+                continue
+            if about.kind == "test":
+                sheets.update(n for n, in tx.execute("SELECT character_id FROM tests WHERE test_id=?", (about.id,)))
+            elif about.kind == "contest":
+                sheets.update(n for n, in tx.execute("SELECT character_id FROM tests WHERE contest_id=?", (about.id,)))
+    return {i for i in sheets if type(i) is int}
+
+
+def disposition(tx, snapshot, character, *, archiving):
+    subjects = snapshot.get("characters")
+    if character not in (subjects if subjects is not None else concerns(tx, snapshot)):
+        return None
+    if snapshot.get("asker") in ("editor", "sheet", "section_remove"):
+        # Same-owner forms recheck revision and can redraw. The archive
+        # confirmation itself is settled by the runner with its receipt.
+        return "retain" if archiving else "close"
+    return "block"
+
+
+def remember(path: PathLike, button: Button, asked: Asked, *, clock=None, parts=None) -> None:
     """Store the question before it is shown. Its audience is the person it was drawn for, in its channel."""
-    snapshot = json.dumps(dict(button=button.encode(), until=button.until, asker=asked.asker, terms=asked.terms,
-                               in_place=asked.in_place), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    data = dict(button=button.encode(), until=button.until, asker=asked.asker, terms=asked.terms,
+                in_place=asked.in_place)
     with get_conn(path) as conn, one_tx(conn) as tx:
+        data["characters"] = sorted(subjects(tx, parts) if parts else concerns(tx, data))
+        snapshot = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
         _sweep(tx, button.channel, int((clock or time.time)()))
         if _open(tx, button) is None:      # the same question drawn again (a repeated delivery) keeps its row
             # The kind is stored for good (docs/code/stored-names.md).
