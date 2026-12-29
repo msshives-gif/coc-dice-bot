@@ -7,7 +7,7 @@ from cases.mosh_table import WARDEN, cast, install_death, person, scalar
 
 
 def register(add):
-    for case in (yard, inspections, disputed, journeys, hand_work, refusals, reminders, earlier):
+    for case in (yard, inspections, disputed, journeys, hand_work, refusals, reminders, earlier, corrections):
         add(case.__name__, case)
 
 
@@ -302,3 +302,37 @@ async def earlier(g):
     g.setup.append(["restore_content"])
     g.game.prepare(g, g.setup)
     await g.cmd("ship list", ship=ship, who=WARDEN)
+
+
+async def corrections(g):
+    ship = await begin(g)
+    await add(g, ship, 0)
+    await add(g, ship, 10)
+    await add(g, ship, 11)
+    for move, options in (("set", dict(amount=5, people=2)), ("roll", dict(amount=3, people=2)),
+                          ("use", {}), ("adjust", dict(amount=-1))):
+        quote = await g.cmd("warden oxygen", move=move, who=WARDEN, **options)
+        before = private(g)
+        await g.restart(quote, "Confirm", who=WARDEN, feed=[3] if move == "roll" else [])
+        for text in (before, str(g.line["messages"])):
+            assert "Muddy steps" in text and "Tiny benches" in text
+            assert "three bells" not in text and "low-air loss" not in text
+    await g.cmd("ship list", ship=ship)
+    assert "Megadamage tracker only" in private(g) and "Shade the lanterns" in private(g)
+    await g.cmd("ship check", ship=ship, subject="systems", feed=[22])
+    check = str(g.line["messages"])
+    await hit(g, ship, 3)
+    for text in (check, str(g.line["messages"])):
+        assert all(note not in text for note in ("three bells", "Shade the lanterns", "/hazard"))
+    await g.cmd("ship issue", ship=ship, who=WARDEN, move="dismiss_report")
+    assert "Damage stays" in private(g) and "/ship adjust" in private(g)
+    for who, options in (("hero", ["issue"]), ("peer", []), (WARDEN, ["issue", "hull", "megadamage"])):
+        await g.autocomplete("ship repair", "target", ship=ship, who=who)
+        assert [c["value"] for c in g.line["messages"][0]["choices"]] == options, g.line["messages"]
+    denied = await g.cmd("ship repair", who=WARDEN, ship=ship, target="typo", amount=1)
+    assert not denied.has("Confirm") and "Choose issue" in private(g)
+    await g.autocomplete("ship damage", "ship", who=WARDEN)
+    assert len(g.line["messages"][0]["choices"]) == 1
+    await confirmed(g, "ship retire", WARDEN, ship=ship, reason="sold")
+    await g.autocomplete("ship damage", "ship", who=WARDEN)
+    assert not g.line["messages"][0]["choices"]

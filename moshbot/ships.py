@@ -439,8 +439,6 @@ def roll(call, subject, options):
     purpose = options.get("purpose")
     plus = options["advantage"]
     minus = upkeep.signs(row, key, purpose, decision, plus, options["disadvantage"])
-    extra = list(upkeep.reminder_lines(row))
-    reminders.extend(line for line in extra if not line.startswith("↳ "))
     decision.append(render("roll_cancelled") if plus and minus else "[+]" if plus else "[−]" if minus
                     else render("ship_plain"))
     test = call.journal.reserve("ship", subject.label, visibility="public")
@@ -450,8 +448,6 @@ def roll(call, subject, options):
     reading.update(kind="ship", name=row["name"], target=target, edge=edge, faces=faces, reminders=reminders,
                    decision=decision, helper_effects=personal,
                    passengers=[[n, name] for n, name in players.items()], hires=names(hires, str), others=row["others"])
-    if hints := [line for line in extra if line.startswith("↳ ")]:
-        reading["hints"] = hints
     # Earlier records stored formatted labels. Mark raw text only where the distinction matters.
     if any(escape(name) != name for name in (*players.values(), *hires.values())):
         reading["raw_passengers"] = True
@@ -616,7 +612,8 @@ def page(tx, row, user, place):
     count = headcount(row, players, hires)
     lines = [escape(row["make"]), state(row), render("ship_stats", **values(row)), render("ship_summary", **values(row))]
     if content().ships:
-        lines.append(effect_text(effect(row["mdmg"])))
+        tracker = effect_text(effect(row["mdmg"]))
+        lines.append(render("ship_tracker", effect=tracker) if row["issues"] else tracker)
     if row["base"]["crew_capacity"]:
         lines.append(render("ship_capacity", count=count, **dict(values(row), crew_capacity=upkeep.capacity(row))))
         if count > row["upper"]:

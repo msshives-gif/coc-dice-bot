@@ -39,7 +39,7 @@ def summary(air):
 
 def leaks(tx, cid):
     notes = upkeep.conditions(tx, cid, "low_air")
-    return "\n" + "\n".join([render("ship_air_adjust"), *notes]) if notes else ""
+    return "\n" + "\n".join([render("ship_air_issues"), *notes]) if notes else ""
 
 
 def change(call, data):

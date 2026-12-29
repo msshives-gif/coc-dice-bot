@@ -191,7 +191,8 @@ the saved file with `share` even with the link off.
 
 | Event | Who gets an alert |
 | --- | --- |
-| Public attack | The targeted player. Naming a card gives its maker no alert. |
+| Public attack | The targeted player. |
+| Player hit on a card awaiting Apply or Decline | The primary GM, once. Misses, fully soaked hits and attacks by GMs give no such alert. |
 | GM follow-up on an attack | One notice to the player for a GM marking damage, saving an injury or rolling a new injury against their sheet. A single action gives one notice even if it does both. Cards and self-actions stay silent. |
 | Cast adjustment | The owner whose wounds or strain someone else changes. A session or Destiny pool update alone alerts nobody. |
 | Destiny reservation | A GM reservation alerts the named player. A player reservation alerts only the primary GM. Withdrawal is silent. Spending a reserved point alerts its holder on publication. |
@@ -338,10 +339,15 @@ If a sheet or a seat changes, review the new preview or run the command again.
 2. A GM can create a rival or nemesis with `/cast card` in a linked channel. The maker
    edits, finishes, copies and deletes it like a sheet. Cards stay with the campaign,
    outside the character limit and the cast. Its GMs can roll them on `/test`,
-   `/gm test` and `/attack`, and choose them in **against**. Give players a card
-   number to target. Share only names, weapons and notes suitable for public use.
+   `/gm test` and `/attack`, and choose them in **against**. Share only names,
+   weapons and notes suitable for public use. Players see the name and number of
+   every finished card in the **target** suggestions of `/attack`, so finish a card
+   when its name may be known. When a hit gets through, players can
+   work out a card’s effective soak by subtracting the amount dealt from the public
+   damage total.
 3. Choose a weapon by autocomplete in `/attack`. Pick the actual distance for a ranged
-   attack. Optionally name another finished cast sheet or a card here. Add adjustments,
+   attack. For **target**, pick another cast member or a finished card from the
+   suggestions by name and number, or enter its number directly. Add adjustments,
    Destiny or a reason as on a check. Review the pool privately and confirm for a public
    throw. A changed sheet or table requires a new preview. Without a target, resolve
    defence, soak, damage and criticals at the table.
@@ -353,7 +359,8 @@ If a sheet or a seat changes, review the new preview or run the command again.
    linked channel for open attacks involving you. GMs see the whole campaign. Use
    the number in the original channel. Opening a result again sends no alert.
    Any current campaign GM can settle a card. Unlink and End list affected attacks.
-   Confirming records outstanding card decisions as unsettled at the end. Relinking
+   Confirming records outstanding card decisions as unsettled at the end. It also
+   closes the attacker’s open critical purchase against a card. Relinking
    keeps those decisions closed. Players can still settle their own incoming hits.
 5. Within 15 minutes the attacker can **Buy critical** or pass. Enter the number of
    triggers to spend together. **Decline hit** skips only the track change. Use

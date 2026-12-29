@@ -140,7 +140,7 @@ def creation_state(tx, character):
     return c.Creation(("entry",), "review", forms=choices, notes=(render("sheet_review"),), need=need)
 
 
-def warnings(row, tracks=("wound", "strain")):
+def warnings(row, tracks=("wound", "strain"), *, injury_rolled=False):
     # Core pp. 215–216. The conflicting recovery wording concerns wounds.
     for key in tracks:
         if row.get("variant") == "rival":
@@ -152,7 +152,10 @@ def warnings(row, tracks=("wound", "strain")):
         threshold = row[key + "_threshold"]
         current = row["wounds" if key == "wound" else "strain"]
         if threshold is not None and current >= threshold:
-            yield render("sheet_" + key + ("_over" if current > threshold else "_equal"))
+            if injury_rolled and key == "wound" and current > threshold:
+                yield render("sheet_wound_rolled")
+            else:
+                yield render("sheet_" + key + ("_over" if current > threshold else "_equal"))
 
 
 def skill_line(skill):

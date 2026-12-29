@@ -16,6 +16,18 @@ def installed():
     return (content().ships or {}).get("upkeep")
 
 
+def lookup(face):
+    if face is not None and (data := installed()):
+        return next((r for r in data["issues"]["rows"] if r["low"] <= face <= r["high"]), None)
+
+
+def reminder(item):
+    # Display topics can be corrected for existing entries. Never reload a rolled effect.
+    row = lookup(item["face"])
+    if row and row["name"] == item["name"]:
+        return row.get("reminder")
+
+
 def entries(tx, n):
     return [dict(r, effects=json.loads(r["effects"])) for r in tx.execute(
         "SELECT * FROM mosh_ship_repairs WHERE character_id=? AND status='open' ORDER BY entry", (n,))]
@@ -105,9 +117,17 @@ def conditions(tx, cid, code, *, passenger=None):
         if not row or row["campaign_id"] != cid or ships.state(row):
             continue
         for item in entries(tx, row["character_id"]):
-            if any(e["code"] == code for e in item["effects"]):
-                notes.append(render("ship_condition_note", ship=row["character_id"], entry=item["entry"],
-                                    name=escape(item["name"]), note=escape(item["effect"])))
+            codes = {e["code"] for e in item["effects"]}
+            if code in codes:
+                note = escape(item["effect"])
+                if code == "low_air":
+                    note += " " + render("ship_air_adjust")
+            elif code == "low_air" and reminder(item) == "air_supply":
+                note = render("ship_defect_capacity_half") if "capacity_half" in codes else ""
+            else:
+                continue
+            notes.append(render("ship_condition_note", ship=row["character_id"], entry=item["entry"],
+                                name=escape(item["name"]), note=" · " + note if note else ""))
     return notes
 
 
@@ -115,12 +135,10 @@ def other_dice(ship):
     return bool(effects(ship, "all_rolls_sign"))
 
 
-def reminder_lines(ship):
+def travel_notes(ship):
     for item in ship["issues"]:
-        if item["effect"]:
+        if reminder(item) == "travel" and item["effect"]:
             yield f'#{item["entry"]} · {escape(item["effect"])}'
-    for _, effect in effects(ship, "hazard"):
-        yield hazard(effect)
 
 
 def affected(tx, row, *, passengers=None, closing=False, changes=None, released=False):
@@ -271,12 +289,14 @@ def sections(lines, title):
 
 
 def archived(text, *, damage=False):
-    """Separate generated hints. An unlabelled hit reason is always the first line."""
+    """A legacy hit could start with a generated exposure hint instead of a reason."""
     result = []
     total = False
     for i, line in enumerate(text.split("\n")):
         if i == 0 and damage:
-            result.append(line)
+            prefix, suffix = render("ship_exposure", hazard="{}").split("{}")
+            if not (line.startswith(prefix) and line.endswith(suffix)):
+                result.append(line)
             continue
         if line.startswith("↳ "):
             continue

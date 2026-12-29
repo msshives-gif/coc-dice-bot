@@ -1280,6 +1280,11 @@ require upkeep. Existing open effects remain attached to their ship.
   table on SBT p. 39 for the private installation. Give each row a
   `kind` (minor or major) and a single-line `name` up to 48 characters.
   Optional `effect` is a reminder up to 120 characters. Avoid @ in both.
+  Use the optional row key `reminder` to show an issue in context.
+  `air_supply` names it on campaign info and oxygen changes without
+  spending extra air. `travel` shows its required effect text on jumps
+  and travel spends. These labels also apply to existing issues with
+  the same face and name. Stored losses keep their original rolls.
   Write original summaries. Set `effects` to a list of up to four
   objects with a `code` and the matching parameters below.
 - `repairs` needs `start`, `minor_days` and `major_cost`. Each has

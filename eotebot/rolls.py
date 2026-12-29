@@ -237,7 +237,11 @@ def start_test(call, subject, options, contest, replaces):
             text += "\n" + "\n".join((*quote.lines, destiny.summary(quote.before, quote.after)))
         call.journal.event("secret_test", call.character, lines=(signed.notice(text),))
         return signed.delivered(call)
-    return Outcome("done", notify=pings.recipients(call.actor, waiting=participants))
+    request = None
+    if attack and attack.get("loss") and attack["variant"] in cards.KINDS:
+        if not audience.is_gm(call.tx, call.campaign, call.actor):
+            request = call.campaign
+    return Outcome("done", notify=pings.recipients(call.actor, tx=call.tx, waiting=participants, request=request))
 
 
 def reveal_notify(tx, position):

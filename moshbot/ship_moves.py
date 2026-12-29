@@ -136,7 +136,7 @@ def readings(row, move, data):
 def jump(call, row):
     pool = content().ships["rules"]["jump"]
     chances = upkeep.effects(row, "core_failure") + upkeep.effects(row, "jump_delay")
-    lines = list(upkeep.reminder_lines(row))
+    lines = list(upkeep.travel_notes(row))
     if upkeep.other_dice(row):
         lines.append(render("ship_other_dice"))
     if not call.confirmed:
@@ -200,8 +200,8 @@ def fuel(call, row, data):
                       extra=note)
     text = render("ship_payment", move=move, amount=amount, old=row["fuel"], new=new,
                   reason=reason or "other") + note
-    if move == "spend":
-        text = "\n".join([text, *upkeep.reminder_lines(row)])
+    if reason == "travel":
+        text = "\n".join([text, *upkeep.travel_notes(row)])
     if move == "add":
         text += render("ship_cost")
     if not call.confirmed:
@@ -246,10 +246,12 @@ def damage(call, row, data):
     reading = data.get("reading")
     if extra and reading not in ("before", "after"):
         return refuse("ship_reselect")
-    lines = [escape(data["reason"])] if data["reason"] else []
+    reason = escape(data["reason"]) if data["reason"] else ""
+    if reason.startswith("↳ "):
+        reason = render("ship_reason", reason=reason)
+    lines = [reason] if reason else []
     if row["base"]["hull"] != row["hull"]:
         lines.append(render("ship_capped", base=row["base"]["hull"], now=row["hull"]))
-    lines.extend(upkeep.reminder_lines(row))
     edge = int(plus) - int(minus)
     if dice:
         mark = render("roll_cancelled") if plus and minus else {1: "[+]", -1: "[−]", 0: ""}[edge]

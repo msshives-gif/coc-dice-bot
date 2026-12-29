@@ -211,11 +211,11 @@ def damage(call, shot, entry):
     if track == "strain" and before + shot["loss"] > high:
         return refuse("fight_overflow")
     row[track] = after
-    entry.update(before=before, after=after, warnings=list(sheet.warnings(row)))
     if track == "wounds" and before <= row["wound_threshold"] < after:
         injury(call, shot, entry)
     elif track == "wounds" and before > row["wound_threshold"]:
         entry["already_over"] = True
+    entry.update(before=before, after=after, warnings=list(sheet.warnings(row, injury_rolled="roll" in entry)))
     changes.write_track(call, track, after)
     return Line(track, before, after)
 
@@ -317,7 +317,7 @@ def describe(tx, test, private, now):
             due = entry.version in current
             choices = adjusted(tx, shot, row) if due else row["choices"]
             if due:
-                yield render("fight_provisional", count=choices[0]["counted"])
+                yield render("fight_provisional", n=choices[0]["counted"])
             else:
                 yield render("fight_initial")
             if due and len(choices) == 2:
@@ -333,12 +333,20 @@ def describe(tx, test, private, now):
                 yield render("fight_effect")
 
 
+def delete_refusal(tx, n, now):
+    pending = blockers(tx, n, now)
+    if first := next(pending, None):
+        more = sum(1 for _ in pending)
+        return Msg("fight_more", first=first.refusal, count=more) if more else first.refusal
+
+
 def blockers(tx, n, now):
     """A target must settle its part. A buyer can pass or let the ordinary window lapse."""
     for test_id, in tx.execute("""
         SELECT t.test_id FROM tests t JOIN test_versions v USING(test_id)
         WHERE v.version=1 AND json_extract(v.record,'$.labels.attack.loss')>0
         AND (t.character_id=? OR json_extract(v.record,'$.labels.attack.target')=?)
+        ORDER BY t.test_id
     """, (n, n)):
         test = results.recorded_test(tx, test_id)
         shot = attack(test)

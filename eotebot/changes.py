@@ -64,8 +64,8 @@ def copy_sheet(call, source, target):
 def forget_sheet(call, character):
     from eotebot import hits
 
-    if item := next(hits.blockers(call.tx, character, call.now), None):
-        return Outcome("refused", item.refusal)
+    if why := hits.delete_refusal(call.tx, character, call.now):
+        return Outcome("refused", why)
     name = sheet.sheet(call.tx, character)["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
     return sheet_deleted(name, "sheet_deleted")

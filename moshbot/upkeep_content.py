@@ -11,7 +11,7 @@ PARAMETERS = dict(low_air="", cryo_delay="", maintenance_sign="", all_rolls_sign
 KEYS = {
     ROOT: "issues repairs",
     ROOT + ".issues": "die rows",
-    ROOT + ".issues.rows[]": "low high kind name effect effects",
+    ROOT + ".issues.rows[]": "low high kind name effect effects reminder",
     ROOT + ".issues.rows[].effects[]": "code field amount dice sides chance unit hazard",
     ROOT + ".repairs": "start minor_days major_cost maintenance after_battle",
     ROOT + ".repairs.start": "dice sides add",
@@ -61,7 +61,7 @@ def validate(raw, book):
     die = integer(table["die"], path + ".die", 2, 100)
     faces = set()
     for i, row in enumerate(entries(table["rows"], path + ".rows", die)):
-        shape(row, ".issues.rows[]", ("effect", "effects"))
+        shape(row, ".issues.rows[]", ("effect", "effects", "reminder"))
         at = f"{path}.rows[{i}]"
         low = integer(row["low"], at + ".low", 0, die - 1)
         high = integer(row["high"], at + ".high", low, die - 1)
@@ -70,6 +70,10 @@ def validate(raw, book):
         faces.update(span)
         reference(row["kind"], ("minor", "major"), at + ".kind", "unknown repair kind")
         text(row["name"], at + ".name", 48, forbidden="@")
+        if "reminder" in row:
+            reference(row["reminder"], ("air_supply", "travel"), at + ".reminder", "unknown reminder")
+            if row["reminder"] == "travel":
+                require(bool(row.get("effect")), at, "travel reminder needs effect text")
         if "effect" in row:
             text(row["effect"], at + ".effect", 120, forbidden="@")
         for j, change in enumerate(entries(row.get("effects", []), at + ".effects", 4, empty=True)):

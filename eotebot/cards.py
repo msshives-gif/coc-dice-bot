@@ -79,8 +79,8 @@ def scope(tx, request):
     return c.EventScope("anyone", events, may=audience.GM, versions=(c.TestPermit(a.test, version + 1),))
 
 
-def listed(tx, cid):
-    return [(n, f"{name} · {render('fight_' + kind)}") for n, name, kind in tx.execute(
+def listed(tx, cid, *, names_only=False):
+    return [(n, name if names_only else f"{name} · {render('fight_' + kind)}") for n, name, kind in tx.execute(
         "SELECT character_id,name,variant FROM live_characters JOIN eote_cards USING(character_id) "
         "JOIN eote_sheets USING(character_id) WHERE campaign_id=? AND finished=1 ORDER BY character_id", (cid,))]
 

@@ -90,8 +90,8 @@ class Roster(FinishedRoster):
 def delete_refusal(tx, character):
     from eotebot import hits
 
-    if item := next(hits.blockers(tx, character, int(time.time())), None):
-        return item.refusal
+    if why := hits.delete_refusal(tx, character, int(time.time())):
+        return why
     return cast_delete_refusal(tx, character, key="camp_delete")
 
 

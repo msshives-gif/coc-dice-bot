@@ -27,10 +27,6 @@ def start_text(skip):
     return render("ship_start_roll", dice=expression(upkeep.installed()["repairs"]["start"]))
 
 
-def lookup(face):
-    return next((r for r in upkeep.installed()["issues"]["rows"] if r["low"] <= face <= r["high"]), None)
-
-
 def open_rows(call, row, source, count, lines, chosen=None):
     table = upkeep.installed()["issues"]
     n = row["character_id"]
@@ -42,7 +38,7 @@ def open_rows(call, row, source, count, lines, chosen=None):
             face, spec = chosen
         else:
             face = call.dice(1, table["die"])[0] % table["die"]
-            spec = lookup(face)
+            spec = upkeep.lookup(face)
         effects = []
         for change in spec.get("effects", ()):
             if change["code"] == "score" and "dice" in change:
@@ -118,6 +114,8 @@ def issue(call, row, data):
         if operation != "start":
             text = render("ship_set_by_hand" if operation == "manual" else "ship_dismissed_report")
             if not call.confirmed:
+                if operation == "dismiss_report":
+                    text = render("ship_waive", ship=call.character)
                 return ship_moves.preview(row, text)
             ships.record(call, row, "issue", text, operation=operation)
             return Outcome("done")
@@ -126,7 +124,7 @@ def issue(call, row, data):
         opened = starting(call, row, lines)
     elif operation == "add":
         if face is not None and not (name is not None or kind):
-            spec = lookup(face)
+            spec = upkeep.lookup(face)
             if not spec:
                 return refuse("ship_range", field="face", maximum=upkeep.installed()["issues"]["die"]-1)
         elif face is None and name and name.strip() and cards.valid_text(name, 48) and "@" not in name and kind:
@@ -184,6 +182,8 @@ def tracker(total):
 def repair(call, row, data):
     target, amount = data["target"], data.get("amount")
     item = None
+    if target not in ("issue", "hull", "megadamage"):
+        return refuse("ship_target_invalid")
     minor = False
     if target == "issue":
         if amount is not None:

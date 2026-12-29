@@ -97,9 +97,8 @@ async def targets(it, current: str):
         roster = Roster(tx)
         own = getattr(it.namespace, "sheet", None) or table["sheet"]
         rows = [(p.character_id, roster.sheet_name(p.character_id)) for p in roster.active_participants(cid)]
-        if table["role"] in ("gm", "assistant"):
-            rows.extend(cards.listed(tx, cid))
-        return entry.sheet_choices(((n, name) for n, name in rows if n != own), current)
+        rows.extend(cards.listed(tx, cid, names_only=True))
+        return entry.sheet_choices(((n, name) for n, name in rows if str(n) != str(own)), str(current or ""))
 
 
 async def distances(it, current: str):

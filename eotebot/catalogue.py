@@ -311,6 +311,7 @@ ENGLISH = {
     "sheet_draft": "Draft · Review",
     "sheet_deleted": "Deleted {name}.",
     "sheet_saved": "Sheet saved.",
+    "sheet_wound_rolled": "Incapacitated. The bot rolled the threshold injury.",
     "sheet_wound_over": "Incapacitated. Resolve a Critical Injury by hand for a manual crossing. Agree with the GM whether further hits cause another.",
     "sheet_wound_equal": "Wounds at threshold. No new incapacitation. For recovery the table decides whether "
                          "reaching this value suffices or wounds must fall below it.",

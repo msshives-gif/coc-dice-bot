@@ -41,21 +41,44 @@ def roster(tx, it, campaign=None):
 async def names(it, current: str):
     with get_conn(it.client.db_path) as tx:
         rows = roster(tx, it, getattr(it.namespace, "campaign", None))
+        if it.command.name == "damage":
+            rows = [r for r in rows if not ships.state(r) and ships.authority(tx, r, it.user.id) == "warden"]
         return combat.choices(((ships.title(row, plain=True), row["character_id"]) for row in rows), current)
+
+
+def workshop(tx, it):
+    n = getattr(it.namespace, "ship", None)
+    row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
+    if not upkeep.installed() or not row or ships.state(row):
+        return None, None
+    return upkeep.effective(tx, row), ships.authority(tx, row, it.user.id)
+
+
+@at_channel(0)
+async def targets(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        ship, role = workshop(tx, it)
+        if role not in ("crew", "warden"):
+            return []
+        options = []
+        if any(role == "warden" or i["kind"] == "minor" for i in ship["issues"]):
+            options.append("issue")
+        if role == "warden":
+            if ship["hull"] < ship["max_hull"]:
+                options.append("hull")
+            if ship["mdmg"]:
+                options.append("megadamage")
+        return combat.choices(((key, key) for key in options), current)
 
 
 @at_channel(0)
 async def issues(it, current: str):
     with get_conn(it.client.db_path) as tx:
-        n = getattr(it.namespace, "ship", None)
-        row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
-        if not upkeep.installed() or not row or ships.state(row):
-            return []
-        role = ships.authority(tx, row, it.user.id)
+        ship, role = workshop(tx, it)
         if role != "warden" and (role != "crew" or it.command.name != "repair"):
             return []
         return combat.choices(((f'#{r["entry"]} {r["name"]} · {r["kind"]}', r["entry"])
-                               for r in upkeep.entries(tx, n) if role == "warden" or r["kind"] == "minor"), current)
+                               for r in ship["issues"] if role == "warden" or r["kind"] == "minor"), current)
 
 
 async def models(it, current: str):
@@ -277,10 +300,11 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
         await change(interaction, ship, "issue", operation=move, entry=entry, face=face, kind=kind, name=name)
 
     @announcer.command(name="repair", description="Fix an issue by entry. Wardens can also repair Hull or Megadamage by amount.")
-    @app_commands.autocomplete(ship=names, entry=issues)
-    async def repair(self, interaction, ship: Number, target: Literal["issue", "hull", "megadamage"],
+    @app_commands.autocomplete(ship=names, target=targets, entry=issues)
+    @app_commands.describe(target="Choose the ship first. Crew aboard can repair minor issues.")
+    async def repair(self, interaction, ship: Number, target: str,
                      entry: Number = None, amount: Number = None):
-        await change(interaction, ship, "repair", target=target, entry=entry, amount=amount)
+        await change(interaction, ship, "repair", target=target.strip().casefold(), entry=entry, amount=amount)
 
     @announcer.command(name="retire", description="Warden · preview clearing the crew and keeping the ship as a record.")
     @app_commands.autocomplete(ship=names)

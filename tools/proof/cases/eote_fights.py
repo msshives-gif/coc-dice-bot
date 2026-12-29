@@ -99,7 +99,7 @@ async def range_bands(g):
     weapon = await equip(g, a, SHOT)
     await g.autocomplete("attack", "weapon", "whi", sheet=a)
     await g.autocomplete("attack", "sheet", "pip")
-    await g.autocomplete("attack", "target", "bud")
+    assert await g.autocomplete("attack", "target", "bud")
     await g.autocomplete("attack", "distance", "br")
     await confirm(g, "destiny set", light=2, dark=2, reason="Cycle")
     for band, count in (("nes",3), ("bank",1), ("brook",3), ("fie",4), ("ridge",5)):
@@ -149,6 +149,50 @@ async def rival(g):
     assert scalar(g, "SELECT max(strain) FROM eote_sheets") == 7
     against, = await g.autocomplete("test", "against", "gust kite", who=GM, sheet=other)
     await confirm(g, "test", sheet=other, subject="win", against=against, feed=(3,3,3,3))
+
+
+async def targets(g):
+    """A lone player sees a finished target, without getting a GM card view."""
+    from cases.eote_campaign import person
+
+    def quiet():
+        assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
+
+    player = await cast(g)
+    npc = await card(g)
+    weapon = await equip(g, player)
+    await g.cmd("cast card", name="Draft", kind="nemesis", who=GM)
+    assert not await g.autocomplete("attack", "target", who="peer")
+    assert len(await g.autocomplete("attack", "target")) == 1
+    choice, = g.suggestions[g.n]
+    assert choice.value == npc and "Gust" in choice.name and str(npc) in choice.name
+    assert "Rival" not in choice.name
+    picked, = await g.autocomplete("attack", "target", "gus", weapon=weapon)
+    prompt = await g.cmd("attack", weapon=weapon, target=picked)
+    quiet()
+    post = await g.press(prompt, "Confirm", feed=(1, 1, 1, 3))
+    notified(g, GM)
+    await g.press(prompt, "Confirm")
+    quiet()
+    await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
+    quiet()
+    await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(1, 1, 1, 3))
+    notified(g, GM)
+    page = await g.cmd("sheet", who=GM, sheet=npc)
+    assert page.get("Delete")[2].disabled and "Other open attacks" in messages(g)
+    await g.press(post, "Decline hit", who=GM)
+    quiet()
+    await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(3, 3, 3, 1))
+    quiet()
+    weak = await equip(g, player, ("String", "kit", "0 - nes", "", ""))
+    await confirm(g, "attack", "hero", weapon=weak, target=npc, feed=(1, 3, 3, 3))
+    quiet()
+    other = await card(g, "nemesis")
+    gun = await equip(g, other, who=GM)
+    await g.cmd("gm assistant", person(g, "peer"), True, who=GM)
+    hit = await confirm(g, "attack", "peer", weapon=gun, target=npc, feed=(1, 1, 1, 3))
+    assert hit.has("Apply hit")
+    quiet()
 
 
 async def stale(g):
@@ -241,3 +285,4 @@ def register(add):
     add("ranged", range_bands)
     add("rival", rival)
     add("stale", stale)
+    add("targets", targets)

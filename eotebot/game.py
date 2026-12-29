@@ -29,6 +29,7 @@ GAME = Game(
                       decisions=("engine.discord.transfer:kinds", "engine.discord.campaign_confirmations:decision_kinds",),
                       dead_press="engine.discord.campaign_screen:reopen_request"),
     texts=Texts({"en": "English"}, "eotebot.catalogue:ENTRIES", escape_names=True,
+                singular={"fight_provisional": "fight_provisional_one"},
                 uncertain_post="delivery_uncertain", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable", "campaign_question_closed": "camp_closed",
