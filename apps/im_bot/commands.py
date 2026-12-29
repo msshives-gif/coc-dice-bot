@@ -9,14 +9,13 @@ from apps.im_bot.campaigns import show_request
 from apps.im_bot.combatants import _access, _managed, combatant_commands, manage_magazine, show_magazine
 from engine.errors import CharacterError
 from engine.discord import (
-    announcer, attacks, interactions, picker, replies, rolls, roll_options, sheet_command as entry, sheets,
+    announcer, attacks, contests, interactions, picker, replies, rolls, roll_options, sheet_command as entry, sheets,
     sheet_questions, sheet_viewer,
 )
 from engine.discord.channels import at_channel
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.table import results
 from engine.table.contracts import Change
 from engine.table.records import Action, Viewer
 from engine.text.i18n import render
@@ -89,16 +88,7 @@ async def _subjects(it, current: str):
 
 @at_channel(0)
 async def _contests(it, current: str):
-    with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("""
-            SELECT contests.contest_id, label, campaign_id FROM contests JOIN tests ON test_id=first_test_id
-            WHERE contests.channel=? AND (starter<>? OR subject LIKE 'card:%') AND state='open' AND until>=?
-              AND (campaign_id IS NULL OR contests.may='others')
-            ORDER BY contests.contest_id DESC
-        """, (str(it.channel_id), str(it.user.id), int(time.time())))
-        return [app_commands.Choice(name=f"#{n} · {label}"[:100], value=n)
-                for n, label, campaign in rows if current.casefold() in f"{n} {label}".casefold()
-                and not results.invitation_refusal(tx, it.channel_id, campaign)][:25]
+    return contests.suggestions(it, current, int(time.time()), own_prefix="card:%")
 
 
 async def _test(it, subject, sheet, value, contest, **options):
@@ -184,10 +174,7 @@ def register(bot):
                      difficulty: str = data.default, modifier: Modifier = 0, advantage: SourceCount = 0, disadvantage: SourceCount = 0,
                      added: Levels = 0, buy: SourceCount = 0, buy_extra: SourceCount = 0, choose: app_commands.Range[int, 1, 100] = None,
                      no_spend: bool = False, influence: str = None):
-        with get_conn(interaction.client.db_path) as tx:
-            here = tx.execute("SELECT 1 FROM contests WHERE contest_id=? AND channel=?",
-                              (contest, str(interaction.channel_id))).fetchone()
-        if not here:
+        if not contests.in_channel(interaction, contest):
             return await replies.private(interaction, render("jr_invitation_missing"))
         await _test(interaction, subject, sheet, value, contest, kind=kind, difficulty=difficulty,
                     modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added,

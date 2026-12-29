@@ -9,6 +9,110 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
 
 ENGLISH = {
     **CAMPAIGNS,
+    "cmd_answer": "Answer a competitive check using its original difficulty.",
+    "opt_contest": "Open contest number shown on the invitation.",
+    "opt_against": "Pick an opposing sheet and skill, type NPC ratings like 3 1, or choose competitive (com).",
+    "opt_secret_against": "Pick an opposing sheet and skill or type NPC ratings like 3 1.",
+    "opt_helper": "Choose one finished sheet to help with your skill.",
+    "against_level": "For an opposed check drop difficulty. For a fixed level drop against.",
+    "against_pool": "Drop difficulty and challenge dice from pool or omit against.",
+    "against_input": "Choose a sheet and skill in against, type two numbers (1–6 and 0–5), or use competitive (com) on /test.",
+    "against_target": "Drop target or use the same sheet as the opponent.",
+    "against_cast": "Choose a finished opponent in this campaign’s cast. Check /campaign info and start again.",
+    "against_campaign": "Use your cast sheet here or a GM’s typed pool to name a cast opponent. For an NPC type two ratings.",
+    "against_self": "Choose a different character to oppose you.",
+    "against_npc": "NPC opposition · characteristic {score} · rank {rank}",
+    "against_sheet": "Opposed by {name} · {skill} · characteristic {score} · rank {rank}",
+    "against_basis": "{stat} {score} · rank {rank}",
+    "why_opponent": "Opposition",
+    "help_self": "Choose a helper other than the sheet making the check.",
+    "help_cast": "Choose a finished helper from this campaign’s cast and roll on a cast sheet. See /campaign info.",
+    "help_owner": "Outside a campaign, choose a second sheet you own. See /sheet.",
+    "help_draft_sheet": "Finish the helper in /sheet or choose another finished sheet.",
+    "help_other": "Choose different sheets for your opponent and helper or drop helper.",
+    "help_skill": "For assistance drop pool and select a sheet skill. For a typed pool drop helper.",
+    "help_action": "Helper {name} · characteristic {score} · rank {rank} · {effect}. Agree the helper’s action at the table.",
+    "help_stat": "Use the helper’s characteristic",
+    "help_rank": "Use the helper’s rank",
+    "help_choice": "Drop the first word in adjustments. Choose a helper rating only when both are higher.",
+    "help_both": "Other pairing · characteristic {score} and rank {rank}. To choose the helper’s rating, start adjustments with characteristic (cha) or rank (ran).",
+    "help_boost": "Unskilled help adds one boost",
+    "match_field": "Finished sheet number",
+    "match_unlinked": "The campaign ended or moved. Start another competition in a linked channel.",
+    "match_missing": "Choose an invitation here with /answer, or use its original channel.",
+    "match_button": "Answer competition",
+    "match_any": "Competitive · anyone else here",
+    "match_choice": "Competitive · {name} #{n}",
+    "match_public": "Competitive checks are public. Use /test with a sheet or drop against.",
+    "match_skill": "For a competition use a sheet skill and difficulty. Drop pool or drop against.",
+    "match_sheet": "Use the invited sheet #{n} or omit sheet on /answer.",
+    "match_gone": "The invited sheet is outside the active cast. The GM can invite its owner to rejoin "
+                  "with that sheet. If the campaign ended or the sheet is gone, start a new competition with /test.",
+    "match_level": "Omit difficulty on /answer. The opening check sets it.",
+    "match_changed": "The opening difficulty has changed in the tables. Start a new competition with /test.",
+    "match_start": "Opening difficulty · answer window {minutes} minutes.",
+    "match_named": "Only the owner of {name} may answer with that sheet.",
+    "match_join": "Answering competition #{n} at its opening level.",
+    "match_title": "Competition #{n} · successes / triumphs / advantage",
+    "match_open": "Answer #{n} by <t:{until}:T> with a sheet and skill. Use /answer for adjustments, help or Destiny.",
+    "match_expired": "Competition #{n} expired without an answer. Start a new one with /test.",
+    "match_draw": "Both checks failed. Draw, no winner.",
+    "match_tie": "Tied. The GM decides.",
+    "match_won": "{who} wins on {by}.",
+    "match_first": "Opener",
+    "match_second": "Responder",
+    "match_net": "Net",
+    "match_total": "Total",
+    "match_scores": "{mode} · {left} vs {right} · {outcome}",
+    "match_split": "The readings disagree. The table decides which to use.",
+    "fear_level": "Fear · {name} · base {count}",
+    "fear_modifier": " · {name} (+{count})",
+    "fear_upgrade": "Fear difficulty upgrades",
+    "fear_skill": "For fear choose {normal}, or {prepared} if ready and the GM agrees. Otherwise change difficulty.",
+    "fear_contest": "For fear drop the competition in against. To compete choose a regular difficulty.",
+    "fear_permission": "Use {normal} normally. The GM can allow {prepared} after preparation without surprise.",
+    "fear_preview": "With net threat, each net failure costs {rate} strain. At {threshold} threat or more the GM can substitute stagger.",
+    "fear_stagger_on": "Stagger selected when eligible. Otherwise use the strain result.",
+    "fear_stagger_off": "Strain selected. For the alternative start adjustments with stagger (sta).",
+    "fear_proxy": "Concealed GM check · settle strain on the cast sheet at the table.",
+    "fear_own": "Confirm applies any strain to your sheet.",
+    "fear_limit": "Possible fear strain exceeds the sheet limit. Check your strain entry before rolling.",
+    "fear_pass": "Fear resisted. Resolve any remaining symbol effects below.",
+    "fear_fail": "Add {count} setback to each action for this encounter.",
+    "fear_boost": "Spend advantage for {count} boost on your first check.",
+    "fear_share": "You can also spend advantage for {count} boost on another player’s first check.",
+    "fear_stagger": "Staggered on your first turn instead of taking {amount} strain.",
+    "fear_alternative": "If the GM substitutes first-turn stagger and {amount} strain was applied, "
+                        "the GM can remove it with /cast adjust. Outside a campaign the owner edits /sheet.",
+    "fear_zero": "Threat with no net failures costs no strain.",
+    "fear_despair": "Raise all your check difficulties by {count} for the rest of this encounter.",
+    "fear_despair_pass": "Despair on success · GM, raise all difficulties by {count} this encounter or choose another consequence if success prevents that penalty.",
+    "fear_clear": "cancel existing fear penalties",
+    "fear_immune": "skip further fear checks this encounter",
+    "fear_or": "or",
+    "fear_triumph": "Spend triumph to {options}.",
+    "fear_manual_cost": "GM, apply {amount} strain to the cast sheet. No automatic change on a concealed check.",
+    "fear_cost": "Fear strain +{amount} applied · {old} → {new} · threshold {threshold}",
+    "fear_table": "GM, settle any other effects. Track later dice, turns and cancellations at the table.",
+    "help_together": "Opposition, competition, help and fear",
+    "help_checks_together": "Opposed · On /test or /gm test choose a sheet and skill in against, or type NPC "
+                            "characteristic and rank, e.g. 3 1. Omit difficulty and any difficulty or challenge dice. "
+                            "Choose your skill first for suggested social replies. Pick one if two are offered. "
+                            "The opponent supplies dice and does not roll. "
+                            "A GM’s typed check targets that opponent.\n"
+                            "Competitive · On /test, choose competitive (com) in against, optionally with a cast sheet, "
+                            "and the GM’s difficulty. Another player has 15 minutes to answer with a sheet skill. "
+                            "Use Answer competition or /answer with the contest number for modifiers, help or Destiny. "
+                            "Each check has its own Destiny. Compare successes, triumphs, then advantage. "
+                            "The table resolves split readings. The GM breaks ties. Two failures draw.\n"
+                            "Assisted · Pick one helper. Use different sheets from the cast, or two of your own outside a campaign. "
+                            "Agree the action with the GM. A better rating replaces one of yours, otherwise add one boost. "
+                            "If both are higher, start adjustments with the helper’s characteristic (cha) or rank (ran) to choose. "
+                            "For extra helpers or Assist use boost (boo) in adjustments.\n"
+                            "Fear · Search difficulty for Fear and the level or upgrade. Choose {normal}, or {prepared} "
+                            "with preparation, no surprise and GM permission. With threat, Confirm applies strain from "
+                            "net failures to your own sheet. For the GM’s alternative start adjustments with stagger (sta). "
+                            "Settle concealed costs and later effects at the table.",
     "cast_missing": "GM, choose a cast character with sheet, or supply your own dice with pool.",
     "cast_log": "Signed changes",
     "cast_amount": "GM, choose wounds or strain and enter a nonzero signed change.",
@@ -19,7 +123,7 @@ ENGLISH = {
     "opt_destiny": "Spend a point to upgrade your side. For Impossible, leave this off and pay the automatic cost.",
     "dest_manual": "Settle this at the table and ask the GM to record the flip with /destiny set.",
     "dest_link": "Destiny belongs to a campaign. Use a linked channel. A GM can start here with /campaign create.",
-    "dest_changed": "The link or your role changed. Run /test again for a fresh preview here.",
+    "dest_changed": "The link or your role changed. Run the command again for a fresh preview here.",
     "dest_left": "You’re no longer in this campaign. Ask the GM to invite you again, then start over.",
     "dest_outside": "Impossible needs GM permission and one light point. Use a cast sheet in a linked campaign "
                     "(/campaign create), or pay and flip by hand and roll the full pool with /test pool.",
@@ -78,7 +182,7 @@ ENGLISH = {
                  "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
     "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. The primary GM can use "
                    "assistant, channel, rename, end and /destiny responders. /cast adjust signs wounds or strain. /gm test hides "
-                   "a cast skill or your own typed pool until Reveal. Cast checks here are always concealed. "
+                   "a cast skill or your own typed pool. Reveal shows the opposition and help and alerts the owners. "
                    "You can oppose them with dark. For a player’s light upgrade, agree it by hand, enter "
                    "1 upa in adjustments and record the flip with /destiny set. Archiving locks hidden checks and the pool. "
                    "Use /destiny view campaign with the number.\n" + OBLIGATION,
@@ -121,11 +225,11 @@ ENGLISH = {
                  "spends and applicable reservations.",
     "help_manual": "By hand",
     "help_table": "The table checks eligibility, including incapacitation and recovery. Apply conditions, equipment, "
-                  "defence, assistance, talent effects, rerolls and fixed symbols by hand. Settle opposed and "
-                  "competitive rolls, combat, injuries, Force use and costs at the table. The roller spends advantage "
-                  "and triumph, the GM handles threat and despair. Handle fear, adversary cards, healing, "
+                  "defence, talent effects, rerolls and fixed symbols by hand. Settle "
+                  "combat, injuries, Force use and costs at the table. The roller spends advantage "
+                  "and triumph, the GM handles threat and despair. Handle adversary cards, healing, "
                   "Motivation, XP, gear and guided creation by hand. "
-                  "No history undo. Record injuries and changes to wounds and strain yourself. Creation limits, career costs and "
+                  "No history undo. Track injuries, wounds and strain except automatic fear costs. Creation limits, career costs and "
                   "advancement are manual.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "
                   "Build the full pool by hand with /test pool and account for any difference in soak.",
@@ -192,7 +296,7 @@ ENGLISH = {
     "roll_unsupported": "Enter a new check. Contests and replacements are handled at the table.",
     "roll_option": "Check the option names and values for /test.",
     "roll_skill": "Choose a skill from your sheet’s list, including untrained skills.",
-    "roll_level": "Choose the difficulty the GM set before rolling.",
+    "roll_level": "Pick the level the GM set from the difficulty list.",
     "roll_draft": "The owner must finish this draft before rolling.",
     "roll_adjustments": "In adjustments, pair a count (0–{limit} per change) with each word. "
                         "Use spaces or underscores. Example · 2 boost 1 upd. Accepted · {choices}.",

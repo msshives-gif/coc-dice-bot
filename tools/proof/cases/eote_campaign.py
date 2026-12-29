@@ -224,6 +224,7 @@ async def refusals(g):
     await g.autocomplete("gm test", "difficulty", "still", who=GM)
     await g.cmd("gm test", subject="Dusk", pool="1 Mint", who="peer")
     private(g)
+    assert "Only a GM of this campaign can use this." in messages(g)
     await confirm(g, "test", GM, subject="Dusk", pool="1 Mint", destiny=True, feed=[1])
     assert state(g) == dict(light=1, dark=1)
 

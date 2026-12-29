@@ -32,7 +32,8 @@ For a rollback across migration 020, follow [the stored reference check](code/re
 ## Supplying tables
 
 Use [the invented example](../tests/eote_fixture.json) for field names and data types only.
-Supply all four members together. Each row has a stable lowercase key and a distinct label.
+Supply all six members together. Update the file with the code before restarting.
+Use distinct labels and stable lowercase keys for named entries.
 Keep names and tables from your book local.
 
 - **dice** has seven roles (pp. 10–12). Enter one object per side in face order, starting
@@ -45,6 +46,12 @@ Keep names and tables from your book local.
 - **difficulties** has one ordinary level for each count from 0 through 5 and a separate
   Impossible entry with five dice (pp. 17–18). Mark only that entry impossible. The menu
   follows the file's order.
+- **social** maps five acting skills to lists of opposing skills by key. One acting
+  skill has two possible replies. Keep both options in its list (p. 113).
+- **fear** specifies the ordinary and prepared skill keys, five levels linked to
+  ordinary difficulties, three upgrade modifiers and the effects for six symbols
+  (pp. 298–300). Use the example's field names. Enter your own book's values.
+  The base and modifier are independent. Row position never selects an effect.
 
 ## At the table
 
@@ -58,7 +65,7 @@ Keep names and tables from your book local.
   Agree on favourable and adverse dice, upgrades, downgrades and removals before rolling.
   Use reason to explain effects publicly. Check the private preview and press **Confirm** to
   post here, or **Cancel** and enter corrections.
-- For skill checks on `/test` and `/gm test`, leave **adjustments** blank or pair counts
+- For skill checks on `/test`, `/answer` and `/gm test`, leave **adjustments** blank or pair counts
   with names in any order. Use spaces or underscores, for example
   `adjustments:2 boo upgrade_difficulty 1 1 remove setback`. Counts for each adjustment
   add up to at most 20. Spelling ignores case. The preview shows the order applied.
@@ -78,6 +85,57 @@ Keep names and tables from your book local.
   An inaccessible roll gets the same private reply as an unknown one.
   A saved result keeps the old labels and faces. Open `/help` for check inputs and manual steps.
 
+### Opposition, competition, help and fear
+
+Use the private preview to check the names and the pool before pressing **Confirm**.
+If a sheet or a seat changes, review the new preview or run the command again.
+
+- **Opposed** checks take one roll. In **against**, search for a cast member and a
+  skill, for example `Bud #7 · Star Sewing` with the invented data. Select the acting
+  skill first. Social suggestions come first for each matching character. Choose
+  either suggested reply when there are two. The post identifies your choice.
+  For an NPC enter two numbers,
+  characteristic then rank, such as `3 1`. Omit **difficulty**. On a public check
+  the named defender gets a notification and has nothing to press. Typed numbers
+  identify no owner. A GM can use an open typed pool on `/test`
+  or conceal a pool or cast skill with `/gm test`. Leave out purple and red dice in a
+  typed pool. A cast opponent also sets **target** for a typed GM roll. Omit that
+  option or use the same sheet. For a concealed check the channel and sheet log
+  show only the usual GM notice and public spends. The cast owner the GM rolled
+  for gets that notice. Opposition and help stay private until **Reveal**.
+  The first confirmed channel post shows the full details and alerts the acting,
+  opposing and helping owners, even if it takes **Post again** to deliver it.
+  The GM pressing the button gets no alert. Later copies and lookups are quiet.
+  Older concealed checks saved without recipients reveal without alerts.
+- **Competitive** checks take two public sheet rolls. On `/test`, choose the GM's
+  difficulty and enter competitive (com) in **against** for an open invitation.
+  Add a cast number, as in `com #7`, to invite and notify just that sheet's owner.
+  Another player here has 15 minutes to press **Answer competition**, enter a finished
+  sheet number and skill, submit, then **Confirm**. For help, adjustments, a reason
+  or Destiny use `/answer` with the competition number and skill. Both players roll
+  against the opening difficulty. The first accepted answer closes the invitation.
+  A named invitation needs the original sheet active in the cast. The GM can
+  invite its owner back. Start again if time runs out or the sheet is gone. Look up either roll
+  with `/rolls` to see the comparison.
+- **Assisted** checks use **helper** on any of these skill rolls. Choose another finished
+  sheet in the cast, or another finished sheet you own outside a campaign. Agree the
+  helper's action with the GM. The public result names the helper and alerts the owner. If
+  both ratings improve, begin **adjustments** with the rating to borrow, characteristic
+  (cha) or rank (ran), for example `ran 1 boo`. Enter any extra help or the Assist
+  manoeuvre as boost (boo) dice in **adjustments**.
+- **Fear** uses a finished sheet. Search **difficulty** for Fear, the level or
+  the modifier. Choose an entry with the GM's upgrade if one applies. The number
+  after the plus sign counts upgrades, so leave those out of **adjustments**.
+  Use the **subject** menu to see both skills. The second requires preparation,
+  no surprise and GM permission. With the invented data try Crackle and Kite Mending.
+  Fear and competition use separate checks.
+- Review the cost before pressing **Confirm**. The default applies strain to
+  your own sheet on `/test`. If the GM wants the alternative when eligible,
+  start **adjustments** with stagger (sta), before any helper choice or dice.
+  A concealed `/gm test` shows the cost privately. The GM handles the cast
+  sheet separately so a change cannot give the result away. Use `/rolls` for
+  the original outcome and recorded cost.
+
 ### Campaigns and sessions
 
 1. The primary GM runs `/campaign create` in the playing channel. See `/campaign info` for the
@@ -92,7 +150,7 @@ Keep names and tables from your book local.
    and replace any previous pool and reservations. Use `/destiny view` to see both sides,
    reservations and the last five changes. All active cast players get a die. Subtract any
    absent players’ pips with a signed correction using `/destiny set`.
-4. Agree the roller's choice first. For an upgrade select **destiny** on `/test` or `/gm test`.
+4. Agree the roller's choice first. For an upgrade select **destiny** on `/test`, `/answer` or `/gm test`.
    Before the throw, the other side may use `/destiny reserve`. A GM names the affected sheet.
    A player omits it to oppose the next eligible **open** GM check. The response is committed
    before the roller sees the final pool. The person who reserved can use
@@ -109,6 +167,46 @@ Keep names and tables from your book local.
    can read the final pool with `/destiny view campaign` and the number.
 
 ## How we read the rules
+
+- **Opposition** (pp. 20–22, 24). Take the larger opposing rating as the number
+  of difficulty dice and change as many to challenge dice as the lower rating.
+  Apply additions, upgrades including Destiny, downgrades and removals in order.
+- **Social checks** (pp. 105–113, table 3-3 and the correction to p. 113).
+  The two suggested defences are alternatives. The roller chooses one. A GM
+  can agree a different defending skill. For characteristic-only resistance
+  (p. 111), type the rating followed by a zero rank. This route sends no
+  defender alert. The table handles relationships and
+  the effect of the conversation.
+- **Fear** (pp. 298–300). The GM decides when to check and whether preparation
+  permits the other skill. We use the suggested effects. Threat after cancellation
+  triggers strain based on remaining failures. A failed check with no threat
+  still gives the setback. A tie has no remaining failures. At the indicated
+  threat count stagger can replace strain on the first turn. If the GM changes
+  the decision afterward, remove the posted cost once if it was applied. The
+  GM uses `/cast adjust` in a campaign. Elsewhere the owner edits `/sheet`.
+  Advantage and threat work on either outcome. Special symbols survive
+  cancellation (pp. 12–14). On success with despair, the GM can use the
+  suggested difficulty increase or treat success as protection from that
+  fear penalty and choose another consequence. The table handles later bonuses, penalties,
+  spending, cancellation, exceptions and checks against the same source.
+- **Competition** (pp. 25, 27–28). Each roll has its own spends and only matching
+  reservations apply. Two failures draw. Otherwise compare successes first, then
+  triumphs, then advantage. The text uses both net and total counts. We show both
+  comparisons, counting the success in a triumph in each before cancellation.
+  Net uses remaining positive symbols and total counts faces before cancellation.
+  Page 25 specifies a draw when both fail but leaves one failure unclear. If
+  only one roll passes, net favours it. The failed roll can still lead on face
+  totals, so we show both outcomes in that case too.
+  An agreed winner stands. If the readings disagree the table picks the reading.
+  The GM resolves a tie, including whether to roll again.
+- **Assistance** (pp. 25–26, 201). Mix one character's characteristic with the
+  other's rank for that skill when the helper improves either. If both improve,
+  we suggest the pairing with more dice, then more upgrades, preferring the
+  helper's characteristic on a tie. The preview gives the alternative. If neither
+  improves, approved help adds one boost. Only one helper contributes a rating.
+  Check access, timing and any additional assistants with the GM. In structured
+  play a nearby ally's Assist gives a boost on the next check within its window.
+  Track that window and any stacking at the table.
 
 - Compare rank and characteristic. Start with the higher count and convert the lower count.
   Missing skills use rank 0. The level adds dice. Keep boosts and setbacks together, upgrade
@@ -155,9 +253,10 @@ Keep names and tables from your book local.
 
 The roller spends advantage and triumph. The GM normally spends threat and despair.
 Resolve those effects yourselves. Track eligibility, costs, rerolls, gear, talents,
-fixed symbols, conditions, incapacitation, injuries and recovery by hand. No sheet changes
-follow a check. Handle assistance, opposition, competition, combat, Force use and advancement
-at the table. Handle fear, adversary cards, healing, Motivation, XP and guided creation
+fixed symbols, conditions, incapacitation, injuries and recovery by hand. The only
+automatic sheet cost from a check is fear strain on the roller's own sheet.
+Handle combat, Force use and advancement at the table.
+Handle adversary cards, healing, Motivation, XP and guided creation
 yourselves. There is no History undo. Agree timing for multiple checks in one action and
 talent costs before rolling. For a manual spend the GM can correct the pool with a reason.
 A GM correction preserves reservations. Withdraw them first if they exceed the new totals.

@@ -31,8 +31,13 @@ async def answerer(it, button, *, path=None):
     """Who may press a contest's answer, checked before anything is read or opened, in words that name who can act:
     False when refused (the refusal is sent), else the sheet an answer for the named sheet is written on (None for
     a contest open to others, a named person, or the starter settling it as unanswered)."""
+    return await invited_sheet(it, button.about.id, key=button.key, path=path)
+
+
+async def invited_sheet(it, number, *, key="answer", path=None):
+    """The same private audience check for a button and a numbered answer."""
     with get_conn(path or it.client.db_path) as tx:
-        match = results.contest(tx, button.about.id, int(time.time()))
+        match = results.contest(tx, number, int(time.time()))
         if match is None or match.channel != str(it.channel_id):
             return None  # the runner says which
         rule, people, sheet = results.answerer(tx, match)
@@ -41,7 +46,7 @@ async def answerer(it, button, *, path=None):
                 return None  # The journal form inspects the button through the runner before opening.
             about = audience.About(channel=match.channel, actor=match.starter)
             return None if await replies.admit(it, rule, about, path, channel=True) else False
-        if button.key == results.UNANSWERED:
+        if key == results.UNANSWERED:
             if assigned := results.settlement(tx, match):
                 if audience.may(tx, audience.NAMED_OR_GM, assigned[0], it.user.id):
                     return None
@@ -60,9 +65,10 @@ async def answerer(it, button, *, path=None):
         campaign = results.named_campaign(tx, sheet, contest=match.id)
         gone = sheet is not None and not people
         assigned = results.settlement(tx, match) if gone else None
-    if gone and button.key != results.UNANSWERED:  # nobody can answer for a deleted record: say so, and who can end it
+    if gone and key != results.UNANSWERED:  # nobody can answer for a deleted record: say so, and who can end it
         language = replies.language(it.client.db_path, it)
-        await replies.private(it, interactions.reason(assigned[1], language) if assigned else render("jr_named_gone", language))
+        fallback = contracts.current().texts.refusals.get("invited_sheet_gone", "jr_named_gone")
+        await replies.private(it, interactions.reason(assigned[1], language) if assigned else render(fallback, language))
         return False
     about = audience.About(match.channel, campaign, match.starter, people=people, name=name)
     return sheet if await replies.admit(it, rule, about, channel=True, words=words) else False

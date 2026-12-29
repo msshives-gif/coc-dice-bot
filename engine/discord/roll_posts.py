@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import time
+from contextlib import nullcontext
 from dataclasses import replace
 from functools import partial
 
@@ -21,6 +22,7 @@ from engine.storage.channel_links import thread_parent
 from engine.storage.connection import busy, get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import audience, contracts, results
+from engine.table.console_text import mention
 from engine.table.confirmation import OfferButton
 from engine.table.records import About, Viewer
 from engine.text.i18n import localize, render
@@ -127,7 +129,7 @@ class Posts:
                 view.add_item(item)
         return shown
 
-    def draw(self, number, *, public=False, follow=False, page=0):
+    def draw(self, number, *, public=False, follow=False, page=0, reveal=False):
         """Both numbers resolve to the same comparison. Only the viewer's side gets full detail."""
         with get_conn(self.path) as tx, one_tx(tx, dry=True):
             if not tx.execute("SELECT 1 FROM tests WHERE test_id=? AND channel=?", (number, self.channel)).fetchone():
@@ -160,6 +162,10 @@ class Posts:
             size = "full" if not public and own is not None else "post"
             card = contracts.show_result(tx, state, PUBLIC if public else viewer, place, size)
             embed = cards.draw(card, self.lang)
+            if reveal and GAME.commands.reveal_notify:
+                people = resolve(GAME.commands.reveal_notify)(state)
+                notify = tuple(dict.fromkeys(str(u) for u in people if str(u) != self.user))
+                return dict(embed=embed, notify=notify, content=" ".join(map(mention, notify)) or None)
             line = localize(card.content, self.lang) if card.content else None
             # Even an older reading with no live choices can have a public copy to recover.
             secret = None
@@ -196,7 +202,8 @@ class Posts:
                     buttons[:0] = answers
                 else:
                     buttons.extend(answers)
-            if named and match.state == "open" and not public and results.may_settle(tx, match, self.user):
+            if (named and GAME.answer_with and match.state == "open" and not public
+                    and results.may_settle(tx, match, self.user)):
                 # The closer's "no answer" exists but waits for time to run out: greyed on their private copy.
                 # On the public post it stays hidden, an exception to greying: beside the answerer's own buttons
                 # a greyed control of someone else's would read as theirs.
@@ -426,15 +433,28 @@ class Posts:
         if not prepared and (why := self.begin_reveal(number, campaign, again=again)):
             raise RevealRefused(why)
         try:
-            data = dict(embed=embed if prepared else self.draw(number, public=True)["embed"])
-            if prepared or content is not None:
-                data["content"] = content
-            if prepared or view is not None:
-                data["view"] = view
-            sent = await announcer.announce(self.it, self.channel, check=partial(self.check_reveal, number, campaign),
-                                            allowed_mentions=discord.AllowedMentions.none(),
-                                            fallback_on_forbidden=True, **data)
-            return public_address(self.channel, sent)
+            # Serialize retries from different private copies without holding a transaction across Discord.
+            tracked = not prepared and GAME.commands.reveal_notify
+            async with self.lock(f"reveal:{self.path}:{number}") if tracked else nullcontext():
+                pending = False
+                if tracked:
+                    with get_conn(self.path) as tx:
+                        pending = not results.reveal_delivered(tx, number, self.channel)
+                if pending:
+                    data = self.draw(number, public=True, reveal=True)
+                else:
+                    data = dict(embed=embed if prepared else self.draw(number, public=True)["embed"])
+                if prepared or content is not None:
+                    data["content"] = content
+                if prepared or view is not None:
+                    data["view"] = view
+                sent = await announcer.announce(self.it, self.channel, check=partial(self.check_reveal, number, campaign),
+                                                allowed_mentions=discord.AllowedMentions.none(),
+                                                fallback_on_forbidden=True, **data)
+                address = public_address(self.channel, sent)
+                if pending and address:
+                    results.note_reveal_delivery(self.path, number, self.channel)
+                return address
         except Exception as error:
             if prepared:
                 raise  # The editor owns its retry.

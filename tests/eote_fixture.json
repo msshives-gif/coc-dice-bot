@@ -59,5 +59,36 @@
     {"key": "ripple", "label": "Ripple", "count": 1, "impossible": false},
     {"key": "tempest", "label": "Tempest", "count": 5, "impossible": false},
     {"key": "surge", "label": "Surge", "count": 3, "impossible": false}
-  ]
+  ],
+  "social": [
+    {"skill": "cloud_painting", "opposing": ["frost_calling"]},
+    {"skill": "kite_mending", "opposing": ["ice_weaving", "river_tuning"]},
+    {"skill": "wind_riding", "opposing": ["hill_folding"]},
+    {"skill": "dew_tasting", "opposing": ["cloud_painting"]},
+    {"skill": "ice_weaving", "opposing": ["wind_riding"]}
+  ],
+  "fear": {
+    "skill": "kite_mending",
+    "prepared": "star_sewing",
+    "levels": [
+      {"key": "crackle", "label": "Crackle", "difficulty": "wave"},
+      {"key": "glow", "label": "Glow", "difficulty": "tempest"},
+      {"key": "hum", "label": "Hum", "difficulty": "ripple"},
+      {"key": "ring", "label": "Ring", "difficulty": "squall"},
+      {"key": "echo", "label": "Echo", "difficulty": "surge"}
+    ],
+    "upgrades": [
+      {"key": "chime", "label": "Chime", "count": 2},
+      {"key": "hiss", "label": "Hiss", "count": 3},
+      {"key": "chirp", "label": "Chirp", "count": 1}
+    ],
+    "effects": {
+      "advantage": {"boost": 2, "share_at": 4},
+      "despair": {"difficulty": 2},
+      "failure": {"setback": 2},
+      "success": {"resist": true},
+      "threat": {"strain_per_failure": 2, "stagger_at": 4},
+      "triumph": {"clear": true, "immune": true}
+    }
+  }
 }

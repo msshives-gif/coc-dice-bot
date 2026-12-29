@@ -21,6 +21,7 @@ DESCRIPTIONS = {
     "campaign join": "Join a campaign with your character.",
     "campaign leave": "Leave a campaign.",
     "sheet": "Open or create a character sheet.",
+    "answer": "Answer a contest in this channel's game.",
     "test": "Make a test in this channel's game.",
     "attack": "Make an attack in this channel's game.",
     "option campaign": "Choose a campaign.",

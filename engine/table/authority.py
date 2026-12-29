@@ -15,6 +15,7 @@ from engine.storage.one_tx import Shared
 from engine.table import audience, contracts, results
 from engine.table.journal import JournalError
 from engine.table.records import About, Menu, Outcome, Request, Version, Viewer, number_choice
+from engine.text import refusals
 
 
 class Cancel(Exception):
@@ -185,6 +186,8 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         if req.in_place and match.state == "open":
             if why := results.invitation_refusal(tx, subject.channel, subject.campaign):
                 _refuse(why)
+        if sheet is not None and not people and contracts.current().commands.cast_invitations:
+            _refuse(refusals.message("invited_sheet_gone"))
         reason = audience.refusal(tx, rule, about, req.actor)
         if reason == audience.STARTER:
             # One person may control both sides of an open contest between two made records.

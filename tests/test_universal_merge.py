@@ -96,13 +96,13 @@ def real(client):
                     assert counts == expected
                 elif name == "gm":
                     assert len(layout.root["options"]) == 25
-                    assert len(layout.leaves["gm test"].declared) == 13
+                    assert len(layout.leaves["gm test"].declared) == 15
                     assert set(layout.leaves["gm session"].own) == {"im", "eote"}
                 else:
-                    test_options = {frozenset(("im", "mosh")): 19, frozenset(("im", "eote")): 21,
-                                    frozenset(("mosh", "eote")): 12, frozenset(("im", "mosh", "eote")): 23}
+                    test_options = {frozenset(("im", "mosh")): 19, frozenset(("im", "eote")): 23,
+                                    frozenset(("mosh", "eote")): 14, frozenset(("im", "mosh", "eote")): 25}
                     expected = dict(help=0, rolls=3 if "coc" in sources else 2, sheet=3,
-                                    attack=22, test=test_options.get(frozenset(sources)))
+                                    answer=19, attack=22, test=test_options.get(frozenset(sources)))
                     assert len(layout.root["options"]) == expected[name], name
                 if name == "test" and "eote" in sources:
                     options = {item["name"]: item for item in layout.root["options"]}

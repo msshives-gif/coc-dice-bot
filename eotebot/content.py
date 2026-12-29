@@ -19,6 +19,8 @@ class Content:
     soak: str
     skills: dict
     difficulties: dict
+    social: dict
+    fear: dict
     digest: str
 
 
@@ -31,14 +33,19 @@ FIELDS = {
     "characteristics": "key label soak",
     "skills": "key label characteristic type",
     "difficulties": "key label count impossible",
+    "social": "skill opposing",
+    "fear": "skill prepared levels upgrades effects",
 }
+FEAR_ROWS = {"levels": "key label difficulty", "upgrades": "key label count"}
+EFFECTS = {"success": "resist", "failure": "setback", "advantage": "boost share_at",
+           "threat": "strain_per_failure stagger_at", "triumph": "clear immune", "despair": "difficulty"}
 
 
-def rows(data, member, size):
-    path = "root." + member
+def rows(data, member, size, *, nested=False):
+    path = ("root.fear." if nested else "root.") + member
     entries = checks.entries(data[member], path)
     names = set()
-    fields = FIELDS[member].split()
+    fields = (FEAR_ROWS if nested else FIELDS)[member].split()
     for i, row in enumerate(entries):
         where = f"{path}[{i}]"
         require(i < size, where, "extra entry")
@@ -73,6 +80,61 @@ def read_kind(path, key, row, roles):
             require(len(counts) == 1, where, "expected one resource type")
         faces.append(tuple((k, counts[k]) for k in allowed if k in counts))
     return Kind(key, sides, tuple(faces))
+
+
+def social_pairs(entries, skills):
+    pairs = {}
+    fields = FIELDS["social"].split()
+    for i, row in enumerate(checks.entries(entries, "root.social", cap=5)):
+        path = f"root.social[{i}]"
+        checks.fields(row, fields, path, required=fields, indexed=True)
+        skill = reference(row["skill"], skills, path + ".skill", "unknown skill")
+        require(skill not in pairs, path, "repeated acting skill")
+        choices = checks.entries(row["opposing"], path + ".opposing", cap=2)
+        for j, key in enumerate(choices):
+            reference(key, skills, f"{path}.opposing[{j}]", "unknown skill")
+        require(len(set(choices)) == len(choices), path, "repeated opposing skill")
+        pairs[skill] = tuple(choices)
+    require(len(pairs) == 5 and sum(map(len, pairs.values())) == 6, "root.social",
+            "expected five acting skills with one alternative")
+    return pairs
+
+
+def fear_levels(fear, skills, difficulties):
+    path = "root.fear"
+    fields = FIELDS["fear"].split()
+    checks.fields(fear, fields, path, required=fields, indexed=True)
+    for key in ("skill", "prepared"):
+        reference(fear[key], skills, path + "." + key, "unknown skill")
+    require(fear["skill"] != fear["prepared"], path, "expected distinct skills")
+    effects = fear["effects"]
+    checks.fields(effects, EFFECTS, path + ".effects", required=EFFECTS, indexed=True)
+    for symbol, keys in EFFECTS.items():
+        where = path + ".effects." + symbol
+        row = effects[symbol]
+        checks.fields(row, keys.split(), where, required=keys.split(), indexed=True)
+        for key, value in row.items():
+            if symbol in ("success", "triumph"):
+                require(checks.boolean(value, where + "." + key), where, "missing effect")
+            else:
+                checks.integer(value, where + "." + key, 1, 20)
+    upgrades = {None: ("", 0)}
+    seen = set()
+    for where, key, row in rows(fear, "upgrades", 3, nested=True):
+        n = checks.integer(row["count"], where + ".count", 1, 3)
+        require(n not in seen, where, "repeated upgrade count")
+        seen.add(n)
+        upgrades[key] = row["label"], n
+    bases, levels = set(), {}
+    for where, key, row in rows(fear, "levels", 5, nested=True):
+        base = reference(row["difficulty"], difficulties, where + ".difficulty", "unknown difficulty")
+        level = difficulties[base]
+        require(not level["impossible"] and level["count"] and base not in bases, where, "invalid fear difficulty")
+        bases.add(base)
+        for modifier, (label, n) in upgrades.items():
+            code = f"fear:{key}" + (f":{modifier}" if modifier else "")
+            levels[code] = dict(level, key=code, fear=row["label"], upgrade=label, upgrades=n)
+    return levels
 
 
 def validate(data):
@@ -110,7 +172,10 @@ def validate(data):
         require((count, special) in remaining, path, "duplicate or invalid difficulty level")
         remaining.remove((count, special))
         difficulties[key] = row
-    return Content(kinds, rules, labels, roles, characteristics, soak, skills, difficulties, digest(data["dice"]))
+    pairs = social_pairs(data["social"], skills)
+    difficulties.update(fear_levels(data["fear"], skills, difficulties))
+    return Content(kinds, rules, labels, roles, characteristics, soak, skills, difficulties,
+                   pairs, data["fear"], digest(data["dice"]))
 
 
 def read_file(path):
@@ -119,6 +184,12 @@ def read_file(path):
             return key in FIELDS
         if ".faces[" in where:
             return key in SYMBOLS
+        if where == "root.fear.effects":
+            return key in EFFECTS
+        if where.startswith("root.fear.effects."):
+            return key in EFFECTS.get(where.split(".")[3].split("[")[0], "").split()
+        if where.startswith("root.fear."):
+            return key in FEAR_ROWS.get(where.split(".")[2].split("[")[0], "").split()
         member = where.split("[", 1)[0].removeprefix("root.")
         return key in FIELDS.get(member, "").split()
 

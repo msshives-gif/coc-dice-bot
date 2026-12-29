@@ -131,9 +131,9 @@ def creation_state(tx, character):
     return c.Creation(("entry",), "review", notes=(render("sheet_review"),), need=need)
 
 
-def warnings(row):
+def warnings(row, tracks=("wound", "strain")):
     # Core pp. 215–216. The conflicting recovery wording concerns wounds.
-    for key in ("wound", "strain"):
+    for key in tracks:
         threshold = row[key + "_threshold"]
         current = row["wounds" if key == "wound" else "strain"]
         if threshold is not None and current >= threshold:

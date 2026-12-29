@@ -160,6 +160,13 @@ def tell(tx, result, viewer, place):
     return (Msg("sheet_saved"),) if place == "private" else ()
 
 
+def write_track(call, field, value):
+    if field not in ("wounds", "strain"):
+        raise ValueError("Unknown track")
+    call.tx.execute(f"UPDATE eote_sheets SET {field}=? WHERE character_id=?", (value, call.character))
+    revise(call.tx, call.character)
+
+
 def adjust(call, data):
     from eotebot.destiny import valid_reason
 
@@ -180,7 +187,6 @@ def adjust(call, data):
     text = "\n".join((body, *sheet.warnings(row)))
     if not call.confirmed:
         return Outcome("needs", need=Need(("cast",), text, {"revision": row["revision"]}))
-    call.tx.execute(f"UPDATE eote_sheets SET {field}=? WHERE character_id=?", (new, call.character))
-    revise(call.tx, call.character)
+    write_track(call, field, new)
     call.journal.event("adjust", call.character, lines=(Line(field, old, new), signed.notice(text)))
     return signed.delivered(call, (row["owner"],))

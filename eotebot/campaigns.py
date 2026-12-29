@@ -117,7 +117,10 @@ def event_scope(tx, request):
             secret = options.get("concealed") is True
             if not secret and (options != {"session": True} or action.character is not None):
                 raise authority.Cancel(refuse("roll_option"))
-            return campaign_actions.linked_scope(tx, request, event="secret_test" if secret else None, test=True)
+            scope = campaign_actions.linked_scope(tx, request, event="secret_test" if secret else None, test=True)
+            if secret and "cid" in options:
+                verify_table(tx, request, options)
+            return scope
         verify_table(tx, request, options)
         if cid and not request.in_place:
             if action.character is not None or not audience.role(tx, cid, request.actor):

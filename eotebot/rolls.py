@@ -3,12 +3,14 @@ from collections import Counter
 
 from engine.rolling import pool
 from engine.table import audience, authority, contracts as c, results, signed, counts
+from engine.table.console_text import mention
 from engine.table.outcomes import refuse
-from engine.table.records import Display, Footer, Need, Option, Outcome, Result, Rules, Subject, option_values
+from engine.table.records import Display, Offer, Footer, Need, Option, Outcome, Result, Rules, Subject, option_values
+from engine.text import limits
 from engine.text.i18n import render
-from engine.text.post_text import escape_typed
+from engine.text.post_text import escape_typed, split_message
 
-from eotebot import destiny, dice, sheet
+from eotebot import checks, destiny, dice, fear, sheet
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -56,20 +58,24 @@ def resolve_subject(call, text, character, number, purpose):
     if not row["finished"]:
         return refuse("roll_draft")
     data = content()
-    for key, skill in data.skills.items():
-        if text.strip().casefold() in (key, skill["label"].casefold()):
-            stat = skill["characteristic"]
-            scores = sheet.scores(call.tx, character)
-            if stat not in scores:
-                return refuse("sheet_missing", fields=data.characteristics[stat])
-            rank = sheet.skills(call.tx, character).get(key, {}).get("rank", 0)
-            label = f'{escape_typed(row["name"])} · {skill["label"]}'
-            return Subject("skill", key, label, rank, dict(stat=data.characteristics[stat], score=scores[stat]))
-    return refuse("roll_skill")
+    level = checks.level_key(call.action.data.get("options", {}).get("difficulty"))
+    key = checks.skill_key(text)
+    if "fear" in data.difficulties.get(level, {}) and key not in fear.skills():
+        return refuse("fear_skill", **fear.words())
+    if not key:
+        return refuse("roll_skill")
+    skill = data.skills[key]
+    stat = skill["characteristic"]
+    scores = sheet.scores(call.tx, character)
+    if stat not in scores:
+        return refuse("sheet_missing", fields=data.characteristics[stat])
+    rank = sheet.skills(call.tx, character).get(key, {}).get("rank", 0)
+    label = f'{escape_typed(row["name"])} · {skill["label"]}'
+    return Subject("skill", key, label, rank, dict(stat=data.characteristics[stat], score=scores[stat]))
 
 
 def start_test(call, subject, options, contest, replaces):
-    if contest is not None or replaces is not None:
+    if replaces is not None:
         return refuse("roll_unsupported")
     subject = resolve_subject(call, subject.key if call.character else call.action.typed_name,
                               call.character, call.action.number, "check")
@@ -82,6 +88,11 @@ def start_test(call, subject, options, contest, replaces):
         options.pop(key, None)  # verified under lock by event_scope
     secret = options.pop("concealed", False)
     victim = options.pop("target", None)
+    terms = {k: options.pop(k) for k in ("opponent", "opposing_skill", "opposition", "training", "helper", "rival")
+             if k in options}
+    if error := checks.conflict(contest, terms, options.get("difficulty"), options.get("pool"),
+                                victim, terms.get("helper"), secret):
+        return refuse(error)
     # Older confirmations saved the individual counts. Rebuild them through the same parser.
     if "adjustments" not in options:
         saved = {k: options.pop(k) for k in dice.ADJUSTMENTS if k in options}
@@ -92,6 +103,10 @@ def start_test(call, subject, options, contest, replaces):
     values = option_values(specs, options)
     if values is None:
         return refuse("roll_option")
+    if values["difficulty"] is not None:
+        values["difficulty"] = checks.level_key(values["difficulty"])
+        if values["difficulty"] is None:
+            return refuse("roll_level")
     for key, spec in specs.items():
         if not spec.accepts(values[key]):
             return refuse("roll_level" if key == "difficulty" else "roll_option")
@@ -101,13 +116,38 @@ def start_test(call, subject, options, contest, replaces):
         return refuse("roll_conflict")
     if values["pool"] is None and not call.character:
         return refuse("roll_missing")
+    data = content()
+    level = data.difficulties.get(values["difficulty"], {})
+    afraid = "fear" in level
+    if afraid and contest:
+        return refuse("fear_contest")
+    changes = values["adjustments"]
+    if afraid:
+        values["fear_upgrades"] = level["upgrades"]
+        if changes and changes.split()[0].casefold() in ("stagger", "sta"):
+            values["stagger"] = True
+            rest = changes.split(maxsplit=1)
+            changes = rest[1] if len(rest) > 1 else None
+    if terms.get("helper") and changes:
+        word, *rest = changes.split(maxsplit=1)
+        if word.casefold() in ("rank", "ran", "characteristic", "cha"):
+            values["contribution"] = word.casefold()[:3]
+            changes = rest[0] if rest else None
     try:
-        values.update(dice.adjustments(values["adjustments"]))
+        values.update(dice.adjustments(changes))
     except ValueError:
         return refuse("roll_adjustments", limit=dice.LIMIT, choices=dice.adjustment_list())
-    data = content()
+    group = checks.prepare(call, subject, terms, values, contest, victim)
+    owner = None
+    if secret and call.character:
+        roster = Roster(call.tx)
+        owner = roster.player(call.campaign, call.character)
+        # A first membership has no revision, including on older prompts.
+        if (revision := roster.membership_revision(call.campaign, owner)) is not None:
+            group.revisions["owner_seat"] = revision
+    subject = group.subject
     difficulty = data.difficulties.get(values["difficulty"])
-    if call.character and not difficulty:
+    if call.character and not difficulty and "negative" not in values:
         return refuse("roll_level")
     reason = values["reason"]
     if reason is not None and not plain(reason):
@@ -120,7 +160,8 @@ def start_test(call, subject, options, contest, replaces):
             return refuse("roll_over", limit=error.limit, part=part)
         return refuse("roll_parse", part=part, choices=dice.die_list(data.labels))
     check = bool(call.character) or dice.has_verdict(plan.slots, data.kinds)
-    quote = destiny.quote(call, values["destiny"], difficulty and difficulty["impossible"], victim, check, concealed=secret)
+    quote = destiny.quote(call, values["destiny"], difficulty and difficulty["impossible"],
+                          group.target, check, concealed=secret)
     if isinstance(quote, Outcome):
         # A refused re-quote still needs its actionable reason on the old Confirm.
         raise authority.Cancel(quote)
@@ -130,13 +171,25 @@ def start_test(call, subject, options, contest, replaces):
     if len(plan.slots) > dice.LIMIT:
         return refuse("roll_size", limit=dice.LIMIT, n=len(plan.slots))
     labels = dice.labels_for(data, plan, subject, difficulty, escape_typed(reason) if reason else "")
-    notify = quote.notify if quote else ()
+    labels["intro"].extend(group.notes)
+    if contest:
+        labels["level"] = difficulty
+    notify = tuple(dict.fromkeys((*group.users, *(quote.notify if quote else ()))))
+    if secret:
+        labels["reveal"] = [*group.users, *([owner] if owner else [])]
+    if contest in ("open", "named") and notify:
+        labels["recipients"] = list(notify)
     if quote and quote.lines:
         labels["intro"].extend((*quote.lines, destiny.summary(quote.before, quote.after)))
-        if notify:
-            labels["users"] = " ".join(f"<@{u}>" for u in notify)
+    if notify:
+        labels["users"] = " ".join(map(mention, notify))
     if not call.confirmed:
         lines = list(labels["intro"])
+        if afraid:
+            details = fear.preview(sheet.sheet(call.tx, call.character), plan, group, values.get("stagger"), secret)
+            if details is None:
+                return refuse("fear_limit")
+            lines.extend(details)
         if quote and quote.pending:
             lines.append(render("dest_pending"))
         if quote and quote.lines:
@@ -144,23 +197,37 @@ def start_test(call, subject, options, contest, replaces):
         lines.extend(dice.explain(plan.trace, data.labels))
         lines.append(render("secret_confirm" if secret else "pool_confirm", n=len(plan.slots)))
         review = "\n".join(lines)
-        need = (counts.preview(review, quote.before, content=data.digest) if quote
-                else Need(("pool",), review, {"content": data.digest}))
+        need = (counts.preview(review, quote.before, content=data.digest, **group.revisions) if quote
+                else Need(("pool",), review, {"content": data.digest, **group.revisions}))
         return Outcome("needs", need=need)
     test = call.journal.reserve("secret" if secret else subject.key, render("secret_title") if secret else subject.label,
                                 visibility="concealed" if secret else "public")
     record = dice.roll(call, data, plan, labels)
-    call.journal.reading(test, record, (), (), source="thrown")
+    cost = 0
+    if afraid:
+        row = sheet.sheet(call.tx, call.character)
+        cost = fear.resolve(record, values.get("stagger"), secret, row)
+    version = call.journal.reading(test, record, (), (), source="thrown")
+    if cost:
+        fear.apply(call, test, version, row["strain"], cost)
+    if contest in ("open", "named"):
+        call.journal.open_contest(test, call.now + checks.WINDOW, sheet=terms.get("rival"))
+    elif isinstance(contest, int):
+        call.journal.answer_contest(contest, test)
     if quote:
         quote.apply(call)
     if secret:
-        owner = Roster(call.tx).player(call.campaign, call.character) if call.character else None
-        text = render("secret_notice", name=f"<@{owner}> · #{call.character}" if owner else render("dest_gm"))
+        text = render("secret_notice", name=f"{mention(owner)} · #{call.character}" if owner else render("dest_gm"))
         if quote and quote.lines:
             text += "\n" + "\n".join((*quote.lines, destiny.summary(quote.before, quote.after)))
         call.journal.event("secret_test", call.character, lines=(signed.notice(text),))
-        return signed.delivered(call, (*notify, owner) if owner else notify)
+        public = quote.notify if quote else ()
+        return signed.delivered(call, (*public, owner) if owner else public)
     return Outcome("done", notify=notify)
+
+
+def reveal_notify(position):
+    return position.result.detail.labels.get("reveal", ()) if position.reads else ()
 
 
 def describe(plan, data):
@@ -168,6 +235,8 @@ def describe(plan, data):
 
 
 def read_result(tx, record, now, sides):
+    if sides[0] is not None:
+        return checks.compare(record, sides)
     if record.rules_version != VERSION or record.version != 1:
         raise results.UnknownVersion(record)
     entry = record.history[0]
@@ -185,10 +254,36 @@ def read_result(tx, record, now, sides):
 
 
 def show_result(tx, position, viewer, place, size):
+    if not position.test and position.reads and position.comparison:
+        pair = position.comparison
+        title = render("match_title", n=pair.contest)
+        lines = [checks.verdict(pair)]
+        users, details = [], []
+        for test, result in zip(position.histories, pair.sides):
+            card = single(test, result, size, joined=True)
+            lines.append(f"**#{test.shown} · {card.title}**")
+            lines.extend(card.lines)
+            details.extend(card.fields)
+            if card.content:
+                users.extend(card.content.split())
+        # The engine pages notes beside the card if even the full embed would overflow.
+        room = limits.EMBED_TOTAL - len(title) - len("\n".join(lines))
+        fields, notes = [], []
+        for heading, part in details:
+            room -= len(heading) + len(part)
+            if room >= 0:
+                fields.append((heading, part))
+            else:
+                notes.append(f"**{heading}**\n{part}")
+        return Display(title, 0x254963, tuple(lines), tuple(fields), "",
+                       content=" ".join(dict.fromkeys(users)) or None, notes=tuple(notes))
     test = position.test
     if not test or not position.reads:
         return Display(render("jr_unknown"), 0, (), (), "")
-    result = position.result
+    return single(test, position.result, size)
+
+
+def single(test, result, size, *, joined=False):
     reading = result.detail
     labels = reading.labels
     name = labels["intro"][0] if test.visibility == "concealed" else test.label
@@ -199,18 +294,27 @@ def show_result(tx, position, viewer, place, size):
         totals = {k: totals[k] for k in ("light", "dark") if k in totals}
         intro, spending = intro[1:-1], ""
     net = pool.net_line(reading.net, totals)
-    lines = (title + " · " + net,)
+    summary = f"**{net}**"
+    fields = ()
+    lines = (summary if joined else title + " · " + net,)
     if size != "line":
-        lines = (*intro, *dice.explain(reading.trace, labels["kinds"]),
-                 *pool.pool_lines(reading.dice, labels["kinds"], labels["symbols"], labels["blank"]),
-                 f"**{net}**", spending, f"<@{test.roller}>")
-    if test.visibility == "concealed" and size != "line":
-        lines = (*lines, render("secret_final"))
+        body = (*intro, *dice.explain(reading.trace, labels["kinds"]),
+                *pool.pool_lines(reading.dice, labels["kinds"], labels["symbols"], labels["blank"]))
+        tail = (spending, mention(test.roller))
+        if test.visibility == "concealed":
+            tail = (*tail, render("secret_final"))
+        lines = (*body, summary, *tail)
+        if joined or len("\n".join(lines)) > limits.DESCRIPTION:
+            lines = (summary,)
+            parts = split_message("\n".join((*body, *tail)), limits.FIELD_VALUE)
+            fields = tuple((f"#{test.shown}", part) for part in parts)
     colour = 0x254963 if not result.word else (0x23704D if result.passed else 0xA9433C)
-    return Display(title, colour, lines, (), Footer(number=test.shown), content=labels.get("users"))
+    return Display(title, colour, lines, fields, Footer(number=test.shown), content=labels.get("users"))
 
 
 def offers_for(tx, position, viewer, place, now):
+    if not position.test and position.contest and position.contest.state == "open":
+        return (Offer((), position.contest.until, position.reads, "answer", render("match_button"), "anyone"),)
     return ()
 
 

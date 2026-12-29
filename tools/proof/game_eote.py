@@ -20,11 +20,13 @@ ID_START = 100000
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = ("sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
              "roll/start_test//pool/False/channel", "roll/start_test//counts/False/channel",
+             "roll/start_test//pool/True/invitation channel", "roll/start_test//counts/True/invitation channel",
+             "roll/start_test//pool/True/invitation private", "roll/start_test//counts/True/invitation private",
              "sheet/counts//counts/False/change:", "sheet/gm//cast/False/change:")
 GREYED_PAIRS = (
     # With no selection removal has only the section navigation address. Selecting a skill enables its writer.
@@ -33,11 +35,29 @@ GREYED_PAIRS = (
 )
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
-randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
+randomness, Setup = adapter.randomness, adapter.Setup
 shift = partial(adapter.shift, sections_with_ids=("eote_skills",))
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
-absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_records", "campaign_id")})
+absent = partial(adapter.absent, adapter.TABLES | {"contest": ("contests", "contest_id"), "campaign": ("campaign_records", "campaign_id")})
+
+
+class Mixin(adapter.Mixin):
+    def person(self, item, msg):
+        # Public invitations are for the named owner or anyone except the opener.
+        from engine.discord import roll_posts
+        from engine.table import results
+        from engine.discord.controls import bare
+        custom = bare(item.custom_id) if getattr(item, "custom_id", None) else ""
+        if msg and not msg.flags.ephemeral and custom.startswith("jr:c:"):
+            button, _ = roll_posts.decode(custom)
+            if button.key == "answer":
+                match = results.contest(self.db, button.about.id, 0)
+                _, users, _ = results.answerer(self.db, match)
+                if not users:
+                    return "!" + msg.poster
+                return next(name for name, ids in self.players.items() if str(ids[0]) in users)
+        return super().person(item, msg)
 
 
 class Hooks:
@@ -67,7 +87,7 @@ def open_tree(root, install):
 
 def suggestion(ids, option, choice):
     group = HANDLES.get(option)
-    value = ids.get(group, choice.value) if group and str(choice.value).isdecimal() else choice.value
+    value = ids.get(group, choice.value) if group and str(choice.value).isdecimal() else ids.text(choice.value)
     return dict(label=ids.text(choice.name), value=value)
 
 
@@ -108,7 +128,7 @@ SCHEMA = journal.SCHEMA | {
 }
 LINKS = journal.LINKS | {"skill_id": "skill"}
 KNOWN = (("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
-         ("question_records", "question_id", "question"),
+         ("question_records", "question_id", "question"), ("contests", "contest_id", "contest"),
          ("eote_skills", "skill_id", "skill"))
 
 
@@ -118,9 +138,24 @@ class Handles(journal.Handles):
     ROW_GROUPS = {"eote_skills": "skill"}
     JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet", "sheet": "sheet",
+                                             "copy": "roll",
+                                             "helper_seat": "event", "opponent_seat": "event", "rival_seat": "event",
+                                             "owner_seat": "event",
                                              "cid": "campaign", "request_event": "event", "seat": "event"}
 
+    def text(self, value):
+        if isinstance(value, dict) and value.get("label") == "Finished sheet number":
+            field = value.get("component", {})
+            if str(field.get("value")).isdecimal():
+                value = dict(value, component=dict(field, value=self.get("sheet", field["value"])))
+        return super().text(value)
+
     def nested(self, obj, key="", table=""):
+        if key == "button" and isinstance(obj, str) and obj.startswith("contest:") and ":answer:" in obj:
+            _, number, version, action, _ = obj.split(":")
+            return f"contest:{self.get('contest', number)}:{version}:{action}:⟨digest⟩"
+        if key in ("helper", "rival", "opponent") and isinstance(obj, int) and obj in self.numbers.get("sheet", {}):
+            return self.get("sheet", obj)
         if key == "target" and isinstance(obj, int) and obj in self.numbers.get("sheet", {}):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):

@@ -14,6 +14,9 @@ def test_bad_table():
         path = Path(folder) / "input.json"
         for member, i, field, value in (
             ("skills", 2, "characteristic", "nowhere"),
+            ("social", 0, "opposing", ["nowhere"]),
+            ("social", 1, "skill", "cloud_painting"),
+            ("social", 1, "opposing", ["ice_weaving", "ice_weaving"]),
             ("dice", 1, "role", "boost"),
             ("dice", 1, "label", "MINTed"),
             ("dice", 1, "key", "min"),
@@ -33,7 +36,7 @@ def test_bad_table():
                 read_file(path)
             problem = str(stopped.value).replace(str(path), "")
             assert f"{member}[{i}]" in problem
-            assert "typo" not in problem and "MINTed" not in problem
+            assert "typo" not in problem and "MINTed" not in problem and "nowhere" not in problem
         path.write_text(fixture.replace('"key":', '"key": "extra", "key":', 1), encoding="utf-8")
         with pytest.raises(SystemExit, match=r"dice\[0\].key .*duplicate"):
             read_file(path)
@@ -41,6 +44,35 @@ def test_bad_table():
         with pytest.raises(SystemExit, match="UTF-8") as stopped:
             read_file(path)
         assert "0xff" not in str(stopped.value).lower()
+
+
+def test_fear_references_and_private_errors(tmp_path):
+    data = json.loads(Path(__file__).with_name("eote_fixture.json").read_text(encoding="utf8"))
+    path = tmp_path / "input.json"
+    fear = data["fear"]
+    for rows in (data["social"], data["skills"], data["difficulties"], fear["levels"], fear["upgrades"]):
+        rows.reverse()
+    path.write_text(json.dumps(data), encoding="utf8")
+    installed = read_file(path)
+    assert installed.social["kite_mending"] == ("ice_weaving", "river_tuning")
+    level = installed.difficulties["fear:hum:chime"]
+    assert (level["count"], level["upgrades"]) == (1, 2)
+    for row, key, invalid in (
+        (fear, "prepared", fear["skill"]),
+        (fear["levels"][0], "difficulty", "eclipse"),
+        (fear["levels"][1], "difficulty", "private_value"),
+        (fear["upgrades"][0], "count", True),
+        (fear["effects"]["threat"], "strain_per_failure", -1),
+        (fear["effects"]["advantage"], "private_value", 1),
+    ):
+        original = dict(row)
+        row[key] = invalid
+        path.write_text(json.dumps(data), encoding="utf8")
+        with pytest.raises(SystemExit, match="root.fear") as stopped:
+            read_file(path)
+        assert "private_value" not in str(stopped.value)
+        row.clear()
+        row.update(original)
 
 
 def test_adjustments_accept_both_orders_and_preserve_each_count():

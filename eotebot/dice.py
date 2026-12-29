@@ -66,27 +66,42 @@ def upgrade(plan, data, upgrades):
         plan.replace(data.roles[role], data.roles[higher], 1, render("dest_title"), excess="add")
 
 
+def typed(data, text):
+    aliases = {short_name(label): key for key, label in data.labels.items()}
+    return pool.parse(text, data.labels, LIMIT, aliases=aliases)
+
+
+def negative(data, text):
+    return any(key in (data.roles["difficulty"], data.roles["challenge"]) for key, _ in typed(data, text))
+
+
 def build(data, subject, options, upgrades=()):
     from engine.text.i18n import render
 
     plan = pool.Build()
-    if subject.kind == "pool":
-        aliases = {short_name(label): key for key, label in data.labels.items()}
-        for key, count in pool.parse(options["pool"], data.labels, LIMIT, aliases=aliases):
-            plan.add(key, count, render("why_typed"))
-        upgrade(plan, data, upgrades)
-        return plan
-    stat, rank = subject.parts["score"], subject.value
-    level = data.difficulties[options["difficulty"]]
     kinds = data.roles
-    plan.add(kinds["ability"], max(stat, rank), render("why_base"))
-    plan.replace(kinds["ability"], kinds["proficiency"], min(stat, rank), render("why_training"),
-                 excess="ignore")
-    plan.add(kinds["difficulty"], level["count"], level["label"])
-
+    if subject.kind == "pool":
+        for key, count in typed(data, options["pool"]):
+            plan.add(key, count, render("why_typed"))
+    else:
+        stat, rank = subject.parts["score"], subject.value
+        plan.add(kinds["ability"], max(stat, rank), render("why_base"))
+        plan.replace(kinds["ability"], kinds["proficiency"], min(stat, rank), render("why_training"),
+                     excess="ignore")
+    if ratings := options.get("negative"):
+        plan.add(kinds["difficulty"], max(ratings), render("why_opponent"))
+        plan.replace(kinds["difficulty"], kinds["challenge"], min(ratings), render("why_opponent"),
+                     excess="ignore")
+    elif subject.kind != "pool":
+        level = data.difficulties[options["difficulty"]]
+        plan.add(kinds["difficulty"], level["count"], level["label"])
+    if options.get("aid"):
+        plan.add(kinds["boost"], 1, render("help_boost"))
     for role in ("boost", "setback"):
         if n := options[role]:
             plan.add(kinds[role], n, render("why_" + role))
+    if n := options.get("fear_upgrades"):
+        plan.replace(kinds["difficulty"], kinds["challenge"], n, render("fear_upgrade"), excess="add")
     changes = (("ability", "proficiency"), ("difficulty", "challenge"))
     for base, higher in changes:
         if n := options["upgrade_" + base]:
@@ -125,6 +140,17 @@ def has_verdict(dice, kinds):
                for die in dice for face in kinds[die.kind].faces for symbol, _ in face)
 
 
+def level_label(level):
+    from engine.text.i18n import render
+
+    if "fear" not in level:
+        return level["label"]
+    label = render("fear_level", name=level["fear"], count=level["count"])
+    if level["upgrades"]:
+        label += render("fear_modifier", name=level["upgrade"], count=level["upgrades"])
+    return label
+
+
 def labels_for(data, plan, subject, difficulty, reason):
     from engine.text.i18n import render
 
@@ -141,8 +167,9 @@ def labels_for(data, plan, subject, difficulty, reason):
         if all(s.kind == data.roles["force"] for s in plan.slots):
             net = {key: net[key] for key in ("light", "dark")}
     if subject.kind == "skill":
-        intro.append(render("pool_basis", score=subject.parts["score"], stat=subject.parts["stat"],
-                            rank=subject.value, level=difficulty["label"], n=difficulty["count"]))
+        basis = dict(score=subject.parts["score"], stat=subject.parts["stat"], rank=subject.value)
+        intro.append(render("pool_basis", **basis, level=level_label(difficulty), n=difficulty["count"])
+                     if difficulty else render("against_basis", **basis))
     if reason:
         intro.append(render("pool_reason", reason=reason))
     if difficulty and difficulty["impossible"]:

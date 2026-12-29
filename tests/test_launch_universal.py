@@ -325,7 +325,7 @@ async def _failed_games(first, second, root):
     assert await _press(client, address, fourth, guild=91) == fourth.title
     shared = client.projection(["eote", "mosh"])
     assert shared.owners["test"] == ["eote", "mosh"]
-    assert len(next(r for r in shared.payload if r["name"] == "test")["options"]) == 12
+    assert len(next(r for r in shared.payload if r["name"] == "test")["options"]) == 14
     assert len(errors.records) == 6
     assert client.is_started("mosh") and not client.is_started("cogs")
     with launch.using(cogs):

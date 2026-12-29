@@ -22,7 +22,8 @@ survey (section 6), where the owner confirms it. Tick each item as covered, manu
 - [ ] **Sheets.** A character sheet kept in Discord: typed entry of a finished character, and
   guided creation following the book's steps, with Review before Finish.
 - [ ] **The core roll.** The game's roll against a sheet value, its modifiers, its result levels,
-  and its opposed form, where another person answers with their own roll.
+  and checks involving other characters. Distinguish a single roll against another
+  sheet from a contest where another person answers with a roll of their own.
 - [ ] **Fights.** Attacks from the sheet's weapons, damage, armour, wounds or the game's
   equivalent, what happens at zero or at the maximum, ammunition where the game counts it.
 - [ ] **Conditions.** Conditions and injuries stored on the character and acting on the rolls the
@@ -90,7 +91,9 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
    second game then follows its licensed Foundry system, the book's text still winning where it is
    clear ("Where play differs from Foundry" in [docs/im-setup.md](im-setup.md)). A new game uses an
    official or licensed implementation only if the owner names one for that game: ask.
-3. **Where nothing settles it:** not computed, and the manual step named (section 2).
+3. **Where nothing settles it** show both readings for the table to choose or use
+   a campaign switch that preserves the original value. When neither works, leave
+   the step to the table and name it (section 2).
 
 Every reading the book does not settle is recorded in the game's setup guide as ours, with pages
 (the second game's "How we read ..." sections). As a proposed default, a reading accepted only for
@@ -181,8 +184,10 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   there. The settings file is a private file ("Private files stay out" in AGENTS.md).
 - **The content file**, where the licence calls for private tables: a private JSON file read at
   start-up by the game's loader and checked by its validator (`imbot/content.py` and the
-  `*_content.py` modules beside it). Unknown or duplicate fields stop start-up with a message naming
-  them (the patron validator, `imbot/patron_content.py`, gives an unknown field's position instead).
+  `*_content.py` modules beside it). Unknown or duplicate fields stop start-up.
+  For private tables report the position without echoing an unknown key or value.
+  See `fields(..., indexed=True)` and the duplicate-key check in `eotebot/content.py`.
+  Resolve references by key so reordering rows preserves their meaning.
   A member added after the first release is optional where it can be; where not, file and code ship
   together and the setup guide says so. The invented fixture (`tests/im_fixture.json`) has the same
   shape with made-up names and numbers; the public tests and recordings use it.
@@ -263,6 +268,20 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   text option before applying the one-sheet default. Pass the label and options to
   `engine/discord/rolls.py::start` without a character or number. A subject can have
   `value=None`. The numbered input on a contest form is a separate path.
+- **Contests.** Use `rolls.start(contest=...)` and the journal's `open_contest`
+  and `answer_contest`. The game chooses the window and compares both readings
+  in `read_result`, returning a `Verdict`. Store any shared difficulty on the
+  first roll. Recheck it and the invitation on confirmation. Reuse
+  `engine/discord/contests.py` for `suggestions` and `in_channel`, and
+  `roll_access.invited_sheet` for the same audience check on a numbered answer.
+  With `Commands.sheet_answer`, give the form a sheet label key and a callback
+  for options from the current place. Map `invitation_unlinked` for cast actions
+  and supply refusals for a missing or incorrect invited sheet. Set
+  `Commands.cast_invitations` when only an active player on the invited sheet
+  can answer. The roster must provide `player`. Use `Outcome.notify` for the
+  people named on a public post. For a concealed result, save only the public
+  acknowledgement in the notice. Keep participant IDs in the reading and use
+  `Commands.reveal_notify` to return them from the position on first publication.
 - **Symbol dice.** Use `engine/rolling/pool.py::Build` for the trace. The game sets
   the order, excess policies and combination rules. Bind the rules to every kind with
   `Rules(kinds, steps)` before calling `combine`. Each `throw` draws only the new slots.
@@ -291,6 +310,9 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   Declare new engine tables in both journal and first-game facts and JSON columns where needed.
   For strict coverage set `FOUR_WAYS`, declare `QUESTIONS` and register any `GREYED_PAIRS`
   in the inventory. Exercise an untouched restart separately from a repeated press after restart.
+  Cover both public invitations and their private lookup copies. Map stored references
+  in form defaults, confirmation snapshots and autocomplete results to handles so
+  shifted databases exercise the same choices. Keep the original numbers in the bot.
   See `tools/proof/game_eote.py` and `tools/proof/cases/eote_controls.py`.
 - **What still takes a hand edit.**
   - Add the game's rows to the table of moments in [CONTRIBUTING.md](../CONTRIBUTING.md).
@@ -301,6 +323,8 @@ launched bots working. Replay each game's recorded reference unchanged, includin
     Run other games' database and screen tests in fresh processes
     as in `tests/test_im.py::test_installations`. For a cross-version press supply
     `tests/<key>_screens.py` with the `mixed TREE FOLDER make|press` interface of `tests/im_screens.py`.
+    When only one tree has the script, run it explicitly with each tree as maker
+    and the other as presser. The cross-version driver skips that pair.
   - Write the adapter, offline harness, facts, inventory, balances and cases with a distinct
     `CASE_PREFIX` ([Game adapters](../tools/proof/README.md#game-adapters)). Inventory and Discord
     upload limits use the adapter's offline registration. Add the entry and adapter together
@@ -313,7 +337,13 @@ launched bots working. Replay each game's recorded reference unchanged, includin
   - Check an offline installation with two games enabled on different servers. Running
     `python -m apps.universal.main` only checks configuration. Exercise `UniversalBot.open_games`,
     command projection and a stamped press as in `tests/test_launch_universal.py`.
-    Overlapping commands on the same server need a merge before both can be projected.
+    Check the merged upload on one server too. Count each shared command's options
+    and each group's children after the union, including optional inputs from other
+    games. Discord permits 25 of each. The merged `/test` has all 25 options
+    with Imperium Maledictum, Mothership and Edge of the Empire. The first and
+    last of those games already fill all 25 places under `/gm`. Plan new inputs
+    around those limits. Exercise the merged options, wrong-channel
+    presses and routed autocomplete in `tools/proof/mixed_cases.py`.
 - **Reuse.** Follow the second game's interfaces. Move shared mechanics into the
   engine and keep game decisions in their own packages. Import nothing across games.
   A follow-up through an ordinary offer can append a thrown reading on that same

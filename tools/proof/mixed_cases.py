@@ -10,7 +10,7 @@ from engine import launch
 from engine.discord import controls
 from universal_host import snapshot
 
-PLACES = dict(coc=82, im=83, mosh=84)
+PLACES = dict(coc=82, im=83, mosh=84, eote=85)
 
 
 def servers(db):
@@ -31,6 +31,39 @@ def campaigns(host):
                        (cid, role))
             db.execute("INSERT INTO campaign_links(channel_id,campaign_id,guild_id,added_by) VALUES (?,?,'81','7')",
                        (str(channel), cid))
+            if k == "eote":
+                db.execute("INSERT INTO characters(character_id,owner,name,variant) VALUES (11,'7','Wisp','eote')")
+                db.execute("INSERT INTO eote_sheets(character_id, finished) VALUES (11, 1)")
+                db.execute("INSERT INTO characters(character_id,owner,name,variant) VALUES (12,'8','Pip','eote')")
+                db.execute("INSERT INTO eote_sheets(character_id, finished) VALUES (12, 1)")
+                from eotebot.content import content
+                db.executemany("INSERT INTO eote_scores VALUES (?, ?, 3)",
+                               [(sheet, code) for sheet in (11, 12) for code in content().characteristics])
+
+
+def competition(host):
+    """Make a live button in the selected room before carrying it to a foreign one."""
+    import time
+    from engine.discord import roll_posts
+    from engine.table import actions, results
+    from engine.table.confirmation import Button, OfferButton
+    from engine.table.records import About, Action, Request, Viewer
+
+    path = host.paths["eote"]
+    channel = str(PLACES["eote"] + 100)
+    with launch.using(host.client.started["eote"]):
+        def start(request, button=None):
+            req = Request(request, "8", channel, Action("start_test", 12), in_place=True)
+            return actions.start_test(path, req, "kite_mending", {"difficulty": "still"}, contest="open",
+                                      confirm=button, dice=lambda n, sides: [1] * n)
+        preview = start("801")
+        number, = start("802", Button.shown(preview.confirmation)).contests
+        about = About("contest", number)
+        with closing(sqlite3.connect(path)) as db:
+            db.row_factory = sqlite3.Row
+            offer, = results.offers_for(db, about, Viewer("7"), "channel", int(time.time()), channel)
+            assert offer.key == "answer"
+        return controls.stamped(roll_posts.code(OfferButton.shown(about, offer), "channel"))
 
 
 class Reply:
@@ -60,8 +93,8 @@ class Cases:
         self.host = host
         self.ids = {k: games.ids(module) for k, module in host.games.items()}
 
-    def start(self, case, key, name="help", *, guild=81, options=(), press=None, kind=2, refused=False):
-        here = wire.place(PLACES[key] + (100 if guild == 101 else 0))
+    def start(self, case, key, name="help", *, guild=81, options=(), press=None, kind=2, refused=False, room=None):
+        here = wire.place(PLACES[room or key] + (100 if guild == 101 else 0))
         message = None
         if press:
             kind = 3
@@ -113,7 +146,7 @@ class Cases:
                 if name == "attack":
                     options = [dict(name="weapon", type=4, value=1), dict(name="target", type=4, value=2)
                                if k == "im" else dict(name="distance", type=3, value="near")]
-                missing = k == games.LEGACY and name in ("sheet", "test", "attack")
+                missing = (k == games.LEGACY and name in ("sheet", "test", "attack")) or (k == "eote" and name == "attack")
                 answer = await self.request("M7", k, name, options=options, refused=missing)
                 if missing:
                     assert self.host.client.titles[k] in answer.text and "no /" + name in answer.text
@@ -154,7 +187,12 @@ class Cases:
         assert it.namespace.no_spend is False
         _, it = await self.merged("M12", "mosh", "test", subject="test", advantage=1)
         assert it.namespace.advantage is True
-        for game, option in (("coc", "investigator"), ("im", "sheet"), ("mosh", "sheet")):
+        _, it = await self.merged("M12", "eote", "test", subject="Kite", against="com", helper=11)
+        assert it.namespace.against == "com" and it.namespace.helper == 11
+        for game, inputs in (("im", dict(no_spend=True)), ("eote", dict(helper=11, destiny=True))):
+            _, it = await self.merged("M12", game, "answer", subject="Kite", contest=99, **inputs)
+            assert it.namespace.contest == 99
+        for game, option in (("coc", "investigator"), ("im", "sheet"), ("mosh", "sheet"), ("eote", "sheet")):
             line, it = await self.merged("M12", game, "campaign join", character="999", campaign="1",
                                          native={option, "campaign"})
             assert getattr(it.namespace, option) == "999" and "character" in line
@@ -165,6 +203,14 @@ class Cases:
             assert "needs character" in line
 
     async def refusals(self):
+        line, _ = await self.merged("M13", "im", "answer", subject="Kite", contest=9, helper=1, refused=True)
+        assert "helper" in line and self.host.client.titles["eote"] in line
+        # Press a stamped invitation from the fourth game in the second game's linked room.
+        press = (competition(self.host), next(self.ids["eote"]), [], [])
+        req = self.start("M13", "eote", press=press, room="im", guild=101)
+        await self.host.drain()
+        answer = self.check(req)
+        assert answer.private and not req.row["writes"]
         line, _ = await self.merged("M13", "mosh", "test", refused=True, subject="x", no_spend=False)
         assert "no_spend" in line and self.host.client.titles["im"] in line
         for game, option in (("im", "target"), ("mosh", "distance")):
@@ -172,6 +218,11 @@ class Cases:
             assert "needs " + option in line
 
     async def suggestions(self):
+        for option in ("against", "helper"):
+            choices, _ = await self.merged("M14", "eote", "test", focus=option, **{option: ""})
+            assert [item.value for item in choices] == (["competitive"] if option == "against" else [11])
+            wrong, _ = await self.merged("M14", "im", "test", focus=option, refused=True, **{option: ""})
+            assert wrong == []
         options, _ = await self.merged("M14", "im", "attack", focus="distance", distance="hi", refused=True)
         assert [o.value for o in options] == ["Hill"]
         options, _ = await self.merged("M14", "mosh", "attack", focus="distance", distance="")

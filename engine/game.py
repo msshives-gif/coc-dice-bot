@@ -171,6 +171,9 @@ class Commands:
     build_text: str | None = None  # game-specific sharing controls and recovery commands
     open_draft: str | None = None  # check the draft, owner and optional opening revision
     editor_link: str | None = None  # hand-off from an editor to another screen
+    sheet_answer: tuple[str, str] | None = None  # Sheet label key and options callback (tx, channel, actor)
+    cast_invitations: bool = False  # Named sheets require an active seat at the opening table.
+    reveal_notify: str | None = None  # (position) -> user IDs for the first publication only
     quick_answer: bool = False  # Subject and optional value only, using default options.
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
     # decision post (its screen opt-in is "decisions")

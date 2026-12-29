@@ -1,12 +1,14 @@
 """Discord supplies slash options. Shared screens handle edits, questions and history."""
 from discord import app_commands
 
+from apps.eote_bot import checks
 from engine.discord import replies, roll_options, rolls, sheet_command as entry
 from engine.discord.help import Help, Page, Topic, campaign_start
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
 from eotebot.campaigns import check_table, has_draft
 from eotebot.content import content
+from eotebot import fear
 from eotebot.dice import LIMIT, adjustment_list, die_list
 
 
@@ -28,12 +30,15 @@ def guide():
                  Topic("manual", "help_manual", (Page("help_table"),)),
                  Topic("players", "help_players", (Page("help_play"),)),
                  Topic("gm", "help_gm", (Page("help_manage"),)),
-                 Topic("destiny", "dest_title", (Page("help_spending"),))))
+                 Topic("destiny", "dest_title", (Page("help_spending"),)),
+                 Topic("together", "help_together", (Page("help_checks_together", params=fear.words),))))
 
 
 async def subjects(it, current: str):
     if getattr(it.namespace, "pool", None):
         return []
+    if (choices := checks.fear_skills(it, current)) is not None:
+        return choices
     sheet = entry.selected_sheet(it, getattr(it.namespace, "sheet", None) or None)
     return (await roll_options.suggestions(it, current, sheet))[:25]
 
@@ -53,17 +58,22 @@ def register(bot):
 
     @bot.tree.command(name="test", description=render("cmd_test"))
     @app_commands.describe(subject=render("opt_subject"), sheet=render("opt_sheet"),
+                           against=render("opt_against"), helper=render("opt_helper"),
                            **{item.key: item.label for item in rolls.options()})
-    @app_commands.autocomplete(sheet=sheets, subject=subjects)
-    @app_commands.choices(difficulty=[app_commands.Choice(name=row["label"], value=key)
-                                     for key, row in content().difficulties.items()])
+    @app_commands.autocomplete(sheet=sheets, subject=subjects, against=checks.against_choices, helper=checks.helpers)
+    @app_commands.autocomplete(difficulty=checks.levels)
     async def test(interaction, subject: Short, sheet: Sheet = None, difficulty: str = None,
-                   adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: Sheet = None):
+                   adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: Sheet = None,
+                   against: str = None, helper: Sheet = None):
+        selected = await checks.selection(interaction, against, difficulty, pool, target, helper)
+        if selected is None:
+            return
+        contest, terms = selected
         if pool is not None:
             if sheet is not None:
                 return await replies.private(interaction, render("roll_conflict"))
         else:
-            missing = "roll_sheet" if difficulty is not None else "roll_missing"
+            missing = "roll_sheet" if difficulty is not None or against is not None else "roll_missing"
             sheet = await entry.owned_sheet(interaction, sheet, missing=missing, denied="sheet_owner")
             if sheet is None:
                 return
@@ -75,6 +85,15 @@ def register(bot):
             options["target"] = target
         with get_conn(interaction.client.db_path) as tx:
             table = check_table(tx, interaction.channel_id, interaction.user.id)
-        options.update(table)
+        options.update(table, **terms)
         campaign = table["cid"] if pool is not None and table.get("role") else None
-        return await rolls.start(interaction, subject, options, character=sheet, campaign=campaign)
+        return await rolls.start(interaction, subject, options, character=sheet, campaign=campaign, contest=contest)
+
+    @bot.tree.command(name="answer", description=render("cmd_answer"))
+    @app_commands.describe(contest=render("opt_contest"), subject=render("opt_subject"), sheet=render("opt_sheet"),
+                           adjustments=render("opt_adjustments"), reason=render("opt_reason"),
+                           destiny=render("opt_destiny"), helper=render("opt_helper"))
+    @app_commands.autocomplete(contest=checks.invitations, sheet=sheets, subject=subjects, helper=checks.helpers)
+    async def answer(interaction, contest: Sheet, subject: Short, sheet: Sheet = None, adjustments: str = None,
+                     reason: Short = None, destiny: bool = False, helper: Sheet = None):
+        return await checks.answer(interaction, contest, subject, sheet, adjustments, reason, destiny, helper)

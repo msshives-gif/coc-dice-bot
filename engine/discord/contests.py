@@ -296,3 +296,36 @@ async def retire(it, path, message, *, view=None, pressed=False, **fields):
     finally:
         if view:
             view.stop()
+
+
+def in_channel(it, number):
+    """Only offer the same missing-invitation response across channel boundaries."""
+    with get_conn(it.client.db_path) as tx:
+        return tx.execute("SELECT 1 FROM contests WHERE contest_id=? AND channel=?",
+                          (number, str(it.channel_id))).fetchone() is not None
+
+
+def suggestions(it, current, now, *, own_prefix=None, named=False):
+    """Public, live invitations here. Some games let a maker play both sides with different sheets."""
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("""
+            SELECT contests.contest_id, label, campaign_id, contests.may
+            FROM contests JOIN tests ON test_id=first_test_id
+            WHERE contests.channel=? AND (starter<>? OR subject LIKE ?) AND state='open' AND until>=?
+              AND (? OR campaign_id IS NULL OR contests.may='others')
+            ORDER BY contests.contest_id DESC
+        """, (str(it.channel_id), str(it.user.id), own_prefix, now, named))
+        choices = []
+        for number, label, campaign, may in rows:
+            if current.casefold() not in f"{number} {label}".casefold():
+                continue
+            if results.invitation_refusal(tx, it.channel_id, campaign):
+                continue
+            if named and may != audience.OTHERS:
+                match = results.contest(tx, number, now)
+                if str(it.user.id) not in results.answerer(tx, match)[1]:
+                    continue
+            choices.append(discord.app_commands.Choice(name=f"#{number} · {label}"[:100], value=number))
+            if len(choices) == 25:
+                break
+        return choices

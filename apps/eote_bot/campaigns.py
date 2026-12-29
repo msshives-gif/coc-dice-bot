@@ -9,7 +9,9 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
 from engine.text.i18n import render
+from apps.eote_bot import checks
 from apps.eote_bot.commands import Short
+from engine.discord.channels import at_channel
 from eotebot import campaigns as policy, destiny
 from eotebot.catalogue_campaigns import CAMPAIGNS
 from eotebot.content import content
@@ -47,27 +49,43 @@ class GM(GMCommands, group_name="gm", group_description="Manage the campaign, ca
         await self.linked_test(interaction, render("dest_roll"), {"session": True})
 
     @announcer.command(name="test", description="Conceal a cast skill check or your own typed pool until Reveal.")
-    @app_commands.describe(adjustments=render("opt_adjustments"),
+    @app_commands.describe(adjustments=render("opt_adjustments"), against=render("opt_secret_against"),
+                           helper=render("opt_helper"),
                            destiny="Spend dark to upgrade your own ability or oppose the selected character.",
                            target="Target of your typed check. Player reservations wait for an open /test.")
     async def test(self, interaction, subject: Short, sheet: SheetID = None, difficulty: str = None,
-                   adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: SheetID = None):
+                   adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: SheetID = None,
+                   against: str = None, helper: SheetID = None):
+        selected = await checks.selection(interaction, against, difficulty, pool, target, helper, secret=True)
+        if selected is None:
+            return
+        _, terms = selected
         if sheet is not None and pool is not None:
             return await replies.private(interaction, render("roll_conflict"))
         if not sheet and pool is None:
             return await replies.private(interaction, render("cast_missing"))
         options = dict(concealed=True, difficulty=difficulty, adjustments=adjustments,
                        reason=reason, pool=pool,
-                       destiny=destiny, target=target)
+                       destiny=destiny, target=target, **terms)
+        with get_conn(self.db_path) as tx:
+            options.update(policy.check_table(tx, interaction.channel_id, interaction.user.id))
         await self.linked_test(interaction, subject, options, character=sheet)
+
+    @test.autocomplete("against")
+    @at_channel(1)
+    async def opponents(self, interaction, current: str):
+        return checks.choices(interaction, current, secret=True)
+
+    test.autocomplete("helper")(GMCommands.linked_cast)
 
     @test.autocomplete("difficulty")
     async def levels(self, interaction, current: str):
-        return [app_commands.Choice(name=v["label"], value=k) for k, v in content().difficulties.items()
-                if current.casefold() in v["label"].casefold()][:25]
+        return await checks.levels(interaction, current)
 
     @test.autocomplete("subject")
     async def skills(self, interaction, current: str):
+        if (choices := checks.fear_skills(interaction, current)) is not None:
+            return choices
         return [app_commands.Choice(name=v["label"], value=k) for k, v in content().skills.items()
                 if current.casefold() in v["label"].casefold()][:25]
 

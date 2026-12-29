@@ -14,6 +14,7 @@ from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import audience, contracts
 from engine.table.contracts import Reader
+from engine.table.roster import roster
 from engine.table.journal import KIND, NAMED_AUDIENCES, UNANSWERED, Dependency, closed  # noqa: F401
 from engine.table.records import (
     About, ChoiceSpec, Comparison, Contest, Entry, Offer, Place, Position, Result, Test, Throw, Verdict, Version, Viewer, in_time,
@@ -41,6 +42,10 @@ def answerer(tx: Reader, match: Contest) -> tuple[str, tuple[str, ...], int | No
     if not value.isdecimal():
         raise Unreadable(match.id)
     sheet = int(value)
+    if contracts.current().commands.cast_invitations:
+        origin, _ = test_subject(tx, match.first)
+        player = roster(tx).player(origin.campaign, sheet)
+        return rule, ((player,) if player else ()), sheet
     owner = tx.execute("SELECT owner FROM characters WHERE character_id=?", (sheet,)).fetchone()
     if rule == audience.NAMED and named_campaign(tx, sheet, contest=match.id) is not None:
         rule = audience.NAMED_OR_GM
@@ -303,6 +308,23 @@ def reveal_address(tx: Reader, test: int) -> tuple[str, str, str | None] | None:
     return (row[0], row[1], row[2]) if row else None
 
 
+def reveal_delivered(tx, test, channel):
+    """Publication grants access before a channel send has been confirmed."""
+    return bool(tx.execute("""
+        SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=? AND destination=?
+        AND side=0 AND part=0 AND private=0 AND json_extract(context, '$.delivered')=1
+    """, (test, channel)).fetchone())
+
+
+def note_reveal_delivery(path, test, channel):
+    """Keep the channel-only address and any thread parent intact."""
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        tx.execute("""
+            UPDATE posts SET context=json_set(coalesce(context, '{}'), '$.delivered', 1)
+            WHERE about_kind='reveal' AND about_id=? AND destination=? AND side=0 AND part=0 AND private=0
+        """, (test, channel))
+
+
 def revealed_requests(tx, requests):
     """Published roll references and channels for a page of private event history."""
     keys = tuple(dict.fromkeys(requests))
@@ -534,11 +556,13 @@ def _position(tx, about, now):
                     max(r.last_roll_or_choice_at for r in records), records, now)
 
 
-def _answerable(tx, match):
+def _answerable(tx, match, viewer, place):
     try:
-        answerer(tx, match)
+        _, people, sheet = answerer(tx, match)
     except Unreadable:
         return False  # an answerer this version cannot read: nobody is offered an answer
+    if sheet is not None and contracts.current().commands.cast_invitations:
+        return bool(people) and (place == "channel" or viewer.user in people)
     return True
 
 
@@ -605,7 +629,7 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
         elif (match.channel != channel or match.state not in ("open", "expired")
               or (match.may == audience.OTHERS and (match.state != "open" or not audience.may(
                   tx, audience.OTHERS, audience.About(actor=match.starter), viewer.user)))
-              or not _answerable(tx, match)):
+              or not _answerable(tx, match, viewer, place)):
             return ()
         invitation = invitation_refusal(tx, origin.channel, origin.campaign) if cast and not test else None
         offers = tuple(contracts.offers_for(tx, state, viewer, place, now))

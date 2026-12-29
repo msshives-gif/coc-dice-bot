@@ -94,7 +94,7 @@ async def publication(c):
     await c.publisher._turn("91")
     for name in ("campaign", "gm", "test"):
         assert c.published["91"].owners[name] == ["eote", "im"]
-    assert len(uploads[-1]["test"]["options"]) == 21
+    assert len(uploads[-1]["test"]["options"]) == 23
     assert len(uploads[-1]["gm"]["options"]) == 25
     restored = restart(c)
     assert restored.published["91"] == c.published["91"]
@@ -120,9 +120,9 @@ async def option_limit(c, ask):
     from dataclasses import replace
     from engine.discord import merged
 
-    # Three additional options take /test from 23 to 26. Removing a non-owner cannot help.
+    # One additional option takes /test from 25 to 26. Removing a non-owner cannot help.
     root = c.game_commands["eote"].roots["test"]
-    extras = {name: replace(root._params["subject"], name=name, _rename=name) for name in ("one", "two", "three")}
+    extras = {"one": replace(root._params["subject"], name="one", _rename="one")}
     with patch.dict(root._params, extras):
         with TestCase().assertLogs(merged.__name__, "DEBUG") as logs:
             merged.preflight(c)

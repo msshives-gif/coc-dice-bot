@@ -12,6 +12,7 @@ import discord
 from discord import app_commands
 
 from engine import launch
+from engine.game import resolve
 from engine.config import GAME
 from engine.launch import logger
 from engine.errors import CharacterError
@@ -456,6 +457,8 @@ class Input(announcer.Modal):
         lang = replies.language(it.client.db_path, it)
         self.invitation = button.about.kind == "contest"
         title = render("jr_answer", lang) if self.invitation else localize(label, lang) if label else render("jr_number", lang)
+        if self.invitation and GAME.commands.sheet_answer:
+            title = localize(label, lang)
         super().__init__(title=title[:45], custom_id=FORM + uuid4().hex, timeout=900)
         self.button, self.place = button, place
         self.overflow = ""
@@ -469,6 +472,11 @@ class Input(announcer.Modal):
         self.sheets = {row[0]: row[1] for row in rows}
         played = [row[0] for row in rows if not contracts.made(row[2])]  # a card is never anyone's only sheet
         default = played[0] if len(played) == 1 else None
+        if GAME.commands.sheet_answer:
+            self.sheet = self.add_text(render(GAME.commands.sheet_answer[0], lang)[:45], named or default, required=True, max_length=19)
+            self.subject = self.add_text(render("jr_subject", lang)[:45], required=True)
+            self.number = None
+            return
         if GAME.commands.quick_answer:
             self.sheet = None
             self.default_sheet = default
@@ -498,13 +506,22 @@ class Input(announcer.Modal):
             return None
         lang = replies.language(it.client.db_path, it)
         try:
-            number = _integer(self.number.value) if self.number.value.strip() else None
+            number = _integer(self.number.value) if self.number is not None and self.number.value.strip() else None
             if not self.invitation:
                 if number is None:
                     raise _NotInteger()
             else:
                 subject = self.subject.value.strip()
-                if self.sheet is None:
+                if self.number is None:
+                    if self.named and GAME.commands.cast_invitations and await answerer(it, self.button) is False:
+                        return
+                    character = _integer(self.sheet.value)
+                    if self.named and character != self.named:
+                        key = GAME.texts.refusals.get("invited_sheet_only", "jr_invalid")
+                        return await replies.private(it, render(key, lang, n=self.named))
+                    with get_conn(it.client.db_path) as tx:
+                        selections = resolve(GAME.commands.sheet_answer[1])(tx, it.channel_id, it.user.id)
+                elif self.sheet is None:
                     character = self.default_sheet if number is None else None
                     selections = {}
                 else:
