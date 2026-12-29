@@ -16,6 +16,9 @@ def start_sheet(call, name, variant):
     if not valid_name(name) or variant != "eote":
         return refuse("sheet_bad_name")
     call.tx.execute("INSERT INTO eote_sheets(character_id) VALUES(?)", (call.character,))
+    if raw := (call.action.data.get("values") or {}).get("pdf"):
+        from eotebot import character_pdf
+        return character_pdf.draft(call, raw)
     call.journal.event("create", call.character, lines=(Line("name", None, name),))
     return sheet_done(call.character)
 
@@ -58,6 +61,22 @@ def forget_sheet(call, character):
     return sheet_deleted(name, "sheet_deleted")
 
 
+def save_scores(tx, character, numbers):
+    tx.executemany("INSERT INTO eote_scores VALUES(?,?,?) ON CONFLICT(character_id,code) "
+                   "DO UPDATE SET score=excluded.score", [(character, k, v) for k, v in numbers.items()])
+
+
+def save_details(tx, character, row):
+    tx.execute("UPDATE characters SET name=? WHERE character_id=?", (row["name"], character))
+    tx.execute("UPDATE eote_sheets SET species=?,career=?,specialisations=?,wound_threshold=?,wounds=?,"
+               "strain_threshold=?,strain=?,soak_extra=?,ranged=?,melee=?,notes=? WHERE character_id=?",
+               (*[row[k] for k in sheet.COLUMNS[1:]], character))
+
+
+def wound_limit(row):
+    return 2 * (row["wound_threshold"] or 0)
+
+
 def edit(call, change):
     tx, character = call.tx, call.character
     form = change.data.get("form")
@@ -96,20 +115,16 @@ def edit(call, change):
         if value != dest.get(column):
             lines.append(Line(key, dest.get(column), value, row=field.row))
             dest[column] = value
-    if row["wounds"] > 2 * (row["wound_threshold"] or 0):
-        return refuse("sheet_wounds", high=2 * (row["wound_threshold"] or 0))
+    if row["wounds"] > wound_limit(row):
+        return refuse("sheet_wounds", high=wound_limit(row))
     if lines:
         if skill:
             tx.execute("UPDATE eote_skills SET rank=?,career_skill=? WHERE character_id=? AND skill_id=?",
                        (skill["rank"], skill["career_skill"], character, skill["skill_id"]))
         elif form in ("first", "second"):
-            tx.executemany("INSERT INTO eote_scores VALUES(?,?,?) ON CONFLICT(character_id,code) "
-                           "DO UPDATE SET score=excluded.score", [(character, k, v) for k, v in numbers.items()])
+            save_scores(tx, character, numbers)
         else:
-            tx.execute("UPDATE characters SET name=? WHERE character_id=?", (row["name"], character))
-            tx.execute("UPDATE eote_sheets SET species=?,career=?,specialisations=?,wound_threshold=?,wounds=?,"
-                       "strain_threshold=?,strain=?,soak_extra=?,ranged=?,melee=?,notes=? WHERE character_id=?",
-                       (*[row[k] for k in sheet.COLUMNS[1:]], character))
+            save_details(tx, character, row)
         revise(tx, character)
         call.journal.event("edit", character, lines=tuple(lines))
     return sheet_done(character)
@@ -178,7 +193,7 @@ def adjust(call, data):
     row = sheet.sheet(call.tx, call.character)
     old = row[field]
     new = old + amount
-    high = 2 * row["wound_threshold"] if field == "wounds" else sheet.bounds(field).high
+    high = wound_limit(row) if field == "wounds" else sheet.bounds(field).high
     if not 0 <= new <= high:
         return refuse("sheet_bounds", field=sheet.label(field), low=0, high=high)
     row[field] = new

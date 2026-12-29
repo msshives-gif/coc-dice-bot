@@ -31,7 +31,8 @@ def guide():
                  Topic("players", "help_players", (Page("help_play"),)),
                  Topic("gm", "help_gm", (Page("help_manage"),)),
                  Topic("destiny", "dest_title", (Page("help_spending"),)),
-                 Topic("together", "help_together", (Page("help_checks_together", params=fear.words),))))
+                 Topic("together", "help_together", (Page("help_checks_together", params=fear.words),)),
+                 Topic("pdf", "pdf_title", (Page("pdf_help"), Page("pdf_import_help")))))
 
 
 async def subjects(it, current: str):

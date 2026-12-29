@@ -1,11 +1,13 @@
 """Check every table and any references already stored before installing a catalogue."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import logging
 import re
 
 from engine.rolling.pool import Kind, Rules
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, read_json, reference, require
 
+from eotebot import form_map
 from eotebot.dice import ROLES, RULES, SYMBOLS, digest, short_name
 
 
@@ -22,6 +24,9 @@ class Content:
     social: dict
     fear: dict
     digest: str
+    sheet_forms: dict | None = None
+    form_source: str = ""
+    invalid_forms: tuple = ()
 
 
 catalogue = InstalledContent("EOTE_CONTENT_FILE", "eote-content.json", "Missing dice and sheet data")
@@ -137,8 +142,8 @@ def fear_levels(fear, skills, difficulties):
     return levels
 
 
-def validate(data):
-    checks.fields(data, FIELDS, "root", required=FIELDS, indexed=True)
+def validate(data, *, source="", log=None):
+    checks.fields(data, (*FIELDS, "sheet_forms"), "root", required=FIELDS, indexed=True)
     roles, kinds, labels = {}, {}, {}
     spellings = {}
     for path, key, row in rows(data, "dice", len(ROLES)):
@@ -174,14 +179,27 @@ def validate(data):
         difficulties[key] = row
     pairs = social_pairs(data["social"], skills)
     difficulties.update(fear_levels(data["fear"], skills, difficulties))
-    return Content(kinds, rules, labels, roles, characteristics, soak, skills, difficulties,
-                   pairs, data["fear"], digest(data["dice"]))
+    book = Content(kinds, rules, labels, roles, characteristics, soak, skills, difficulties,
+                   pairs, data["fear"], digest(data["dice"]), form_source=source)
+    if "sheet_forms" not in data:
+        return book
+    try:
+        return replace(book, sheet_forms=form_map.validate(data["sheet_forms"], book))
+    except ValueError as exc:
+        if log is None:
+            raise
+        log.warning("Cannot use sheet_forms in %s (%s)", source, exc)
+        return replace(book, invalid_forms=("character",))
 
 
-def read_file(path):
+def read_file(path, *, log=None):
     def known(where, key):
         if where == "root":
-            return key in FIELDS
+            return key in FIELDS or key == "sheet_forms"
+        if where == "root.sheet_forms":
+            return key == "character"
+        if where.startswith("root.sheet_forms."):
+            return key in ("key", "field", "kind")
         if ".faces[" in where:
             return key in SYMBOLS
         if where == "root.fear.effects":
@@ -194,7 +212,8 @@ def read_file(path):
         return key in FIELDS.get(member, "").split()
 
     try:
-        return read_json(path, validate, known=known)
+        return read_json(path, lambda data: validate(data, source=str(path), log=log), known=known,
+                         optional=("root.sheet_forms",) if log is not None else ())
     except SystemExit as error:
         # The shared loader wraps decoding errors, whose messages include input bytes.
         if isinstance(error.__context__, UnicodeDecodeError):
@@ -204,7 +223,7 @@ def read_file(path):
 
 def load_content(conn, settings, log):
     path = content_path(settings)
-    data = read_file(path)
+    data = read_file(path, log=logging.getLogger(__name__))
     check_saved(conn, path, "SELECT DISTINCT code FROM eote_scores", data.characteristics,
                 "root.characteristics lacks a saved code")
     check_saved(conn, path, "SELECT DISTINCT code FROM eote_skills", data.skills,

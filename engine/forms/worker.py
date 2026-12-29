@@ -48,7 +48,7 @@ def _preflight(data, limits):
     objects = limits["objects"]
     # Conservative early rejection. Raw tokens alone are not the resource boundary.
     if (data.count(b"endobj") > objects or len(re.findall(rb"\bobj\b", data)) > objects
-            or len(re.findall(rb"\bstream\b", data)) > 256 or data.count(b"endstream") > 256
+            or len(re.findall(rb"\bstream\b", data)) > limits["streams"] or data.count(b"endstream") > limits["streams"]
             or data.count(b"/ObjStm") > limits["object_streams"]):
         raise Refused("complex")
 
@@ -63,7 +63,8 @@ def _widgets(document):
 
 
 TYPES = {"text": "/Tx", "check": "/Btn", "omit_text": "/Tx", "omit_check": "/Btn",
-         "group": "/Btn", "list": "/Ch"}
+         "group": "/Btn", "list": "/Ch", "text_group": "/Tx"}
+GROUPS = ("group", "text_group")
 
 
 def _on(widget):
@@ -81,7 +82,7 @@ def _check_structure(reader, kinds, fields, widgets, blank):
         raise Refused("unexpected fields or widgets")
     expected = []
     for root in roots:
-        if kinds.get(root.get("/T")) == "group":
+        if kinds.get(root.get("/T")) in GROUPS:
             children = [ref.get_object() for ref in root["/Kids"]]
             if not children or any("/T" in w or w["/Parent"] is not root for w in children):
                 raise Refused("unexpected field structure")
@@ -92,7 +93,7 @@ def _check_structure(reader, kinds, fields, widgets, blank):
         raise Refused("unexpected fields or widgets")
     for widget in roots:
         kind = kinds.get(widget.get("/T"))
-        if ("/Kids" in widget and kind != "group" or "/Parent" in widget or not kind
+        if ("/Kids" in widget and kind not in GROUPS or "/Parent" in widget or not kind
                 or widget.get("/FT") != TYPES[kind]):
             raise Refused("unexpected field structure")
         if blank and kind in ("text", "check"):
@@ -101,7 +102,34 @@ def _check_structure(reader, kinds, fields, widgets, blank):
                     raise Refused("nonblank " + key)
 
 
-def _fields(data, kinds, limits, *, blank=False):
+def _positions(reader):
+    """Page and centre in points from the top left of an unrotated crop box."""
+    positions = {}
+    for number, page in enumerate(reader.pages, 1):
+        if page.rotation:
+            raise Refused("rotated page")
+        crop = page.cropbox
+        for ref in page.get("/Annots", ()):
+            widget = ref.get_object()
+            if widget.get("/Subtype") == "/Widget" and "/T" in widget:
+                left, bottom, right, top = map(float, widget["/Rect"])
+                positions[widget["/T"]] = [number, (left + right) / 2 - float(crop.left),
+                                            float(crop.top) - (top + bottom) / 2]
+    return positions
+
+
+def _occupied(root, kind):
+    # Report presence only. Grouped controls cannot safely supply record values.
+    for widget in (root, *(ref.get_object() for ref in root.get("/Kids", ()))):
+        if kind in ("group", "omit_check"):
+            if any(widget.get(key) not in (None, "", "/Off") for key in ("/V", "/AS")):
+                return True
+        elif any(widget.get(key) not in (None, "") for key in ("/V", "/RV")):
+            return True
+    return False
+
+
+def _fields(data, kinds, limits, *, blank=False, positions=False):
     objects = limits["objects"]
     from pypdf import PdfReader  # optional
     reader = PdfReader(BytesIO(data), xref_stream_maximum_entries=objects,
@@ -152,6 +180,14 @@ def _fields(data, kinds, limits, *, blank=False):
             if not isinstance(value, str) or len(value) > limits["length"] or "\x00" in value:
                 raise Refused("value", name)
             out[name] = value.replace("\r\n", "\n").replace("\r", "\n")
+    if positions:
+        return _positions(reader)
+    if not blank and limits["report_groups"]:
+        for name, kind in kinds.items():
+            if kind in (*GROUPS, "omit_text", "omit_check"):
+                root = boxes[name]["/Parent"] if kind in GROUPS else boxes[name]
+                if _occupied(root, kind):
+                    out[name] = True
     return out
 
 
@@ -257,7 +293,9 @@ def main():
         if action == "fill":
             result, binary = _fill(data, kinds, fields, limits)
         else:
-            result, binary = _fields(data, kinds, limits, blank=action == "blank"), b""
+            result = _fields(data, kinds, limits, blank=action in ("blank", "positions"),
+                             positions=action == "positions")
+            binary = b""
     sys.stdout.buffer.write(json.dumps([None, result]).encode() + b"\n" + binary)
 
 

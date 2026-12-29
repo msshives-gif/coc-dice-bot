@@ -8,6 +8,7 @@ only. Each whole file follows its largest part by lines of definitions.
 LARGE lists any exceptions to the 700-line limit for Discord files.
 """
 from importlib import import_module
+import logging
 from typing import NamedTuple
 
 
@@ -24,6 +25,8 @@ class Packages(NamedTuple):
     external_paths: tuple[str, ...]  # additional path settings relative to the working directory
     marker: str  # permanent first character of a universal control ID
     words: tuple[str, ...]  # game terms to keep out of the engine
+
+    form_maps: bool = False  # Optional bindings must fail independently even before login.
 
     def choose(self):
         """Scripts must select the game before importing storage or settings."""
@@ -60,12 +63,12 @@ GAMES = {
     "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
                      "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",),
                      ("mosh.sqlite3", "mosh-content.json", "character.pdf", "ship.pdf"), (), "~",
-                     ("warden", "contractor", "mothership")),
+                     ("warden", "contractor", "mothership"), form_maps=True),
     "eote": Packages("eotebot", "apps.eote_bot", "apps.eote_bot.main", "eotebot.game",
                      "eote-data", "eote.settings", "game_eote", ("eotebot.content:content_path",),
-                     ("eote.sqlite3", "eote-content.json"), (), "=",
+                     ("eote.sqlite3", "eote-content.json", "character.pdf"), (), "=",
                      ("eote", "destiny", "obligation", "triumph", "despair", "proficiency",
-                      "setback", "strain", "soak")),
+                      "setback", "strain", "soak"), form_maps=True),
 }
 DEFAULT = "coc"
 FIRST = GAMES[DEFAULT]
@@ -88,7 +91,10 @@ def validate_content(key, paths):
     else:
         reader = resolve(GAMES[key].rules + ".content:read_file")
         for path in paths:
-            reader(path)
+            if GAMES[key].form_maps:
+                reader(path, log=logging.getLogger(__name__))
+            else:
+                reader(path)
 
 
 def game_for(module):

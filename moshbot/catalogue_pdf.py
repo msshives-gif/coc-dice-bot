@@ -1,6 +1,8 @@
 """English messages for the private official forms."""
+from engine.text.neutral import FORM_MESSAGES
+
 PDF = {
-    "pdf_title": "Official sheets",
+    **FORM_MESSAGES,
     "pdf_help": "Use /pdf export for your own character, even a draft. Attach a basic sheet to /pdf import "
                 "to make a new draft. Check the import report and Edit before Finish. Wardens can use /warden pdf "
                 "where they can read a cast sheet. Personal notes and private reminders stay hidden. "
@@ -9,7 +11,6 @@ PDF = {
                 "Crew assignments stay with the table. Only the basic character and ship forms are supported. "
                 "Discord may keep uploaded files.",
     "pdf_missing": "Ask the operator to check {file} in {folder} and the PDF library. Other commands still work.",
-    "pdf_uninstalled": "Ask the operator to add sheet_forms.{kind} to {file} in {folder}.",
     "pdf_bad_map": "Ask the operator to correct sheet_forms.{kind} in {file} in {folder} and check the bindings.",
     "pdf_bad_value": "Check {box}. Use a valid check state or readable text up to {limit} characters.",
     "pdf_waiting": "Your export is waiting for a free PDF worker. You can leave this open.",
@@ -28,11 +29,8 @@ PDF = {
     "pdf_select": "Choose your own character number with /pdf export sheet: or find it with /sheet.",
     "pdf_size": "Attach a filled PDF no larger than 1 MiB.",
     "pdf_fetch": "The download failed. Please attach the file again.",
-    "pdf_failed": "The PDF could not be filled and checked. Ask the operator to check the installed form.",
     "pdf_changed": "The record changed while the file was being made. Request a new copy.",
     "pdf_ready": "Private PDF · {name}",
-    "pdf_spill": "See notes.txt for the complete list.",
-    "pdf_fit": "Check the printed fit of {boxes}. The editable values are intact.",
     "pdf_note": "• {box} · {why} {value}",
     "pdf_excluded": "Not taken · unsupported control or preset example",
     "pdf_unstored": "Not taken · no matching entry",

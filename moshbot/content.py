@@ -1,6 +1,7 @@
 """Installed vocabulary, thresholds and effects. Paths in errors use zero-based JSON indices."""
 from dataclasses import dataclass, replace
 import json
+import logging
 import re
 
 from engine.storage import content as checks
@@ -229,7 +230,7 @@ def read_file(path, *, log=None):
 
 def load_content(conn, settings, log):
     path = content_path(settings)
-    data = read_file(path, log=log)
+    data = read_file(path, log=logging.getLogger(__name__))
     for query, group, choices in (
         ("SELECT DISTINCT career FROM mosh_sheets WHERE career IS NOT NULL", "classes", data.classes),
         ("SELECT DISTINCT code FROM mosh_scores", "stats/saves", data.scores),

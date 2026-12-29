@@ -24,11 +24,13 @@ class Limits:
     memory: int = 192 * 1024 * 1024
     objects: int = 1024
     object_streams: int = 4
+    streams: int = 256
     length: int = 2048
     entries: int = 256
     extra: str = ""
     exact: bool = True
     other: tuple = ()
+    report_groups: bool = False
 
 
 def precheck(size, maximum, data=None):

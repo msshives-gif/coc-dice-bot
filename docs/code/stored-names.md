@@ -208,7 +208,7 @@ Its identifying filename at version 001 belongs to the game. The engine owns
 - `characters` has `character_id`, `owner`, `name`, `variant`, `revision`.
 - `tests` has `test_id`, `request`, `roller`, `character_id`, `typed_name`, `subject`,
   `label`, `channel`, `rules_version`, `replaces`, `contest_id`, `post`, `last_roll_or_choice_at`,
-  `created_at`, `campaign_id` and `visibility` (`public`, `private` or `concealed`).
+  `created_at`, `campaign_id` and `visibility` (`public`, `private`, `concealed` or `sealed`).
   Both sides link to the same contest. Each keeps its own integer input time in
   `last_roll_or_choice_at`. CoC keeps ISO text in `created_at` on tests and versions.
   The legacy post column is frozen after migration 017.

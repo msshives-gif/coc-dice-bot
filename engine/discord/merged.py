@@ -14,6 +14,7 @@ DESCRIPTIONS = {
     "campaign": "Create, join or manage a campaign.",
     "gm": "Manage a campaign and its players.",
     "gm session": "Start a new session for this campaign.",
+    "pdf import": "Attach a filled character PDF to make a new draft.",
     "gm sheet": "Read a cast member’s sheet privately.",
     "gm test": "Make a concealed test.",
     "campaign create": "Create a campaign and become its GM.",

@@ -1,5 +1,6 @@
 """English words for typed sheets and checks. The installation supplies the tables."""
 
+from engine.text.neutral import FORM_MESSAGES
 from eotebot.catalogue_campaigns import CAMPAIGNS
 
 NOTICE = ("Unofficial Star Wars fan tool. No affiliation with or endorsement from "
@@ -9,6 +10,41 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
 
 ENGLISH = {
     **CAMPAIGNS,
+    **FORM_MESSAGES,
+    "pdf_help": "Use /pdf export for your draft or finished character. Give a sheet number to choose one. "
+                "GMs can use /cast pdf for active participants they can read with /gm sheet. Personal notes stay off the PDF. "
+                "Check the editable fields if the print is small. History and campaign links stay in Discord.",
+    "pdf_import_help": "Use /pdf import with a filled copy to make a new draft. Keep the original form structure. "
+                       "Mark ranks from the left without gaps. Use Y or N for career status. The optional number "
+                       "after it preserves list order. Review the report and Edit before Finish. "
+                       "Discord may retain uploads.",
+    "pdf_missing": "Ask the operator to check {file} in {folder}, the field map and the PDF library.",
+    "pdf_bad_map": "Ask the operator to correct sheet_forms.{kind} in {file} in {folder} against this catalogue.",
+    "pdf_bad_value": "Check {box}. Use a valid check mark or readable text up to {limit} characters.",
+    "pdf_busy": "The PDF workers are busy. Try again shortly.",
+    "pdf_waiting": "Your export is waiting for a free PDF worker.",
+    "pdf_select": "Choose one of your characters with /pdf export sheet: or find its number with /sheet.",
+    "pdf_name": "Check {box}. Enter a printable character name of 1 to 70 characters and attach the PDF again.",
+    "pdf_size": "Attach a filled PDF no larger than 8 MiB.",
+    "pdf_wrong": "Attach an unencrypted copy of the installed character form with the original editable boxes.",
+    "pdf_fetch": "The attachment download failed. Please attach the PDF again.",
+    "pdf_changed": "The character changed during export. Request a fresh copy.",
+    "pdf_ready": "Private character PDF · {name}\nPersonal notes are excluded.",
+    "pdf_note": "• {field} · {reason} {value}",
+    "pdf_excluded": "Not taken · unsupported control",
+    "pdf_control": "Not taken · unsupported control character",
+    "pdf_soak_label": "Soak",
+    "pdf_checked": "Checked",
+    "pdf_history": "History, signed changes, completion status and campaign membership",
+    "pdf_local": "Stay in Discord. An import always creates a new draft.",
+    "pdf_hidden": "Omitted · depends on a result you cannot read",
+    "pdf_invalid": "Not taken · check the format or limits in Edit",
+    "pdf_wounds": "Not taken · enter a threshold and keep wounds within twice that number",
+    "pdf_soak": "Not taken · enter the total including the base, or +extra on a draft without a base",
+    "pdf_skill": "Row not taken · use Y or N with optional order and mark ranks from the left without gaps",
+    "pdf_in_notes": "Saved in personal notes under this heading",
+    "pdf_no_room": "Not taken · no matching entry or no space in notes",
+    "pdf_created": "Made draft #{sheet}. Check Edit before Finish.\n{notes}",
     "cmd_answer": "Answer a competitive check using its original difficulty.",
     "opt_contest": "Open contest number shown on the invitation.",
     "opt_against": "Pick an opposing sheet and skill, type NPC ratings like 3 1, or choose competitive (com).",

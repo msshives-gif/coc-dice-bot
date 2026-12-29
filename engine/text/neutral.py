@@ -2,6 +2,15 @@
 
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
+# Opt-in English entries for games using the private form commands.
+FORM_MESSAGES = {
+    "pdf_title": "Official sheets",
+    "pdf_uninstalled": "Ask the operator to add sheet_forms.{kind} to {file} in {folder}.",
+    "pdf_failed": "The PDF could not be filled and checked. Ask the operator to check the installed form.",
+    "pdf_fit": "Check the printed fit of {boxes}. The editable values are intact.",
+    "pdf_spill": "See notes.txt for the complete list.",
+}
+
 # Only games using a fallback register its text. A game supplying its own terms keeps its whole catalogue.
 CAMPAIGN_REFUSALS = {
     "refuse_campaign_missing": (

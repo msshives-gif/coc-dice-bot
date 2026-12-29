@@ -112,18 +112,21 @@ whoever holds the books compares the branch's added text with them for long word
 
 ## 5. How a game plugs into the existing setup
 
-Until the universal bot is proven on the test application, every change must keep the separately
-launched bots working. Replay every reference including its header. Review registration changes as in section 6.
+Keep separate launches working alongside the universal service. Replay every reference
+including its header. Review registration changes as in section 6.
 
 - **Two packages.** One for the rules and storage (like `imbot/`), which never imports Discord, and
   one for the Discord side (like `apps/im_bot/`). Neither imports another game's packages; what two
   games share moves into `engine/` in generic words. `engine/` never imports a game.
 - **Official sheets.** Supply a field map, visibility checks, validation, a writer and screens.
   Keep private names in the game’s content. Register blank filenames in `tools/packages.py`.
-  Use `engine/forms/` for installed blanks, limits and isolated reading and filling, and
-  `engine/discord/forms.py` for attachments and private replies. Run file work through
-  `launch.blocking`. The first game retains its own reader and layout. Tests and recordings
-  draw invented forms, as in `tests/mosh_sheet_form.py`.
+  Use `engine/forms/mapped.py::FormSet` and `engine/discord/form_commands.py` for games
+  with private maps. Set `form_maps=True` in the package entry so an invalid optional map
+  disables only that form. Check the map strictly in the offline installer. Use
+  `engine/forms/` for blank checks and isolated work and `engine/discord/forms.py` for
+  attachments and private replies. Run file work through `launch.blocking`. The first game
+  retains its reader and layout. Draw invented forms in tests and recordings, including
+  repeated rows and grouped widgets where relevant (see `tests/eote_sheet_form.py`).
 - **Registration.** The game describes itself in one `engine/game.py::Game` value (the second
   game's is `imbot/game.py`). For a separate launch, a few lines call `engine/launch.py::choose`
   and start the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry
@@ -187,7 +190,7 @@ launched bots working. Replay every reference including its header. Review regis
   `tests/im_table.py` does), then
   `engine/bootstrap.py::bootstrap` on `engine/storage/connection.py::get_conn` (it also loads the
   content file the settings name): on a fresh database for the first migration, on a copy of a
-  backup ([docs/code/release.md](code/release.md), step 6) for later ones; inspect with `sqlite3`.
+  backup ([release guide](code/release.md#on-the-host)) for later ones; inspect with `sqlite3`.
   For an installed game, `scripts/apply_sql.py` and `scripts/db_shell.py` take `--game <key>`.
   Both use the selected installation's settings. Keep its database inside its own data folder.
 - **Private files.** Use `<key>.settings` and `<key>-data/` at the checkout root. The patterns in
@@ -346,7 +349,7 @@ launched bots working. Replay every reference including its header. Review regis
     in `tests/test_command_limits.py`. Only add to `tools/owners.py` if new
     tables need designated writers. The scanner cannot infer those decisions.
   - Check an offline installation with two games enabled on different servers. Running
-    `python -m apps.universal.main` only checks configuration. Exercise `UniversalBot.open_games`,
+    `python -m apps.universal.main` connects to Discord. For offline checks exercise `UniversalBot.open_games`,
     command projection and a stamped press as in `tests/test_launch_universal.py`.
     Check the merged upload on one server too. Count each shared command's options
     and each group's children after the union, including optional inputs from other

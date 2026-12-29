@@ -2,7 +2,7 @@
 from engine.table import contracts as c, signed
 from engine.table.records import Need
 from engine.text.i18n import render
-from engine.text.post_text import escape_typed
+from engine.text.post_text import escape_lines, escape_typed
 
 from eotebot.content import content
 
@@ -145,16 +145,24 @@ def skill_line(skill):
                   flag=render("sheet_career" if skill["career_skill"] else "sheet_other"))
 
 
+def visible(tx, character, viewer, place, row):
+    for item in read_values(tx, character, None, viewer, place, "show").items:
+        if item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
+            continue
+        yield item
+
+
 def sheet_view(tx, character, page, viewer, place):
     row = sheet(tx, character)
     data = content()
     numbers = scores(tx, character)
     trained = skills(tx, character)
     fields = []
-    for item in read_values(tx, character, None, viewer, place, "show").items:
-        if item.key == "name" or item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
+    for item in visible(tx, character, viewer, place, row):
+        if item.key == "name":
             continue
-        shown = escape_typed(str(item.now)) if item.now not in ("", None) else "—"
+        escape = escape_lines if item.key == "notes" else escape_typed
+        shown = escape(str(item.now)) if item.now not in ("", None) else "—"
         fields.append((label(item.key), shown))
     lines = []
     if data.soak in numbers:

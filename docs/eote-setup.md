@@ -20,19 +20,19 @@ python scripts/run_test_bot.py --game eote
 For a separate installation supply the content in the game's data directory. EOTE_CONTENT_FILE
 can select a different input there. Validate before login with the loader in
 `eotebot/content.py`. Bootstrap checks references from existing sheets before installing the
-tables. Keep codes stable. A missing or invalid table stops startup. Error indices start at zero.
+tables. Keep codes stable. A missing or invalid required table stops this game. Error indices start at zero.
 Use the [offline database procedure](adding-a-game.md#5-how-a-game-plugs-into-the-existing-setup)
 before connecting. The identifying migration is `eotebot/schema/001_eote_sheet.sql`.
 
 For the universal launcher include eote in GAMES. Keep each game's database and inputs separate.
-Run `python -m apps.universal.main` for the installation check. It stops before opening the
-databases or connecting. On a shared server, link the channel to the right game or select a default.
+The launcher connects to Discord. Follow the [release guide](code/release.md) to enable
+the game and set a channel or server default.
 For a rollback across migration 020, follow [the stored reference check](code/release.md).
 
 ## Supplying tables
 
 Use [the invented example](../tests/eote_fixture.json) for field names and data types only.
-Supply all six members together. Update the file with the code before restarting.
+Supply all six required members together. Update the file with the code before restarting.
 Use distinct labels and stable lowercase keys for named entries.
 Keep names and tables from your book local.
 
@@ -52,6 +52,57 @@ Keep names and tables from your book local.
   ordinary difficulties, three upgrade modifiers and the effects for six symbols
   (pp. 298–300). Use the example's field names. Enter your own book's values.
   The base and modifier are independent. Row position never selects an effect.
+
+## Official sheets
+
+Put the publisher's blank fillable character PDF in `eote-data/character.pdf`. Merge the
+**sheet_forms** member from the private `eote-sheet-forms.json` into the top level of
+`eote-data/eote-content.json` (or the file selected by EOTE_CONTENT_FILE). The bot reads
+the combined file. Keep both the blank and the bindings private. For the test application
+use `eote-test-data/` instead. Run the offline check from the checkout before restarting.
+
+```
+python -m eotebot.sheet_forms --positions
+python -m eotebot.sheet_forms --folder eote-test-data --content eote-content.json
+```
+
+Use `--folder` and `--content` for custom locations. A relative content path starts in
+that folder. The check matches fields and widgets, including blank defaults, and checks
+the bindings against the catalogue. On the unrotated blank, `--positions` prints private
+record keys by page and row, with centres in points from the top left. Compare them with
+the printed labels, including each career mark and its five ranks from left to right.
+A round trip cannot detect a pair of swapped bindings. A missing or mismatched
+map or blank prevents PDF transfers only. Check the private reply and the service log.
+
+For a replacement map, `sheet_forms.character` lists each field once with `field` (exact
+name), `kind` and an optional `key`. Bind text to each column in
+[`COLUMNS`](../eotebot/form_map.py), `score:CODE` for each characteristic and
+`career_skill:CODE` for each skill. Bind five check boxes per skill to `rank:CODE:1`
+through `rank:CODE:5`. Use kinds `text` and `check`. Leave other readable fields
+unbound. Mark unsupported fields as `omit_text`, `omit_check`, `text_group` or `group`
+as appropriate. The [invented example](../tests/eote_sheet_form.py) shows the structure.
+
+- Owners use `/pdf export` for a private copy of a draft or finished character. Supply
+  `sheet` to choose one. GMs use `/cast pdf` with the participant's sheet number and an
+  optional campaign, under the same active cast rules as `/gm sheet`.
+  Personal notes never print on owner or GM copies. Leave the appearance box unbound.
+  Unreadable roll results stay hidden. Check the
+  print warnings and editable values. History, completion and membership stay in the game.
+- Attach a filled copy with `/pdf import` to make a **new draft** of your own. The usual
+  name rules and 100-sheet limit apply. Discord may retain uploads. Keep the export's
+  editable structure, including field names and check boxes. Use an unencrypted PDF
+  up to 8 MiB with at most 2,048 characters per text field.
+- Enter total soak including its base. A draft missing the base uses `+extra`. Tick
+  ranks from the left without gaps. Use Y or N for career status. The number after the
+  mark preserves list order. With no mark, ticks count as non-career and an empty row
+  is absent. Use N to keep an explicit non-career row at rank zero.
+- Review the private report and editor before Finish. Incorrect numbers and inconsistent
+  rows are named. Weapons, talents, motivations and obligations have no structured storage.
+  Extra text, including appearance details, goes into notes under its field name when
+  space permits. The report names populated unsupported controls and anything else
+  left out. Long reports arrive as files.
+
+The publisher's vehicle, base and group sheets have no fillable form, so they are left out.
 
 ## At the table
 

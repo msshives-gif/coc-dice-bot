@@ -140,8 +140,42 @@ def test_investigator_transfer_has_separate_failure_boundary(monkeypatch):
         # The original transfer has no asyncio timeout context. Only parsing uses wait_for.
         sheet.read.side_effect = None
         sheet.read.return_value = b"plain"
-        monkeypatch.setattr(asyncio, "timeout", Mock(side_effect=AssertionError("download timer")))
+        monkeypatch.setattr(asyncio, "timeout", Mock(side_effect=AssertionError("download timer")), raising=False)
         await importer.import_command(ctx, AsyncMock(), sheet)
         assert importer.render("b16i_not_pdf", "en") in answer.await_args.args[1]
+
+    asyncio.run(exercise())
+
+
+def test_timed_download_without_timeout_context(monkeypatch):
+    from engine.discord import forms as transfers, form_commands
+
+    async def exercise():
+        monkeypatch.delattr(asyncio, "timeout", raising=False)
+        it = SimpleNamespace(user=SimpleNamespace(id=83), response=AsyncMock())
+        file = SimpleNamespace(size=5, read=AsyncMock(return_value=b"hello"))
+        assert await transfers.download(it, file) == b"hello"
+        file.read.assert_awaited_once()
+        it.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+
+        async def blocked():
+            await asyncio.Event().wait()
+
+        file.read = blocked
+        with pytest.raises(transfers.DownloadError, match="fetch"):
+            await transfers.download(it, file, seconds=0.01)
+
+        pdf = SimpleNamespace(maximum=10, slots=forms.Slots(), key=lambda key: "jr_denied",
+                              installed=lambda kind: None, read=Mock())
+        file.read = AsyncMock(side_effect=OSError())
+
+        async def reply(it, message):
+            assert not pdf.slots.active
+
+        answer = AsyncMock(side_effect=reply)
+        monkeypatch.setattr(form_commands.replies, "private", answer)
+        assert await form_commands.upload(it, pdf, "record", file) is None
+        answer.assert_awaited_once()
+        pdf.read.assert_not_called()
 
     asyncio.run(exercise())

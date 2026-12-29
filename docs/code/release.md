@@ -1,176 +1,187 @@
-# Shipping a change to the live bot
+# Releasing the universal service
 
-For whoever ships a finished batch of work to the one live copy of the bot.
+Use the deployment checkout and its virtual environment as the service user. One systemd
+user unit runs all installed games. Never start a second copy to check the installation.
+The universal launcher connects to Discord.
 
-The live bot runs as a service on a server, from its own clone of this repository, against its
-own database. It is never run from a working clone, and a second copy with the same token must
-never be started (`AGENTS.md`, "One running copy"). Shipping is: check the change, push it, then
-on the server back up, pull and restart.
+## Before shipping
 
-## Before the push
+- Review and fix the batch, run the suite within budget and check every reference recording
+  including its header. Explain each intended change. Follow [the landing checks](../adding-a-game.md#6-how-the-work-is-done)
+  and push the reviewed revision to main without rewriting history.
+- Rehearse with the new code on a working copy of each affected SQLite backup. Before
+  CoC campaign migration 102 run `python scripts/check_campaigns.py COPY` and resolve
+  errors. For a universal host use the [offline bootstrap procedure](../adding-a-game.md#5-how-a-game-plugs-into-the-existing-setup)
+  in a fresh interpreter per game. Give `launch.choose` an isolated data directory,
+  scratch settings and a copy inside that directory. Match the release's actual private
+  inputs and path overrides there. Run `bootstrap` on that copy and inspect the results
+  against a fresh installation. Never edit a released migration.
+  For the first conversion of an original database follow [the switch procedure](#moving-from-the-original-database).
+- Only for an existing separate installation with matching inputs, place the copy
+  in its configured data directory. Run `python scripts/apply_sql.py --game KEY --db COPY`
+  from the checkout with the full path to COPY. This reads separate launcher settings.
 
-1. **The review.** One review of the batch by two reviewers from two model families, asked what
-   would go wrong at the table, then one fix run (`AGENTS.md`, "Pace and tests"). The suite and
-   the replay below run once, after the fix run.
-2. **The suite.** Run the whole suite once for the batch:
-   `python -m pytest -q` from the project's virtual environment. It ends with its wall time
-   against the budget (`BUDGET_SECONDS` in `tests/conftest.py`). Every test passes, and the run
-   is under budget. GitHub runs the same suite on every push (`.github/workflows/tests.yml`), on
-   Python 3.10, 3.12 and 3.13, so code that only works on 3.12 fails there.
-3. **The replay.** Record the batch's code and the code it replaces with
-   `python tools/replay/replay.py <source dir> <output file>`, then compare the two with
-   `python tools/replay/diff.py a b` (what the table sees) and `python tools/replay/cmp_tables.py a b`
-   (what the database holds). A refactoring leaves the recording identical. A behaviour change
-   explains every difference. See [CONTRIBUTING.md](../../CONTRIBUTING.md), "The replay".
-4. **A new migration, rehearsed on a copy.** For the switch from the original
-   database follow the separate procedure below. For later changes to `data/sql/` or `engine/schema/` take a
-   copy of the live database (step 6 below says how). Before migration 102 run
-   `python scripts/check_campaigns.py <the copy>` on that copy. It reads only. Errors identify links
-   or ownership rows that block startup. Warnings flag possible ordering differences and multiple
-   active campaigns for one hero. Then run
-   `python scripts/apply_sql.py --db <the copy>` on it with the new code. It must finish with
-   `[DONE] Applied N migration(s).` and the new schema version. Then open the copy with
-   `python scripts/db_shell.py --db <the copy>` (see `docs/ARCHITECTURE.md`, "Hand repairs") and look at what
-   the migration changed. Rehearse it on a copy of the live data, not on a fresh database: old
-   rows are where a migration fails. Compare the upgraded schema with a fresh installation. Engine versions run
-   from 002 through 099. Game additions start at 100. Keep applied files unchanged (`AGENTS.md`, "Migrations").
-5. **The push.** The fork is public. Push to `main` as `AGENTS.md`, "Pushing", says, and never
-   rewrite a pushed commit.
+## On the host
 
-## On the server
+1. Check the deployed commit, configured paths and comma-separated `GAMES` in
+   `bot.settings`. Keep the token out of the environment. Set
+   the live `BOT_APPLICATION_ID` in that file and the numeric test application ID in
+   the process variable `BOT_TEST_BOT_ID` before `python scripts/set_token.py universal`
+   prompts for a new or rotated token. Keep both former separate units disabled wherever installed
+   (`systemctl --user disable --now OLD.service` for each). Substitute the installed unit
+   name for `NAME` below.
+2. Pause play. Run `systemctl --user stop NAME.service`. Back up **each enabled game's
+   database** at its configured path and **the bot store** at `bot-data/bot.sqlite3`.
+   Inspect the previous start's `Database ready at` lines and check each game's
+   `KEY_DB_PATH` in `bot.settings` (replace KEY with its uppercase game key).
+   Custom paths may be redacted in the journal. For defaults see `db_default` in each
+   registered game description. Use SQLite's `.backup` or Python's
+   `sqlite3.Connection.backup` for each. Verify the copies
+   and keep them with the date, deployed commit and matching private inputs. Always stop
+   before backing up and upgrading the store.
+3. Run `git pull --ff-only` and verify the target commit. Investigate a refusal before
+   continuing. Update private content for this revision. If requirements changed run
+   `python -m pip install -r requirements.txt`. If installing the unit or if the pull changed
+   `scripts/units/tabletop.service` or `scripts/unit.py`, run
+   `python scripts/unit.py NAME CHECKOUT --install` with the absolute checkout path,
+   then `systemctl --user daemon-reload`. Enable the unit on first install.
+4. Run `systemctl --user restart NAME.service`. Startup applies outstanding migrations.
+   Read `journalctl --user -u NAME.service --since "5 minutes ago"` from this restart.
+   Check application and database locks, verified application identity, migration results
+   and the **Started** and **Failed** lists. Confirm universal login. Look for publication
+   of changed server commands. An unchanged server can need no upload.
+5. Check `/bot status` on each affected server. Use `/bot enable`, `/bot default`,
+   `/bot channel` and `/bot disable` for server and channel choices. Check a harmless
+   command in the intended game. Investigate held or refused uploads before resuming play.
 
-**Rolling back after migration 020.** Stop both writers before switching versions.
-On each migrated database, run `SELECT count(*) FROM tests WHERE shown_id IS NOT NULL`.
-Only a zero count permits running the older build. Once a roll has a stored reference,
-older code can display the wrong number or open the wrong roll. Repair forward or
-restore the pre-upgrade backup. Restoring discards play saved since that backup.
+A game **switched off** during startup failed a check or could not open. Other games can
+still run. If none passes the initial checks, startup stops before login. Read the first
+error for that game. Check paths and migration state even if it never started.
+Migrations can already have committed. An old private catalogue may lack
+required tables. Install the matching version, retaining keys used by saved records,
+validate it offline and restart the service. Changing server choices cannot fix startup.
 
-For the first move to the journal, **replace steps 6–9** with
-[the switch procedure](#moving-from-the-original-database).
+Check a replacement catalogue from the checkout with `python -` and the following
+input. Set the game key and actual file path. Repeat in a fresh process per file.
+This uses the strict reader without loading a token or starting a client. For CoC,
+run it for each occupation file. That reader checks the format version. Use the
+offline bootstrap above to check the records against saved data.
 
-For Imperium Maledictum, back up its own database before upgrading. Its first
-startup with migration 011 retires older controls once. Pressing one gets
-“This button predates an update and no longer works. Use `/rolls` to review a roll, `/answer` to join a contest or `/sheet` to open your sheets.”
-Imperium Maledictum has no restore tool and restoring its backup keeps the same generation,
-so the bot still accepts buttons posted after that backup.
+```python
+from pathlib import Path
+from engine import launch
+launch.universal()
+from engine import config
+from engine.game import resolve
+from tools.packages import GAMES
 
-6. **Back up the database.** With the service still running, take SQLite's online backup (the
-   `sqlite3` tool's `.backup` command, or Python's `sqlite3.Connection.backup`). A plain file copy
-   is safe only with the service stopped. Keep the copy beside the date and the commit it was
-   taken under.
-7. **Pull.** In the service's clone: `git pull --ff-only`. If it refuses, the server's clone has
-   changes of its own: stop and find out why. Do not force it.
-8. **Install requirements** if `requirements.txt` changed:
-   `pip install -r requirements.txt` in the service's environment.
-9. **Restart the service.** The bot applies pending migrations at start-up, before any command
-   can run (`engine/discord/bot.py::GameBot.setup_hook`).
+key, source = "eote", Path("FILE")
+config.configure_universal({})
+game = GAMES[key]
+with launch.using(resolve(game.description + ":GAME")):
+    reader = "cocbot.occupations.catalogue:_read_file" if key == "coc" else game.rules + ".content:read_file"
+    resolve(reader)(source)
+print("File accepted")
+```
 
-## What the journal must show
+Check installed forms with `python -m imbot.patron_form`,
+`python -m moshbot.sheet_forms` or `python -m eotebot.sheet_forms --positions`.
+The latter two accept `--folder` and `--content` overrides. A bad optional form
+can fail this check while the rest of the game starts.
 
-Read the service's log from the restart on. In order:
+For a lock failure find the other process and stop the duplicate safely. Leave lock files
+in place. Correct token or identity errors before restarting.
 
-- `[migrate] applied <file>` once for each new migration.
-- `[catalogue] … occupations from …` for the standard and Pulp catalogues (or the line saying a
-  catalogue is disabled, if that is the configuration).
-- `Database ready at <path> (N migration(s) applied)` with the N you expect (0 when the batch
-  has no migration).
-- `Issue link on (<host>).` for `/report`, or `Issue link off.` with the reason.
-- `Synced commands globally`. If it says `Discord REFUSED the command upload` instead, the bot
-  is running with the commands of the last accepted upload: the new commands are not there.
-  Fix the cause (often a description or a choice over Discord's limits;
-  `tests/test_command_limits.py` checks the known ones) and ship again.
-- `Logged in as <bot> (id=…)`. This comes after the start-up sweep of questions and pending
-  sheet changes ([restart.md](restart.md)).
-- No traceback.
+Only a host still running separate launchers uses each launcher's own settings, backup,
+unit and journal instead. Never share a running application or database between launchers.
 
-Then try one command in a channel where it is harmless, for example `/rolls`.
+## Rolling back
+
+Stop writers and prevent automatic restarts. Keep the last served files. Prefer repairing
+forward. Check [stored formats](stored-names.md) and [restart behaviour](restart.md)
+before changing versions. Restoring a backup loses subsequent changes.
+
+Check each upgraded database separately before going back across either migration.
+
+- **019** — Run `SELECT count(*) FROM tests WHERE visibility='sealed'`. A nonzero
+  count bars a pre-019 reader, even after opening the rolls. It can expose covered
+  results to the roller. Stop and repair forward or restore a compatible backup.
+- **020** — Run
+  `SELECT count(*) FROM tests WHERE shown_id IS NOT NULL` on **each** upgraded game database.
+  Zero clears only this check. Otherwise references can open the wrong roll.
+  Repair forward or restore a compatible pre-upgrade backup using the rules below.
+- To return from store version 2 to a version 1 reader, restore the stopped store backup.
+  Recheck server choices and publication after restart.
+- Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.
+  There is no generation reset tool for its backups. A restore keeps the generation and
+  can still accept controls posted after the backup.
+
+Also check every affected game's rollback instructions. Retain the newer database
+and private inputs together. Restore matching code, database and content wherever
+the earlier release cannot preserve play.
+
+- CoC uses the journal procedures below. Never reuse issued numbers.
+- [Imperium Maledictum](../im-setup.md) requires the earlier matching set for guided
+  creation. Settle open requests first. Keep writes paused and repair forward where
+  campaigns or talent requests require it.
+- [Mothership](../mothership-setup.md) requires the earlier database and private file
+  together for covered saves, debt, downtime and contractor changes. Match ship data
+  to the release that can administer it.
+- [Edge of the Empire](../eote-setup.md) needs the catalogue for that version with
+  stable keys for saved scores and skills. Check it against a copy before resuming.
 
 ## Moving from the original database
 
-Rehearse first with an online backup at migration 195 and a disposable destination.
-Never serve a rehearsal copy. Run the copier as the service user on the server's
-own disk. It publishes by hard link so that it cannot overwrite an existing file.
-If that file system cannot create hard links, use a local disk that can.
-Compare three sheets, a campaign's History and its Console with the originals. Check
-that each version refuses the other's database with [the schema check](../../data/sql/README.md).
-For replay comparisons omit only the retired participation scores and skill mark from
-old rows and use the same PDF templates on both sides.
+For the first game's original database, rehearse on a backup at migration 195 and an
+unused local destination supporting hard links. Never serve that copy. Compare three
+sheets, a campaign's History and Console. Verify [schema refusal](../../data/sql/README.md)
+in both directions. For replay use identical form templates and omit only the retired
+participation scores and skill mark on old rows.
 
-1. Stop the service and disable automatic restarts until the verified file is in
-   place. Record the release and the database path it was serving.
-2. Take a final SQLite backup of that file using `.backup` or `sqlite3.Connection.backup`.
-   Keep the original read-only. Pull the new release and install requirements as in steps 7–8.
-3. For the first switch run `python scripts/copy_coc.py BACKUP data/coc_journal.sqlite3`
-   with **that final backup** and an unused destination. For a second switch follow
-   the additional rule below. The copier opens the backup read-only,
-   builds the new database and checks every transferred table. In one transaction it closes
-   open questions, marks pending sheet notices offline and advances the generation from
-   `!00` to `!01` on the first switch. Equality checks cover the supplied snapshot.
-   They cannot detect writes made after the backup. If the copier is killed, check
-   beside the destination for its temporary folder containing `journal.db`.
-   Once you have identified the copier's folder, delete it and its partial copy
-   of private data.
-4. The copier publishes the completed file at the destination. Verify the paths,
-   counts and generation. Give the Keeper the closed-question lines privately,
-   grouped by campaign if needed. Discord renders the channel references as names
-   when pasted into the server. Keep the rest of the output private.
-   Point the service at the verified file. The default is now `data/coc_journal.sqlite3`
-   in the checkout. Clear or update any `COC_DB_PATH` pointing elsewhere. The service
-   environment takes precedence over the file selected by `COC_ENV_FILE` (default `.env`).
-   Point the scheduled backup job at the same new database and keep the final
-   backups of the original database outside the job's rotation.
-5. Start the service, restore its restart policy and check the log above, especially the path and zero pending migrations.
-   Run the backup job once. On the resulting backup, check that
-   `SELECT name FROM schema_migrations ORDER BY version LIMIT 1` returns `001_coc.sql`.
-   Have players open new menus. Review unfinished choices with the Keeper. Membership
-   requests survive and can be approved with `/keeper invite`.
+1. Stop the service, prevent restarts and take the final backups above. Keep the original
+   read-only outside backup rotation. Pull and install requirements.
+2. As the service user run `python scripts/copy_coc.py BACKUP data/coc_journal.sqlite3`
+   with that final backup and an unused destination. For **every later switch** use
+   `python scripts/copy_coc.py --served LAST_JOURNAL BACKUP NEW_PATH` with the journal
+   last served to this application and a fresh final backup. This reserves previously
+   issued numbers and advances the generation. Without the last journal stay stopped.
+3. Verify paths, counts and generation (first switch from `!00` to `!01`). The copier
+   checks the snapshot, closes open questions and marks pending notices offline.
+   Give closed-question lines privately to the Keeper. If interrupted, identify and
+   remove the copier's temporary directory containing the partial `journal.db`.
+4. Point both the service (`COC_DB_PATH` in `bot.settings`) and backup job at the
+   verified journal. Restart, restore the restart policy and check the log. Run the
+   backup job and verify `SELECT name FROM schema_migrations ORDER BY version LIMIT 1`
+   returns `001_coc.sql` on that backup. Reopen menus and review unfinished choices.
+   Membership requests survive.
 
-If startup or `scripts/apply_sql.py` finds an original database in the target folder
-or the checkout's data folder, it refuses a missing, empty or generation-zero
-destination. Preserve both files if an early start created one. Check for play
-before choosing which file to continue from. Never bypass this warning on the
-live service. `COC_NEW_DATABASE` is for a deliberately independent new game only.
-Set it to that game's exact absolute database path while an archive remains nearby.
+An original file nearby can block startup or migration of an empty, missing or
+generation-zero destination. Preserve both files and check for play. Never bypass
+the warning on a live upgrade. Only for an independent new game, set the process environment
+variable `COC_NEW_DATABASE` to its exact absolute database path.
 
 ### Returning to the original release
 
-**Only before the journal has accepted play**, stop the service, prevent restarts
-and preserve its last served journal. Restore the previous release with a push as
-`AGENTS.md`, "Pushing", allows, the original path and write access. Restart only the old service.
-Discard controls from the withdrawn release. The old code cannot check stamps.
+Only before the journal accepts play can you stop the service, prevent restarts, preserve
+the last served journal and restore the old release, path and write access. Run only
+the previous deployment. Discard newer controls because old code cannot check stamps.
+After any play, or when uncertain, stay stopped, back up and repair forward on the
+journal. The original database could reissue record numbers.
 
-After any play, keep the service stopped, back up the journal and repair forward
-on that journal. The original database could issue the same roll, investigator
-and report numbers for different records. If unsure whether play occurred,
-treat the journal as having accepted play.
+## Restoring a journal backup (CoC only)
 
-**Every second or subsequent switch** from the original release requires
-`python scripts/copy_coc.py --served LAST_JOURNAL BACKUP NEW_PATH` at step 3.
-Use the journal last served to this Discord application and a new final backup
-of the original database. The copier advances the generation and reserves numbers
-past that journal. Keep the service stopped if the last served file is unavailable.
-
-## Restoring a journal backup
-
-Stop the service, disable automatic restarts and preserve the journal being
-abandoned. Never reopen a previous journal directly. To return to a compatible
-journal backup, reserve the numbers used since that backup by running
+This copier cannot reset other games’ generations. Stop the service and prevent restarts.
+Preserve the last served journal as `ABANDONED`.
+Keep the backup intact and use a separate working copy from this installation as
+`RESTORED`. Never reopen an old journal directly. Without the last served file stay stopped.
 
 ```sh
 python scripts/copy_coc.py --after-restore ABANDONED RESTORED
 ```
 
-Use the last served journal as `ABANDONED` and a separate working copy of a backup
-of that same installation as `RESTORED`. Leave the backup itself intact. Without the
-last served file, keep the service stopped. The backup cannot tell you the latest
-generation or the numbers issued since it was taken. The tool reserves those numbers
-and raises the generation beyond both files in one transaction. Check the printed
-paths, generations and counters. A refusal about swapped files or numbers already
-reserved requires checking which file was served. Do not reverse the arguments
-just to make the command succeed.
-
-Point the service at the verified restored file, restart and restore the restart
-policy. Tell the group to reopen menus and that play after the backup is lost.
-If two restores were made from the same abandoned journal, once either is served,
-never serve its sibling. They can have identical stamps. There is no separate
-record outside the files to tell the tool which journal the application served last.
+Check paths, counters and generation. This reserves numbers used since the backup and
+advances the generation beyond both files. Investigate refusals about order or reserved
+numbers before proceeding. Never swap arguments to force success. Once a restored file
+has served, never serve another restore from the same abandoned journal. Their stamps
+can match. Point the service and backup job at the verified file, restart, restore the
+restart policy and tell players to reopen menus and account for lost play.

@@ -9,7 +9,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
 from engine.text.i18n import render
-from apps.eote_bot import checks
+from apps.eote_bot import checks, pdf
 from apps.eote_bot.commands import Short
 from engine.discord.channels import at_channel
 from eotebot import campaigns as policy, destiny
@@ -41,6 +41,13 @@ class Cast(CampaignCogBase, group_name="cast", group_description="Make signed GM
         await change(interaction, "adjust", character=sheet, field=field, amount=amount, reason=reason)
 
     adjust.autocomplete("sheet")(GMCommands.linked_cast)
+
+    @announcer.command(name="pdf", description="Export a cast sheet privately without personal notes.")
+    async def export(self, interaction, sheet: SheetID, campaign: str = None):
+        await pdf.cast(self, interaction, sheet, campaign)
+
+    export.autocomplete("sheet")(GMCommands.cast)
+    export.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
 
 
 class GM(GMCommands, group_name="gm", group_description="Manage the campaign, cast and Destiny."):

@@ -21,18 +21,26 @@ def _child(env, script):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def installation(folder):
+def installation(folder, *, bad_maps=False):
     from apps.universal.main import descriptions
     from engine import config
     from engine.discord.universal import UniversalBot
-    from tools.packages import GAMES
+    from tools.packages import GAMES, validate_content
 
     values = dict(GAMES="coc,im,mosh,eote", DISCORD_TOKEN="offline", BOT_APPLICATION_ID="432")
     for key in GAMES:
         data = folder / key
         data.mkdir()
         if key != "coc":
-            (data / f"{key}-content.json").write_bytes(Path(f"tests/{key}_fixture.json").read_bytes())
+            source = Path(f"tests/{key}_fixture.json").read_bytes()
+            if bad_maps and key in ("mosh", "eote"):
+                book = json.loads(source)
+                if key == "eote":
+                    from tests.eote_sheet_form import bindings
+                    book["sheet_forms"] = bindings()
+                book["sheet_forms"]["character"][0]["kind"] = "invalid"
+                source = json.dumps(book).encode()
+            (data / f"{key}-content.json").write_bytes(source)
         values[key.upper() + "_DB_PATH"] = str(data / "test.db")
         values[key.upper() + "_SHEETS_DIR"] = str(data / "sheets")
     config.configure_universal(values)
@@ -41,6 +49,7 @@ def installation(folder):
     loads = descriptions(values, path, GAMES)
     enabled = {k: lambda k=k: replace(loads[k](), data_dir=str(folder / k)) for k in loads}
     client.prepare(enabled, bot_settings=path, inventory=GAMES)
+    assert client.check_inputs(validate_content) and not client.failed, client.failed
     client.open_games()
     assert set(client.started) == set(GAMES), client.failed
     return client
@@ -94,6 +103,10 @@ def real(client):
                             assert required["description"].startswith(client.titles["mosh"] + ": ")
                         assert len(required["description"]) <= 100
                     assert counts == expected
+                elif name == "pdf":
+                    assert set(layout.leaves) == {"pdf export", "pdf import"}
+                    for leaf in layout.leaves.values():
+                        assert set(leaf.own) == {"mosh", "eote"}
                 elif name == "gm":
                     assert len(layout.root["options"]) == 25
                     assert len(layout.leaves["gm test"].declared) == 15
@@ -169,7 +182,7 @@ async def run(folder, check):
         return opener(path, *args, **kwargs)
 
     with patch.object(sqlite3, "connect", fast):
-        client = installation(folder)
+        client = installation(folder, bad_maps=check is declarations)
         try:
             await check(client)
         finally:
@@ -177,11 +190,27 @@ async def run(folder, check):
 
 
 async def declarations(client):
+    from contextlib import closing
+    import sqlite3
+    from engine import config, launch
+    from eotebot import content as fourth
+    from moshbot import content as third
+
+    for key, module in (("mosh", third), ("eote", fourth)):
+        with launch.using(client.started[key]), closing(sqlite3.connect(client.database_paths[key])) as db:
+            # Universal bootstrap passed None. Separate launches and offline migrations pass callbacks.
+            for progress in (None, print):
+                if progress:
+                    module.load_content(db, config.settings, progress)
+                installed = module.content()
+                assert installed.skills and installed.invalid_forms == ("character",)
+                assert set(installed.sheet_forms or {}) == ({"ship"} if key == "mosh" else set())
     real(client)
     synthetic()
 
 
 if __name__ == "__main__":
+    sys.stderr.reconfigure(encoding="utf8")
     sys.path.insert(0, str(Path.cwd()))
     from engine import launch
     launch.universal()

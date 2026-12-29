@@ -1,0 +1,120 @@
+"""Installed form sets with private bindings. The game supplies the catalogue and refusal texts."""
+import argparse
+from pathlib import Path
+
+from engine.errors import InvalidState
+from engine.forms import kit
+
+
+class FormSet:
+    def __init__(self, content, reader, folder, filename, blanks, limits, maximum, log, *, prefix,
+                 other_refusals=None, label=None):
+        self.label = label
+        self.prefix = prefix
+        self.content = content
+        self.reader = reader
+        self.folder = folder
+        self.filename = filename
+        self.blanks = blanks
+        self.limits = limits
+        self.maximum = maximum
+        self.log = log
+        self.other_refusals = other_refusals or {}
+        self.slots = kit.Slots()
+
+    def key(self, suffix):
+        """The game owns the transfer messages in its catalogue."""
+        return self.prefix + suffix
+
+    def mapping(self, kind):
+        from engine.text.i18n import Msg  # The operator check runs without a game.
+        book = self.content()
+        table = (book.sheet_forms or {}).get(kind)
+        if not table:
+            from engine.text.post_text import escape_typed  # No game in the operator check.
+            source = Path(book.form_source) if book.form_source else self.blanks[kind].folder() / self.filename
+            key = self.key("bad_map") if kind in book.invalid_forms else self.key("uninstalled")
+            self.log.warning("Cannot use sheet_forms.%s in %s (%s)", kind, source, key)
+            raise InvalidState(Msg(key, file=escape_typed(source.name), folder=escape_typed(source.parent.name), kind=kind))
+        return table
+
+    def box(self, kind, field):
+        return self.label(self.mapping(kind), field) if self.label else field
+
+    def installed(self, kind):
+        table = self.mapping(kind)
+        return self.blanks[kind].get(self.log, lambda data: kit.run("blank", data, table.kinds, limits=self.limits()),
+                                    identity=table.kinds)
+
+    def _transfer(self, kind, action, data, values=None, started=None):
+        from engine.text.i18n import Msg  # The operator check runs without a game.
+        table = self.mapping(kind)
+        other = next((m.kinds for k, m in self.content().sheet_forms.items() if k != kind), ())
+        try:
+            with self.slots.job(action):
+                if started:
+                    started()
+                return kit.run(action, data, table.kinds, values, limits=self.limits(other))
+        except kit.Failure as exc:
+            self.log.warning("Form %s failed for %s (%s)", action, kind, exc.reason)
+            if action == "read" and exc.reason == "value" and exc.field in table.kinds:
+                from engine.text.post_text import escape_typed  # No game in the operator check.
+                raise InvalidState(Msg(self.key("bad_value"), box=escape_typed(self.box(kind, exc.field)),
+                                       limit=self.limits().length)) from None
+            if exc.reason == "other":
+                key = self.other_refusals[kind]
+            elif exc.reason == "busy":
+                key = self.key("busy")
+            else:
+                key = self.key("wrong") if action == "read" else self.key("failed")
+            raise InvalidState(Msg(key)) from None
+
+    def read(self, kind, data):
+        from engine.text.i18n import Msg  # The operator check runs without a game.
+        if problem := kit.precheck(len(data), self.maximum, data):
+            raise InvalidState(Msg(self.key("size") if problem == "size" else self.key("wrong")))
+        return self._transfer(kind, "read", data)
+
+    def fill(self, kind, blank, values, *, started=None):
+        return self._transfer(kind, "fill", blank, values, started)
+
+    def check(self, folder=None, content_file=None, *, positions=None):
+        root = Path(__file__).resolve().parents[2]
+        folder = root / (folder or self.folder)
+        source = folder / (content_file or self.filename)
+        try:
+            book = self.reader(kit.operator_path(root, source.parent, source.name))
+        except SystemExit as exc:
+            print(exc)
+            return 1
+        except (OSError, RuntimeError, kit.Failure):
+            print(f"Check {source} and its sheet_forms member.")
+            return 1
+        failed = False
+        for kind, blank in self.blanks.items():
+            if not (table := (book.sheet_forms or {}).get(kind)):
+                print(f"Missing sheet_forms.{kind} in {source}")
+                failed = True
+                continue
+            try:
+                path = kit.operator_path(root, folder, blank.filename)
+                action = "positions" if positions else "blank"
+                result = kit.run(action, path.read_bytes(), table.kinds, limits=self.limits())
+            except (OSError, RuntimeError, kit.Failure) as exc:
+                print(f"Check {folder / blank.filename} and sheet_forms.{kind} in {source} "
+                      f"({exc if isinstance(exc, kit.Failure) else type(exc).__name__})")
+                failed = True
+            else:
+                print(f"{path} installed and readable ({len(table.kinds)} fields)")
+                if positions:
+                    positions(table, result)
+        return int(failed)
+
+    def main(self, *, positions=None):
+        parser = argparse.ArgumentParser(description="Check the blanks against one private installation.")
+        parser.add_argument("--folder", default=self.folder, help="Data directory relative to the checkout or absolute")
+        parser.add_argument("--content", default=self.filename, help="Content file relative to that folder or absolute")
+        if positions:
+            parser.add_argument("--positions", action="store_true", help="Print bindings in physical page order")
+        args = parser.parse_args()
+        return self.check(args.folder, args.content, positions=positions if positions and args.positions else None)

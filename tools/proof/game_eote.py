@@ -63,12 +63,18 @@ class Mixin(adapter.Mixin):
 class Hooks:
     @staticmethod
     def populate(r):
+        if not r.host:
+            r.folder = r.folder / "eote"
+            r.folder.mkdir()
         r.CONTENT = r.folder / "eote-content.json"
         r.fixture = (r.source / "tests/eote_fixture.json").read_text(encoding="utf-8")
         r.CONTENT.write_text(r.fixture, encoding="utf-8")
 
     @staticmethod
     def load(r):
+        if (r.source / "eotebot/sheet_forms.py").exists():
+            from eotebot import sheet_forms
+            sheet_forms.TIMEOUT = 180
         r.seed = lambda db: {}
         original = r.as_discord
 
@@ -97,7 +103,21 @@ def prepare(g, instructions):
     from eotebot.content import load_content
     for op, in instructions:
         data = json.loads(g.r.fixture)
-        if op == "broken":
+        if op in ("form", "missing_blank", "missing_map", "mismatch"):
+            from eote_sheet_form import bindings, blank
+            from eotebot.content import catalogue, validate
+            import logging
+            dest = g.r.folder / "character.pdf"
+            if op != "missing_map":
+                data["sheet_forms"] = bindings()
+            if op == "mismatch":
+                data["sheet_forms"]["character"][1]["key"] = "score:absent"
+            if op == "missing_blank":
+                dest.unlink(missing_ok=True)
+            else:
+                dest.write_bytes(blank())
+            catalogue.install(validate(data, source=str(g.r.CONTENT), log=logging.getLogger(__name__)))
+        elif op == "broken":
             data["skills"][2]["characteristic"] = "missing"
             g.r.CONTENT.write_text(json.dumps(data), encoding="utf-8")
             try:

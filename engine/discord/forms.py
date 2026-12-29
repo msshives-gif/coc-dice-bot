@@ -29,6 +29,11 @@ async def download(it, file, *, maximum=None, seconds=15, deferred=False, errors
     try:
         if seconds is None:
             return await file.read()
+        if not hasattr(asyncio, "timeout"):  # Python 3.10 has a separate asyncio.TimeoutError.
+            try:
+                return await asyncio.wait_for(file.read(), seconds)
+            except asyncio.TimeoutError:
+                raise DownloadError("fetch") from None
         async with asyncio.timeout(seconds):
             return await file.read()
     except errors:

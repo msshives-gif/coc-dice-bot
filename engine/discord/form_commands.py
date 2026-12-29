@@ -1,0 +1,78 @@
+"""Private file delivery for games with installed form sets and their own transfer messages."""
+from functools import partial
+
+from engine import launch
+from engine.discord import forms, replies, sheet_command, sheets
+from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
+from engine.table.changes import valid_name
+from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_typed as escape
+
+
+async def send(it, pdf, kind, load, report):
+    try:
+        with get_conn(it.client.db_path) as tx:
+            name, fields, notes = load(tx)
+        await it.response.defer(ephemeral=True, thinking=True)
+        notified = False
+
+        async def waiting():
+            nonlocal notified
+            if not notified:
+                notified = True
+                await replies.private(it, render(pdf.key("waiting")))
+
+        def install(started):
+            started()
+            return pdf.installed(kind)
+
+        blank = await forms.queued(install, waiting)
+        data, check = await forms.queued(lambda started: pdf.fill(kind, blank, fields, started=started), waiting)
+        with get_conn(it.client.db_path) as tx:
+            if load(tx) != (name, fields, notes):
+                raise InvalidState(Msg(pdf.key("changed")))
+    except launch.WorkerBusy:
+        return await replies.private(it, render(pdf.key("busy")))
+    except CharacterError as exc:
+        return await replies.reply_error(it, exc, it.client.db_path)
+    safe = forms.filename_stem(name, kind)
+    lines = [render(pdf.key("ready"), name=escape(name))]
+    if check:
+        lines.append(render(pdf.key("fit"), boxes=", ".join(escape(pdf.box(kind, field)) for field in check)))
+    if notes:
+        lines.append(report(notes))
+    await forms.private_file(it, data, f"{safe}_{kind}.pdf", lines, lambda: render(pdf.key("spill")))
+
+
+async def upload(it, pdf, kind, file, *, scope=None):
+    if file.size > pdf.maximum:
+        raise InvalidState(Msg(pdf.key("size")))
+    try:
+        with pdf.slots.download(scope or str(it.user.id), pdf.key("busy")):
+            await it.response.defer(ephemeral=True, thinking=True)
+            await launch.blocking(pdf.installed, kind)
+            return await forms.attachment(it, file, partial(pdf.read, kind), deferred=True)
+    except forms.DownloadError as exc:
+        await replies.private(it, render(pdf.key("size" if str(exc) == "size" else "fetch")))
+        return None
+
+
+async def export_owned(it, pdf, sheet, export):
+    number = sheet_command.selected_sheet(it, sheet)
+    if number is None:
+        return await replies.private(it, render(pdf.key("select")))
+    return await export(it, number)
+
+
+async def import_draft(it, pdf, file, variant, read_name, name_error, *, limit):
+    try:
+        raw = await upload(it, pdf, "character", file)
+        if raw is None:
+            return
+        name = read_name(raw)
+        if not valid_name(name):
+            return await replies.private(it, name_error())
+        return await sheets.start(it, name, variant, limit=limit, data=dict(pdf=raw), attach_report=True)
+    except CharacterError as exc:
+        return await replies.reply_error(it, exc, it.client.db_path)
