@@ -100,7 +100,9 @@ async def check_give_switch(db, path, n, owner):
     with (using_connection(path, db), one_tx(db, dry=True) as tx,
           patch.object(replies, "language", return_value="en"),
           patch.object(replies, "private", new_callable=AsyncMock) as private):
-        key = questions.ask(tx, housekeeping.OFFER, json.dumps(dict(owner=owner, until=10**10, name="Ash")),
+        revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (n,)).fetchone()
+        data = dict(owner=owner, until=10**10, name="Ash", revision=revision)
+        key = questions.ask(tx, housekeeping.OFFER, json.dumps(data),
                             "actor", user="404", character=n)
         with patch.dict(config._settings, {game.key: replace(settings, DISCORD_GIVE=True)}):
             declared = resolve(game.help)()
@@ -110,7 +112,10 @@ async def check_give_switch(db, path, n, owner):
             give = next(b for b in original.children if getattr(b, "label", None) == "Give")
         with patch.dict(config._settings, {game.key: replace(settings, DISCORD_GIVE=False)}):
             off, _ = help.draw(declared, "en", help.Start(""), topic)
-            assert off.description == render("give_disabled", "en") + "\n\n" + enabled.description
+            assert "Give in a server channel." in enabled.description
+            assert "Give in a server channel." not in off.description
+            assert "Finish rolls first" not in off.description
+            assert off.description.count(render("give_disabled", "en")) == 1
             assert [b.label for b in card().children] == [b.label for b in original.children if b != give]
             view = sheets.Controls(it)
             for actor in (owner, "404"):
@@ -127,3 +132,10 @@ async def check_give_switch(db, path, n, owner):
             assert writer.issue(path, n, owner, "404", 42, 501).why.code == "give_disabled"
             assert writer.answer(path, key, owner, "501", "withdraw", "1", "en").why.code == "give_disabled"
             assert questions.is_open(tx, key)
+            with patch("time.time", return_value=data["until"]), patch.object(transfer, "grey") as grey:
+                with one_tx(tx, dry=True) as trial:
+                    _, counts = writer.host_move(path, trial, n, "404")
+                    assert counts["offers"] == 0
+                await transfer.refresh(it)
+                assert not questions.is_open(tx, key)
+                grey.assert_not_called()

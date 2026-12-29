@@ -3,6 +3,8 @@ from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 GAME = Game(
+    command_counterparts={"keeper": "gm", "warden": "gm",
+                          "check": "test", "character": "sheet"},
     key="eote", title="Edge of the Empire", env_prefix="EOTE_", env_file="eote.settings",
     free_roll=FreeRoll("Roll numbered dice in public without saving. For recorded symbol dice use /test pool:."),
     reports=Reports.journal("eotebot.sheet:report_resources", "eotebot.rolls:report_reading"),

@@ -38,7 +38,8 @@ def _entries(tx, viewer):
             retired = key in archived
             actions = [] if retired else [("view", render("archive_view", lang))]
             actions.append(("delete", render("sheets_delete", lang)))
-            card = contracts.Card(() if retired else (render("archive_note", lang),),
+            note = "archive_note" if settings.DISCORD_GIVE else "archive_note_no_give"
+            card = contracts.Card(() if retired else (render(note, lang),),
                                   tuple(actions), danger=("delete",))
             if retired:
                 label = f"{render('archive_old', lang)} · {label}"

@@ -20,7 +20,7 @@ from engine.table import audience, lifecycle
 from engine.table.campaigns import campaign_reference, resolve_campaign
 from engine.table.console_text import mention
 from engine.table.roster import primary_role, roster
-from engine.text import refusals
+from engine.text import limits, refusals
 from engine.text.i18n import Msg, render
 
 
@@ -209,29 +209,35 @@ async def info(cog, interaction):
         gm = gm_mention(conn, camp.id) or "—"
         role = svc.role_of(camp.id, interaction.user.id)
         body = screen().info(svc, camp.id, gm, role, ctx.lang)
+        assistants = [mention(user) for user, in conn.execute(
+            "SELECT user_id FROM campaign_people WHERE campaign_id=? AND role=? AND status='active' ORDER BY user_id",
+            (camp.id, launch.current().campaign_assistant_role))]
         playing = screen().playing(svc, camp.id, interaction.user.id, role)
         channels = [f"<#{c}>" for c in links]
-    body += "\n" + text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
+    tail = "\n" + text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
     if playing:
-        body += "\n" + text("info_playing", ctx.lang, name=playing)
-    embed = discord.Embed(title=text("info_title", ctx.lang, name=camp.name)[:256], description=body,
+        tail += "\n" + text("info_playing", ctx.lang, name=playing)
+    if assistants:
+        line = render("campaign_assistants", ctx.lang, users=", ".join(assistants))
+        if len(body) + 1 + len(line) + len(tail) <= limits.DESCRIPTION:
+            body += "\n" + line
+        else:
+            notice = f"{notice}\n{line}" if notice else line
+    embed = discord.Embed(title=text("info_title", ctx.lang, name=camp.name)[:limits.TITLE], description=body + tail,
                           color=discord.Color.dark_purple())
     if notice:
-        return await interaction.response.send_message(notice, embed=embed, ephemeral=True)
+        return await replies.private(interaction, notice, embed=embed)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 async def join(cog, interaction, character, campaign=None):
-    campaign = screen().join_reference(campaign, cog.parse_campaign)
     ctx = cog.ctx(interaction)
     option = None
     try:
         with get_conn(cog.db_path) as conn:
             svc = roster(conn)
-            if campaign:
-                if not campaign.strip().isdigit():
-                    raise NotFound(refusals.message("campaign_missing"))
-                cid = int(campaign)
+            if campaign is not None:
+                cid = screen().join_id(svc, interaction.user.id, campaign, cog.parse_campaign)
             else:
                 here = svc.campaign_for_channel(ctx.channel_id)
                 if here is None:

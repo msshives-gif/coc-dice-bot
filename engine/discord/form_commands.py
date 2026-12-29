@@ -2,12 +2,24 @@
 from functools import partial
 
 from engine import launch
-from engine.discord import forms, replies, sheet_command, sheets
+from engine.discord import campaign_commands, forms, replies, sheet_command, sheets
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.table import audience, contracts
 from engine.table.changes import valid_name
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
+
+
+def viewer(tx, it, number, campaign, *, select, missing):
+    """Check the reader again whenever a private character copy is loaded."""
+    if campaign is None:
+        access = audience.sheet_access(tx, it.user.id, number)
+        if not access:
+            raise InvalidState(Msg(select))
+    else:
+        access = campaign_commands.gm_sheet_access(tx, it.user.id, number, campaign, missing=missing)
+    return contracts.Viewing(str(it.user.id), number, "en", it.channel_id, access=access.mode, campaign=campaign)
 
 
 async def send(it, pdf, kind, load, report, *, deferred=False):

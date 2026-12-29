@@ -333,6 +333,7 @@ def decide(call, change):
         return Outcome("refused", why="editor_changed")
     prompt = None
     if key == "finish" and call.confirmed is None:
+        svc.check_finish(inv)
         prompt = _finish_warning(call.tx, inv, lang)
     elif key == "archive":
         prompt = Msg("editor_archive_ask")

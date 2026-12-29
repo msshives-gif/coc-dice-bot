@@ -7,6 +7,7 @@ from cocbot.pulp.states import DEAD, DYING, STABILISED, held
 from cocbot.rolls.combined import as_skill
 from cocbot.rolls.outcome import outcome
 from cocbot.rulesets import PULP
+from engine.table import recovery
 
 
 def pulp_action_recorded(conn, key: str) -> bool:
@@ -34,6 +35,14 @@ def heal_done(conn, roll_id: int) -> bool:
         "SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (HEAL_EVENT, int(roll_id))).fetchone() is not None
 
 
+def personal_heal_closed(conn, roll_id: int, *, archived=False) -> str | None:
+    """An applied Heal stands even if Archive later closed a second copy or forfeited Tick."""
+    if heal_done(conn, roll_id):
+        return "nb_heal_done"
+    if archived or recovery.forfeited(conn, roll_id):
+        return "archive_ended"
+
+
 def _std_campaign_roll(roll) -> bool:
     """A standard 7e participant's own roll in its campaign (the Heal button's 7e case)."""
     return (roll.rules.ruleset != PULP and roll.luck_scope == "campaign" and roll.investigator_id is not None
@@ -49,7 +58,8 @@ def heal_roll(roll):
 def offer_heal(conn, roll) -> bool:
     roll = heal_roll(roll)
     if roll is None or not ((hero_owns_roll(conn, roll) or _std_campaign_roll(roll)) and roll.subject_kind == "skill"
-            and roll.subject_key in HEAL_SKILLS and outcome(roll).passed and not heal_done(conn, roll.id)):
+            and roll.subject_key in HEAL_SKILLS and outcome(roll).passed and not heal_done(conn, roll.id)
+            and not recovery.forfeited(conn, roll.id)):
         return False
     return roll.luck_scope != "campaign" or bool(heal_candidates(conn, roll))
 

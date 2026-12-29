@@ -12,7 +12,8 @@ CAMPAIGNS = {
     "give_fight": "Combat is in progress. {action}",
     "give_attack": "Attack #{number} against sheet #{sheet} awaits a decision. {action}",
     "give_attack_window": "The rollers can still change attack #{number} on its post. {action}",
-    "give_unanswered": "Attack #{number} in <#{channel}>. {action}",
+    "give_unanswered": ("Attack #{number} in <#{channel}> blocks Archive with no time limit. "
+                        "{action} Open the private roll copy with /rolls number:{number}."),
     "give_task_place": "The opener must still own the finished sheet, have no campaign seat for it and use the original unlinked channel. Ask the host if that is impossible.",
     "give_task": "Personal task #{task} {name} in <#{channel}>. {action} If the channel is gone, ask the host.",
     "archive_task": "Personal task #{task}",

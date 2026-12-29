@@ -201,14 +201,15 @@ CATALOG: Dict[str, tuple] = {
     "help_sheet": (
         'Your sheet',
         '你的角色卡'),
+    "help_give": (
+        'Give in a server channel. Finish rolls first. An eligible recipient accepts and confirms privately within seven days. The seat and free selections move. Past rolls and posts stay.',
+        '先处理待定骰点，在服务器频道转让。符合条件的接收者须在七天内私下接受并确认。席位和空闲选择随卡转移，过去的骰点和帖子仍属于原账号。'),
     "help_sheet_text": (
         '• See it: `/character view` (`public:True` shows the table)\n'
         '• Edit it: `/character edit investigator:<name>`\n'
         '• Get the PDF: `/character pdf`\n'
         '• List yours: `/character list`\n'
-        '• Archive outside a campaign and restore with space and a free name. Give in a server channel. '
-        'Finish rolls first. An eligible recipient accepts and confirms privately within seven days. '
-        'The seat and free selections move. Past rolls and posts stay.\n'
+        '• Archive outside a campaign and restore with space and a free name. {give}\n'
         '• Choose who rolls (outside a campaign): `/character select investigator:<name>`\n'
         '• Change HP, MP, SAN or Luck in a campaign: `/adjust hp:-3 reason:Fell`\n'
         '`/adjust`: `+2` or `-3` changes a value; a bare number sets it (`mp:7`). It is posted for the table, and setting a lower number asks first.',
@@ -216,7 +217,7 @@ CATALOG: Dict[str, tuple] = {
         '• 编辑：`/character edit investigator:<name>`\n'
         '• 获取 PDF：`/character pdf`\n'
         '• 列出你的调查员：`/character list`\n'
-        '• 退出战役后可归档，有空位且不重名即可恢复。先处理待定骰点，在服务器频道转让。符合条件的接收者须在七天内私下接受并确认。席位和空闲选择随卡转移，过去的骰点和帖子仍属于原账号。\n'
+        '• 退出战役后可归档，有空位且不重名即可恢复。{give}\n'
         '• 选择由谁检定（战役外）：`/character select investigator:<name>`\n'
         '• 在战役中修改 HP、MP、理智或幸运：`/adjust hp:-3 reason:Fell`\n'
         '`/adjust`：`+2` 或 `-3` 增减数值；只写数字则设为该值（`mp:7`）。变动会公布给全桌，设为更低的数值前会先询问。'),
@@ -709,7 +710,7 @@ CATALOG: Dict[str, tuple] = {
     "editor_archived": ("🗄️ **{name}** archived.", "🗄️ 已归档 **{name}**。"),
     "restore_limit": ("You already have {n} live investigators.", "你已拥有 {n} 名未归档的调查员。"),
     "restore_namesake": ("Rename your other '{name}' before restoring this one.", "请先为另一名“{name}”改名，再恢复这名调查员。"),
-    "editor_restored": ("♻️ **{name}** restored.", "♻️ 已恢复 **{name}**。"),
+    "editor_restored": ("♻️ **{name}** restored. Select it again to play.", "♻️ 已恢复 **{name}**。请重新选择以进行游戏。"),
     "screen_restore": ("Restore with `/character restore investigator:{id}`.",
                        "用 `/character restore investigator:{id}` 恢复角色卡。"),
     "screen_resume_creation": ("Resume the draft with `/character creation investigator:{id}`.",
@@ -1150,9 +1151,12 @@ CATALOG: Dict[str, tuple] = {
     "remove_keeper_via_assistant": ("Keepers are managed with /keeper assistant.", "守密人请通过 /keeper assistant 管理。"),
     "primary_cannot_leave": ("The primary Keeper cannot leave the campaign.", "主守密人不能退出本团。"),
     "cannot_change_own_role": ("You cannot change your own role.", "不能更改自己的角色。"),
-    "assistant_is_player": ("That user plays an investigator here; remove them as a player first.",
-                            "该用户正在本团中使用调查员；请先将其作为玩家移除。"),
+    "assistant_is_player": ("That user plays an investigator here. Use /keeper remove or ask them to use /campaign leave first.",
+                            "该用户正在本团中使用调查员。请先用 /keeper remove 移除该玩家，或请其用 /campaign leave 退团。"),
     "not_an_assistant": ("That user is not an assistant Keeper.", "该用户不是助理守密人。"),
+    "campaign_assistants": ("Assistant Keepers: {users}", "助理守密人：{users}"),
+    "campaign_join_none": ("You have no invitations or pending requests. Ask the Keeper for the campaign number.",
+                           "你没有邀请或待处理的入团申请。请向守密人询问团的编号。"),
     "not_in_campaign": ("That investigator is not participating in this campaign.", "该调查员没有参与本团。"),
     "unknown_resource": ("Unknown value {field}.", "未知数值：{field}。"),
     "resource_unknown_max": ("{field} has no maximum yet (characteristics missing).", "{field} 尚无上限（缺少属性）。"),
@@ -2818,6 +2822,7 @@ CATALOG: Dict[str, tuple] = {
                 "守秘人或助理无法接收此席位。请原主选择其他玩家。"),
     "archive_luck": ("Luck on #{number}", "检定 #{number} 的幸运调整"),
     "archive_push": ("Push on #{number}", "检定 #{number} 的孤注一掷"),
+    "archive_heal": ("Heal on #{number}", "检定 #{number} 的治疗"),
     "archive_tick": ("Tick on #{number}", "检定 #{number} 的成长标记"),
     "archive_cost": ("Optional psychic cost on #{number}", "检定 #{number} 的可选灵能消耗"),
     "archive_talent": ("Talent choice on #{number}", "检定 #{number} 的天赋选择"),

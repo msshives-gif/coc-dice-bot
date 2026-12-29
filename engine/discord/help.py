@@ -27,7 +27,7 @@ from engine.game import resolve
 from engine.launch import current, logger
 from engine.storage.connection import get_conn
 from engine.text import limits, neutral
-from engine.text.i18n import CATALOG, LANGS, label, render
+from engine.text.i18n import CATALOG, LANGS, Msg, label, render
 from engine.text.preferences import get_language, language_from_locale
 
 log = logger(__name__)
@@ -132,11 +132,13 @@ def check(declared: Help, game=None) -> None:
                         _checked(page.body, lang, "body", template=True)
                 else:
                     room = limits.DESCRIPTION
-                    if topic.giving and page is topic.pages[0]:
-                        room -= 2 + len(render("give_disabled", lang))
                     if topic.pings and page is topic.pages[0]:
                         room -= 2 + len(_ping_help(game, lang))
-                    _checked(page.body, lang, "body", page.params, limit=room)
+                    if topic.giving and page is topic.pages[0]:
+                        for key in ("help_give", "give_disabled"):
+                            _checked(page.body, lang, "body", dict(page.params, give=Msg(key)), limit=room)
+                    else:
+                        _checked(page.body, lang, "body", page.params, limit=room)
     if all(t.when for t in declared.topics):
         raise SystemExit(f"{game.title} /help needs a topic for everyone.")
     if not game.uses("help"):
@@ -214,9 +216,9 @@ def draw(declared: Help, lang: str, start: Start, topic: str | None = None, page
         page = min(max(page, 0), len(pages) - 1)
         at, params = pages[page]
         title = render(chosen.heading, lang) + (f" · {render(at.title, lang)}" if at.title else "")
+        if chosen.giving and page == 0:
+            params = dict(params, give=Msg("help_give" if settings.DISCORD_GIVE else "give_disabled"))
         body = render(at.body, lang, **params)
-        if chosen.giving and page == 0 and not settings.DISCORD_GIVE:
-            body = render("give_disabled", lang) + "\n\n" + body
         if chosen.pings and page == 0:
             body += "\n\n" + _ping_help(GAME, lang)
         footer = f"{page + 1}/{len(pages)}" if len(pages) > 1 else None

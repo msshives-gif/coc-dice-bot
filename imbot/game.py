@@ -3,6 +3,8 @@ from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 GAME = Game(
+    command_counterparts={"keeper": "gm", "warden": "gm", "cast": "gm",
+                          "check": "test", "character": "sheet"},
     key="im", title="Imperium Maledictum", env_prefix="IM_", env_file="im.settings",
     free_roll=FreeRoll(),
     reports=Reports.journal("imbot.sheet:report_resources", "imbot.history:report_reading"),

@@ -13,7 +13,7 @@ CAMPAIGNS = {
     "refuse_cannot_invite_self": "You’re already a Warden of this campaign. Invite another player.",
     "refuse_primary_cannot_leave": "The primary Warden can’t leave an active campaign. End the campaign to release everyone.",
     "refuse_cannot_change_own_role": "As primary Warden, you can only change someone else’s assistant role.",
-    "refuse_assistant_is_player": "That person is playing a character here. Remove them as a player before making them an assistant Warden.",
+    "refuse_assistant_is_player": "That person is playing a character here. Use /warden remove or ask them to use /campaign leave before making them an assistant Warden.",
     "refuse_not_an_assistant": "That person isn’t an assistant Warden of this campaign.",
     "refuse_campaign_primary_gm": "Only the primary Warden of this campaign can do that.",
     "refuse_gm": "Only a Warden of this campaign can use this.",

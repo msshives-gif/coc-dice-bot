@@ -3,8 +3,7 @@ import discord
 from discord import app_commands
 
 from engine.discord import announcer, campaign_commands, form_commands, sheet_command
-from engine.errors import InvalidState
-from engine.table import audience, contracts
+from engine.table import audience
 from engine.table.campaigns import campaign_reference, resolve_campaign
 from engine.table.roster import roster
 from engine.text.i18n import Msg
@@ -19,12 +18,7 @@ async def send(it, number, *, cast=False, campaign=None):
         if cast:
             cid = resolve_campaign(roster(tx), it.user.id, it.channel_id, campaign_reference(campaign),
                                    audience.gm_roles(), linked_refusal="camp_linked_role").id
-            access = campaign_commands.gm_sheet_access(tx, it.user.id, number, cid, missing="cast_target")
-        else:
-            access = audience.sheet_access(tx, it.user.id, number)
-            if not access:
-                raise InvalidState(Msg("sheetpdf_select"))
-        viewer = contracts.Viewing(str(it.user.id), number, "en", it.channel_id, access=access.mode, campaign=cid)
+        viewer = form_commands.viewer(tx, it, number, cid, select="sheetpdf_select", missing="cast_target")
         return character_pdf.values(tx, number, viewer)
 
     return await form_commands.send(it, FORMS, "character", load, character_pdf.report, deferred=True)

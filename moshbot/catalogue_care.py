@@ -107,6 +107,7 @@ CARE = {
     "care_column": "For {amount} damage choose the Wound column and its sign here. If Health changed, reopen Review damage.",
     "care_columns_more": "More columns",
     "air_only": "Only a Warden in this campaign can charge oxygen.",
+    "air_people": "Enter the number of people breathing the air the first time you set or roll oxygen.",
     "air_start": "Set breathing people and supply, or roll with positive capacity. Use up to nine digits for supply. "
                  "For effort give the number exerting themselves. For use omit amount.",
     "air_stale": "Oxygen changed. This preview is out of date. Check /campaign info and reopen /warden oxygen if still due.",

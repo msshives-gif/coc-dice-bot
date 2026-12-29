@@ -226,7 +226,7 @@ def attacks(db, path, weapons):
         raw = json.dumps(dict(characters=[a], until=210, asker="roll", terms=dict(start=dict(character=a))))
         key = questions.ask(tx, "confirm", raw, "actor", user="101", channel="501")
         archived = toggle(tx, path, a, now=209)
-        assert archived.status == "done" and f"Roll confirmation #{key}" in archived.detail
+        assert archived.status == "done" and "<t:210:F>" in archived.detail
         assert tx.execute("SELECT status FROM question_records WHERE question_id=?", (key,)).fetchone()[0] == "stale"
     for kind in ("confirm", "attack.action", "attack.option"):
         raw = json.dumps(dict(characters=[a], until=210, asker="roll", linked=None))

@@ -12,6 +12,8 @@ class Mothership(Game):
 
 
 GAME = Mothership(
+    command_counterparts={"keeper": "warden", "gm": "warden", "cast": "warden",
+                          "check": "test", "character": "sheet"},
     key="mosh", title="Mothership", env_prefix="MOSH_", env_file="mosh.settings",
     free_roll=FreeRoll(),
     reports=Reports.journal("moshbot.sheet:report_resources", "moshbot.rolls:report_reading"),

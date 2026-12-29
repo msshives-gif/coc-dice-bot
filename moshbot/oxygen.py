@@ -52,7 +52,7 @@ def change(call, data):
     people = data.get("people")
     if people is None:
         if not old:
-            return refuse("air_start")
+            return refuse("air_people")
         people = old["people"]
     if move != "roll" and (data.get("advantage") or data.get("disadvantage")):
         return refuse("care_unused")

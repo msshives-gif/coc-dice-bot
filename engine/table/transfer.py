@@ -261,14 +261,15 @@ def host_move(path, tx, n, receiver, *, close=False, abandon=False):
     problems = []
     items = []
     checks = {}
-    p = plan(tx, n, owner, receiver, int(time.time()), problems=problems,
+    now = int(time.time())
+    p = plan(tx, n, owner, receiver, now, problems=problems,
              abandon=items if abandon else None, checks=checks)
     if isinstance(p, Msg) and not problems:
         problems.append(p)
     if problems:
         return tuple(problems), checks
     offers, = tx.execute("SELECT count(*) FROM question_records WHERE kind=? AND status='open' "
-                         "AND character_id=?", (sheets.OFFER, n)).fetchone()
+                         "AND character_id=? AND json_extract(snapshot,'$.until')>?", (sheets.OFFER, n, now)).fetchone()
     counts = dict(characters=1, seats=int(bool(p.campaign)), selections=len(p.selections),
                   conflicts=len(p.dropped), redirected=len(p.moves), closed=len(p.closes), offers=offers,
                   requests=len(p.requests), replaced=int(bool(p.replaces)), releases=p.releases)

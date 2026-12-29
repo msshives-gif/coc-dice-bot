@@ -43,6 +43,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
 from cocbot.campaigns.sanity_int import check_int
 from cocbot.campaigns.belief import PendingBout, PendingLuck, Price
+from cocbot.pulp.roll_actions import personal_heal_closed
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.states import DYING, DEAD
 from cocbot.combat_pick import Pick
@@ -154,6 +155,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             q = store.get(conn, key)
             if not q or not store.allowed(conn, q, user, channel):
                 continue
+            if custom and q["kind"] == "personal.heal":
+                if closed := personal_heal_closed(conn, q["roll_id"], archived=q["answer"] == "archived"):
+                    return None, render(closed, lang)
             if custom and q["status"] in ("open", "stale") and store.request_already_approved(conn, q):
                 return None, Receipt(render("un_request_approved", lang))
             if q["kind"] == "loss" or (q["kind"] == "bout" and "loss" in (q["snapshot"]["data"] or {})):

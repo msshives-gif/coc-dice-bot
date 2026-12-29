@@ -1,6 +1,7 @@
 """Private, indexed text bindings. Catalogue names are record keys, never PDF identifiers."""
 from dataclasses import dataclass
 
+from engine.forms import mapped
 from engine.storage.content import entries, fields, require, text
 
 KINDS = ("character", "party")
@@ -93,23 +94,5 @@ def table(kind, rows, book):
 
 
 def load(raw, book, source, log):
-    path = "root.sheet_forms"
-    try:
-        fields(raw, KINDS, path, indexed=True)
-    except ValueError:
-        if log is None:
-            raise
-        log.warning("Invalid sheet_forms in %s", source)
-        if not isinstance(raw, dict):
-            return {}, KINDS
-    tables, invalid = {}, []
-    for kind in KINDS:
-        if kind in raw:
-            try:
-                tables[kind] = table(kind, raw[kind], book)
-            except ValueError as exc:
-                if log is None:
-                    raise
-                log.warning("Cannot use sheet_forms.%s in %s (%s)", kind, source, exc)
-                invalid.append(kind)
-    return tables, tuple(invalid)
+    return mapped.load_maps(raw, KINDS, lambda kind, rows: table(kind, rows, book),
+                            source, log, fields=fields, keep_known=True)

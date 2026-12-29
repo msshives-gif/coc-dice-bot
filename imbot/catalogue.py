@@ -68,8 +68,11 @@ ENGLISH = {
     ),
     **EXPERIENCE,
     "help_sheets": "Sheets",
+    "help_give": ("Give in a server channel. Within seven days the recipient accepts and confirms privately. "
+                  "Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. "
+                  "Past rolls and posts stay."),
     "help_sheets_text": (
-        "On /sheet choose Manage sheets to archive or restore outside a cast. Give in a server channel. Within seven days the recipient accepts and confirms privately. Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. Past rolls and posts stay. Use /sheet with a name to start. Edit the scores, advances and Fate, then Finish. The "
+        "On /sheet choose Manage sheets to archive or restore outside a cast. {give} Use /sheet with a name to start. Edit the scores, advances and Fate, then Finish. The "
         "Specialisations page lists them to add, edit or remove; type - to clear an optional subject. Give a "
         "sheet number and a new name to copy."
     ),

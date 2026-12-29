@@ -4,6 +4,7 @@ import logging
 import re
 
 from engine.rolling.pool import Kind, Rules
+from engine.forms import mapped
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, read_json, reference, require
 
@@ -183,13 +184,10 @@ def validate(data, *, source="", log=None):
                    pairs, data["fear"], digest(data["dice"]), form_source=source)
     if "sheet_forms" not in data:
         return book
-    try:
-        return replace(book, sheet_forms=form_map.validate(data["sheet_forms"], book))
-    except ValueError as exc:
-        if log is None:
-            raise
-        log.warning("Cannot use sheet_forms in %s (%s)", source, exc)
-        return replace(book, invalid_forms=("character",))
+    tables, invalid = mapped.load_maps(
+        data["sheet_forms"], ("character",), lambda kind, rows: form_map.validate({kind: rows}, book)[kind],
+        source, log, fields=checks.fields)
+    return replace(book, sheet_forms=tables, invalid_forms=invalid)
 
 
 def read_file(path, *, log=None):

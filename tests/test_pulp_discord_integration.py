@@ -415,7 +415,7 @@ class IntegrationTests(unittest.TestCase):
         from cocbot.campaigns.service import CampaignService
         from engine.errors import InvalidState
         cid = self.campaign()
-        iid = self.hero(archetype="cold_blooded", talents=("lucky", "keen_vision"))
+        iid = self.hero(archetype="cold_blooded", talents=("hardened", "keen_vision"))
         with self.conn() as c:
             CampaignService(c).set_creation_campaign(ALICE, iid, cid, GUILD)
         panel = self.build(lambda: render_panel(self.ctx(), iid)[1])
@@ -424,11 +424,8 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("Mystic → Psychic Power", warning["content"])
         with self.conn() as c:
             CampaignService(c).set_rules(KEEPER, cid, pulp_talents=0)
-        _, _, current = self.click(warning["view"].children[0].callback)
-        self.assertIn("Talents 0", current["content"])
-        self.assertEqual(self.inv(iid).status, "draft")
         with self.assertRaisesRegex(InvalidState, "drop 2"):
-            self.click(current["view"].children[0].callback)
+            self.click(warning["view"].children[0].callback)
         self.assertEqual(self.inv(iid).status, "draft")
 
     def test_basic_sheet_finish_says_what_is_not_checked(self):

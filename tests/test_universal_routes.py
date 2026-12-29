@@ -111,7 +111,7 @@ async def routes(c):
             assert line == f"Leave out {old}. It is not available for /campaign join here."
             assert await send("campaign join", channel, focus=old, **{old: ""}) == []
     c.server_games["81"].remove("eote")
-    assert await send("campaign join", 84, focus="campaign", campaign="") == []
+    assert await send("campaign join", 84, first, focus="campaign", campaign="") == []
     with observe(third, "campaign required"):
         assert await send("campaign required", 83, third) == ({}, {})
         assert "has no /campaign required" in await send("campaign required", 84)

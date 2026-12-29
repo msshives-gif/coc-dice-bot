@@ -20,7 +20,7 @@ def roll_terms(db_path: str, interaction, expr: str) -> str:
     try:
         with get_conn(db_path) as conn:
             lang = replies.language(conn, interaction)
-            if len(expr) > expression.MAX_TEXT:
+            if len(expr.strip()) > expression.MAX_TEXT:
                 return f"❌ {render('rd_too_long', lang, limit=expression.MAX_TEXT)}"
             named = expression.named_terms()
             terms = expression.parse(expr, named)
@@ -31,7 +31,8 @@ def roll_terms(db_path: str, interaction, expr: str) -> str:
         rolled, total = expression.roll(terms, named, lang)
     except expression.ExpressionError as e:
         return f"❌ {render(e.msg.code, lang, **e.msg.params)}"
-    return expression.line(expr, rolled, total, lang)
+    # Padding alone can exceed Discord's message limit even when the roll fits.
+    return expression.line(expr.strip() if len(expr) > expression.MAX_TEXT else expr, rolled, total, lang)
 
 
 def register_roll(bot) -> None:

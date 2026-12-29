@@ -3,9 +3,8 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, campaign_commands, form_commands, replies, sheet_command
-from engine.errors import CharacterError, InvalidState
-from engine.table import audience, contracts
+from engine.discord import announcer, form_commands, replies, sheet_command
+from engine.errors import CharacterError
 from engine.text.i18n import Msg
 from eotebot import character_pdf, sheet
 from eotebot.sheet_forms import FORMS
@@ -13,13 +12,7 @@ from eotebot.sheet_forms import FORMS
 
 async def send(it, n, campaign=None):
     def load(tx):
-        if campaign is None:
-            access = audience.sheet_access(tx, it.user.id, n)
-            if not access:
-                raise InvalidState(Msg("pdf_select"))
-        else:
-            access = campaign_commands.gm_sheet_access(tx, it.user.id, n, campaign, missing="cast_target")
-        viewer = contracts.Viewing(str(it.user.id), n, "en", it.channel_id, access=access.mode, campaign=campaign)
+        viewer = form_commands.viewer(tx, it, n, campaign, select="pdf_select", missing="cast_target")
         return character_pdf.values(tx, n, viewer)
 
     return await form_commands.send(it, FORMS, "character", load, character_pdf.report)

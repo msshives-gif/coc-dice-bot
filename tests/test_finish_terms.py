@@ -135,6 +135,7 @@ class FinishTermsTests(unittest.TestCase):
         it.edit_original_response = it.response.edit_message = message.edit
         delivery.watch(it, control=True)
         self.arun(item.callback(it))
+        return it
 
     def accept_unchanged(self, post):
         """Compare the digest on the editor control with the runner's actual locked recheck."""
@@ -166,6 +167,16 @@ class FinishTermsTests(unittest.TestCase):
                         svc = InvestigatorService(conn)
                         iid = svc.create(ALICE, route, "coc7e").id
                         svc.set_characteristics(ALICE, iid, FULL)
+                        svc.set_resources(ALICE, iid, san="0")
+                    _, editor = self.build(lambda: render_panel(self.ctx(), iid))
+                    blocked = Message(False)
+                    it = self.press(blocked, editor.finish_button)
+                    text = it.followup.calls[0][0][0]
+                    self.assertIn("Not finished yet", text)
+                    self.assertIn("Starting Sanity is 0", text)
+                    self.assertFalse(getattr(blocked, "view", None))
+                    with self.svc() as conn:
+                        InvestigatorService(conn).set_resources(ALICE, iid, san="")
                     _, editor = self.build(lambda: render_panel(self.ctx(), iid))
                     post = Message(False)
                     self.press(post, editor.finish_button)

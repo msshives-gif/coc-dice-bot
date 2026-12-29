@@ -72,8 +72,11 @@ class CampaignControlTests(table.KeeperAdjustBase):
             self.assertIn("/campaign join character:", campaigns())
 
     def test_settle_cost_before_archiving(self):
+        from apps.discord_bot.play.rolls.roll_views import roll_view
+        from apps.discord_bot.recovery.question_recovery import recover
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
+        from cocbot.rolls.service import RollService
         from tests.test_psychic_power_costs import PsychicPowerCostsTests
 
         owner = table.ALICE
@@ -87,7 +90,43 @@ class CampaignControlTests(table.KeeperAdjustBase):
         table.play.feed(0, 1)
         PsychicPowerCostsTests.press(self, con)
         CampaignService(self.reader).leave(owner, self.cid)
-        assert investigators.archive(owner, self.ada_id).is_archived
+        investigators.select(owner, self.ada_id, everywhere=True)
+        investigators.set_skill(owner, self.ada_id, "First Aid", 60)
+        aid = PsychicPowerCostsTests.check(self, "First Aid", 30, table.LOUNGE)
+        notices = []
+        assert investigators.archive(owner, self.ada_id, notices=notices).is_archived
+        assert "Heal on #3" in notices[0], notices
+
+        def check_closed(button, expected):
+            press = PsychicPowerCostsTests.press(self, button, channel=table.LOUNGE)
+            assert expected in table.play.text_of(press.response.calls[0])
+            custom = f"question:{button.question.question_id}:0"
+            view, reason = recover(self.db, owner, table.LOUNGE, "en", custom=custom)
+            assert view is None and expected in reason
+
+        for restored in (False, True):
+            if restored:
+                investigators.restore(owner, self.ada_id)
+                investigators.select(owner, self.ada_id, everywhere=True)
+            check_closed(aid.heal_button, "Archiving this sheet ended")
+
+        # Archive closes the other copy and forfeits Tick, but the healing stands.
+        self.put(hp=10)
+        aid = PsychicPowerCostsTests.check(self, "First Aid", 30, table.LOUNGE)
+
+        async def copy():
+            roll = RollService(self.reader)._get(aid.roll_id)
+            return roll_view(self.db, roll, "Ada", "en")
+
+        second = self.arun(copy())
+        table.play.feed(2)
+        PsychicPowerCostsTests.press(self, aid.heal_button, channel=table.LOUNGE)
+        notices = []
+        investigators.archive(owner, self.ada_id, notices=notices)
+        assert "Tick" in notices[0] and "Heal" not in notices[0]
+        investigators.restore(owner, self.ada_id)
+        investigators.select(owner, self.ada_id, everywhere=True)
+        check_closed(second.heal_button, "healing was given already")
 
 
 class TransferTests(play.Base):

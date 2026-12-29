@@ -58,10 +58,11 @@ def disabled_list_press(it, custom):
 
 
 async def refresh(it):
+    path = it.client.db_path
+    settled = transfer.refresh(path, str(it.user.id))
     if not settings.DISCORD_GIVE:
         return
-    path = it.client.db_path
-    for key in transfer.refresh(path, str(it.user.id)):
+    for key in settled:
         await grey(it, path, key, replies.language(path, it))
 
 

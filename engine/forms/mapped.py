@@ -7,6 +7,43 @@ from engine.errors import InvalidState
 from engine.forms import kit
 
 
+def load_maps(raw, kinds, check, source, log, *, fields, keep_known=False):
+    """Read a present sheet_forms member. Strict checks raise, runtime checks isolate bad kinds.
+
+    A single form reports failure for the whole member. With several forms,
+    keep_known permits valid bindings alongside an unrecognised member.
+    """
+    def invalid_member(exc):
+        log.warning("Cannot use sheet_forms in %s (%s)", source, exc)
+        return None, kinds
+
+    try:
+        fields(raw, kinds, "root.sheet_forms", indexed=True)
+    except ValueError as exc:
+        if log is None:
+            raise
+        if len(kinds) == 1:
+            return invalid_member(exc)
+        log.warning("Invalid sheet_forms in %s", source)
+        if not keep_known or not isinstance(raw, dict):
+            return {}, kinds
+
+    tables, invalid = {}, []
+    for kind in kinds if keep_known else raw:
+        if kind not in raw:
+            continue
+        try:
+            tables[kind] = check(kind, raw[kind])
+        except ValueError as exc:
+            if log is None:
+                raise
+            if len(kinds) == 1:
+                return invalid_member(exc)
+            log.warning("Cannot use sheet_forms.%s in %s (%s)", kind, source, exc)
+            invalid.append(kind)
+    return tables, tuple(invalid)
+
+
 def positions(table, centres):
     rows = []
     for page, y, x, key in sorted((centres[f][0], centres[f][2], centres[f][1], k) for k, f in table.names.items()):

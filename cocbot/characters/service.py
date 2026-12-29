@@ -479,13 +479,35 @@ class InvestigatorService(Characteristics):
                 self.finish_copy = False
         return done
 
-    def _finalize(self, inv: Investigator, confirm_unspent: bool, talents_allowed: Optional[int],
-                  expect_unspent: Optional[Tuple[int, ...]]) -> None:
+    def check_finish(self, inv: Investigator, talents_allowed: Optional[int] = None) -> Optional[int]:
+        """Check the stops even an unchecked Finish must pass. Return the effective talent count."""
         if not inv.is_complete:
             raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
         zero = zero_stops(inv)             # a hero who would start dead or permanently insane
         if zero:
             raise InvalidState(Msg("not_finished", errors=zero))
+        n = None
+        if inv.is_pulp:      # the number of talents in force is kept as the hero's own setting
+            from cocbot.campaigns.creation import creation_talent_problems, talents_in_force
+            n = talents_in_force(self.conn, inv, talents_allowed)
+            # Basic sheets and imports may skip the full review, but never a campaign's exact count.
+            if inv.imported_sheet or not inv.occupation_id:
+                errors, _ = creation_talent_problems(self.conn, inv, n, full_review=False)
+                if errors:
+                    raise InvalidState(Msg("not_finished", errors=errors))
+        if not inv.imported_sheet and not inv.occupation_id and inv.experience_package:
+            # a basic sheet skips the creation checks, but not its experience package's age, which may
+            # have changed since the package was taken (the occupation's checks include it)
+            from cocbot.characters import experience
+            p = experience.package(inv.experience_package)
+            age = experience.age_problem(inv, p) if p is not None else None
+            if age is not None:
+                raise InvalidState(Msg("not_finished", errors=[age]))
+        return n
+
+    def _finalize(self, inv: Investigator, confirm_unspent: bool, talents_allowed: Optional[int],
+                  expect_unspent: Optional[Tuple[int, ...]]) -> None:
+        n = self.check_finish(inv, talents_allowed)
         # the current values as numbers from now on (an empty one would follow later changes of the characteristics)
         from cocbot.campaigns.creation import hp_in_force, low_hp_in_force       # the campaign's hit points rule
         low = low_hp_in_force(self.conn, inv)
@@ -498,27 +520,11 @@ class InvestigatorService(Characteristics):
             talents["san_starting"] = starting_sanity(inv)
         if low is not None:
             talents["low_pulp_hp"] = 1 if low else 0
-        if inv.is_pulp:      # the number of talents in force is kept as the hero's own setting
-            from cocbot.campaigns.creation import creation_talent_problems, talents_in_force
-            n = talents_in_force(self.conn, inv, talents_allowed)
-            if n != inv.creation_talents:
-                talents["creation_talents"] = n
-            # Basic sheets and imports may skip the full review, but never a campaign's exact count.
-            if inv.imported_sheet or not inv.occupation_id:
-                errors, _ = creation_talent_problems(self.conn, inv, n, full_review=False)
-                if errors:
-                    raise InvalidState(Msg("not_finished", errors=errors))
+        if n is not None and n != inv.creation_talents:
+            talents["creation_talents"] = n
         if inv.imported_sheet:     # an imported sheet finishes with its warnings, once confirmed
             from cocbot.export.sheet_import import finish_imported
             return finish_imported(self, inv, talents, confirm_unspent, expect_unspent)
-        if not inv.occupation_id and inv.experience_package:
-            # a basic sheet skips the creation checks, but not its experience package's age, which may
-            # have changed since the package was taken (the occupation's checks include it)
-            from cocbot.characters import experience
-            p = experience.package(inv.experience_package)
-            age = experience.age_problem(inv, p) if p is not None else None
-            if age is not None:
-                raise InvalidState(Msg("not_finished", errors=[age]))
         if inv.occupation_id:
             # Occupation-based creation: the full skill-point rules must pass.
             from cocbot.occupations.service import CreationService, UnspentPulpPoints

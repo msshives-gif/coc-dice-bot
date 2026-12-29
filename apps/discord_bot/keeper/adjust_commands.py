@@ -39,8 +39,8 @@ log = logging.getLogger(__name__)
 
 ADJUST_CONFIRM_PREFIX = "tr3_adjust"  # Expiry only. Older posts keep the same custom id.
 
-DESCRIBE = {key: render("tr3_adjust_desc", "both", field=key.upper()) for key in ("hp", "mp", "san", "luck")}
-DESCRIBE["reason"] = render("tr3_reason", "both")
+DESCRIBE = {key: render("tr3_adjust_desc", "en", field=key.upper()) for key in ("hp", "mp", "san", "luck")}
+DESCRIBE["reason"] = render("tr3_reason", "en")
 
 
 def _pending_details(lang, short, targets, reason):

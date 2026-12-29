@@ -12,7 +12,8 @@ def help_check_guide(case, tree, keys, captions=None):
             if lang == "both":
                 continue
             group, last = None, None   # a list under a command names its options and subcommands on later lines
-            for line in render(key, lang, name="Ada", campaign="Masks", number=7).splitlines():
+            text = render(key, lang, name="Ada", campaign="Masks", number=7, give=render("help_give", lang))
+            for line in text.splitlines():
                 for token in re.findall(r"`([^`]+)`", line):
                     if token.startswith("/"):
                         head, colon, options = token[1:].partition(":")

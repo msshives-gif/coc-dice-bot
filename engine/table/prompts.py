@@ -23,6 +23,7 @@ from engine.storage import builds
 from engine.storage import questions
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import one_tx
+from engine.table import shown_ids
 from engine.table.confirmation import Button, OfferButton
 from engine.table.receipts import answered
 from engine.table.records import Outcome, in_time
@@ -151,6 +152,24 @@ def concerns(tx, snapshot):
             elif about.kind == "contest":
                 sheets.update(n for n, in tx.execute("SELECT character_id FROM tests WHERE contest_id=?", (about.id,)))
     return {i for i in sheets if type(i) is int}
+
+
+def roll_number(tx, snapshot):
+    """Only an answer refers to an existing roll. A new roll has no number yet."""
+    if snapshot.get("asker") != "roll":
+        return None
+    try:
+        code = snapshot["terms"]["answer"]["button"]
+        if code.startswith("c:"):
+            test = Button.decode(code).target
+        else:
+            about = OfferButton.decode(code).about
+            if about.kind != "test":
+                return None
+            test = about.id
+        return shown_ids.shown(tx, test)
+    except (AttributeError, TypeError, ValueError, KeyError):
+        return None
 
 
 def personal(tx, snapshot, character):

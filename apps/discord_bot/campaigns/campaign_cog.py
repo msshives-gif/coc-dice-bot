@@ -35,6 +35,8 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
     async def join(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
         await campaign_commands.join(self, interaction, investigator, campaign)
 
+    join.autocomplete("campaign")(CampaignCogBase.invited_campaigns)
+
     @join.autocomplete("investigator")
     async def join_investigators(self, interaction: discord.Interaction, current: str):
         """Keep the engine's ready-only list and name search. All live investigators fit in one menu."""

@@ -49,8 +49,10 @@ class RollTermsTests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
 
-        _, (text,), options = self.roll(ALICE, "　" * 199 + "d6")
-        self.assertTrue(options["ephemeral"] and text.startswith("❌"))
+        _, (text,), options = self.roll(ALICE, "　" * 199 + "d6", 4)
+        self.assertFalse(options.get("ephemeral"))
+        self.assertIn("`d6`", text)
+        self.assertIn("[4]", text)
         self.assertIn("`  d6  `", self.roll(ALICE, "  d6  ", 3)[1][0])
 
         interaction = play.it(ALICE, LOUNGE)

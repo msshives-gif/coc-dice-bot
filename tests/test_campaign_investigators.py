@@ -344,6 +344,16 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         from cocbot.campaigns.service import CampaignService
         cid = self.campaign(pulp=False)
         keeper, bob = f"<@{play.KEEPER}>", f"<@{play.BOB}>"
+
+        def join_by_name(name):
+            attempt = self.it(play.BOB, play.LOUNGE)
+            self.arun(self.campaign_cog.join.callback(self.campaign_cog, attempt, "Bob", name))
+            return attempt.response.calls[0][1][0]
+
+        # A leading hash is part of a name here. It cannot file a request by number.
+        self.assertIn("Keeper", join_by_name(f"#{cid}"))
+        with self.conn() as c:
+            self.assertIsNone(CampaignService(c).member(cid, play.BOB))
         # the request, in the campaign's channel: the line there names the Keeper
         i = self.it(play.BOB, play.TABLE)
         self.arun(self.campaign_cog.app_command.get_command("join").callback(self.campaign_cog, i, "Bob"))
@@ -377,7 +387,22 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         with self.conn() as c:
             svc = CampaignService(c)
             svc.invite(play.KEEPER, cid, play.BOB)
-            svc.join(play.BOB, cid, self.bob_id)
+            literal = svc.create(play.KEEPER, "Masks (#7)")
+            svc.invite(play.KEEPER, literal.id, play.BOB)
+        for name in ("Unknown", "Masks (#7)"):
+            choices = join_by_name(name)
+            self.assertIn(f"Masks (#{cid})", choices)
+            self.assertIn(f"Masks (#7) (#{literal.id})", choices)
+        with self.conn() as c:
+            for campaign in (cid, literal.id):
+                self.assertEqual(CampaignService(c).member(campaign, play.BOB).status, "invited")
+        # a number that is not the campaign's own never joins by the name alone
+        for name in ("  mAsKs (#999)  ", f"Masks(#{literal.id})"):
+            self.assertIn(f"Masks (#{cid})", join_by_name(name))
+        with self.conn() as c:
+            for campaign in (cid, literal.id):
+                self.assertEqual(CampaignService(c).member(campaign, play.BOB).status, "invited")
+        self.assertIn("joined", join_by_name(f"  mAsKs (#{cid})  "))
         i = self.it(play.BOB, play.TABLE)
         self.arun(self.campaign_cog.app_command.get_command("leave").callback(self.campaign_cog, i, None))
         press = self.it(play.BOB, play.TABLE)

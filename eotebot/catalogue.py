@@ -217,7 +217,10 @@ ENGLISH = {
     "help_draft": "Finish your draft in /sheet with Edit, Finish and Confirm before joining or rolling skills.\n" + NOTICE,
     "help_players": "Players",
     "help_gm": "GM tools",
-    "help_play": "On /sheet choose Manage sheets to archive or restore outside a cast. Give in a server channel. Within seven days the recipient accepts and confirms privately. Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. Past rolls and posts stay. Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
+    "help_give": ("Give in a server channel. Within seven days the recipient accepts and confirms privately. "
+                  "Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. "
+                  "Past rolls and posts stay."),
+    "help_play": "On /sheet choose Manage sheets to archive or restore outside a cast. {give} Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
                  "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
     "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. The primary GM can use "
                    "assistant, channel, rename, end and /destiny responders. /cast adjust signs wounds or strain. /gm test hides "

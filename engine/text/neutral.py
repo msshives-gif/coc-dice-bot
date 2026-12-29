@@ -84,8 +84,8 @@ CAMPAIGN_REFUSALS = {
         "As primary GM, you can only change someone else’s assistant role.",
         "作为主主持人，你只能更改他人的助理身份。"),
     "refuse_assistant_is_player": (
-        "That person is playing a character here. Remove them as a player before making them an assistant GM.",
-        "此人在本团有角色，请先移除其玩家身份再授予助理主持人身份。"),
+        "That person is playing a character here. Use /gm remove or ask them to use /campaign leave before making them an assistant GM.",
+        "此人在本团有角色，请先用 /gm remove 移除该玩家，或请其用 /campaign leave 退团，再授予助理主持人身份。"),
     "refuse_not_an_assistant": (
         "That person isn’t an assistant GM of this campaign.",
         "此人不是本团的助理主持人。"),
@@ -105,6 +105,9 @@ CAMPAIGN_NOTICES = {
 
 ENGLISH = {
     **housekeeping.ENGLISH,
+    "campaign_assistants": "Assistants: {users}",
+    "campaign_join_choices": "Use the number of a campaign you were invited to or asked to join: {campaigns}.",
+    "campaign_join_none": "You have no invitations or pending requests. Ask the GM for the campaign number.",
     "history_pick": "Revert a change (GM)…",
     "history_title": "📜 History — {name}",
     "history_empty": "No recorded changes yet.",
@@ -333,6 +336,9 @@ ENGLISH = {
 
 CHINESE = {
     **housekeeping.CHINESE,
+    "campaign_assistants": "助理主持人：{users}",
+    "campaign_join_choices": "请使用你受邀或已申请加入的团的编号：{campaigns}。",
+    "campaign_join_none": "你没有邀请或待处理的入团申请。请向主持人询问团的编号。",
     "history_pick": "撤销某项更改（主持人）…",
     "history_title": "📜 记录 — {name}",
     "history_empty": "暂无记录。",

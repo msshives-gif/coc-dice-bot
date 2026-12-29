@@ -111,7 +111,10 @@ The GM must invite a removed player back first. The recipient keeps any existing
 selection in each scope. Other selections follow the sheet. Pending joins close.
 Archive gives up your personal Fate and roll choices and cancels solo extended tasks.
 The private result lists their numbers. Restore cannot undo that choice. Resolve attacks
-and shared rolls first, including No answer on an expired attack invitation.
+and shared rolls first. An expired attack invitation blocks Archive with no time limit.
+The attacker settles it with **No answer** on their private roll copy (`/rolls number:N`).
+For an attack from a card, the card's maker, a GM of its campaign or the target's
+player can do this under the [card permissions](#attacks-at-the-table).
 Settle open decisions before giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
 personal work blocks the change. Finish or cancel personal extended tasks in their original channels. Wait for

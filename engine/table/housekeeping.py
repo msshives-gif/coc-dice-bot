@@ -3,6 +3,7 @@ import json
 from dataclasses import dataclass
 from typing import Callable
 
+from engine.config import settings
 from engine.storage import builds, campaigns, history, questions
 from engine.table import attack_prompts, contracts, prompts, recovery, results
 from engine.table.journal import Line
@@ -124,13 +125,17 @@ def inspect(tx, n, owner, now, policy=None):
             else:
                 effect = attack_prompts.disposition(snapshot, direct, n)
             if effect == "block" and type(snapshot.get("until")) is int:
-                code = "give_confirm_open" if kind == "confirm" else "give_attack_open"
                 # Attack menus reject at equality. Confirmations accept that second.
                 last = snapshot["until"] if kind == "confirm" else snapshot["until"] - 1
-                optional = (archiving and user == owner and kind == "confirm"
-                            and prompts.personal(tx, snapshot, n))
-                effect = recovery.Item(kind, key, last, "wait", "expiry", code, details=dict(number=key),
-                                       forfeit=Msg("archive_confirmation", number=key) if optional else None)
+                code, details, forfeit = "give_attack_open", dict(number=key), None
+                if kind == "confirm":
+                    number = prompts.roll_number(tx, snapshot)
+                    code = "give_confirm_open" if number else "give_confirm_wait"
+                    details = dict(number=number) if number else {}
+                    if archiving and user == owner and prompts.personal(tx, snapshot, n):
+                        forfeit = (Msg("archive_confirmation", number=number) if number else
+                                   Msg("archive_confirmation_until", until=last))
+                effect = recovery.Item(kind, key, last, "wait", "expiry", code, details=details, forfeit=forfeit)
         elif kind in ("join", "console", "campaign.leave", "campaign.remove", "campaign.end"):
             # Request cancellation handles the matching join and denial. Other
             # campaign controls recheck the roster and keep their own audience.
@@ -221,7 +226,8 @@ def toggle(call):
         tx.execute("INSERT INTO archived_characters VALUES (?,?,?)", (n, call.now, actor))
     revise(tx, n, actor, row[1])
     call.journal.event("sheet.restore" if restore else "sheet.archive", n, lines=(Line("archived", restore, not restore),))
-    message = Msg("archive_restored" if restore else "archive_done", n=n)
+    archived_key = "archive_done" if settings.DISCORD_GIVE else "archive_done_no_give"
+    message = Msg("archive_restored" if restore else archived_key, n=n)
     if not restore and (notice := work.notice()):
         message = Msg("archive_result", message=message, notice=notice)
     return Outcome("done", detail=message)

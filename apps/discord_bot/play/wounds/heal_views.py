@@ -32,7 +32,7 @@ from cocbot.pulp.states import (
 )
 from cocbot.pulp.condition_text import names_text
 from cocbot.pulp.states_std import healing
-from cocbot.pulp.roll_actions import heal_candidates, heal_done, heal_key, heal_roll
+from cocbot.pulp.roll_actions import heal_candidates, heal_done, heal_key, heal_roll, personal_heal_closed
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
@@ -68,8 +68,13 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
     """The roller's investigator is healed as /pulp heal heals for this roll's skill, Extreme from the roll; in a
     campaign posted in the channel (and in its history), otherwise shown to the roller. Once per roll."""
     from apps.discord_bot.play.luck.pulp_views import rng
+    closed = None
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
+        if roll and roll.luck_scope == "personal" and str(roll.user_id) == str(interaction.user.id):
+            closed = personal_heal_closed(conn, roll.id)
+    if closed:
+        return await replies.reply_error(interaction, InvalidState(Msg(closed)), parent.db_path)
     why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
         await replies.reply_error(interaction, InvalidState(why), parent.db_path)

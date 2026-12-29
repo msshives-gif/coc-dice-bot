@@ -11,6 +11,7 @@ from cocbot import combat, combat_damage
 from cocbot.campaigns import standing
 from cocbot.campaigns.questions import PARTIAL_DAMAGE_HOURS
 from cocbot.pulp import psychic, runs
+from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import RollService
@@ -63,6 +64,15 @@ def archive_choices(tx, n, owner, now, items):
                     yield replace(item, settler="wait", control="expiry", code="archive_joint")
             else:
                 yield replace(item, forfeit=Msg("archive_" + item.kind, number=roll.shown))
+    # Heal has no timer. Several posts can offer the same personal roll.
+    for rid, in tx.execute("SELECT DISTINCT test_id FROM question_records WHERE kind='personal.heal' "
+                           "AND status='open' AND character_id=? AND user_id=? AND test_id IS NOT NULL "
+                           "ORDER BY test_id DESC", (n, owner)):
+        roll = RollService(tx)._get(rid)
+        if roll and offer_heal(tx, roll):
+            yield Item("heal", rid, NEVER, "owner", Msg("nb_btn_heal"), "give_window",
+                       f"personal heal #{roll.shown}", details=dict(number=roll.shown),
+                       forfeit=Msg("archive_heal", number=roll.shown))
     # The 24-hour transfer check does not limit the damage writer.
     for roll in older_hits(tx, n, owner, now):
         if roll.opposed_of is None:

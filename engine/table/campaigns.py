@@ -210,12 +210,16 @@ class Membership:
         return campaigns.channels(self.conn, campaign_id)
 
 
+def is_campaign_number(number: str) -> bool:
+    return number.isdecimal() and len(number) <= 19 and int(number) < 2**63
+
+
 def campaign_reference(value: str | None) -> str | None:
     """Accept the displayed #number. An invalid choice must never select the local campaign by default."""
     if value is None:
         return None
     number = value.strip().removeprefix("#")
-    if number.isdecimal() and len(number) <= 19 and int(number) < 2**63:
+    if is_campaign_number(number):
         return number
     return "?"  # the shared resolver's non-numeric refusal
 

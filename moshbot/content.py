@@ -4,6 +4,7 @@ import json
 import logging
 import re
 
+from engine.forms import mapped
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
 
@@ -209,19 +210,10 @@ def read_file(path, *, log=None):
             return replace(validate(data), form_source=str(path))
         raw = data.pop("sheet_forms")
         book = validate(data)
-        tables, invalid = {}, []
-        kinds = ("character", "ship")
-        if not isinstance(raw, dict) or raw.keys() - set(kinds):
-            invalid.extend(kinds)
-            log.warning("Invalid sheet_forms in %s", path)
-        else:
-            for kind, rows in raw.items():
-                try:
-                    tables.update(form_map.validate({kind: rows}, book))
-                except ValueError as exc:
-                    log.warning("Cannot use sheet_forms.%s in %s (%s)", kind, path, exc)
-                    invalid.append(kind)
-        return replace(book, sheet_forms=tables, invalid_forms=tuple(invalid), form_source=str(path))
+        tables, invalid = mapped.load_maps(
+            raw, ("character", "ship"), lambda kind, rows: form_map.validate({kind: rows}, book)[kind],
+            path, log, fields=checks.fields)
+        return replace(book, sheet_forms=tables, invalid_forms=invalid, form_source=str(path))
 
     optional = ("root.sheet_forms", "root.sheet_forms.character", "root.sheet_forms.ship")
     return read_json(path, validate if log is None else runtime, known=known, hidden=("root.creation.prerequisites",),

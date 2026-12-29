@@ -1,16 +1,17 @@
 """The game's words, sheet details and return destination for the shared campaign screens."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from uuid import uuid4
 
 from engine import launch
 from engine.discord import replies
-from engine.errors import InvalidState
+from engine.errors import InvalidState, NotFound
 from engine.game import resolve
 from engine.storage import builds
 from engine.table import campaign_actions
-from engine.table.campaigns import campaign_reference
+from engine.table.campaigns import is_campaign_number
 from engine.table.console_text import mention
 from engine.text import limits
 from engine.text.i18n import Msg, render
@@ -81,8 +82,26 @@ class Screen:
         """Characters offered by join autocomplete."""
         raise NotImplementedError
 
-    def join_reference(self, value, parse_campaign):
-        return parse_campaign(value)
+    def join_id(self, svc, user, value, parse_campaign):
+        """Only the game's parser can turn a spelling such as #7 into a number."""
+        ref = parse_campaign(value).strip()
+        if is_campaign_number(ref):
+            return int(ref)
+        player = launch.current().campaign_player_role
+        mine = svc.list_for(user, (player,), statuses=("invited", "requested"))
+        if not mine:
+            raise NotFound(Msg("campaign_join_none"))
+        # A displayed number may also be a literal part of another campaign's name.
+        # The name without its "(#N)" counts only for campaign N itself.
+        name = value.strip().casefold()
+        shown = re.fullmatch(r"(.*?)\s*\(#(\d+)\)", name)
+        whole = {c.id for c, _ in mine if c.name.strip().casefold() == name}
+        part = {c.id for c, _ in mine if shown and c.name.strip().casefold() == shown[1]} - whole
+        matches = whole | part
+        if len(matches) == 1 and part <= {int(shown[2]) if shown else None}:
+            return matches.pop()
+        choices = ", ".join(f"{self.display_name(c.name, markdown=True)} (#{c.id})" for c, _ in mine)
+        raise NotFound(Msg("campaign_join_choices", campaigns=choices))
 
     def join_choices(self, svc, interaction, parse_campaign):
         return self.choices(svc, interaction.user.id)
@@ -181,17 +200,18 @@ class NumberedSheetScreen(Screen):
         """Ask the game's roster for the player's numbered sheet."""
         return svc.find(user, ref)
 
-    def join_reference(self, value, parse_campaign):
-        """A cog may translate its own spelling or pass through the displayed #number."""
-        return campaign_reference(parse_campaign(value))
-
     def join_choices(self, svc, interaction, parse_campaign):
         """Offer sheets for the selected campaign, using the channel link only when omitted."""
-        ref = self.join_reference(interaction.namespace.campaign, parse_campaign)
-        if ref == "?":
-            return []
-        here = svc.campaign_for_channel(interaction.channel_id) if ref is None else None
-        return svc.choices(interaction.user.id, int(ref) if ref else here.id if here else None)
+        value = interaction.namespace.campaign
+        if value is None:
+            here = svc.campaign_for_channel(interaction.channel_id)
+            cid = here.id if here else None
+        else:
+            try:
+                cid = self.join_id(svc, interaction.user.id, value, parse_campaign)
+            except NotFound:
+                return []
+        return svc.choices(interaction.user.id, cid)
 
     def created(self, svc, campaign, lang):
         """Explain where announcements go when a new campaign has no linked channel."""
