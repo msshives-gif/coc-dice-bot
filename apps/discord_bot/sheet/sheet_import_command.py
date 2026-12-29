@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from engine import launch
 import logging
 from typing import List
 
@@ -11,7 +12,7 @@ import discord
 from engine.discord import replies
 from apps.discord_bot.sheet.editor import render_panel
 from engine.errors import CharacterError
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from cocbot.export import sheet_import as si
 from engine.text import limits
 from engine.text.i18n import localize, localized_names, render
@@ -37,7 +38,7 @@ async def import_command(cog, interaction: discord.Interaction, sheet: discord.A
         await replies.private(interaction, render("b16i_download_failed", lang))
         return
     try:
-        fields = await asyncio.wait_for(asyncio.to_thread(si.fields_from_pdf, data), READ_SECONDS)
+        fields = await asyncio.wait_for(launch.blocking(si.fields_from_pdf, data), READ_SECONDS)
         read = si.read_fields(fields)
     except si.ImportRefused as e:
         await replies.private(interaction, "⚠️ " + localize(e.msg, lang))
@@ -60,6 +61,8 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
             warnings = len(si.finish_warnings(conn, result.investigator))
             names = localized_names(conn)
     except Exception as e:
+        if busy(e):
+            raise
         if result is not None:          # the draft was kept (the import committed): the reply says so
             log.exception("reading back an imported draft failed")
             await replies.private(interaction, render("fx15x_failed_after", lang, name=result.investigator.name))

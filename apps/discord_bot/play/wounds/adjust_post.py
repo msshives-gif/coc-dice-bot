@@ -9,7 +9,7 @@ import discord
 
 from engine.discord.post_views import join_views
 from engine.discord import announcer, sheet_receipts, replies
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.text.i18n import render
 from cocbot.pulp.states import DEAD, held
 from cocbot.pulp.con_checks import con_roll_due
@@ -32,8 +32,9 @@ async def post_adjustment(db_path: str, interaction: discord.Interaction, res, l
             await announcer.post(interaction, "\n".join(filter(None, (said, text))), joined, signed=True, fallback=False)
         else:
             await _send(interaction, res, lang, public, said, text, joined, console, fallback=False)
-    except (sqlite3.OperationalError, discord.HTTPException, PermissionError):
-        logging.getLogger(__name__).exception("Posting a committed adjustment failed")
+    except (sqlite3.OperationalError, discord.HTTPException, PermissionError) as exc:
+        if not busy(exc):
+            logging.getLogger(__name__).exception("Posting a committed adjustment failed")
         if not (res.written or res.states or res.hp_event_id):
             notice = result_text(res, lang) or render("qa_nothing", lang)
         else:

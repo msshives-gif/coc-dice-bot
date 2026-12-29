@@ -26,7 +26,7 @@ from cocbot import weapon_list as WL, combat as C, combat_ammo as A
 from cocbot.campaigns.modern import weapons_on
 from engine.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, PickNeeded
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.text import limits, refusals
 from engine.text.i18n import label, render, Msg
 from cocbot.campaigns.checks import plan_check
@@ -118,7 +118,9 @@ def pinned(db_path: str, roller: object, original, subject: str) -> tuple:
         with get_conn(db_path) as conn:
             plan = plan_check(conn, roller, getattr(original, "guild_id", None), getattr(original, "channel_id", None),
                               subject, pending=[])
-    except Exception:                                   # noqa: BLE001 - not rollable now: nothing matches
+    except Exception as exc:
+        if busy(exc):
+            raise
         return None, None
     return _pin_of(plan)
 

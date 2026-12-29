@@ -16,12 +16,12 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 import discord
 from discord import app_commands
 
-from engine import version
+from engine import launch, version
 from engine.table import shown_ids
 from engine.config import GAME, settings
 from engine.launch import logger
 from engine.game import resolve
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.storage.one_tx import one_tx
 from engine.table.contracts import Filed, Ticket
 from engine.text import limits
@@ -104,8 +104,10 @@ def _with_link(reply: str, ticket: Ticket, filed: Filed, filename: str | None = 
 
 def file(conn, user, guild, channel, locale, text: str, number: int | None = None, *, code: str | None = None) -> Reply:
     """File one ticket on a connection this command owns: even the preference read can meet an exclusive lock."""
-    conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
+    if not launch._universal:
+        conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
     lang = language_from_locale(locale)
+    has_reference = number is not None or code is not None
     try:
         lang = get_language(conn, user, locale)
         number, why = shown_ids.lookup(conn, number, code)
@@ -115,6 +117,8 @@ def file(conn, user, guild, channel, locale, text: str, number: int | None = Non
             return Reply(render(why, lang))
         return _file(conn, user, guild, channel, lang, text, number)
     except sqlite3.OperationalError as error:
+        if has_reference and busy(error):
+            raise  # Use the same private retry as other typed roll lookups.
         if (getattr(error, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
             raise
         return Reply(render("rep_busy", lang) + "\n" + text[:TEXT_LIMIT])
@@ -136,11 +140,13 @@ def _file(conn, user, guild, channel, lang, text, number):
     share = None
     if desk.snapshot:
         try:
-            conn.execute("PRAGMA busy_timeout=300")  # the file is optional: do not spend the reply's time on it
+            if not launch._universal:
+                conn.execute("PRAGMA busy_timeout=300")  # the file is optional: do not spend the reply's time on it
             with one_tx(conn) as tx:
                 share = resolve(desk.snapshot)(tx, ticket, filed)
-        except Exception:
-            log.exception("Report #%s is saved, but its shareable file was not", filed.number)
+        except Exception as exc:
+            if not busy(exc):
+                log.exception("Report #%s is saved, but its shareable file was not", filed.number)
             # SQLITE_FULL on the optional insert can roll back its whole transaction: the ticket has committed.
             share = None
     reply = "\n".join((render("rep_saved", lang, id=filed.number), render("rep_reader", lang), *filed.notes))

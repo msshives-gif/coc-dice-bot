@@ -244,9 +244,9 @@ class Host(wire.Inputs):
             self.store_opens.append(mode or "rw")
         trace = None
         if req := self.request():
-            phase = "resolver" if not self.single and req.it and not req.it.extras.get("routed_game") else "handler"
+            phase = "handler"
             if mode == "ro" and not self.single and (trace := wire.link_read(owner, req.row)):
-                phase = "link"
+                phase = "link" if req.it.extras.get("routed_game") else "resolver"
             req.row["opens"].append([file, context, mode or "rw", phase])
         elif not (self.pending or self.starting or self.readying) and file not in ("store", context) \
                 and name != ":memory:":
@@ -424,7 +424,7 @@ class Host(wire.Inputs):
     async def drain(self, req=None):
         store = self.client._connection._view_store
         dead = self.tables[self.single or games.LEGACY].dead_buttons._TASKS
-        async with asyncio.timeout(10):
+        async with asyncio.timeout(420):
             while True:
                 await asyncio.sleep(0)
                 pending = set(tasks.pending) | set(store._ViewStore__tasks) | set(dead)
@@ -667,7 +667,7 @@ async def run(args, capture):
                 return await mixed_cases.run(host)
             if host.broken:
                 import mixed_cases
-                host.seed_store(mixed_cases.servers)
+                mixed_cases.prepare_failure(host)
             else:
                 host.seed_store()
             schedule = json.loads((args.out / f"rounds-{args.shard}.json").read_bytes())

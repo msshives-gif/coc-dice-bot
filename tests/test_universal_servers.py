@@ -181,7 +181,7 @@ async def _admin(c):
         assert not c.server_default
     assert "play" in await _ask(c, "default", "coc", write=True)
     for channel in (82, 83):
-        assert "every command" in await _ask(c, "channel", "coc", perms=16, channel=channel, reads=c.started, write=True)
+        assert "only game enabled" in await _ask(c, "channel", "coc", perms=16, channel=channel, reads=c.started, write=True)
     base._campaign(c, "coc", "*North*", 82, 83)
     before = base._snapshot(c)
     text, yes, no = await _ask(c, "disable", "coc", preview=True, reads=["coc"])
@@ -209,7 +209,7 @@ async def _admin(c):
         assert all(w in text for w in (r"\*North\*", c.titles["coc"], "off on this server", "Manage Server"))
     assert not c.channel_games
     text = await _status(c)
-    assert "off on this server" in text and "go directly to Mothership" in text
+    assert "off on this server" in text and "go directly" not in text
     base._campaign(c, "mosh", "South", 85)
     assert "takes precedence" in await _ask(c, "channel", "mosh", perms=16, channel=85, write=True, reads=c.started)
     assert c.channel_games == {"85": "mosh"}
@@ -218,12 +218,12 @@ async def _admin(c):
         db.execute("BEGIN EXCLUSIVE")
         start = perf_counter()
         text = await _ask(c, "channel", "mosh", perms=16, write=True, reads=c.started)
-        assert "could not be checked" in text and "Nothing was changed" in text and perf_counter() - start < 1
-        assert "Manage Channels" in text and "try again" in text
+        assert text == "The database is busy. Please try again in a moment."
+        assert perf_counter() - start < 1
         assert not c.channel_games
     for action, key in (("unknown", None), ("enable", "other")):
         assert "being updated" in await _ask(c, action, key, locale="zh-CN")
-    assert c.publisher.forced == {"81"}
+    assert "81" in c.publisher.queue and not c.publisher.forced
     assert await _ask(c, "enable", "im", kind=4) == []
     assert "is on" in await _ask(c, "enable", "im", guild=91, write=True)
     failed = _restart(c, failure=True)
@@ -231,6 +231,7 @@ async def _admin(c):
     status = await _status(failed, guild=91)
     assert "campaign links cannot be checked" in status and "commands here report" not in status
     assert "This channel cannot use" not in status
+    failed.publisher.changed("91", games=True)
     assert "being updated" in await _ask(failed, None, name="help", guild=91)
     assert "being updated" in await _ask(failed, None, name="patron", guild=91)
     assert [r["name"] for r in command_sets.guild_set(failed, ["im"])[0]] == ["bot"]
@@ -239,7 +240,7 @@ async def _admin(c):
         _validate(send.await_args.args[2])
     assert failed.published["91"].owners == {"bot": "bot"}
     assert "commands here report" not in await _status(failed, guild=91)
-    assert "being updated" in await _ask(failed, None, name="help", guild=91)
+    assert "not available on this server" in await _ask(failed, None, name="help", guild=91)
     _, yes, _ = await _ask(failed, "disable", "im", guild=91, preview=True)
     assert "failed to start" in await _ask(failed, None, guild=91, custom=yes, write=True)
     assert "91" not in failed.server_games
@@ -316,7 +317,7 @@ async def _publish(c, clock):
 
     setup(c, 81, 82, 83)
     pub = c.publisher
-    assert "being updated" in await _ask(c, None, name="unknown", guild=99)
+    assert "No games are on" in await _ask(c, None, name="unknown", guild=99)
     with patch.object(bot, "after_ready", AsyncMock()):
         await c.on_ready()
         task = pub.task
@@ -340,6 +341,10 @@ async def _publish(c, clock):
         pub = c.publisher
         await _tick(c, clock)
         assert not pub.queue and len(calls) == 3
+    status = await _status(c, guild=82)
+    empty = "No games are on. Someone with Manage Server can use /bot enable."
+    assert empty in status and "Commands: up to date." in status
+    assert await _ask(c, None, name="help", guild=82) == empty
     assert "up to date" in await _status(c)
     errors[84] = 500
     await c.on_guild_join(SimpleNamespace(id=84))
@@ -353,7 +358,7 @@ async def _publish(c, clock):
     await c.on_guild_join(SimpleNamespace(id=85))
     await _tick(c, clock)
     assert "no permission" in await _status(c, guild=85)
-    assert "being updated" in await _ask(c, None, name="unknown", guild=85)
+    assert "No games are on" in await _ask(c, None, name="unknown", guild=85)
     assert "85" not in pub.queue
     assert "is on" in await _ask(c, "enable", "im", guild=85, write=True)
     await _tick(c, clock)
@@ -362,13 +367,14 @@ async def _publish(c, clock):
     await _tick(c, clock)
     assert calls[-1][0] == 81
     await c.on_guild_join(SimpleNamespace(id=82))
+    c._connection._guilds.pop(82, None)
     await c.on_guild_remove(SimpleNamespace(id=82))
     assert "82" not in pub.queue and "82" not in c.published
-    assert "being updated" in await _ask(c, None, name="unknown")
+    assert "not available on this server" in await _ask(c, None, name="unknown")
+    assert not pub.queue and not pub.signals
     count = len(calls)
     await _tick(c, clock)
-    assert len(calls) == count + 1
-    assert "being updated" in await _ask(c, None, name="unknown")
+    assert len(calls) == count
     assert not pub.queue
     # A late response from before a remove cannot restore the deleted row.
     gate = asyncio.Event()
@@ -381,7 +387,9 @@ async def _publish(c, clock):
         await c.on_guild_join(guild)
         await _tick(c, clock)
         late.assert_awaited_once()
+        c._connection._guilds.pop(guild.id, None)
         await c.on_guild_remove(guild)
+        c._connection._guilds[guild.id] = guild
         await c.on_guild_join(guild)
         gate.set()
         await _tick(c, clock, 0)
@@ -398,12 +406,12 @@ async def _publish(c, clock):
     await pub.ready()
     await _tick(c, clock)
     assert len(calls) == count and not pub.queue
-    assert "failed" in await _ask(c, None, name="patron", guild=85)
+    assert "failed" in await _ask(c, None, name="patron", guild=85, channel=89, reads=c.started)
     assert "commands here report" in await _status(c, guild=85)
     pub.next_upload = clock.now + 2
-    assert "being updated" in await _ask(c, None, name="other", guild=85)
+    assert "not available on this server" in await _ask(c, None, name="other", guild=85)
     await _tick(c, clock)
-    assert "patron" in calls[-1][2]
+    assert len(calls) == count and not pub.queue
     with closing(sqlite3.connect(c.store.path)) as db, db:
         db.execute("UPDATE published SET created=200 WHERE guild_id='83'")
     await pub.stop()
@@ -554,15 +562,15 @@ async def _switch(c, clock):
             assert refused.call_args.args[2] == list(remote[93].values())
         assert reason in await _status(c, guild=93) and c.published["93"] == confirmed
         with patch.object(c.game_commands["coc"].roots["help"], "_callback", help_game):
-            assert await base._request(c, c.started["coc"], guild=93, shared=False) == c.titles["coc"]
+            assert await base._request(c, c.started["coc"], guild=93, channel=93) == c.titles["coc"]
     await disable("coc")
     await enable("im")
     with patch.object(c.http, "bulk_upsert_guild_commands", side_effect=denied):
         await c.publisher._turn("93")
     assert "no permission" in await _status(c, guild=93)
     assert c.published["93"] == confirmed
-    assert "being updated" in await base._request(c, None, guild=93, shared=False, name="campaign", options=create)
-    assert "being updated" in await _ask(c, None, name="help", guild=93)
+    assert "not available" in await base._request(c, None, guild=93, shared=False, name="campaign", options=create)
+    assert "not available" in await _ask(c, None, name="help", guild=93)
     assert base._snapshot(c) == start
     await disable("im")
     await enable("coc")
@@ -584,7 +592,7 @@ async def _missing(c):
     c = _restart(c)
     text = await _status(c, guild=93)
     assert "/bot disable" in text and "Manage Channels" in text and "/bot channel game: Clear" in text
-    assert "being updated" in await _ask(c, "enable", "coc", guild=93)
+    assert "not available" in await _ask(c, "enable", "coc", guild=93)
     _, yes, _ = await _ask(c, "disable", "coc", guild=93, preview=True)
     assert "is off" in await _ask(c, None, custom=yes, guild=93, write=True)
     assert "is on" in await _ask(c, "enable", "im", guild=93, write=True)

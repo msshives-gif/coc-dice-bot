@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import discord
 
+from engine import launch
 from engine.config import GAME
 from engine.discord import controls, delivery, menu_reset, replies
 from engine.errors import CharacterError, StaleScreen
@@ -31,6 +32,8 @@ def busy(exc):
 
 
 async def notice(it, key, **values):
+    if launch._universal and key == "build_busy":
+        return await replies.database_busy(it)
     return await replies.private(it, words(key, replies.presser_language(None, it), **values))
 
 

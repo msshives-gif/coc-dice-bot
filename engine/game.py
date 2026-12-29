@@ -318,6 +318,7 @@ class Game:
     answer_with: str | None = None
     campaign_participant: str | None = None  # (tx, participant) -> extended cast record or None (engine/table/campaigns.py)
     test_token: Callable[[], str] | None = field(default=None, repr=False)  # test launcher only, on demand
+    command_counterparts: Mapping[str, str] = field(default_factory=dict)
 
     def screens(self) -> set[str]:
         """The shared screens the game switched on, alone or with their family."""

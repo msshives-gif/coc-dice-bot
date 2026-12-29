@@ -9,8 +9,8 @@ import discord
 from discord import app_commands
 
 from engine import config, launch
-from engine.discord import announcer, command_sets, confirm, game_free, merged, resolver, tasks
-from engine.storage import campaigns
+from engine.discord import announcer, command_sets, confirm, game_free, merged, resolver, response_watch, tasks
+from engine.storage import campaigns, connection
 from engine.storage.bot_store import owners_of
 
 log = launch.logger(__name__)
@@ -18,7 +18,6 @@ _PREFIX = "bot:disable:"
 _CHANNEL = "bot:channel"
 _EXPIRED = ("This preview was used, expired or lost on restart. Nothing was changed. "
             "Someone with Manage Server can run /bot disable again.")
-_BUSY = "The bot store is busy. Try again in a moment. Nothing was changed."
 
 
 def _failure_note(client, guild, key):
@@ -42,7 +41,7 @@ def declaration(client, enabled):
     for name, description in (
         ("enable", "Switch a game on for this server."),
         ("disable", "Preview what switching a game off would clear."),
-        ("channel", "Choose or clear this channel's game for shared commands."),
+        ("channel", "Choose or clear this channel's game for commands."),
         ("default", "Choose or clear the default game for this server."),
     ):
         extra = [app_commands.Choice(name="Clear", value="-")] if name in ("channel", "default") else []
@@ -115,7 +114,7 @@ def _status(client, it, guild, here, parent):
             line += "."
         lines.append(line)
     if not games:
-        lines.append("No games are on. Someone with Manage Server can use /bot enable.")
+        lines.append(game_free.english("no_games", None))
     default = client.server_default.get(guild)
     lines.append(f"Server default: {_title(client, default) if default else 'none'}.")
     links = resolver.active_links(client, it, here, parent)
@@ -123,12 +122,15 @@ def _status(client, it, guild, here, parent):
         lines.append(f"{links.title or 'Campaign links'} could not be checked just now. Try again in a moment.")
     else:
         key, reason, matches = resolver.channel_decision(client, guild, here, parent, links)
+        if len(matches) == 1:
+            for place, where in ((here, "This channel"), (parent, "The parent channel")):
+                if setting := client.channel_games.get(place):
+                    lines.append(f"{where}'s /bot channel setting ({_title(client, setting)}) is ignored "
+                                 f"because the linked campaign {_campaign(matches[0])} takes precedence.")
         if reason == "link_disabled":
             lines.append(game_free.english(reason, _title(client, key), campaign=_campaign(matches[0])))
-            if len(games) == 1 and playable:
-                lines.append("Commands with one owner still go directly to " + _title(client, next(iter(games))) + ".")
         elif reason == "failed":
-            lines.append("This channel cannot play shared commands until " + _title(client, key)
+            lines.append("This channel cannot play game commands until " + _title(client, key)
                          + " starts. Contact the person who runs the bot.")
         elif reason == "conflict":
             lines.append("A GM must resolve conflicting campaign links: " +
@@ -161,10 +163,23 @@ def _status(client, it, guild, here, parent):
     return "\n".join(lines)
 
 
+def _room(client, games, key):
+    choices = []
+    for other in sorted(games):
+        try:
+            command_sets.guild_set(client, games - {other} | {key})
+        except (merged.MergeRefused, command_sets.TooManyCommands):
+            continue
+        choices.append(_title(client, other))
+    if not choices:
+        return " Switching off just one game would not make room."
+    return " Someone with Manage Server can use /bot disable first. Switch off " + " or ".join(choices) + "."
+
+
 def _collision(client, games, key):
     title = _title(client, key)
-    tip = " Someone with Manage Server can switch the other game off first with /bot disable."
     for other in sorted(games):
+        tip = f" Someone with Manage Server can switch off {_title(client, other)} with /bot disable."
         if other not in client.started and other not in client.failed:
             return f"{other} is missing from the installation." + tip
         if other in client.failed:
@@ -174,19 +189,21 @@ def _collision(client, games, key):
         command_sets.guild_set(client, games | {key})
     except merged.MergeRefused as exc:
         others = ", ".join(_title(client, k) for k in exc.keys if k != key)
-        return f"{title} cannot share /{exc.name} with {others} here: {exc.reason}." + tip
+        return f"{title} cannot share /{exc.name} with {others} here: {exc.reason}." + _room(client, games, key)
     except command_sets.TooManyCommands:
-        return f"Adding {title} would exceed the server's command limit." + tip
+        return f"Adding {title} would exceed the server's command limit." + _room(client, games, key)
 
 
 def _choose_channel(client, it, places, games, key):
     links = resolver.active_links(client, it, *places)
     if isinstance(links, resolver.Refusal):
+        if links.reason == "busy":
+            return False, game_free.english("busy", None)
         return False, (f"{links.title or 'Campaign links'} could not be checked just now. Nothing was changed. "
                        "Someone with Manage Channels can try again in a moment.")
     selected, reason, matches = resolver.channel_decision(client, str(it.guild_id), *places, links, choice=key)
     if reason == "failed":
-        return True, (f"Choice saved, but this channel cannot play shared commands until "
+        return True, (f"Choice saved, but this channel cannot play game commands until "
                       f"{_title(client, selected)} starts. Contact the person who runs the bot.")
     if reason == "conflict":
         return False, game_free.english(reason, None, campaigns="\n".join(
@@ -197,11 +214,11 @@ def _choose_channel(client, it, places, games, key):
         if reason == "link_disabled":
             return False, game_free.english(reason, title, campaign=_campaign(link))
         return False, game_free.link_taken(title, link.name, link in links.get(places[0], ()))
-    line = f"This channel now plays {_title(client, key)} for commands two games share."
+    line = f"This channel now plays {_title(client, key)}."
     if matches:
         line += " The linked campaign already selects this game and takes precedence."
     if len(games) == 1:
-        line += " With one game on this server, every command already goes to it."
+        line += " This is the only game enabled on this server."
     return True, line
 
 
@@ -231,6 +248,8 @@ def _counts(client, it, preview):
         n = resolver.read(client, client.started[key], campaigns.active_on_server, guild)
     except (sqlite3.Error, OSError, config.ConfigurationError) as exc:
         tasks.critical(it, exc, key=key)
+        if connection.busy(exc):
+            raise
         return clears, "Campaign links could not be counted just now."
     return clears, f"Active campaigns linked on this server: {n}."
 
@@ -303,7 +322,7 @@ def _apply(client, it, tx, action, key, places, code):
         tx.enable(key)
         line = f"{title} is on for this server. Its commands appear here shortly. /bot status shows when."
         if shared := _shared(client, games | {key}):
-            line += (f" Shared commands ({shared}) now follow each channel's game. "
+            line += (f" Shared commands ({shared}) follow each channel's game. "
                      "/bot status shows which game a channel plays.")
         return True, line
     if key and key not in games:
@@ -360,8 +379,8 @@ async def _request(client, it):
     else:
         parsed = _parse(client, guild, it.data)
         if parsed is None:
-            client.publisher.stale(guild)
-            return await game_free.reply(it, text=game_free._LINES["stale"][0])
+            reason = client.publisher.unavailable(guild)
+            return await game_free.reply(it, text=game_free.english(reason, None))
         action, key = parsed
     places = resolver.location(it) if action in ("status", "channel") else None
     if action in ("status", "channel") and not places:
@@ -386,14 +405,14 @@ async def _request(client, it):
     await game_free.reply(it, text=text)
 
 
+@response_watch.measured("/bot")
 async def _handle(it):
     try:
         await _request(it.client, it)
     except (Exception, SystemExit) as exc:
         critical = tasks.critical(it, exc)
-        if isinstance(exc, TimeoutError) or getattr(exc, "sqlite_errorcode", None) in (
-                sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-            return await game_free.reply(it, text=_BUSY)
+        if isinstance(exc, TimeoutError) or connection.busy(exc):
+            return await game_free.reply(it, "busy")
         if not critical:
             log.error("Server settings failed in guild %s (%s)", it.guild_id, type(exc).__name__)
         if isinstance(exc, sqlite3.Error):

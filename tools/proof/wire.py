@@ -124,7 +124,7 @@ def upload(commands):
 
 
 def link_read(owner, row):
-    """Identify only the synchronous read of a neighbour from the link writer."""
+    """Recognize only the link lookup by the channel resolver or the link writer."""
     from engine.discord import resolver
     from engine.storage import campaigns
 
@@ -133,9 +133,12 @@ def link_read(owner, row):
         if frame.f_code is resolver.read.__code__:
             caller = frame.f_back
             if (frame.f_locals["query"] is campaigns.active_links and frame.f_locals["game"] is owner
-                    and caller.f_code is resolver.active_links.__code__
-                    and caller.f_back.f_code is resolver.guard_link.__code__):
-                return link_trace(row, *frame.f_locals["args"])
+                    and caller.f_code is resolver.active_links.__code__):
+                if caller.f_back.f_code is resolver.guard_link.__code__:
+                    return link_trace(row, *frame.f_locals["args"])
+                if caller.f_back.f_code is resolver.resolve.__code__:
+                    it = caller.f_locals["it"]
+                    return link_trace(row, *resolver.location(it))
             break
         frame = frame.f_back
 
@@ -167,10 +170,10 @@ def violation(row):
     owner = key if raw else separate or routed
     if any(context != owner for context in row["outbound"]):
         return "wrong sender"
-    if row.get("link_statements", []) != [[True, True] for o in row["opens"] if o[3] == "link"]:
+    if row.get("link_statements", []) != [[True, True] for o in row["opens"] if o[3] in ("link", "resolver")]:
         return "unexpected link query"
     for file, context, mode, phase in row["opens"]:
-        routing = row["shard"] == "cases" and phase == "resolver" and mode == "ro"
+        routing = not separate and row["type"] in (2, 4) and phase == "resolver" and mode == "ro"
         if phase == "link" and not separate and routed and mode == "ro" and file != routed:
             routing = True
         if file in (None, "other", "store") or file != context or not routing and file != owner:

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import sys
+
 from contextlib import closing, nullcontext, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,10 +15,11 @@ from discord.ext import commands
 from discord.state import ConnectionState
 
 # Settings load the chosen texts before any Discord feature builds labels.
+from engine import instance, launch
 from engine.config import GAME, kit_bot_id, setting, settings
-from engine.launch import current, logger, network_attempted
+from engine.launch import between_items, current, logger, network_attempted
 from engine.bootstrap import bootstrap
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.storage import connection, migrate
 from engine.storage.generation import read_generation
 from engine.game import resolve
@@ -107,6 +110,9 @@ class DiscordBot(commands.Bot):
                 except Exception as exc:
                     if tasks.critical(it, exc):
                         raise
+                    if busy(exc):
+                        tasks.schedule(replies.database_busy(it))
+                        return
                     log.exception("Control admission failed for interaction %s", it.id)
                     recovery.refuse(it, "control_failed")
                     return
@@ -229,6 +235,7 @@ def build_group(group, bot, path):
 
 async def after_ready(bot):
     for action in GAME.commands.after_ready:
+        await between_items()
         await resolve(action)(bot)
 
 
@@ -247,11 +254,10 @@ class GameBot(DiscordBot):
         if expected is not None:
             if self.user is None or str(self.user.id) != expected:
                 if not GAME.first_install:
-                    actual = self.user.id if self.user else "unknown"
                     await self.close()
-                    raise SystemExit(f"Logged in as {actual}, expected {expected} for {GAME.title}. Stopping before setup.")
+                    raise SystemExit(f"Logged-in account differs from the configured application for {GAME.title}. Stopping before setup.")
                 if self.user and expected.isascii() and expected.isdecimal() and len(expected) <= 20:
-                    log.error(render("kit_mismatch", actual=self.user.id, expected=expected))
+                    log.error("Logged-in account differs from the test application. Stopping before setup.")
                 else:
                     log.error(render("kit_id"))
                 await self.close()
@@ -290,7 +296,7 @@ class GameBot(DiscordBot):
     async def on_ready(self) -> None:
         self.keep_gateway()
         await after_ready(self)
-        log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")
+        log.info("Logged in and ready.")
 
 
 def register_free(bot) -> None:
@@ -322,4 +328,22 @@ def main() -> None:
     check_default_variant()
     if not settings.DISCORD_TOKEN:
         raise SystemExit(f"DISCORD_TOKEN is missing. Copy {GAME.env_file}.example to {GAME.env_file} and set it.")
-    GameBot().run(settings.DISCORD_TOKEN, log_handler=None)
+    decoded = launch.token_bot_id(settings.DISCORD_TOKEN)
+    expected = setting(GAME.env_prefix + "APPLICATION_ID") if GAME.first_install else settings.APPLICATION_ID
+    if GAME.first_install and decoded and expected and decoded != expected:
+        log.warning("The configured application differs from the login. Using the login identity.")
+        expected = decoded
+    application = expected or decoded
+    if not launch.valid_id(application or "") or (decoded and decoded != application):
+        print("Check the application ID before starting.", file=sys.stderr)
+        raise SystemExit(instance.CONFIGURATION)
+    try:
+        with instance.hold(application, instance.module(), settings.ROOT), \
+                instance.databases([settings.DB_PATH], instance.module(), settings.ROOT):
+            instance.prepare_test()
+            if setting("BOT_AUTOCOMPLETE_TYPES") == "1":
+                log.warning("Autocomplete types are only available on the universal test application.")
+            GameBot().run(settings.DISCORD_TOKEN, log_handler=None)
+    except instance.LockFailure as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(error.code) from None

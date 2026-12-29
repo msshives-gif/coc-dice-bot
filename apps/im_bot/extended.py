@@ -136,9 +136,10 @@ async def manage(it, op, *, sheet=None, code=None, **data):
             allowed = extended.available(tx, task, actor, it.channel_id, manage=True, former=op in ("close", "cancel"))
             why = None if allowed else "ext_missing"
             sheet = task.character if not why else None
-            if allowed and "number" in data:
-                pending = (key for key, _ in extended.pending_rolls(tx, task))
-                data["number"], why = shown_ids.lookup(tx, data["number"], code, eligible=pending)
+            if allowed and (data.get("number") is not None or code is not None):
+                # An unread cursor can keep a read lock across the confirmation write.
+                pending = [key for key, _ in extended.pending_rolls(tx, task)]
+                data["number"], why = shown_ids.lookup(tx, data.get("number"), code, eligible=pending)
                 if why == "jr_missing":
                     why = "ext_wrong_roll"
     if why:

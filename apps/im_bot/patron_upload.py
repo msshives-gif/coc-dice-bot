@@ -1,5 +1,6 @@
 """Private patron imports. Keep the selected scope, revision and choices on this preview only."""
 import asyncio
+from engine import launch
 
 import discord
 
@@ -27,7 +28,7 @@ async def upload(it, at, sheet):
     require(at.campaign not in _uploads and len(_uploads) < 2, "pdf_busy")
     _uploads.add(at.campaign)
     try:
-        await asyncio.to_thread(patron_pdf.installed)
+        await launch.blocking(patron_pdf.installed)
         require(sheet.size <= patron_pdf.MAX_BYTES, "pdf_size")
         with get_conn(it.client.db_path) as tx:
             doc = patron_import.current(tx, at.channel, at.actor, at.campaign)
@@ -36,7 +37,7 @@ async def upload(it, at, sheet):
                 data = await sheet.read()
         except (discord.HTTPException, OSError):
             require(False, "pdf_fetch")
-        fields = await asyncio.to_thread(patron_pdf.read, data)
+        fields = await launch.blocking(patron_pdf.read, data)
     finally:
         _uploads.remove(at.campaign)
     await _preview(it, at=at._replace(revision=doc.revision), fields=fields, answers={})

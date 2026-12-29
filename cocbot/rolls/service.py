@@ -33,7 +33,7 @@ from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import check_current, playing_campaign, touch
 from engine.errors import InvalidState, NotFound, ValidationError
-from engine.storage.connection import install_functions
+from engine.storage.connection import busy, install_functions
 from engine.storage.channel_links import thread_parent
 from engine.storage.requests import current
 from engine.text.i18n import Msg, age_seconds, render
@@ -312,7 +312,9 @@ class RollService:
         # Standalone callers can supply a plain SQLite connection.
         try:
             conn.execute("SELECT sheet_event(NULL,NULL,NULL,NULL) WHERE 0")
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError as exc:
+            if busy(exc):
+                raise
             install_functions(conn)
         self.campaigns = CampaignService(conn)
 

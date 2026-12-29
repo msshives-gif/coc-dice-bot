@@ -51,12 +51,20 @@ def real(client):
 
     games = {k: merged.snapshot(client, k) for k in client.started}
     saved = json.loads(json.dumps(games))
+    native = {"coc": "investigator", "im": "sheet", "mosh": "sheet", "eote": "sheet"}
+    for key, own in native.items():
+        assert client.projection([key]).payload == games[key]["roots"]
+        root = next(r for r in games[key]["roots"] if r["name"] == "campaign")
+        join = next(s for s in root["options"] if s["name"] == "join")
+        assert [o["name"] for o in join["options"]] == [own, "campaign"]
+        assert saved[key]["facts"]["campaign join"]["published_as"] == {own: "character"}
+        del saved[key]["facts"]["campaign join"]  # Last confirmed before the rename.
     for n in range(2, 5):
         for keys in combinations(games, n):
             groups = merged.sources({k: games[k] for k in keys})
             stored = merged.sources({k: saved[k] for k in keys})
             for name, sources in groups.items():
-                if len(sources) < 2:
+                if len(sources) < 2 and name != "campaign":
                     continue
                 layout = merged.merge(name, sources)
                 assert not layout.missing, layout.missing
@@ -65,13 +73,25 @@ def real(client):
                     other = merged.merge(name, {k: sources[k] for k in order})
                     assert json.dumps(other.root) == json.dumps(layout.root)
                 if name == "campaign":
+                    published = next(r for r in client.projection(keys).payload if r["name"] == name)
+                    assert published == layout.root
+                    join = next(s for s in layout.root["options"] if s["name"] == "join")
+                    character, campaign = join["options"]
+                    assert character["name"] == "character" and character["type"] == 3
+                    assert character["required"] and character["autocomplete"]
+                    assert character["description"] == "Choose your character for this campaign."
+                    assert campaign["name"] == "campaign" and not campaign["required"]
+                    leaf = layout.leaves["campaign join"]
+                    assert leaf.accepted["character"] == {k: native[k] for k in sources}
+                    assert set(leaf.accepted) == {"character", "campaign"}
                     counts = {s["name"]: len(s["options"]) for s in layout.root["options"]}
-                    expected = dict(create=4 if "coc" in sources else 3, info=0,
-                                    join=3 if "coc" in sources else 2, leave=1)
+                    expected = dict(create=(3 if "coc" in sources else 2) + (len(sources) > 1),
+                                    info=0, join=2, leave=1)
                     if "mosh" in sources:
                         expected["required"] = 0
                         required = next(o for o in layout.root["options"] if o["name"] == "required")
-                        assert required["description"].startswith(client.titles["mosh"] + ": ")
+                        if len(sources) > 1:
+                            assert required["description"].startswith(client.titles["mosh"] + ": ")
                         assert len(required["description"]) <= 100
                     assert counts == expected
                 elif name == "gm":
@@ -84,6 +104,12 @@ def real(client):
                     expected = dict(help=0, rolls=3 if "coc" in sources else 2, sheet=3,
                                     attack=22, test=test_options.get(frozenset(sources)))
                     assert len(layout.root["options"]) == expected[name], name
+                if name == "test" and "eote" in sources:
+                    options = {item["name"]: item for item in layout.root["options"]}
+                    assert options["adjustments"]["type"] == 3
+                    assert options["target"]["description"] == client.titles["eote"] + ": Enter the target's sheet number."
+                    if "mosh" in sources:
+                        assert options["skill"]["description"] == client.titles["mosh"] + ": Choose a skill for this test."
                 if name == "rolls":
                     code, = [o for o in layout.root["options"] if o["name"] == "code"]
                     assert code["type"] == 3 and not code["required"]

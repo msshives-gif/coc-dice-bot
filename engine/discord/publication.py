@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import discord
 
 from engine import launch
-from engine.discord import command_sets, merged, tasks
+from engine.discord import command_sets, merged, response_watch, tasks
 from engine.storage.bot_store import Published, owners_of
 
 log = launch.logger(__name__)
@@ -115,6 +115,7 @@ class Publisher:
         self.forced.discard(guild)
         self.wake.set()
 
+    @response_watch.measured("publication")
     async def ready(self):
         if not self._allowed():
             return
@@ -122,11 +123,19 @@ class Publisher:
         tracked = set(self.client.published) | self.queue.keys() | self.states.keys()
         tracked.update(p.guild for p in self.client.previews.values())
         for guild in tracked - guilds.keys() - self.deleting:
-            await self.client.on_guild_remove(SimpleNamespace(id=guild))
+            await asyncio.sleep(0)
+            if self.client.get_guild(int(guild)) is None:
+                await self.client.on_guild_remove(SimpleNamespace(id=guild))
+            else:
+                self.join(guild)
         for guild, server in guilds.items():
-            if self.client.get_guild(server.id) is None:
+            await asyncio.sleep(0)
+            server = self.client.get_guild(server.id)
+            if server is None:
                 continue
             await self.available(server)
+            if self.client.get_guild(server.id) is not server:
+                continue
             if guild in self.queue or guild == self.active or self.states.get(guild) == _DENIED:
                 continue
             try:
@@ -144,7 +153,7 @@ class Publisher:
         if row and row.published_at and joined and joined.isoformat() > row.published_at:
             # Both the removal and the new membership may have been offline.
             await self.client.on_guild_remove(server)
-        if guild in self.removed:
+        if guild in self.removed and self.client.get_guild(server.id) is not None:
             self.join(guild)
 
     async def stop(self):
@@ -154,12 +163,16 @@ class Publisher:
                 await self.task
 
     def join(self, guild):
+        self.deleting.discard(guild)
         self.removed.discard(guild)
         self.retry.pop(guild, None)
         self.refused = {entry for entry in self.refused if entry[0] != guild}
         self._enqueue(guild, force=True)
 
     async def remove(self, guild):
+        if self.client.get_guild(int(guild)) is not None:
+            self.join(guild)
+            return
         if self.active == guild:
             self.abandoned = True
         self.removed.add(guild)
@@ -173,6 +186,9 @@ class Publisher:
     async def _delete(self, guild):
         async with self.client.store.writer() as db:
             if guild in self.deleting:
+                if self.client.get_guild(int(guild)) is not None:
+                    self.join(guild)
+                    return
                 self.client.store.remove(db, self.application, guild)
                 self.client.published.pop(guild, None)
                 self.deleting.discard(guild)
@@ -181,6 +197,16 @@ class Publisher:
         if games or self.states.get(guild) == _DENIED:
             self.retry.pop(guild, None)
             self._enqueue(guild)
+
+    def unavailable(self, guild):
+        """An old command in the picker is not evidence of a pending guild update."""
+        row = self.client.published.get(guild)
+        if row and row.uncertain:
+            self.stale(guild)
+            return "stale"
+        if guild in self.queue or self.active == guild:
+            return "stale"
+        return "unavailable"
 
     def stale(self, guild_id):
         if guild_id is None:
@@ -219,9 +245,11 @@ class Publisher:
                         await asyncio.wait_for(self.wake.wait(), wait)
                     continue
                 await self._turn(guild)
+                await asyncio.sleep(0)
             except (Exception, SystemExit) as exc:
                 self._failure(self.active or "worker", exc)
 
+    @response_watch.measured("publication")
     async def _turn(self, guild):
         self.queue.pop(guild)
         self.active = guild
@@ -326,6 +354,7 @@ class Publisher:
             self.client.published[guild] = sent
             for key, (commands, _) in roots.items():
                 self.client.known_roots[key] = commands
+        log.info("Published server commands for guild %s.", guild)
         self.retry.pop(guild, None)
         if guild not in self.queue:
             self.states[guild] = _CURRENT

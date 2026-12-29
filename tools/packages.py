@@ -76,6 +76,21 @@ UNIVERSAL_APP = "apps/universal"
 LAUNCHERS = {game.launcher for game in GAMES.values()} | {"apps.universal.main"}
 
 
+def validate_content(key, paths):
+    """Use each installation's own reader before login, without opening its database."""
+    from engine.game import resolve
+
+    if key == DEFAULT:
+        from cocbot.occupations.catalogue import _read_file
+        for path in paths:
+            if path.exists():
+                _read_file(path)
+    else:
+        reader = resolve(GAMES[key].rules + ".content:read_file")
+        for path in paths:
+            reader(path)
+
+
 def game_for(module):
     """Match complete package components, including the package initializer itself."""
     for game in GAMES.values():
@@ -85,7 +100,7 @@ def game_for(module):
 
 
 ENGINE_ORDER = (
-    "game", "launch", "text", "errors", "config", "rolling",
+    "game", "launch", "instance", "text", "errors", "config", "rolling",
     "schema", "storage", "bootstrap", "characters", "table", "discord",
 )
 ORDER = (
@@ -242,6 +257,7 @@ INTENDED = {
     "engine/errors.py": "errors",
     "engine/game.py": "game",
     "engine/launch.py": "launch",
+    "engine/instance.py": "instance",
     "engine/version.py": "game",
 }
 

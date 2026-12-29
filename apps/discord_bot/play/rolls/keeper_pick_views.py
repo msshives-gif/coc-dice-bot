@@ -19,7 +19,7 @@ from cocbot.campaigns.questions import get, revise
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.text.i18n import label, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.roll_text import difficulty_name
@@ -387,7 +387,9 @@ class KeeperPickView(QuestionView):
                 except Exception:                                           # noqa: BLE001 - the roll is posted
                     log.warning("Keeper request: the add-to-sheet question failed", exc_info=True)
             await replies.committed(interaction, publish(), number=roll.id, path=self.db_path)
-        except Exception:
+        except Exception as exc:
+            if busy(exc):
+                raise
             if stated:
                 raise                                                   # open as it stands, nothing written
             # not a stated refusal: a roll may already be stored, so the request closes and stays closed: no later

@@ -193,6 +193,7 @@ def _table_installation(env):
 
 
 def _play(mode, env):
+    env = dict(env, BOT_LOCK_DIR=str(early.folder()))
     outcome = early.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_screens.py", mode],
                         cwd=FIXTURE.parents[1], env=env, encoding="utf8", timeout=PLAY_TIMEOUT)
     assert outcome.returncode == 0, outcome.stderr + outcome.stdout

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 
 async def check(client):
+    import discord
     from engine import launch
     from engine.discord import report, replies
     from engine.storage.connection import get_conn, install_functions
@@ -17,6 +18,7 @@ async def check(client):
 
     def interaction(channel=2, access=None):
         it = fake_interaction(744)
+        it.type = discord.InteractionType.application_command
         it.channel_id, it.client, it.locale = channel, client, "en-US"
         it.extras = {"routed_game": game.key}
         if access is not None:

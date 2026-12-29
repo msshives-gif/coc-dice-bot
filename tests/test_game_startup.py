@@ -249,7 +249,7 @@ def test_credentials_come_from_the_file(game, monkeypatch):
         with pytest.raises(SystemExit, match="Set DISCORD_TOKEN directly"):
             config._load_dotenv()
     path.write_text("DISCORD_TOKEN=NDU2.opaque\nGREET_APPLICATION_ID=123\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="identifies bot 456, expected 123"):
+    with pytest.raises(SystemExit, match="does not match the configured application"):
         config._load_dotenv()
 
 
@@ -307,7 +307,7 @@ def test_wrong_account_before_database_and_commands(game, tmp_path, monkeypatch)
         for exists in (False, True):
             if exists:
                 path.write_bytes(b"keep")
-            with pytest.raises(SystemExit, match="Logged in as 456, expected 123"):
+            with pytest.raises(SystemExit, match="Logged-in account differs"):
                 asyncio.run(main.GameBot.setup_hook(bot))
             assert path.exists() == exists
             if exists:
@@ -457,7 +457,8 @@ def test_recheck_after_discovery(game, tmp_path, monkeypatch):
 def test_broken_installation_before_run(tmp_path, monkeypatch):
     game = main.GAME
     missing = "apps.discord_bot.missing:thing"
-    monkeypatch.setattr(main, "settings", replace(main.settings, DISCORD_TOKEN="offline", DB_PATH=tmp_path / "db"))
+    monkeypatch.setenv("BOT_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setattr(main, "settings", replace(main.settings, DISCORD_TOKEN="NDMy.demo", DB_PATH=tmp_path / "db"))
     with patch.object(main.GameBot, "run") as run, patch.object(main, "get_conn") as opened:
         for broken in (replace(game, load_content=missing), replace(game, schema=replace(game.schema, functions=(missing,))),
                        replace(game, texts=replace(game.texts, entries=missing)),

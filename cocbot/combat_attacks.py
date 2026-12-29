@@ -5,6 +5,7 @@ import json
 import sqlite3
 from typing import Optional
 
+from engine.storage.connection import busy
 from engine.storage.one_tx import one_tx
 from cocbot.db.repo_investigators import write_resources
 from cocbot.rolls.outcome import outcome
@@ -88,7 +89,9 @@ def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, wh
                     touch(conn, int(roll.investigator_id), None)
                     if write_resources(conn, roll.investigator_id, {"luck": after}, expected_luck=before) != 1:
                         raise ValueError("luck changed")
-        except Exception:
+        except Exception as exc:
+            if busy(exc):
+                raise
             out.append({"name": inv[0], "cost": cost, "failed": True})
             continue
         out.append({"name": inv[0], "cost": cost, "before": before, "after": after})

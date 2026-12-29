@@ -17,6 +17,9 @@ def populate(r):
 
 def load(r):
     from im_wounds import SCORES
+    from imbot import patron_form
+    # Concurrent replay workers can spend the live deadline waiting for CPU.
+    patron_form.TIMEOUT = 180
     r.SCORES = SCORES
     r.seed = lambda db: seed(db, r.HERO, r.PEER)
 

@@ -18,7 +18,7 @@ from engine.discord import (
 from engine.discord.campaign_screen import text as campaign_text
 from engine.text import limits
 from engine.storage.channel_links import thread_parent
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import audience, contracts, results
 from engine.table.confirmation import OfferButton
@@ -341,7 +341,9 @@ class Posts:
                     text = item.description or item.title or item.footer.text
                     if not text:
                         raise results.Unreadable(number)
-                except Exception:
+                except Exception as exc:
+                    if busy(exc):
+                        raise
                     log.exception("Could not read roll %s for request %s", number, self.it.id)
                     text = render("jr_unknown", self.lang)
                 lines.append(f"#{shown[number]} · {text}")
@@ -350,8 +352,8 @@ class Posts:
     async def private(self, number, notice="", *, saved=False, follow=False):
         try:
             data = self.draw(number, follow=follow)
-        except Exception:
-            if saved:
+        except Exception as exc:
+            if saved or busy(exc):
                 raise
             log.exception("Could not read roll %s for request %s", number, self.it.id)
             return await replies.private(self.it, render("jr_unknown", self.lang))

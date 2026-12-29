@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+from functools import partial
 from importlib import import_module
 import os
 import runpy
@@ -16,10 +17,11 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools.packages import DEFAULT, FIRST, GAMES
+from engine import instance
+from engine.instance import exclusive
 from engine.launch import RESERVED, names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
 
 TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
-LOCK_REFUSAL = "Cannot lock the test settings. Stop the other test copy first."
 TEST_ENCODING = "Check that .env.test or the file named by COC_ENV_FILE is readable UTF-8."
 
 
@@ -36,8 +38,8 @@ def test_file() -> Path:
 def check_file(path: Path, *, missing=None) -> None:
     path = os_path(path)
     try:
-        if any(names_original(path, ROOT / game.settings) or same_file(path, ROOT / game.settings)
-               for game in GAMES.values()):
+        live = [ROOT / item.settings for item in GAMES.values()] + [ROOT / "bot.settings"]
+        if any(names_original(path, other) or same_file(path, other) for other in live):
             if missing is not None:
                 raise SystemExit("Use a separate test file, never a live settings file.")
             raise SystemExit(render("kit_live_file"))
@@ -53,7 +55,7 @@ def safe_token(token):
     return token.isascii() and token.isprintable() and not any(c.isspace() for c in token)
 
 
-def check_settings(settings) -> None:
+def check_settings(settings, *, prepare=True) -> None:
     if not settings.has_discord_token:
         raise SystemExit(render("kit_token"))
     expected = os.getenv("COC_TEST_BOT_ID", "")
@@ -65,7 +67,7 @@ def check_settings(settings) -> None:
     if not safe_token(settings.DISCORD_TOKEN):
         raise SystemExit("Use a single-line Discord test bot token without spaces.")
     if actual != expected:
-        raise SystemExit(render("sfc_token_other_bot", actual=actual, expected=expected))
+        raise SystemExit("Use a test token that matches the test application.")
     path = settings.DB_PATH
     if not os.getenv("COC_DB_PATH", "").strip() or str(path).lower().startswith(("file:", ":memory:")):
         raise SystemExit(render("kit_db"))
@@ -73,12 +75,13 @@ def check_settings(settings) -> None:
         if any(same_file(path, ROOT / RESERVED.data_dir / name)
                for name in ("coc_bot.sqlite3", "coc_journal.sqlite3")):
             raise SystemExit(render("kit_db"))
-        prepare_database(path)
+        if prepare:
+            prepare_database(path)
     except (OSError, RuntimeError, sqlite3.Error):
         raise SystemExit(render("kit_db")) from None
 
 
-def prepare_database(path: Path) -> None:
+def prepare_database(path: Path, *, unmarked=None) -> None:
     """A live DB can have a custom name in .env, which we never load. Only tag files we create."""
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -88,29 +91,10 @@ def prepare_database(path: Path) -> None:
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             if db.execute("PRAGMA application_id").fetchone()[0] != TEST_DATABASE_ID:
-                raise SystemExit(render("kit_unmarked"))
+                raise SystemExit(unmarked or render("kit_unmarked"))
     else:
         with closing(sqlite3.connect(path)) as db:
             db.execute(f"PRAGMA application_id = {TEST_DATABASE_ID}")
-
-
-@contextmanager
-def exclusive(path):
-    """Hold an OS lock until the launcher exits, including on a crash."""
-    with path.open(encoding="utf-8") as stream:
-        try:
-            if os.name == "nt":
-                import msvcrt
-                # Windows locks block reads. Lock one byte well beyond the settings.
-                stream.seek(1 << 30)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-                stream.seek(0)
-            else:
-                import fcntl
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise SystemExit(LOCK_REFUSAL) from None
-        yield stream
 
 
 @contextmanager
@@ -131,7 +115,7 @@ def application_lock():
         yield
 
 
-def shared_token(path, locks, expected=None):
+def shared_token(path, locks, expected=None, *, database=None):
     # Config has already required python-dotenv. Never load other settings or expand variables.
     from dotenv import dotenv_values
 
@@ -143,7 +127,10 @@ def shared_token(path, locks, expected=None):
         check_file(path, missing=missing)
         if not os.path.samestat(os.fstat(stream.fileno()), path.stat()):
             raise SystemExit("The shared test file changed. Stop editing it and try again.")
-        token = dotenv_values(stream=stream, interpolate=False).get("DISCORD_TOKEN")
+        values = dotenv_values(stream=stream, interpolate=False)
+        token = values.get("DISCORD_TOKEN")
+        if database is not None:
+            database["COC_DB_PATH"] = values.get("COC_DB_PATH") or ""
     except (OSError, UnicodeError, ValueError):
         raise SystemExit(TEST_ENCODING) from None
     if not token or not token.strip():
@@ -169,14 +156,115 @@ def original(path):
         from engine.config import settings
     except UnicodeError:
         raise SystemExit(TEST_ENCODING) from None
-    check_settings(settings)
+    check_settings(settings, prepare=False)
     os.environ["COC_NEW_DATABASE"] = str(settings.DB_PATH.resolve())
+    return partial(check_settings, settings)
+
+
+TEST_ID = "BOT_TEST_BOT_ID"
+TEST_LEGACY = "mosh"
+
+
+class TestInstallation:
+    def start(self, run):
+        from engine import config
+
+        expected = os.getenv(TEST_ID, "")
+        if not valid_id(expected) or "DISCORD_TOKEN" in os.environ or "COC_DB_PATH" in os.environ:
+            raise SystemExit("Set the test application ID and clear inherited settings.")
+        shared = test_file()
+        os.chdir(ROOT)
+        path = ROOT / "bot.test.settings"
+        store = ROOT / "bot-test-data/bot.sqlite3"
+        with instance.hold(expected, "apps.universal.main", ROOT), application_lock(), ExitStack() as locks:
+            check_file(path, missing="Create bot.test.settings.")
+            stream = locks.enter_context(exclusive(path))
+            database = {}
+            token = shared_token(shared, locks, expected, database=database)
+            values = config.read_universal(path, test_token=token)
+            if (not os.path.samestat(os.fstat(stream.fileno()), path.stat())
+                    or values["BOT_APPLICATION_ID"] != expected or values.get("BOT_LEGACY_GAME") != TEST_LEGACY):
+                raise SystemExit("Check the test identity and legacy game.")
+            if values.keys() - {"BOT_APPLICATION_ID", "BOT_LEGACY_GAME", "GAMES", "DISCORD_TOKEN",
+                                "BOT_AUTOCOMPLETE_TYPES"}:
+                raise SystemExit("Only test installation keys are allowed.")
+            self.shared = shared
+            self.paths = {k: ROOT / f"{k}-test-data/test.sqlite3" for k in GAMES if k != DEFAULT}
+            first = database["COC_DB_PATH"]
+            if (not first.strip() or first.lower().startswith(("file:", ":memory:"))
+                    or first.lower().endswith(config._SIDECARS)):
+                raise SystemExit("Choose the first game's test database.")
+            self.paths[DEFAULT] = os_path(ROOT / first)
+            for key, target in self.paths.items():
+                values[key.upper() + "_DB_PATH"] = str(target)
+            self._paths(store)
+            return run(values, path, store, test=self)
+
+    def _paths(self, store):
+        from engine import config
+
+        self.live = [ROOT / "bot.settings", ROOT / "bot-data/bot.sqlite3", ROOT / "data/coc_bot.sqlite3"]
+        for item in GAMES.values():
+            self.live.append(ROOT / item.data / item.data_files[0])
+        # A first-game override must never use another game's file or its journal,
+        # including when that game is absent or fails preflight.
+        taken = set()
+        for path in (store, *self.paths.values()):
+            if path != store and any(names_original(path, live) for live in self.live):
+                raise SystemExit("Use separate test paths.")
+            for suffix in ("", *config._SIDECARS):
+                member = Path(str(path) + suffix)
+                if member in taken or any(same_file(member, live) for live in self.live):
+                    raise SystemExit("Use separate test paths.")
+                taken.add(member)
+                if (member.resolve() != member or member.is_symlink()
+                        or (member.exists() and (not member.is_file() or member.stat().st_nlink != 1))):
+                    raise SystemExit("Use unlinked test paths.")
+        if any(self.paths[DEFAULT].is_relative_to(ROOT / folder)
+               for folder in ("bot-data", *(g.data for g in GAMES.values() if g != FIRST))):
+            raise SystemExit("Keep the first test database out of live data folders.")
+
+    def descriptions(self, loads):
+        def load(key):
+            game = loads[key]()
+            if key == DEFAULT:
+                return game
+            return replace(game, data_dir=str(self.paths[key].parent), db_default=str(self.paths[key]))
+
+        return {k: partial(load, k) for k in loads}
+
+    def check(self, bot, path):
+        from engine import config
+
+        games = [item.game for item in bot._prepared.values()]
+        config.check_distinct(games, bot_settings=path, bot_store=bot.store.path,
+                              game_settings={k: ROOT / g.settings for k, g in GAMES.items()},
+                              live_paths=self.live, test_paths=[self.shared],
+                              content_files=[p for item in bot._prepared.values() for p in item.content])
+
+        def mark():
+            if DEFAULT in bot._prepared:
+                prepare_database(self.paths[DEFAULT], unmarked="Use the marked first-game test database.")
+                os.environ["COC_NEW_DATABASE"] = str(self.paths[DEFAULT])
+            prepare_database(bot.store.path, unmarked="Use a marked test bot store.")
+
+        return mark
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--game", choices=GAMES, default=DEFAULT)
-    launch(parser.parse_args().game)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--game", choices=GAMES, default=DEFAULT)
+    group.add_argument("--universal", action="store_true")
+    args = parser.parse_args()
+    if args.universal:
+        from apps.universal import main as universal
+        raise SystemExit(universal.main(test=TestInstallation()))
+    try:
+        launch(args.game)
+    except instance.Held as error:
+        print(error, file=sys.stderr)
+        raise
 
 
 def launch(key):
@@ -201,8 +289,9 @@ def _launch(key):
         raise SystemExit("Clear DISCORD_TOKEN from the environment before launching a test bot.")
     with exclusive(path), ExitStack() as locks:
         if game == FIRST:
-            original(path)
+            prepare = original(path)
         else:
+            prepare = None
             shared = test_file()  # Resolve a relative override before changing directories.
             os.chdir(ROOT)
             description = import_module(game.description)
@@ -223,7 +312,8 @@ def _launch(key):
             if not safe_token(settings.DISCORD_TOKEN):
                 raise SystemExit("Use a single-line Discord test bot token without spaces.")
             database_path(str(settings.DB_PATH))
-        runpy.run_module(game.launcher, run_name="__main__")
+        with instance.test_launch(game.launcher, prepare):
+            runpy.run_module(game.launcher, run_name="__main__")
 
 
 if __name__ == "__main__":

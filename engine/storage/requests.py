@@ -42,6 +42,7 @@ class Request:
     targets: tuple | None = None
 
     read_at: str = ""
+    saved: bool = False
 
     def route(self, tx, campaign, *, read_at=""):
         if campaign is None:

@@ -22,6 +22,7 @@ LOGGERS = {
 }
 
 GAME = Game(
+    command_counterparts={"test": "check", "sheet": "character"},
     key="coc", title="Call of Cthulhu 7e", first_install=True, campaign_gm_role="keeper",
     env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_journal.sqlite3",
     first_migration="001_coc.sql",

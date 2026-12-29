@@ -7,6 +7,7 @@ from engine.discord.command_sets import MAX_CHARACTERS, command_size
 
 
 log = logging.getLogger(__name__)
+JOIN_OPTION = "character"
 DESCRIPTIONS = {
     "help": "Show the guide for this channel's game.",
     "rolls": "Look up your rolls in this channel's game.",
@@ -24,7 +25,9 @@ DESCRIPTIONS = {
     "attack": "Make an attack in this channel's game.",
     "option campaign": "Choose a campaign.",
     "option sheet": "Choose a character sheet.",
-    "character": "Choose your character.",
+    "test skill": "Choose a skill for this test.",
+    "test target": "Enter the target's sheet number.",
+    JOIN_OPTION: "Choose your character for this campaign.",
     "name": "Enter a name.",
     "link_channel": "Link this channel to the new campaign.",
     "guided": "Use guided creation.",
@@ -61,6 +64,23 @@ class Layout:
     root: dict
     leaves: dict[str, Leaf]
     missing: set[str]
+
+
+def _join_facts(node):
+    # The character is the sole required argument. Each game owns its spelling.
+    own, = (option["name"] for option in node["options"] if option.get("required"))
+    return {"published_as": {own: JOIN_OPTION}}
+
+
+def register_join(commands, tree):
+    campaign = commands.roots.get("campaign")
+    if campaign and (join := campaign.get_command("join")):
+        join.extras["merge"] = _join_facts(join.to_dict(tree))
+
+
+def shared_join(client, enabled):
+    # A second enabled game need not offer campaigns itself.
+    return sum(key in client.started or key in client.failed for key in enabled) > 1
 
 
 def snapshot(client, key, only=None):
@@ -144,7 +164,7 @@ class _Merge:
         for item in node.get("choices", ()):
             self.validate(item, True)
 
-    def description(self, name, nodes, *, leaf=None):
+    def description(self, name, nodes, *, leaf=None, path=None):
         descriptions = {n["description"] for n in nodes.values()}
         if len(descriptions) == 1:
             line = next(iter(descriptions))
@@ -157,14 +177,16 @@ class _Merge:
         if leaf and len(nodes) < len(leaf):
             prefix = ", ".join(self.games[k][0] for k in nodes) + ": "
             if len(nodes) == 1:
+                if line == "…" and path:
+                    line = DESCRIPTIONS.get(f"{path} {name}", f"Enter {name.replace('_', ' ')}.")
                 return _cut(prefix + line)
             if len(prefix + line) <= 100:
                 return prefix + line
         return line
 
-    def option(self, name, nodes, leaf):
+    def option(self, path, name, nodes, leaf):
         items = list(nodes.values())
-        out = dict(items[0], name=name, description=self.description(name, nodes, leaf=leaf),
+        out = dict(items[0], name=name, description=self.description(name, nodes, leaf=leaf, path=path),
                    required=len(nodes) == len(leaf) and all(n.get("required") for n in items))
         types = {n["type"] for n in items}
         if len(types) > 1 and types != {4, 5}:
@@ -187,7 +209,10 @@ class _Merge:
     def options(self, path, nodes):
         declared, grouped, aliases = {}, {}, []
         for key, node in nodes.items():
-            facts = self.games[key][2].get(path, {}) if len(nodes) > 1 else {}
+            facts = self.games[key][2].get(path, {}) if len(nodes) > 1 or path == "campaign join" else {}
+            if path == "campaign join" and "published_as" not in facts:
+                # A failed game's last confirmed declaration can predate the rename.
+                facts = _join_facts(node)
             for item in node.get("options", []):
                 own = item["name"]
                 name = facts.get("published_as", {}).get(own, own)
@@ -201,14 +226,19 @@ class _Merge:
         for name, key, own in aliases:
             if name in accepted and accepted[name].setdefault(key, own) != own:
                 self.refuse(f"{name} would hide a separate option")
-        options = [self.option(n, group, nodes) for n, group in grouped.items()]
+        options = [self.option(path, n, group, nodes) for n, group in grouped.items()]
+        if path == "campaign join":
+            # Even identical native descriptions may refer to the old spelling.
+            for option in options:
+                if option["name"] == JOIN_OPTION:
+                    option["description"] = DESCRIPTIONS[JOIN_OPTION]
         switches = {n for n, group in grouped.items() if {p["type"] for p in group.values()} == {4, 5}}
         self.leaves[path] = Leaf(declared, accepted, nodes, switches)
         if path == "campaign create" and len(nodes) > 1:
             if "game" in grouped:
                 self.refuse("game is reserved for selecting a campaign's game")
             options.append(dict(name="game", type=3, required=False,
-                                description="Choose the campaign's game. Leave blank to use this channel's game.",
+                                description="Optionally confirm this channel's game.",
                                 choices=[dict(name=self.games[k][0], value=k) for k in nodes]))
         return sorted(options, key=lambda o: not o["required"])
 
@@ -265,6 +295,6 @@ def preflight(client):
                 try:
                     missing.update(merge(name, {k: games[k] for k in keys}).missing)
                 except MergeRefused as exc:
-                    log.error("Cannot share %s", exc)
+                    log.debug("Cannot share %s", exc)
     for field in sorted(missing):
         log.warning("Missing shared description for %s", field)

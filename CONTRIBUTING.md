@@ -38,6 +38,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Per-application startup lock | `engine/instance.py` | |
 | Building, throwing and replaying symbol dice | `engine/rolling/pool.py` | |
 | Edge of the Empire installation and typed sheets | `eotebot/game.py`, `eotebot/content.py`, `eotebot/schema/001_eote_sheet.sql`, `eotebot/sheet.py`, `eotebot/changes.py`, `eotebot/catalogue.py` | `apps/eote_bot/__init__.py`, `apps/eote_bot/main.py`, `apps/eote_bot/commands.py` |
 | Edge of the Empire checks and history | `eotebot/dice.py`, `eotebot/rolls.py` | `apps/eote_bot/commands.py` |

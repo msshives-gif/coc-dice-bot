@@ -41,7 +41,7 @@ _LINES = {
         "This channel has several linked campaigns. A GM must keep only one link.\n{campaigns}",
         "此频道关联了多个战役。请主持人只保留一个关联。\n{campaigns}"),
     "link_disabled": (
-        "{campaign} is a {title} campaign. {title} is off on this server. "
+        "The linked campaign {campaign} uses {title}. {title} is off on this server. "
         "Someone with Manage Server decides which games are enabled.",
         "{campaign} 是 {title} 的战役。此服务器未启用 {title}。拥有“管理服务器”权限的人决定启用哪些游戏。"),
     "not_here": (
@@ -54,6 +54,11 @@ _LINES = {
 
 
 _ENGLISH = {
+    "no_games": "No games are on. Someone with Manage Server can use /bot enable.",
+    "unavailable": "This command is not available on this server. Use /bot status to see which games are on.",
+    "worker_busy": "All workers for this game are busy. Please try again in a moment.",
+    "busy_saved": "A change was saved before the database became busy. Check the result before repeating this action.",
+    "busy": "The database is busy. Please try again in a moment.",
     "foreign": "{option} belongs to {games}. This channel plays {title}. Leave out {option}.",
     "bad_option": "Check {option} and try again with the current command.",
     "unknown_option": "Leave out {option}. It is not available for /{path} here.",
@@ -62,13 +67,12 @@ _ENGLISH = {
     "switch": "In {title}, {option} is 0 or 1.",
     "choices": "In {title}, {option} must be one of: {values}.",
     "bound": "In {title}, {option} must be {limit}.",
-    "no_leaf": "{title} has no /{path} command. Try a channel playing {games}.",
+    "no_leaf": "{title} has no /{path} command.{suggestion} Try a channel playing {games}.",
     "help_games": "No game is chosen for this channel. Games on this server: {games}. "
                   "Use /help in a channel playing one to see its guide. "
                   "Someone with Manage Channels can choose a game with /bot channel.",
     "choose_game": "No game is chosen for this channel. Someone with Manage Channels can choose one with /bot channel.",
-    "create_game": "No game is chosen for this channel. Add game: to /campaign create, "
-                   "or ask someone with Manage Channels to choose one with /bot channel.",
+    "other_game": "This channel plays {title}. Leave out game or choose a channel playing the requested game.",
 }
 _LINES.update({reason: (line, line) for reason, line in _ENGLISH.items()})
 

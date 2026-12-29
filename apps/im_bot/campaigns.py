@@ -4,6 +4,7 @@ import logging
 import discord
 from discord import app_commands
 
+from engine.launch import between_items
 from engine.discord import (
     announcer, campaign_commands, campaign_requests, decisions, decision_types, recovery, replies, sheets,
 )
@@ -337,6 +338,7 @@ async def recover_requests(bot):
         keys = conn.execute("SELECT question_id FROM question_records WHERE kind=? AND status='open'",
                             (talent_requests.KIND,)).fetchall()
         for key, in keys:
+            await between_items()
             try:
                 with one_tx(conn) as tx:
                     ask = decision_types.read_in(tx, key)

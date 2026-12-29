@@ -1,4 +1,4 @@
-"""Sequential game startup and independent ready tasks for a shared offline client."""
+"""Sequential game startup and independent ready tasks for a shared client."""
 from __future__ import annotations
 
 import asyncio
@@ -8,12 +8,11 @@ from functools import partial
 import logging
 from pathlib import Path
 import sqlite3
-import traceback
 from typing import Protocol
 
 import discord
 
-from engine import config, launch
+from engine import config, instance, launch
 from engine.discord import bot, bot_admin, command_sets, controls, game_free, publication, response_watch, routing
 from engine.discord import merged, resolver
 from engine.table import roster
@@ -119,14 +118,6 @@ def _applied(path: str, progress: bot.Startup) -> str:
         return "could not verify the migration ledger"
 
 
-def _trace(exc):
-    # Do not format exception arguments, source lines, locals or chained parser
-    # errors. Any of them can contain the credential that caused the failure.
-    frames = [(frame.f_code.co_filename, line, frame.f_code.co_name, "")
-              for frame, line in traceback.walk_tb(exc.__traceback__)]
-    return "\nTraceback (most recent call last):\n" + "".join(traceback.format_list(frames)) + type(exc).__name__
-
-
 def _diagnostic(step, exc, *, ready_key=None):
     kind = type(exc).__name__
     if isinstance(exc, TargetError):
@@ -146,7 +137,7 @@ def _diagnostic(step, exc, *, ready_key=None):
     if isinstance(exc, sqlite3.Error) and getattr(exc, "sqlite_errorcode", None) in (
             sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
         reason += ": database is locked"
-    return reason, _trace(exc)
+    return reason, launch.safe_trace(exc)
 
 
 class UniversalBot(bot.DiscordBot):
@@ -176,12 +167,39 @@ class UniversalBot(bot.DiscordBot):
         self.ready_tasks: dict[str, asyncio.Task] = {}
         self._prepared: dict[str, _Prepared] = {}
         self._checked = False
+        self.before_databases = None
+        self.autocomplete_left = 0
 
     async def login(self, token: str) -> None:
         launch.network_attempted()
-        if not self.started:
+        if not self._checked or not self._prepared:
             raise RuntimeError("No game started; the universal bot does not log in.")
-        raise RuntimeError("The universal bot does not connect before stage 16.")
+        await super().login(token)
+
+    async def setup_hook(self):
+        expected = (config._universal_values or {}).get("BOT_APPLICATION_ID")
+        if not self.user or str(self.user.id) != expected or str(self.application_id) != expected:
+            log.error("Logged-in account or application differs from the configured application. Stopping before setup.")
+            await self.close()
+            raise SystemExit(instance.CONFIGURATION)
+        log.info("Application identity verified.")
+        if self.before_databases:
+            self.before_databases()
+        self.open_games()
+        if not self.started:
+            raise RuntimeError("No game started.")
+        response_watch.watch_loop(self.is_closed)
+
+    def check_inputs(self, validate):
+        """Catch unreadable game inputs before login. Saved references still require bootstrap."""
+        for key, item in list(self._prepared.items()):
+            with launch.using(item.game):
+                try:
+                    validate(key, item.content)
+                except (Exception, SystemExit) as exc:
+                    self._fail(key, item.game, bot.Startup(step="content"), exc)
+                    del self._prepared[key]
+        return bool(self._prepared)
 
     def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
         if (event_name != "interaction" or not args
@@ -196,7 +214,8 @@ class UniversalBot(bot.DiscordBot):
             selected = routing.control(self, it)
             if not isinstance(selected, routing.Refusal):
                 it.extras["routed_game"] = selected.key
-                with launch.using(selected):
+                entry = "form" if it.type is discord.InteractionType.modal_submit else "control"
+                with launch.using(selected), response_watch.running(entry):
                     return super().dispatch(event_name, *args, **kwargs)
         except (Exception, SystemExit) as exc:
             routing.failure(it, exc)
@@ -315,8 +334,8 @@ class UniversalBot(bot.DiscordBot):
             merged.preflight(self)
             resolver.scan_links(self)
             roster.link_guard = partial(resolver.guard_link, self)
-            if legacy:
-                self._map_legacy(*legacy)
+            if self.store:
+                self._legacy(legacy)
         finally:
             connection.finish_inspection()
         log.info("Started: %s. Failed: %s.", ", ".join(self.started) or "none", ", ".join(self.failed) or "none")
@@ -357,6 +376,20 @@ class UniversalBot(bot.DiscordBot):
         else:
             self.server_default.pop(guild, None)
 
+    def _legacy(self, saved):
+        key = (config._universal_values or {}).get("BOT_LEGACY_GAME")
+        if key and not saved:
+            if key not in self.started:
+                log.warning("Ignoring legacy controls: the selected game is unavailable.")
+                return
+            with launch.using(self.started[key]):
+                saved = self.store.record_legacy(self.publisher.application, key, controls.active.lineage)
+        if saved:
+            if key is not None and key != saved[0]:
+                log.warning("Ignoring legacy controls: the configured game differs from the recorded game.")
+            else:
+                self._map_legacy(*saved)
+
     def _map_legacy(self, key, lineage):
         if self.is_started(key):
             with launch.using(self.started[key]):
@@ -379,6 +412,7 @@ class UniversalBot(bot.DiscordBot):
                 commands = bot.open_game(self, item.path, universal=progress, marker=item.marker)
                 if "bot" in commands.roots:
                     raise command_sets.ReservedName("/bot is reserved for server settings")
+                merged.register_join(commands, self.tree)
                 routing.guard_autocomplete(commands)
                 self.game_commands[game.key] = commands
                 # Settings.DB_PATH is already folded and resolved during preparation.
@@ -387,6 +421,7 @@ class UniversalBot(bot.DiscordBot):
             except (Exception, SystemExit) as exc:
                 self._fail(game.key, game, progress, exc, item.path)
 
+    @response_watch.measured("ready")
     async def _game_ready(self, key):
         try:
             await bot.after_ready(self)

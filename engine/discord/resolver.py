@@ -1,4 +1,4 @@
-"""Choose a game for a shared slash command, without running any game's handlers."""
+"""Choose a game for a slash command, without running any game's handlers."""
 from contextlib import closing
 from contextvars import Context
 from pathlib import Path
@@ -8,7 +8,7 @@ from typing import NamedTuple
 import discord
 
 from engine import config, launch
-from engine.discord import channels, game_free, tasks
+from engine.discord import channels, game_free, response_watch, tasks
 from engine.errors import InvalidState
 from engine.game import Game
 from engine.storage import campaigns, connection
@@ -95,7 +95,7 @@ def location(it):
 
 
 def read(client, game, query, *args):
-    with launch.using(game), closing(connection.connect_read_only(Path(client.db_path))) as conn:
+    with launch.using(game), response_watch.running("links"), closing(connection.connect_read_only(Path(client.db_path))) as conn:
         # Waiting even briefly here queues every game's replies behind each keystroke.
         conn.execute("PRAGMA busy_timeout=0")
         return query(conn, *args)
@@ -160,6 +160,8 @@ def active_links(client, it, here, parent, *, writer=None):
             args = client, game, campaigns.active_links, here, parent
             rows = Context().run(read, *args) if writer else read(*args)
         except Exception as exc:
+            if writer and connection.busy(exc):
+                raise
             if writer and isinstance(exc, (sqlite3.Error, OSError, config.ConfigurationError)):
                 raise InvalidState(game_free.link_unavailable(game.title)) from None
             if not writer and tasks.critical(it, exc, key=key):
@@ -167,7 +169,7 @@ def active_links(client, it, here, parent, *, writer=None):
             if not isinstance(exc, (sqlite3.Error, OSError, config.ConfigurationError)):
                 raise
             log.warning("Cannot check %s for interaction %s (%s)", key, it.id, type(exc).__name__)
-            return Refusal("unreadable", game.title)
+            return Refusal("busy") if connection.busy(exc) else Refusal("unreadable", game.title)
         for place, campaign_id, name in rows:
             links.setdefault(place, []).append(Link(key, campaign_id, name))
     return links
@@ -196,5 +198,6 @@ async def resolve(client, it, owners) -> Game | Refusal:
     if reason == "link_disabled":
         fields["campaign"] = game_free.escaped(matches[0].name)
     if reason == "not_here":
-        fields["name"] = it.data["name"]
+        other = client.started[key].command_counterparts.get(it.data["name"])
+        fields["suggestion"] = f" Use /{other} here." if other else ""
     return Refusal(reason, client.titles.get(key), fields)

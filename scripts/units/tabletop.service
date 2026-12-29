@@ -1,0 +1,19 @@
+[Unit]
+Description=Tabletop service %p
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory={checkout}
+ExecStart={interpreter} {command}
+Restart=on-failure
+RestartSec=5s
+# systemd before 254 ignores these two lines and uses the fixed delay above.
+RestartSteps=4
+RestartMaxDelaySec=3min
+RestartPreventExitStatus={second} {configuration}
+KillSignal=SIGINT
+UMask=0077
+
+[Install]
+WantedBy=default.target

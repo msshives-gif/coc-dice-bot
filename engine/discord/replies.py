@@ -15,7 +15,7 @@ from engine.game import resolve
 from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
 from engine.storage.requests import current
-from engine.storage.connection import PathLike, get_conn
+from engine.storage.connection import PathLike, busy, get_conn
 from engine.table import audience
 from engine import launch
 from engine.text.i18n import Msg, default_lang, localized_names, localize, render
@@ -57,14 +57,29 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
                     names = localized_names(conn)
             except Exception as exc:
                 tasks.propagate(exc)
-                log.exception("Could not look up localized skill names")
+                if not busy(exc):
+                    log.exception("Could not look up localized skill names")
     return f"⚠️ {localize(payload, lang, names)}"
+
+
+async def database_busy(interaction):
+    request = current.get()
+    if request:
+        request.private_only = True
+    rec = delivery.record(interaction)
+    saved = (request and request.saved) or rec.status in (
+        delivery.Status.SAVED, delivery.Status.PARTIAL, delivery.Status.DELIVERED)
+    return await game_free.reply(interaction, "busy_saved" if saved else "busy")
 
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
     # Library-owned views, forms and game-specific recovery also end up here.
     if tasks.critical(interaction, err):
         return await game_free.reply(interaction)
+    if isinstance(err, launch.WorkerBusy):
+        return await game_free.reply(interaction, "worker_busy")
+    if busy(err):
+        return await database_busy(interaction)
     answer = _reply_error(interaction, err, db_path)
     if launch._universal:
         return await game_free.guard(interaction, answer)
@@ -90,6 +105,8 @@ async def _reply_error(interaction, err, db_path):
             lang = presser_language(db_path, interaction)
         except Exception as exc:
             tasks.propagate(exc)
+            if busy(exc):
+                return await database_busy(interaction)
             log.exception("Could not look up the presser's language")
             lang = language_from_locale(getattr(interaction, "locale", None))
             db_path = None  # Don't retry the failed database for skill names.
@@ -128,7 +145,8 @@ def presser_language(db_path: PathLike | None, interaction: discord.Interaction)
         return language(db_path, interaction)
     except Exception as exc:
         tasks.propagate(exc)
-        log.exception("Could not look up the presser's language")
+        if not busy(exc):
+            log.exception("Could not look up the presser's language")
         return language_from_locale(getattr(interaction, "locale", None))
 
 
@@ -213,7 +231,8 @@ async def committed(it, send, *, number=None, path=None, stage="send"):
             return await delivery_problem(it, number, path=path, stage=stage)
     except Exception as exc:
         tasks.propagate(exc)
-        log.exception("Display failed for committed request %s", getattr(it, "id", None))
+        if not busy(exc):
+            log.exception("Display failed for committed request %s", getattr(it, "id", None))
         return await delivery_problem(it, number, partial=rec.sent > start, path=path, stage=stage)
     if not rec.noted and rec.status is not delivery.Status.PARTIAL:
         rec.status = status if isinstance(status, delivery.Status) else delivery.Status.DELIVERED

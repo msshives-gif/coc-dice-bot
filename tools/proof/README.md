@@ -450,11 +450,12 @@ python tools/proof/mixed.py . --coc .replay/coc/reference.gz --im .replay/im/ref
 
 This long offline run stays outside the test suite. The parent validates the
 recordings and schedules one first-game scenario per round. It distributes
-the others across those rounds, reserving space for restarts first. Campaign
-creations linking the same channel in different games run in separate rounds.
+the others across those rounds, reserving space for restarts first. A tape
+that links a campaign runs apart from other games using that channel or
+its threads.
 Every game starts each round from its seed so an earlier round cannot hold a
-link. The access audit distinguishes the link guard's read-only checks in
-other game files from a handler opening the wrong file. Each such handle
+link. The access audit recognizes the channel resolver and the link guard
+by their callers and checks their read-only opens. Each such handle
 must set the zero busy timeout and issue just the active-link query for
 the requested channel and parent. The trace records pass/fail flags only.
 Steps
@@ -487,7 +488,9 @@ parser from an empty context. Deletions are raw events. Restart runs the
 ready work. Only `inspect`, `join_posts` and `legacy_prompt` are local
 fixture operations. Sends and edits register views at publication. A press
 carries the saved edition into the parser and uses the client's current
-bindings. Each request gets ten seconds to drain, including child tasks.
+bindings. The offline patron form helper gets 180 seconds because parallel
+workers can spend the live four-second allowance waiting for CPU. Requests
+get 420 seconds to drain, including child tasks and successive form calls.
 Database access after the dispatch tasks drain fails the worker.
 
 Keep the output private. The round manifests give the schedule. Worker logs
@@ -540,14 +543,46 @@ The `cases` log covers matching controls and switched markers (M4),
 successful ready callbacks and recovery (M5), linked channels (M7),
 concurrent commands (M8), projected payloads (M9), routing reads (M11),
 merged options (M12), private refusals (M13) and autocomplete (M14).
+
+R9 and M7 apply the channel rule to every game command. A sole owner
+no longer selects the game. A linked campaign outranks a channel choice,
+including in threads. The channel's game must declare the selected path,
+even for a single-owner subcommand or a packet from an old registration.
+Otherwise the private reply lists the enabled games offering that path.
+The channel's game can also suggest its own counterpart. A disabled link
+blocks play. With no channel game, a manager can choose one from the
+private menu. A refused completion returns no choices. On a shared
+`/campaign create`, an optional `game` confirms the channel choice.
+It cannot override it. `/bot` stays independent of game selection.
+M11 checks the same link reads for a unique command and a shared one.
+
+For `/campaign join`, M12 sends one required `character` option and an
+optional `campaign`. Both submission and autocomplete use the selected
+game's own parameter, `investigator` for CoC and `sheet` for IM, Mosh and EotE.
+The shared spelling applies whenever multiple games are enabled, even
+if only one offers campaigns. A single game keeps its own spelling.
+After publication, an old spelling is an unknown option. Submission
+gets a private correction and autocomplete returns no choices.
+
+M15 sends commands left in the picker after a switch, including a server
+with only `/bot` published. Commands and old game buttons explain when no
+games are on or a game is off. Unknown commands get an availability
+notice. Autocomplete returns no choices. These packets leave the confirmed
+publication alone.
+
+On the test application, Discord sent an unfocused integer as a JSON
+integer during autocomplete. A focused or partly typed integer arrived
+as text. The router checks option values only on submission.
+
 M6 covers the same healthy games and compares each step to its separate
 baseline. Like the main replay, M6 splits whole rounds between workers so
 retired clients do not accumulate across the entire slice. In
 `failure-im-*`, a game with campaigns fails to start. A separate
 probe checks that its unknown links prevent creation with a link and leave
 the files unchanged. Rounds that create linked campaigns run in
-`failure-eote-*` with a failed game that has no campaign support. A failed
-potential owner would have to refuse those recorded creations.
+`failure-eote-*` with an invented installation that opts out of campaign
+links before failing to start. The ordinary fourth game supports campaigns.
+A failed potential owner would have to refuse those recorded creations.
 `lineage` checks rejection of an earlier application's controls (M10).
 M4(a) reports “no recorded pair” when none occurs. To exercise it, record an
 Imperium flow and a Mothership flow that each publish and press a

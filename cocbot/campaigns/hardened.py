@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 from typing import List, Optional, Tuple
 
+from engine.storage.connection import busy
 from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
@@ -34,7 +35,9 @@ def option_on(conn: sqlite3.Connection, campaign_id: Optional[int]) -> bool:
         return False
     try:
         return bool(CampaignService(conn).channel_rules(int(campaign_id))[1].mythos_hardened)
-    except Exception:                                   # noqa: BLE001 - a campaign that cannot be read: off
+    except Exception as exc:
+        if busy(exc):
+            raise
         return False
 
 

@@ -16,10 +16,10 @@ from engine.discord import (
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.launch import logger
-from engine.discord.response_watch import watch_response
+from engine.discord.response_watch import measured, watch_response
 from engine.storage import builds
 from engine.storage.channel_links import current_channel, in_thread
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.storage.requests import current, prune, request
 from engine.text import limits
 from engine.text.i18n import render
@@ -169,6 +169,8 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False, notify=
             return
     recipients = notifications.Recipients(() if late else notify)
     for body, ids in groups:
+        if late:
+            await launch.between_items()
         destination = "public"
         for part in split_message(body):
             try:
@@ -198,6 +200,7 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False, notify=
             _mark(path, ids, destination, late, target=target if targets is not None else None)
 
 
+@measured("sweep")
 async def sweep(path, *, it=None, bot=None):
     if not GAME.facilities.outbox:
         return
@@ -216,6 +219,7 @@ async def sweep(path, *, it=None, bot=None):
         if row["interaction_id"] not in _active:
             pending.setdefault(row["interaction_id"], []).append(row)
     for key, batch in pending.items():
+        await launch.between_items()
         if key in _active:
             continue
         # A different sweep may have delivered a later batch during an await.
@@ -238,6 +242,15 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
+def _entry_name(it, *args, **kwargs):
+    if it.type is discord.InteractionType.modal_submit:
+        return "form"
+    if it.type is discord.InteractionType.component:
+        return "control"
+    return it.extras.get("entry", "command")
+
+
+@measured(_entry_name)
 async def run(it, callback, *args, announce=True, source_view=None, control=False, defer_private=False, **kwargs):
     """Run one command, button, menu or form with its sheet delivery. For a control or form (`control`), what the
     press showed is recorded (engine/discord/delivery.py); when it is over and showed nothing, replies.settle
@@ -305,6 +318,12 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 raise
             # A locked thread can refuse a public response but still accept a private one.
             await replies.reply_error(it, exc, req.path)
+        except Exception as exc:
+            if busy(exc) or isinstance(exc, launch.WorkerBusy):
+                # Reply while the request still knows whether a write committed.
+                req.private_only = True
+                return await replies.reply_error(it, exc, req.path)
+            raise
         finally:
             try:
                 # Ending a shared screen and routing a receipt can both contact
@@ -332,7 +351,12 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 if tasks.critical(it, exc):
                     _active.discard(req.key)
                     raise
-                log.exception("Sheet delivery failed. Keeping pending rows for retry")
+                if busy(exc):
+                    outbox = False
+                    if not delivery.seen(it):
+                        await replies.database_busy(it)
+                else:
+                    log.exception("Sheet delivery failed. Keeping pending rows for retry")
             try:
                 if settle and (control or rec.reserved):
                     # This press's own sheet delivery counts; other requests' late lines (sweep) do not.
@@ -347,7 +371,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                     await sweep(req.path, it=it)
             except Exception as exc:
                 tasks.propagate(exc)
-                log.exception("Delivery after interaction %s failed", getattr(it, "id", None))
+                if not busy(exc):
+                    log.exception("Delivery after interaction %s failed", getattr(it, "id", None))
             finally:
                 _active.discard(req.key)
 

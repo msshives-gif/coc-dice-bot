@@ -145,7 +145,7 @@ def _load_dotenv() -> dict[str, str]:
     if GAME.test_token is not None and actual != expected:
         raise SystemExit(f"Use a test token whose bot ID matches {prefix}APPLICATION_ID.")
     if actual and actual != expected:
-        raise SystemExit(f"The token for {GAME.title} identifies bot {actual}, expected {expected}. Stopping before login.")
+        raise SystemExit(f"The token for {GAME.title} does not match the configured application. Stopping before login.")
     return {k: v for k, v in values.items() if v is not None}
 
 
@@ -155,7 +155,7 @@ if not launch._universal:
     _files[current().key] = _load_dotenv()
 
 
-def read_universal(path: Path) -> dict[str, str]:
+def read_universal(path: Path, *, test_token=None) -> dict[str, str]:
     """Read the installation file without search, interpolation or inherited credentials."""
     try:
         target = os_path(path)
@@ -170,6 +170,10 @@ def read_universal(path: Path) -> dict[str, str]:
     except (OSError, RuntimeError, ValueError) as exc:
         launch.raise_if_fatal(exc)
         raise SystemExit(f"Cannot read DISCORD_TOKEN in {path}.") from None
+    if test_token is not None:
+        if "DISCORD_TOKEN" in values:
+            raise SystemExit("Keep the shared test token out of the universal settings.")
+        values["DISCORD_TOKEN"] = test_token
     token = values.get("DISCORD_TOKEN") or ""
     if "DISCORD_TOKEN" in os.environ or not token.strip() or "${" in token:
         raise SystemExit(f"Set DISCORD_TOKEN directly in {path} and remove it from the environment.")

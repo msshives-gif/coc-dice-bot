@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from engine.storage.connection import busy
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
 from cocbot.campaigns.membership import (
@@ -177,7 +178,9 @@ class CampaignRoster(Membership, shared.CampaignRoster):
         try:
             with one_tx(self.conn):
                 return step(self, *args)
-        except Exception:
+        except Exception as exc:
+            if busy(exc):
+                raise
             logging.getLogger(__name__).exception("rejoin warning skipped")
             return None
 

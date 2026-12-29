@@ -357,13 +357,13 @@ async def _failed_games(first, second, root):
     empty = client.projection([])
     assert not (empty.roots or empty.owners or empty.included or empty.left_out or empty.payload)
     await _unavailable(client, second)
-    assert "Commands here are being updated" in await _press(
+    assert "not available on this server" in await _press(
         client, None, None, 2, name="patron")
     with patch.dict(client.known_roots, im=[{"name": "patron"}]):
-        assert second.title + " is off on this bot: its start-up failed" in await _press(
-            client, None, None, 2, name="patron")
+        assert second.title + " is off on this bot: its start-up failed" in await _request(
+            client, None, name="patron")
     await _press(client, None, None, 4, name="patron")
-    assert "Mothership" in await _press(client, None, third, 2, name="help")
+    assert "start-up failed" in await _request(client, None)
     await client.close()
 
     free = replace(cogs, key="free", env_prefix="FREE_", env_file="free", db_default=str(root / "second/free.db"),
@@ -594,7 +594,7 @@ async def _commands(client):
     a = _campaign(client, "coc", "North", 83, 85)
     b = _campaign(client, "im", "South", 82, 85, role="assistant")
     before = _snapshot(client)
-    assert "display language" in await _request(client, first, name="language", shared=False)
+    assert "display language" in await _request(client, first, name="language", channel=83)
     assert await _request(client, second) == "Imperium Maledictum"
     assert _snapshot(client) == before
 
@@ -623,7 +623,7 @@ async def _commands(client):
     log, = logs.output
     assert "coc" in log and "im" in log and "North" not in log and "South" not in log
     assert second.title + " is off on this server" in await _request(client, None, name="patron", guild=91, shared=False)
-    assert "How to use" in await _request(client, first, guild=91, shared=False)
+    assert "How to use" in await _request(client, first, guild=91, channel=89)
     assert "only in a server" in await _request(client, None, guild=False, shared=False)
     assert await _request(client, None, guild=False, kind=4, shared=False) == []
 
@@ -634,7 +634,7 @@ async def _commands(client):
     for game, channel, group, choice in ((first, 83, "keeper", f"North (#{a})"), (second, 82, "gm", f"South (#{b})")):
         choices = await _request(client, game, channel=channel, name="campaign", kind=4, options=leave)
         assert [item.name for item in choices] == [choice]
-        choices = await _request(client, game, name=group, kind=4, options=panel, shared=False)
+        choices = await _request(client, game, name=group, kind=4, options=panel, channel=channel)
         assert [item.name for item in choices] == [choice]
     assert await _request(client, None, channel=87, name="campaign", kind=4, options=leave) == []
     for command, option in (("leave", "removed"), ("create", "name"), ("absent", "campaign")):
@@ -659,11 +659,11 @@ async def _commands(client):
         assert "couldn't route" in await _request(client, second)
     assert "Error reply failed" in logs.output[0]
     absent = [dict(name="absent", type=1)]
-    assert "being updated" in await _request(client, None, name="campaign", options=absent, shared=False)
+    assert "not available on this server" in await _request(client, None, name="campaign", options=absent, shared=False)
     with closing(sqlite3.connect(client.database_paths["im"])) as db, TestCase().assertLogs(level="WARNING"):
         db.execute("BEGIN EXCLUSIVE")
         line = await _request(client, None, channel=87)
-        assert second.title + " could not be checked" in line
+        assert line == "The database is busy. Please try again in a moment."
         # Reserve half Discord's three seconds for travel and delivery, even after eight keystrokes.
         with _responses(client) as calls:
             burst = [_payload(None, 4, name="campaign", options=leave) for _ in range(8)]
@@ -675,7 +675,7 @@ async def _commands(client):
             await _drain()
             assert perf_counter() - start < 1.5
         assert calls.count((None, [], None)) == 8 and len(calls) == 9
-        assert any(game is first and "display language" in text and private for game, text, private in calls)
+        assert (None, "The database is busy. Please try again in a moment.", True) in calls
 
 
 async def _concurrent(client):
@@ -691,7 +691,7 @@ async def _concurrent(client):
         await invoke(it)
 
     with patch.object(client.tree, "_call", remember), _responses(client) as calls:
-        for key, name, channel in [("im", "help", 82), ("coc", "help", 83), ("coc", "language", 82)] * 2:
+        for key, name, channel in [("im", "help", 82), ("coc", "help", 83), ("coc", "language", 83)] * 2:
             data = _payload(None, 2, name=name, channel=channel)
             data["id"] = str(int(data["id"]) + len(expected))
             expected[int(data["id"])] = key
@@ -791,8 +791,8 @@ async def _presses(client):
     assert snapshot(first) == before
     assert "only in a server" in await _press(client, other, None, guild=False)
     assert "not on this bot" in await _press(client, "~00x", None)
-    assert "for /check" in await _press(client, None, None, 2)
-    await _press(client, None, first, 4)
+    assert "for /check" in await _request(client, None, name="check", channel=83)
+    await _request(client, first, name="check", kind=4, channel=83)
 
     with _responses(client) as calls, launch.using(second), TestCase().assertLogs(level="ERROR") as errors:
         it.extras["routed_game"] = "coc"
@@ -992,9 +992,7 @@ async def _startup(root):
         assert default_ruleset() == "pulp"
         with TestCase().assertRaises(RuntimeError):
             connection.inspect_read_only(root / "neighbour")
-    with TestCase().assertRaisesRegex(RuntimeError, "does not connect"):
-        await client.login("offline")
-    with TestCase().assertRaisesRegex(RuntimeError, "stage 16"):
+    with TestCase().assertRaisesRegex(RuntimeError, "No game started"):
         await client.login("offline")
     await _commands(client)
     await _presses(client)

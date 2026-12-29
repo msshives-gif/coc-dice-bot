@@ -14,6 +14,7 @@ from engine.discord.post_views import announce
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.table import audience, lifecycle
 from engine.table.campaigns import campaign_reference, resolve_campaign
 from engine.table.console_text import mention
@@ -168,7 +169,7 @@ def _manages_channel(interaction, target=None):
 async def create(cog, interaction, name, link_channel=True, **settings):
     ctx = cog.ctx(interaction)
     try:
-        with get_conn(cog.db_path) as conn:
+        with get_conn(cog.db_path) as raw, one_tx(raw) as conn:
             svc = roster(conn)
             clean = " ".join(str(name or "").split())
             if interaction.guild_id and clean and lifecycle.name_taken(conn, 0, clean, interaction.guild_id):
@@ -216,6 +217,7 @@ async def info(cog, interaction):
 async def join(cog, interaction, character, campaign=None):
     campaign = screen().join_reference(campaign, cog.parse_campaign)
     ctx = cog.ctx(interaction)
+    option = None
     try:
         with get_conn(cog.db_path) as conn:
             svc = roster(conn)
@@ -228,11 +230,15 @@ async def join(cog, interaction, character, campaign=None):
                 if here is None:
                     raise NotFound(Msg(key("info_none")))
                 cid = here.id
+            option = getattr(interaction, "extras", {}).get("join_option")
             chosen = screen().find(svc, interaction.user.id, character)
+            option = None
         reply, post, offers, notify = press(ctx, interaction, cid, "join",
                                     lambda tx: join_action(tx, interaction.user.id, cid, chosen.id, ctx.lang),
                                     character=chosen.id)
     except CharacterError as e:
+        if option:
+            return await replies.private(interaction, f"{option} — {replies.error_text(e, ctx.lang, ctx.db_path)}")
         return await replies.reply_error(interaction, e, ctx.db_path)
     await replies.private(interaction, reply)
     await screen().announce_join(interaction, ctx, cid, post, offers, notify=notify)

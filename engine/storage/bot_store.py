@@ -155,6 +155,13 @@ class BotStore:
             elif version != 2:
                 raise RuntimeError("Unsupported bot store schema version (expected 1 or 2).")
 
+    def record_legacy(self, application, game, lineage):
+        """A replacement database must never inherit an earlier database's buttons."""
+        with closing(sqlite3.connect(self.path, timeout=0.2)) as db, db:
+            db.execute("INSERT INTO legacy VALUES (?,?,?,?) ON CONFLICT(application_id) DO NOTHING",
+                       (application, game, lineage, datetime.now(timezone.utc).isoformat()))
+            return db.execute("SELECT game, lineage FROM legacy WHERE application_id=?", (application,)).fetchone()
+
     def load(self, application_id: str | None):
         """Snapshot server and channel choices before the gateway opens."""
         games: dict[str, set[str]] = {}

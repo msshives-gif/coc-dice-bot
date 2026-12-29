@@ -2,7 +2,7 @@
 (cocbot.export.sheet_pdf), sent privately as a file with a few lines on what the sheet could not take."""
 from __future__ import annotations
 
-import asyncio
+from engine import launch
 import io
 import logging
 import re
@@ -181,8 +181,10 @@ async def send_pdf(interaction: discord.Interaction, db_path: str, lang: str, lo
     await interaction.response.defer(ephemeral=True, thinking=True)
     folder = sp.sheets_dir()
     try:
-        result = await asyncio.to_thread(sp.fill, sp.blank_path(values.kind, folder), values,
+        result = await launch.blocking(sp.fill, sp.blank_path(values.kind, folder), values,
                                          folder / sp.CJK_FONT_FILE)
+    except launch.WorkerBusy:
+        raise
     except Exception:            # a damaged or different blank: say so, keep the bot running
         log.exception("filling the %s sheet failed", values.kind)
         await replies.private(interaction, render("sp_failed", lang, file=sp.SHEET_FILES[values.kind]))

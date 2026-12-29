@@ -26,7 +26,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
 from engine.storage.channel_links import thread_parent
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.text.i18n import label, localize, render
 from engine.table.console_text import mention
 from engine.table import audience
@@ -205,7 +205,9 @@ class PostConcealedView(announcer.View):
         here = getattr(interaction, "channel_id", None)
         try:
             channel = await destination(interaction, post_channels(self.db_path, self.campaign_id, here))
-        except Exception:
+        except Exception as exc:
+            if busy(exc):
+                raise
             log.info("campaign %s: no destination for concealed check", self.campaign_id, exc_info=True)
             await replies.private(interaction, render("ks_not_posted", ctx.lang))
             return

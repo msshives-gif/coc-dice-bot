@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import discord
 
+from engine.launch import between_items
 from engine.table import shown_ids
 from engine.discord import action_groups, sheet_receipts, delivery, replies, roll_address
 from engine.discord.post_views import hold
@@ -291,6 +292,7 @@ async def settled_hit(path, it, key):
 
 async def sweep(bot):
     for child, dest in pending(bot.db_path):
+        await between_items()
         try:
             try:
                 channel = bot.get_channel(int(dest)) or await bot.fetch_channel(int(dest))

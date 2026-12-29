@@ -28,7 +28,7 @@ from engine.discord import (
     sheet_editor, sheet_open, sheets, step_place, steps, waiting,
 )
 from engine.game import SCREENS, resolve
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.table import prompts
 from engine.table.receipts import answered
 from engine.table.confirmation import Button
@@ -323,6 +323,9 @@ def catch(bot, it):
     except Exception as exc:
         if tasks.critical(it, exc):
             raise
+        if busy(exc):
+            tasks.schedule(replies.database_busy(it))
+            return True
         log.exception("Failed to identify control for interaction %s", it.id)
         refuse(it, "control_failed")
         return True

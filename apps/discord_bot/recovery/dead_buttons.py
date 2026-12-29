@@ -26,7 +26,7 @@ from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.recovery import contest_ids, sheet_ids
 from apps.discord_bot.play.rolls.comparisons import RULINGS
 from apps.discord_bot.posts.questions import Receipt
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.storage.one_tx import one_tx
 from engine.text.i18n import label, render
 from cocbot.rolls.service import RollService
@@ -104,7 +104,9 @@ for _step in STEPS:
 async def reply(client, interaction, *, at=None) -> None:
     try:
         lang = replies.language(client.db_path, interaction)
-    except Exception:  # The restart hint can still go out in English.
+    except Exception as exc:
+        if busy(exc):
+            raise
         log.exception("Could not read the presser's language")
         lang = "en"
     why = _why(client, interaction)

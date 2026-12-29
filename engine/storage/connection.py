@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Iterator, Optional, Union
 
 from engine import launch
-from engine.storage import builds
+from engine.storage import builds, requests
 from engine.config import GAME, ConfigurationError, database_path, settings
 from engine.game import resolve
 from engine.text.i18n import utc_epoch
@@ -15,13 +15,46 @@ from engine.text.i18n import utc_epoch
 PathLike = Union[str, Path]
 
 
+PLAY_WAIT = 2.25
+
+
+def busy(error):
+    if not launch._universal or not isinstance(error, sqlite3.OperationalError):
+        return False
+    code = getattr(error, "sqlite_errorcode", None)
+    if code is None:  # Python 3.10
+        return str(error).startswith(("database is locked", "database table is locked", "database is busy"))
+    return code & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 class _GameConnection(sqlite3.Connection):
     """Keep the opening identity on the handle, through transaction wrappers."""
 
     identity: tuple[str, Path]
 
+    def _pending(self):
+        # A failed commit must never be counted as a save. Some callers use
+        # the native connection context manager, which bypasses commit().
+        if self.in_transaction and self.total_changes:
+            return requests.current.get()
+
+    def commit(self):
+        request = self._pending()
+        super().commit()
+        if request:
+            request.saved = True
+
+    def __exit__(self, kind, value, tb):
+        request = self._pending() if kind is None else None
+        result = super().__exit__(kind, value, tb)
+        if request:
+            request.saved = True
+        return result
+
 
 def _open(path: str, *, mode: str | None = None, timeout: float = 10) -> sqlite3.Connection:
+    if _inspection_finished and timeout > 0.5:
+        timeout = PLAY_WAIT
     filename = Path(path).as_uri() + "?mode=" + mode if mode else path
     conn = sqlite3.connect(filename, uri=bool(mode), timeout=timeout, factory=_GameConnection)
     conn.identity = (GAME.key, Path(path))

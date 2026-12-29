@@ -117,10 +117,23 @@ class Cases:
                 answer = await self.request("M7", k, name, options=options, refused=missing)
                 if missing:
                     assert self.host.client.titles[k] in answer.text and "no /" + name in answer.text
+        # R9. The only owner of these commands cannot bypass a foreign or disabled link.
+        client = self.host.client
+        with patch.dict(client.server_games, {"81": {"coc", "mosh"}}):
+            for path, hint in (("test", "/check"), ("sheet", "/character"), ("campaign required", None)):
+                options = [dict(name="subject", type=3, value="Demo")] if path == "test" else []
+                answer = await self.request("M7", "coc", path, options=options, refused=True)
+                assert "has no /" + path in answer.text and client.titles["mosh"] in answer.text
+                assert not hint or hint in answer.text
+                answer = await self.request("M7", "im", path, options=options, refused=True)
+                assert "Table im" in answer.text and "off on this server" in answer.text
+            focus = [dict(name="subject", type=3, value="", focused=True)]
+            answer = await self.request("M7", "coc", "test", options=focus, kind=4, refused=True)
+            assert answer.text == []
         answer = await self.request("M7", "mosh", guild=91, refused=True)
         assert "Table mosh" in answer.text and "off on this server" in answer.text
 
-    async def merged(self, case, key, path, *, refused=False, focus=None, **values):
+    async def merged(self, case, key, path, *, refused=False, focus=None, native=None, **values):
         from engine.discord import merged
         groups = merged.declarations(self.host.client, PLACES)
         name = path.split()[0]
@@ -133,7 +146,7 @@ class Cases:
         assert snapshot(self.host.paths, None if refused else key) == before
         if not refused:
             assert req.it.command.qualified_name == path
-            assert set(vars(req.it.namespace)) == set(values)
+            assert set(vars(req.it.namespace)) == (native or set(values))
         return reply.text, req.it
 
     async def fitted(self):
@@ -141,9 +154,15 @@ class Cases:
         assert it.namespace.no_spend is False
         _, it = await self.merged("M12", "mosh", "test", subject="test", advantage=1)
         assert it.namespace.advantage is True
-        for game, option in (("coc", "investigator"), ("im", "sheet")):
-            _, it = await self.merged("M12", game, "campaign join", **{option: "999"})
-            assert getattr(it.namespace, option) == "999"
+        for game, option in (("coc", "investigator"), ("im", "sheet"), ("mosh", "sheet")):
+            line, it = await self.merged("M12", game, "campaign join", character="999", campaign="1",
+                                         native={option, "campaign"})
+            assert getattr(it.namespace, option) == "999" and "character" in line
+            choices, it = await self.merged("M12", game, "campaign join", focus="character",
+                                            character="Demo", native={option})
+            assert isinstance(choices, list) and getattr(it.namespace, option) == "Demo"
+            line, _ = await self.merged("M12", game, "campaign join", refused=True)
+            assert "needs character" in line
 
     async def refusals(self):
         line, _ = await self.merged("M13", "mosh", "test", refused=True, subject="x", no_spend=False)
@@ -159,6 +178,36 @@ class Cases:
         assert options
         options, _ = await self.merged("M14", "mosh", "attack", focus="target", target="", refused=True)
         assert options == [] and not self.host.client.publisher.signals
+
+    async def old_commands(self):
+        from engine.discord import command_sets
+        from engine.storage.bot_store import Published
+
+        client = self.host.client
+        rows = {}
+        for guild in ("91", "92"):
+            _, owners, _ = command_sets.guild_set(client, client.server_games.get(guild, ()))
+            rows[guild] = Published("confirmed", owners, "", "", 0)
+        # The game is enabled, but the last confirmed upload did not contain this command.
+        del rows["91"].owners["patron"]
+        empty = "No games are on. Someone with Manage Server can use /bot enable."
+        disabled = client.titles["mosh"] + " is off on this server."
+        unavailable = "This command is not available on this server."
+        with patch.dict(client.published, rows):
+            for guild, path, expected in (
+                (92, "help", empty), (91, "ship list", disabled), (91, "campaign required", disabled),
+                (91, "patron", unavailable), (91, "retired", unavailable), (91, "campaign retired", unavailable),
+            ):
+                answer = await self.request("M15", "mosh", path, guild=guild, refused=True)
+                assert answer.text.startswith(expected)
+                focus = [dict(name="old", type=3, value="", focused=True)]
+                choices = await self.request("M15", "mosh", path, guild=guild, kind=4, options=focus, refused=True)
+                assert choices.text == []
+            for guild, expected in ((92, empty), (91, disabled)):
+                press = ("~00test", next(self.ids["mosh"]), [], [])
+                answer = await self.request("M15", "mosh", guild=guild, press=press, refused=True)
+                assert answer.text.startswith(expected)
+        assert not client.publisher.signals and not client.publisher.queue
 
     async def concurrent(self):
         before = snapshot(self.host.paths)
@@ -193,7 +242,7 @@ class Cases:
             await self.host.drain()
             self.check(req)
             opens = [o for o in req.row["opens"] if o[3] == "resolver"]
-            assert sorted(o[0] for o in opens) == ([] if name == "language" else sorted(PLACES))
+            assert sorted(o[0] for o in opens) == sorted(self.host.client.started)
             assert all(mode == "ro" and k == ctx for k, ctx, mode, _ in opens)
 
     def control(self, k, answer, menu=False):
@@ -226,6 +275,16 @@ class Cases:
             assert answer.view and answer.view.back_button
 
 
+def prepare_failure(host):
+    from dataclasses import replace
+
+    host.seed_store(servers)
+    if host.broken == "eote":
+        # Model a failed installation with no campaign support for linked M6 rounds.
+        game = replace(host.descriptions["eote"], campaign_gm_role=None, campaign_assistant_role=None, gm_roles=())
+        host.enabled["eote"] = lambda: game
+
+
 async def failed(host):
     cases = Cases(host)
     assert set(host.client.failed) == {host.broken}
@@ -233,8 +292,7 @@ async def failed(host):
         assert host.broken in host.client.without_campaigns
         print("M6 failed game without campaigns PASS")
         return
-    # M6 submits a command Discord retained. Without a prior declaration the
-    # router must signal a stale set instead. Model a stage-11 receipt here.
+    # M6 submits a command Discord retained. Model its prior declaration here.
     host.client.known_roots["im"] = wire.upload(host.headers["im"]["commands"])
     for kwargs in ({}, dict(press=("^00test", next(cases.ids["im"]), [], [])),
                    dict(kind=4, options=[dict(name="action", type=3, value="", focused=True)])):
@@ -245,8 +303,11 @@ async def failed(host):
             assert "off on this bot: its start-up failed" in answer.text
     before = snapshot(host.paths)
     options = [dict(name="name", type=3, value="Example"), dict(name="game", type=3, value="mosh")]
-    answer = await cases.request("M6", "mosh", "campaign create", guild=101, options=options)
-    assert answer.private and "start-up failed" in answer.text and host.client.titles["im"] in answer.text
+    for enabled in (True, False):
+        keys = set(PLACES) if enabled else set(PLACES) - {"im"}
+        with patch.dict(host.client.server_games, {"101": keys}):
+            answer = await cases.request("M6", "mosh", "campaign create", guild=101, options=options, refused=enabled)
+            assert answer.private and "start-up failed" in answer.text and host.client.titles["im"] in answer.text
     assert snapshot(host.paths) == before
     print("M6 failed-game refusals PASS")
 
@@ -275,7 +336,7 @@ async def run(host):
     bad = False
     for case, test in (("M7", cases.shared), ("M8", cases.concurrent), ("M11", cases.reads),
                        ("M12", cases.fitted), ("M13", cases.refusals), ("M14", cases.suggestions),
-                       ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M15", cases.old_commands), ("M4", cases.identical), ("M5", cases.restart)):
         try:
             await test()
             print(case, "PASS")

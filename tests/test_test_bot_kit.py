@@ -73,7 +73,7 @@ kit.launch(sys.argv[2])
                                 with self.subTest(contender=second):
                                     if first != second:
                                         configure(root, *second)
-                                    with self.assertRaisesRegex(SystemExit, "Stop the other test copy first"):
+                                    with self.assertRaisesRegex(SystemExit, "Stop the other copy first"):
                                         kit.launch(second[0])
                                     start.assert_not_called()
                     finally:
@@ -91,7 +91,7 @@ kit.launch(sys.argv[2])
             path = Path(folder) / "test-file"
             path.touch()
             with kit.exclusive(path):
-                with self.assertRaisesRegex(SystemExit, "other test copy"), kit.exclusive(path):
+                with self.assertRaisesRegex(SystemExit, "other copy"), kit.exclusive(path):
                     self.fail("A second launcher claimed the file")
             with kit.exclusive(path):
                 pass  # A stopped test can restart.
@@ -138,7 +138,7 @@ def start(module, run_name):
             with kit.exclusive(root / "shared"):
                 raise AssertionError("shared test token was not locked")
         except SystemExit as exc:
-            assert "other test copy" in str(exc)
+            assert "other copy" in str(exc)
     print("launch stub reached")
 
 kit.runpy.run_module = start
@@ -240,7 +240,7 @@ kit.main()
                 with patch.object(sys, "stdin", StringIO(" " + invented("123") + "\n")):
                     set_token.main(["mosh", "--stdin"])
             self.assertEqual(live.read_bytes(), before + f"DISCORD_TOKEN={invented('123')}\r\n".encode() + after)
-            self.assertIn("123", output.getvalue())
+            self.assertNotIn("123", output.getvalue())
             self.assertNotIn("fake00", output.getvalue())
             if os.name == "posix":
                 self.assertEqual(live.stat().st_mode & 0o777, 0o600)
@@ -255,5 +255,6 @@ kit.main()
         bot.close.assert_awaited_once()
         bot.tree.sync.assert_not_called()
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("456", logs.output[0])
-        self.assertIn("123", logs.output[0])
+        self.assertIn("differs from the test application", logs.output[0])
+        self.assertNotIn("456", logs.output[0])
+        self.assertNotIn("123", logs.output[0])

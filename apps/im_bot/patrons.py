@@ -1,5 +1,5 @@
 """Campaign patron. Only the signed notice and a party projection can go to a channel."""
-import asyncio
+from engine import launch
 from io import BytesIO
 from functools import partial
 import re
@@ -574,8 +574,8 @@ async def download(it, at, *, gm=False):
     if not it.response.is_done():
         await it.response.defer(ephemeral=True, thinking=True)
     fields = patron_pdf.values(doc, gm=gm)
-    blank = await asyncio.to_thread(patron_pdf.installed)
-    data, check = await asyncio.to_thread(patron_pdf.fill, blank, fields)
+    blank = await launch.blocking(patron_pdf.installed)
+    data, check = await launch.blocking(patron_pdf.fill, blank, fields)
     name = re.sub(r"[^\w -]", "_", doc.public.get("name", "")).strip() or "Patron"
     kind = label("pdf_gm" if gm else "pdf_party")
     filename = f"{name} - {kind}" + ("" if doc.finished else " - draft") + ".pdf"

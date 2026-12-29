@@ -3,14 +3,27 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import wraps
+from weakref import WeakKeyDictionary
 from dataclasses import dataclass
 from time import monotonic
 
 import discord
 
+from engine import launch
 from engine.discord import notifications
 
 log = logging.getLogger(__name__)
+
+
+_diagnostics = ThreadPoolExecutor(1, thread_name_prefix="diagnostics")
+_watches = WeakKeyDictionary()
+
+
+def _executor():
+    return _diagnostics if launch._universal else None
 
 
 def _write(method, *args):
@@ -23,7 +36,7 @@ def _write(method, *args):
 def background_log(method, *args):
     """Keep a slow or broken diagnostic sink out of the request path."""
     try:
-        asyncio.get_running_loop().run_in_executor(None, _write, method, *args)
+        asyncio.get_running_loop().run_in_executor(_executor(), _write, method, *args)
     except Exception:
         pass  # The loop or its executor is shutting down.
 
@@ -39,16 +52,94 @@ def _background_warning(*args):
 SLOW = 0.5
 
 
+@contextmanager
+def running(entry):
+    """Attribute a late tick to the longest synchronous stretch that held it up."""
+    if not _watches:
+        yield
+        return
+    loop = asyncio.get_running_loop()
+    watch = _watches.get(loop)
+    if watch is None:
+        yield
+        return
+    start = loop.time()
+    game = launch.peek()
+    try:
+        yield
+    finally:
+        end = loop.time()
+        if end >= watch.due and end - start > watch.longest:
+            watch.longest = end - start
+            watch.owner = (game.key if game else "-", entry)
+
+
+@dataclass
+class _Watch:
+    due: float
+    owner: tuple | None = None
+    longest: float = 0
+
+
+class _Measured:
+    """Observe each uninterrupted coroutine step. Never count time suspended in an await."""
+    def __init__(self, entry, coroutine):
+        self.entry = entry
+        self.coroutine = coroutine
+
+    def __await__(self):
+        iterator = self.coroutine.__await__()
+        advance, value = iterator.send, None
+        while True:
+            try:
+                with running(self.entry):
+                    waiting = advance(value)
+            except StopIteration as done:
+                return done.value
+            try:
+                value = yield waiting
+                advance = iterator.send
+            except GeneratorExit:
+                iterator.close()
+                raise
+            except BaseException as error:
+                advance, value = iterator.throw, error
+
+
+def measured(entry):
+    def decorate(callback):
+        if not launch._universal:
+            return callback
+
+        @wraps(callback)
+        async def timed(*args, **kwargs):
+            if not _watches:
+                return await callback(*args, **kwargs)
+            label = entry(*args, **kwargs) if callable(entry) else entry
+            return await _Measured(label, callback(*args, **kwargs))
+        return timed
+    return decorate
+
+
 def watch_loop(closed):
     """Schedule from the actual wake-up so one stall produces one warning."""
     loop = asyncio.get_running_loop()
+
+    watch = _Watch(loop.time())
+    if launch._universal:
+        _watches[loop] = watch
 
     def tick(due):
         if closed():
             return
         now = loop.time()
         if now - due > SLOW:
-            _background_warning("Event loop wake-up delayed %.3fs", now - due)
+            if launch._universal:
+                game, entry = watch.owner or ("-", "unattributed")
+                _background_warning("Event loop wake-up delayed %.3fs (game %s, entry %s)", now - due, game, entry)
+            else:
+                _background_warning("Event loop wake-up delayed %.3fs", now - due)
+        watch.due, watch.owner, watch.longest = now + 0.1, None, 0
         loop.call_at(now + 0.1, tick, now + 0.1)
 
     tick(loop.time())
@@ -189,7 +280,7 @@ def _report_late(sample):
     try:
         _next_late = monotonic() + 60
         asyncio.get_running_loop().run_in_executor(
-            None, _warn, "Interaction %s %r arrived %.3fs late, answer took %.3fs (late count %d)",
+            _executor(), _warn, "Interaction %s %r arrived %.3fs late, answer took %.3fs (late count %d)",
             *sample, _late_count)
     except Exception:
         pass
@@ -265,7 +356,7 @@ class _TimedResponse:
             sample = (self.it.id, _control(self.it), self.late, elapsed)
             if not answered or elapsed > 2:
                 outcome = "answer took" if answered else "unanswered after"
-                loop.run_in_executor(None, _warn, "Interaction %s %r arrival delay %.3fs, " + outcome + " %.3fs",
+                loop.run_in_executor(_executor(), _warn, "Interaction %s %r arrival delay %.3fs, " + outcome + " %.3fs",
                                      *sample)
             else:
                 _late_count += 1

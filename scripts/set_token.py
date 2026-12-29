@@ -39,7 +39,7 @@ def read_token(stdin):
 
 
 def check_live(path):
-    tests = [ROOT / ".env.test", *(ROOT / f"{key}.test.settings" for key in GAMES)]
+    tests = [ROOT / ".env.test", ROOT / "bot.test.settings", *(ROOT / f"{key}.test.settings" for key in GAMES)]
     named = os.getenv("COC_ENV_FILE", "").strip()
     if named:
         tests.append(Path(named))
@@ -49,6 +49,8 @@ def check_live(path):
 
 
 def updated_settings(path, field, token, bot_id):
+    if field == "BOT_APPLICATION_ID" and not path.exists():
+        raise SystemExit("Set BOT_APPLICATION_ID in bot.settings first.")
     if not path.exists():
         return ("# Fill in the live application ID from its Discord Developer Portal page.\n"
                 f"# {field}=\nDISCORD_TOKEN={token}\n")
@@ -58,6 +60,7 @@ def updated_settings(path, field, token, bot_id):
     body = text.removeprefix("\ufeff")
     parts = [text[:len(text) - len(body)]]
     newline = "\r\n" if "\r\n" in body else "\n"
+    matched = False
     replaced = False
     for binding in parse_stream(StringIO(body)):
         if binding.error:
@@ -65,7 +68,7 @@ def updated_settings(path, field, token, bot_id):
         if binding.key == field:
             if not valid_id(binding.value or ""):
                 raise SystemExit(f"Set {field} to the numeric live application ID.")
-            print(f"{field} = {binding.value}")
+            matched = True
             if binding.value != bot_id:
                 raise SystemExit("Bot ID and application ID differ. Check the live application and token.")
         raw = binding.original.string
@@ -78,6 +81,8 @@ def updated_settings(path, field, token, bot_id):
             ending = raw[len(raw.rstrip("\r\n")):]
             parts.append(f"DISCORD_TOKEN={token}{ending}")
             replaced = True
+    if field == "BOT_APPLICATION_ID" and not matched:
+        raise SystemExit("Set BOT_APPLICATION_ID in bot.settings first.")
     if not replaced:
         if body and not body.endswith(("\r", "\n")):
             parts.append(newline)
@@ -110,12 +115,17 @@ def install(path, text):
 
 def main(argv=None):
     parser = Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("game", choices=GAMES)
+    parser.add_argument("game", choices=(*GAMES, "universal"))
     parser.add_argument("--stdin", action="store_true", help="read from a password manager pipe")
     args = parser.parse_args(argv)
-    game = GAMES[args.game]
-    field = import_module(game.description).GAME.env_prefix + "APPLICATION_ID"
-    path = ROOT / game.settings
+    if args.game == "universal":
+        if not valid_id(os.environ.get("BOT_TEST_BOT_ID", "")):
+            raise SystemExit("Set BOT_TEST_BOT_ID first to exclude the test application.")
+        field, path = "BOT_APPLICATION_ID", ROOT / "bot.settings"
+    else:
+        game = GAMES[args.game]
+        field = import_module(game.description).GAME.env_prefix + "APPLICATION_ID"
+        path = ROOT / game.settings
     try:
         check_live(path)
         token = read_token(args.stdin)
@@ -124,7 +134,6 @@ def main(argv=None):
             raise SystemExit("Enter the complete Discord bot token from the live application's Bot page.")
         if any(name.endswith("_TEST_BOT_ID") and os.environ[name].strip() == bot_id for name in os.environ):
             raise SystemExit("This token belongs to a test bot. Use the live application's bot token.")
-        print(f"Bot ID = {bot_id}")
         check_live(path)
         install(path, updated_settings(path, field, token, bot_id))
     except (EOFError, KeyboardInterrupt, getpass.GetPassWarning):

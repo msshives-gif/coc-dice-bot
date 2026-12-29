@@ -73,7 +73,7 @@ async def publication(c):
     assert [r for n, r in uploads[-1].items() if n != "bot"] == c.projection(["coc"]).payload
     old_packet = wire.command("campaign create", [dict(name="name", type=3, value="Late"),
                               dict(name="game", type=3, value="im"), dict(name="link_channel", type=5, value=True)])
-    line = await base._request(c, None, name="campaign", shared=False, channel=86, options=old_packet["options"])
+    line = await base._request(c, None, name="campaign", channel=86, options=old_packet["options"])
     assert "game" in line and base._snapshot(c) == original
     # A real stage-11 payload is just the list, with string owners.
     roots = c.known_roots["coc"]["roots"]
@@ -104,6 +104,7 @@ async def publication(c):
         await ask(c, "enable", game, write=True)
     await c.publisher._turn("81")
     assert base._snapshot(c) == original
+    await option_limit(c, ask)
     base._campaign(c, "coc", "*Private*", 87)
     await links(c, base, wire)
     await menu(c, base)
@@ -113,6 +114,24 @@ async def publication(c):
     line, = logs.output
     assert all(s in line for s in ("87", "coc", "im")) and "Private" not in line and "Hidden" not in line
     await ownership(c, base, servers, wire)
+
+
+async def option_limit(c, ask):
+    from dataclasses import replace
+    from engine.discord import merged
+
+    # Three additional options take /test from 23 to 26. Removing a non-owner cannot help.
+    root = c.game_commands["eote"].roots["test"]
+    extras = {name: replace(root._params["subject"], name=name, _rename=name) for name in ("one", "two", "three")}
+    with patch.dict(root._params, extras):
+        with TestCase().assertLogs(merged.__name__, "DEBUG") as logs:
+            merged.preflight(c)
+        assert any("Cannot share" in line for line in logs.output)
+        assert all(record.levelname == "DEBUG" for record in logs.records)
+        line = await ask(c, "enable", "eote", write=True)
+        assert "26 options" in line and "/bot disable" in line
+        assert line.endswith(f"Switch off {c.titles['im']} or {c.titles['mosh']}.")
+        assert "eote" not in c.server_games["81"]
 
 
 async def ownership(c, base, servers, wire):
@@ -128,13 +147,13 @@ async def ownership(c, base, servers, wire):
             client._connection.parse_interaction_create(packet)
             await base._drain()
         (game, line, private), = calls
-        assert private and game is client.started[key]
+        assert private and game is (client.started[key] if key else None)
         return line
 
-    async def create(client, channel, *, perms=0, link=True, parent=None):
+    async def create(client, channel, *, perms=0, link=True, parent=None, refused=False):
         options = [dict(name="name", type=3, value=f"Table{channel}"),
                    dict(name="link_channel", type=5, value=link), dict(name="game", type=3, value="coc")]
-        return await submit(client, channel, "campaign create", options, perms, parent)
+        return await submit(client, channel, "campaign create", options, perms, parent, key=None if refused else "coc")
 
     def linked(channel):
         with closing(sqlite3.connect(c.database_paths["coc"])) as db:
@@ -144,9 +163,13 @@ async def ownership(c, base, servers, wire):
     base._campaign(c, "im", "Earlier", 95)
     await ask(c, "default", "mosh", write=True)
     before = base._snapshot(c)
-    line = await create(c, 91)
-    assert all(w in line for w in ("link_channel: false", "Manage Channels", "use a channel", c.titles["mosh"]))
+    for link in (True, False):
+        line = await create(c, 91, link=link, perms=16, refused=True)
+        assert "Leave out game" in line and c.titles["mosh"] in line
     assert base._snapshot(c) == before
+    reads = ["coc", "im", "mosh", "eote"]
+    for channel in (91, 92, 93, 98, 100):
+        await ask(c, "channel", "coc", perms=16, channel=channel, reads=reads, write=True)
     assert "Table91" in await create(c, 91, link=False) and not linked(91)
     for channel, permissions in ((92, 16), (93, 8)):
         await create(c, channel, perms=permissions)
@@ -165,7 +188,6 @@ async def ownership(c, base, servers, wire):
             assert "link_channel" not in line and "create" not in line.lower()
 
     # A later parent link beats a preference but not the thread's own link.
-    reads = ["coc", "im", "mosh", "eote"]
     await create(c, 98, perms=16, parent=99)
     options = [dict(name="name", type=3, value="Parent"), dict(name="game", type=3, value="mosh")]
     await submit(c, 99, "campaign create", options, key="mosh")
@@ -173,7 +195,12 @@ async def ownership(c, base, servers, wire):
     assert "Table98" in await ask(c, "status", reads=reads, channel=98, parent=99)
     await ask(c, "channel", "mosh", perms=16, channel=101, parent=100, reads=reads, write=True)
     await create(c, 100, perms=16)
-    assert "Table100" in await ask(c, "status", reads=reads, channel=101, parent=100)
+    for place, where in ((dict(channel=100), "This channel"), (dict(channel=101, parent=100), "This channel"),
+                         (dict(channel=104, parent=100), "The parent channel")):
+        text = await ask(c, "status", reads=reads, **place)
+        setting = c.titles["mosh" if place["channel"] == 101 else "coc"]
+        assert f"{where}'s /bot channel setting ({setting}) is ignored" in text
+        assert "linked campaign Table100 takes precedence" in text
     assert c.channel_games["101"] == "mosh"
 
     failed = servers._restart(c, failure=True)
@@ -192,10 +219,11 @@ async def ownership(c, base, servers, wire):
     assert "This channel plays" not in line
     message = await base._request(c, None, channel=95)
     assert "Earlier" in message and "Manage Server" in message and message in line
-    assert message in await create(c, 95, perms=16)
+    assert message in await create(c, 95, perms=16, refused=True)
     failed = servers._restart(c, failure=True)
     with patch.object(roster, "link_guard", partial(resolver.guard_link, failed)):
-        line = await create(failed, 95, perms=16)
+        with patch.dict(failed.channel_games, {"95": "coc"}):
+            line = await create(failed, 95, perms=16)
         assert all(w in line for w in (c.titles["im"], "start-up failed", "person who runs"))
         assert "try again" not in line.lower()
     assert base._snapshot(c) == before and not linked(95)
@@ -208,19 +236,13 @@ async def ownership(c, base, servers, wire):
     with patch.dict(c.server_default, {"81": "eote"}), \
             patch.dict(c.started), patch.dict(c.failed, {"eote": "failed"}):
         del c.started["eote"]
-        line = await create(c, 102, perms=16)
+        line = await create(c, 102, perms=16, refused=True)
         assert c.titles["eote"] in line and "start-up failed" in line, line
         assert base._snapshot(c) == before and not linked(102)
         # Model an installation without campaign support separately.
-        with patch.object(c, "without_campaigns", {"eote"}):
-            line = await create(c, 102)
-            assert c.titles["eote"] in line and "Manage Channels" in line
-            assert base._snapshot(c) == before and not linked(102)
-            await create(c, 102, perms=16)
-            assert linked(102)
-            with patch.dict(c.channel_games, {"103": "coc"}):
-                await create(c, 103)
-                assert linked(103)
+        with patch.object(c, "without_campaigns", {"eote"}), patch.dict(c.channel_games, {"103": "coc"}):
+            assert "start-up failed" in await create(c, 103, refused=True)
+            assert base._snapshot(c) == before and not linked(103)
 
 
 async def links(c, base, wire):
@@ -235,7 +257,11 @@ async def links(c, base, wire):
                                                                  name="campaign", options=data["options"]))
             await base._drain()
         (game, line, private), = calls
-        assert private and game is c.started[key]
+        assert private
+        if game is None:
+            assert all(path.endswith("?mode=ro") for path in base._opens[start:])
+            return line
+        assert game is c.started[key]
         own = Path(c.database_paths[key])
         opened = base._opens[start:]
         assert str(own) in opened
@@ -247,18 +273,20 @@ async def links(c, base, wire):
     before = base._snapshot(c)
     for channel, parent in ((87, None), (88, 87)):
         line = await create(channel, parent=parent)
-        assert r"\*Private\*" in line and c.titles["coc"] in line, line
+        assert "Leave out game" in line and c.titles["coc"] in line, line
     with closing(sqlite3.connect(c.database_paths["coc"])) as db:
         db.execute("BEGIN EXCLUSIVE")
-        assert "could not be checked" in await create(89)
+        assert await create(89) == "The database is busy. Please try again in a moment."
     with patch.dict(c.channel_games, {"86": "coc"}):
         for channel, parent in ((86, None), (88, 86)):
             line = await create(channel, parent=parent)
-            assert "Manage Channels" in line and c.titles["coc"] in line
+            assert "Leave out game" in line and c.titles["coc"] in line
     assert before == base._snapshot(c)
     data = wire.command("campaign create", [dict(name="name", type=3, value="X")])
-    assert "game:" in await base._request(c, None, name="campaign", channel=89, options=data["options"])
-    assert "X" in await create(89, "mosh")
+    assert "/bot channel" in await base._request(c, None, name="campaign", channel=89, options=data["options"])
+    assert "/bot channel" in await create(89, "mosh")
+    with patch.dict(c.channel_games, {"89": "mosh"}):
+        assert "X" in await create(89, "mosh")
     with closing(sqlite3.connect(c.database_paths["mosh"])) as db:
         assert db.execute("SELECT name FROM campaign_records JOIN campaign_links USING(campaign_id) "
                           "WHERE channel_id='89'").fetchall() == [("X",)]
@@ -276,7 +304,7 @@ async def menu(c, base):
     before = base._snapshot(c)
 
     async def request(permissions, custom=None):
-        packet = base._payload(custom, 3 if custom else 2, name="help", channel=90)
+        packet = base._payload(custom, 3 if custom else 2, name="language", channel=90)
         packet["member"]["permissions"] = str(permissions)
         if custom:
             packet["data"].update(component_type=3, values=["im"])

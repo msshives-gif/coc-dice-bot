@@ -109,19 +109,19 @@ def project(client, keys: Iterable[str]) -> Projection:
         else:
             raise ValueError(f"Game {key} is not enabled in this installation.")
 
-    groups = merged.declarations(client, included + left_out)
+    enabled = included + left_out
+    groups = merged.declarations(client, enabled)
     if len(groups) > MAX_ROOTS:
         raise TooManyCommands(f"Server has {len(groups)} commands (limit {MAX_ROOTS}).")
     payload, roots, owners = [], [], {}
     for name, games in sorted(groups.items()):
-        if len(games) == 1:
+        owners[name] = next(iter(games)) if len(games) == 1 else list(games)
+        if len(games) == 1 and not (name == "campaign" and merged.shared_join(client, enabled)):
             key, = games
-            owners[name] = key
             payload.append(games[key][1])
             if key in client.started:
                 roots.append(client.game_commands[key].roots[name])
         else:
-            owners[name] = list(games)
             payload.append(merged.merge(name, games).root)
     # Only unchanged, live roots have a corresponding discord.py object.
     return Projection(tuple(roots), MappingProxyType(owners), tuple(included), tuple(left_out), payload)

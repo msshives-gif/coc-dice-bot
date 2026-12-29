@@ -140,12 +140,13 @@ async def worker(args):
         return int(bool(status or args.watch.errors)), counts
 
 
-def plan(tapes, linked):
+def plan(tapes, linked, visited):
     """Spread each guest over the anchor tape. Reserve compatible restart slots first."""
     anchor = games.LEGACY
     groups = [{anchor: name} for name in tapes[anchor]]
     occupied = [restart for restart in tapes[anchor].values()]
     channels = [set(linked[anchor, name]) for name in tapes[anchor]]
+    used = [set(visited[anchor, name]) for name in tapes[anchor]]
     for key, scenarios in tapes.items():
         if key == anchor:
             continue
@@ -153,22 +154,23 @@ def plan(tapes, linked):
                    for index, name in enumerate(scenarios)}
         for name in sorted(scenarios, key=lambda n: not scenarios[n]):
             restart = scenarios[name]
-            # An independent tape cannot create its campaign on a neighbour's live link.
+            # An independent command must never encounter a neighbour's live link.
             places = linked[key, name]
             candidates = (i for i, row in enumerate(groups) if key not in row and not (restart and occupied[i])
-                          and channels[i].isdisjoint(places))
+                          and used[i].isdisjoint(places) and channels[i].isdisjoint(visited[key, name]))
             index = min(candidates, key=lambda i: abs(i - targets[name]))
             groups[index][key] = name
             channels[index].update(places)
+            used[index].update(visited[key, name])
             occupied[index] |= restart
     return groups
 
 
-def failure_shards(failure, linked, weights):
+def failure_shards(failure, linked, visited, weights):
     """Keep whole rounds together and limit the lifetime of retired clients, as in the main replay."""
     # A failed potential owner prevents new links. Compare those rounds with
     # a failed non-owner and exercise the actual refusal in mixed_cases.failed.
-    groups = plan(failure, linked)
+    groups = plan(failure, linked, visited)
     for broken, creates in (("im", False), ("eote", True)):
         rows = []
         load = index = 0
@@ -349,7 +351,7 @@ def landing(args):
     started = time.monotonic()
     out = args.out
     tapes, common = {}, [sys.executable, "-I", "-B", "-u", __file__, str(args.tree), "--out", str(out)]
-    weights, index, linked = {}, {}, {}
+    weights, index, linked, visited = {}, {}, {}, {}
     for key in KEYS:
         path = getattr(args, key)
         common.extend(["--" + key, str(path)])
@@ -366,6 +368,9 @@ def landing(args):
                 linked[key, name] = {r["input"].get("channel") for r in steps
                                      if r["input"].get("command") == "campaign create"
                                      and r["input"].get("options", {}).get("link_channel", True)}
+                visited[key, name] = {place for r in steps for place in
+                                      (r["input"].get("channel"), r["input"].get("place", {}).get("parent"))
+                                      if place is not None}
                 line_number += len(steps) + 2
             else:
                 line_number += 1
@@ -375,7 +380,7 @@ def landing(args):
     first = set(list(tapes[games.LEGACY])[:210])
     if args.sample:
         tapes = sample(tapes, args.sample, args.extra)
-    groups = plan(tapes, linked)
+    groups = plan(tapes, linked, visited)
     size = min(len(groups), args.shards)
     tasks = {}
     def schedule(label, rows, *options):
@@ -406,7 +411,7 @@ def landing(args):
     special = {"cases": ["--shard", "cases"], "lineage": ["--shard", "lineage"]}
     failure = {games.LEGACY: {s: v for s, v in tapes[games.LEGACY].items() if s in first}, "mosh": tapes["mosh"]}
     failures = {}
-    for label, broken, rows in failure_shards(failure, linked, weights):
+    for label, broken, rows in failure_shards(failure, linked, visited, weights):
         schedule(label, rows, "--broken", broken)
         failures[label] = tasks.pop(label)
     tasks = {**failures, **tasks, **special}

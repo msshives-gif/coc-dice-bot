@@ -11,7 +11,7 @@ from engine.launch import logger
 from engine.discord import decisions, replies
 from engine.errors import CharacterError
 from engine.game import resolve
-from engine.storage.connection import get_conn
+from engine.storage.connection import busy, get_conn
 from engine.table import audience
 from engine.text import limits
 from engine.text.i18n import label, render, timestamp
@@ -121,6 +121,8 @@ def panel(embed, view, *, path, viewer, channel, lang, campaign, character=None,
             start = 0
         heading = "\n".join(filter(None, (group(part, lang, start, channel=channel) for part in groups)))
     except Exception as exc:
+        if busy(exc):
+            raise
         # A failure part way through a feed must not look like a complete list. No stored text in the log.
         log.warning("Waiting list unavailable (%s)", type(exc).__name__)
         heading, longest = render("waiting_unavailable", lang), 0

@@ -72,16 +72,47 @@ async def routes(c):
             assert ns == {"code": " #A3F91C "} and params == dict(ns, roll=None)
     line = await send("rolls", 84, roll=3, number=4)
     assert "roll" in line and "number" in line
-    for channel, game, name, other in ((84, first, "investigator", "sheet"), (82, second, "sheet", "investigator")):
-        with observe(game, "campaign join"):
-            ns, params = await send("campaign join", channel, game, **{name: "3"})
-            assert ns == {name: "3"} and params[name] == "3"
-        assert await send("campaign join", channel, game, focus=name, **{name: ""}) == []
-        assert f"needs {name}" in await send("campaign join", channel)
-        assert other in await send("campaign join", channel, **{other: ""})
+    fourth = c.started["eote"]
+    c.channel_games["85"] = "eote"
+    for channel, game, own in ((84, first, "investigator"), (82, second, "sheet"), (83, third, "sheet"),
+                               (85, fourth, "sheet")):
+        c.server_games["81"].add(game.key)
+        join = c.game_commands[game.key].roots["campaign"].get_command("join")
+        param = join._params[own]
+        callback = param.autocomplete
+        calls = []
+
+        @wraps(callback)
+        async def complete(*args):
+            choices = await callback(*args)
+            calls.append((launch.current(), args[-1], choices))
+            return choices
+
+        with observe(game, "campaign join"), patch.object(param, "autocomplete", complete):
+            ns, params = await send("campaign join", channel, game, character="3", campaign="1")
+            assert ns == params == {own: "3", "campaign": "1"}
+            choices = await send("campaign join", channel, game, focus="character", character="Demo")
+            assert calls == [(game, "Demo", choices)]
+            with patch.dict(c.server_games, {"81": {game.key}}):
+                ns, params = await send("campaign join", channel, game, **{own: "3"})
+                assert ns == {own: "3"} and params[own] == "3"
+            with patch.dict(c.server_games, {"81": {game.key, "eote" if game is not fourth else "im"}}):
+                ns, params = await send("campaign join", channel, game, character="3")
+                assert ns == {own: "3"} and params[own] == "3"
+        assert "needs character" in await send("campaign join", channel)
+        for wrong in (3, "", False):
+            assert "Check character" in await send("campaign join", channel, character=wrong)
+        assert "character" in await send("campaign join", channel, game, character="999", campaign="1")
+        for old in ("investigator", "sheet"):
+            line = await send("campaign join", channel, **{old: "3"})
+            assert line == f"Leave out {old}. It is not available for /campaign join here."
+            assert await send("campaign join", channel, focus=old, **{old: ""}) == []
+    c.server_games["81"].remove("eote")
     assert await send("campaign join", 84, focus="campaign", campaign="") == []
     with observe(third, "campaign required"):
-        assert await send("campaign required", 84, third, shared=False) == ({}, {})
+        assert await send("campaign required", 83, third) == ({}, {})
+        assert "has no /campaign required" in await send("campaign required", 84)
+        assert "No game is chosen" in await send("campaign required", 89)
     with patch.dict(c.server_games, {"81": {"coc", "im"}}):
         assert "off on this server" in await send("campaign required", 84, shared=False)
         line = await send("help", 89)
@@ -90,7 +121,6 @@ async def routes(c):
     with patch.dict(c.server_games, {"81": {"mosh", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
         assert "at most 60 characters" in await send("test", 85, subject="x" * 61)
         assert "guided" in await send("sheet", 85, guided=False)
-    fourth = c.started["eote"]
     with patch.dict(c.server_games, {"81": {"im", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
         for path, options in (("gm test", dict(subject="Cloud", adjustments="1 boo")),
                               ("test", dict(subject="Wind", adjustments="2 set")),
@@ -102,19 +132,20 @@ async def routes(c):
         assert "modifier" in await send("gm test", 85, subject="Cloud", modifier=1)
     # A packet from the previous layout must not silently lose a field on any shared root.
     with patch.dict(c.server_games, {"81": {"coc"}}):
-        assert "target_or_skill" in await send("check", 84, shared=False)
+        assert "target_or_skill" in await send("check", 84)
         assert c.publisher.signals.pop("81")
     for key, path, name, value in (
         ("coc", "help", "removed", 0), ("coc", "rolls", "number", 3), ("im", "rolls", "roll", 3),
         ("coc", "campaign join", "sheet", ""), ("mosh", "campaign join", "investigator", ""),
+        ("coc", "campaign join", "character", "3"), ("im", "campaign join", "character", "3"),
         ("eote", "sheet", "guided", False), ("mosh", "test", "no_spend", False),
         ("mosh", "attack", "target", 0), ("im", "campaign create", "game", "coc"),
     ):
         with patch.dict(c.server_games, {"81": {key}}):
-            line = await send(path, 82, shared=False, **{name: value})
+            line = await send(path, 89, **{name: value})
             assert name in line.replace(r"\_", "_"), (key, path, line)
             assert c.publisher.signals.pop("81")
-            assert await send(path, 82, shared=False, focus=name, **{name: value}) == []
+            assert await send(path, 89, focus=name, **{name: value}) == []
             assert c.publisher.signals.pop("81")
     # From a different pair, including a retired selector value.
     with patch.dict(c.server_games, {"81": {"mosh", "eote"}}):
@@ -123,7 +154,7 @@ async def routes(c):
     with patch.dict(c.server_games, {"81": {"coc", "mosh"}}):
         for focus in (None, "game"):
             data = wire.command("campaign create", [dict(name="game", type=3, value="im", focused=bool(focus))])
-            answer = await base._request(c, None, shared=False, name="campaign", kind=4 if focus else 2,
+            answer = await base._request(c, None, channel=84, name="campaign", kind=4 if focus else 2,
                                          options=data["options"])
             assert answer == [] if focus else "game" in answer
 
@@ -144,14 +175,15 @@ async def routes(c):
         options[0].update(value="", focused=True)
         await base._request(c, third if channel == 83 else second, kind=4, name="test", channel=channel, options=options)
     assert not c.publisher.signals
+    await busy_lookup(c, base)
     row = Published("confirmed", {"test": ["im", "mosh"], "patron": "im"}, "", "", 0)
     with patch.dict(c.published, {"81": row}), patch.dict(c.server_games, {"81": set(c.started)}):
         assert "being updated" in await send("test", 82, shared=False, subject="x")
         assert "81" in c.publisher.signals
         with observe(second, "patron"):
-            await send("patron", 82, second, shared=False)
+            await send("patron", 82, second)
 
-    packet = base._payload(None, 2, name="rolls", options=[dict(name="roll", type=4, value=3)])
+    packet = base._payload(None, 2, name="rolls", channel=84, options=[dict(name="roll", type=4, value=3)])
     original = deepcopy(packet["data"])
     seen = []
 
@@ -165,6 +197,342 @@ async def routes(c):
         await base._drain()
         fit.assert_not_called()
     assert seen == [(True, 3, first)] and packet["data"] == original
+    assert base._snapshot(c) == before
+    await shared_loop(c, base)
+    await legacy(c, base)
+    await campaign_save(c, base)
+    await single_owners(c, base, wire)
+
+
+async def single_owners(c, base, wire):
+    """R9. Native packets, including old global commands, must respect campaign links."""
+    from itertools import combinations
+    from engine.discord import merged, resolver
+
+    rooms = {k: i for i, k in enumerate(c.started, 301)}
+    for k, room in rooms.items():
+        base._campaign(c, k, "Table " + k, room)
+    # The links stay fixed throughout the matrix. Read each room once from the real files.
+    links = {str(i): resolver.active_links(c, None, str(i), None) for i in (*rooms.values(), 399)}
+
+    def lookup(client, it, here, parent):
+        assert client is c and str(it.channel_id) == here and parent is None
+        return links[here]
+
+    async def unexpected(it):
+        raise AssertionError("A refused command entered a handler")
+
+    before = base._snapshot(c)
+    for size in (2, 3):
+        for keys in combinations(c.started, size):
+            with patch.dict(c.server_games, {"81": set(keys)}), patch.object(resolver, "active_links", lookup):
+                for name, group in merged.declarations(c, keys).items():
+                    if len(group) != 1:
+                        continue
+                    owner, = group
+                    node = group[owner][1]
+                    path = name
+                    while children := [o for o in node.get("options", ()) if o["type"] in (1, 2)]:
+                        node = children[0]
+                        path += " " + node["name"]
+                    for key, channel in (*rooms.items(), (None, 399)):
+                        if key == owner:
+                            continue
+                        option = next(iter(node.get("options", ())), None)
+                        args = [dict(name=option["name"], type=option["type"], value="x")] if option else []
+                        for kind in (2, 4):
+                            if kind == 4 and args:
+                                args[0]["focused"] = True
+                            packet = wire.command(path, args)
+                            data = base._payload(None, kind, name=name, options=packet["options"], channel=channel)
+                            del data["data"]["guild_id"]
+                            start = len(base._opens)
+                            with base._responses(c) as calls, patch.object(c.tree, "_call", unexpected):
+                                c._connection.parse_interaction_create(data)
+                                await base._drain()
+                            assert all(p.endswith("?mode=ro") for p in base._opens[start:])
+                            (game, line, private), = calls
+                            assert game is None
+                            if kind == 4:
+                                assert line == []
+                                continue
+                            assert private
+                            if key is None:
+                                assert "No game is chosen" in line and "/bot channel" in line
+                            elif key not in keys:
+                                assert c.titles[key] + " is off on this server" in line
+                                assert "a Imperium" not in line
+                            else:
+                                assert f"{c.titles[key]} has no /{path} command." in line
+                                assert line.endswith(f"Try a channel playing {c.titles[owner]}.")
+                                if key == "coc" and name in ("test", "sheet"):
+                                    other = {"test": "check", "sheet": "character"}[name]
+                                    assert f"Use /{other} here." in line
+    assert base._snapshot(c) == before
+
+
+async def busy_lookup(c, base):
+    import sqlite3
+    from unittest import TestCase
+    from apps.im_bot import extended as commands
+    from engine.table import shown_ids
+    from imbot import extended
+    from tools.proof import wire
+
+    async def check(key, path, **values):
+        values = [dict(name=n, type=4 if isinstance(v, int) else 3, value=v) for n, v in values.items()]
+        packet = wire.command(path, values)
+        error = sqlite3.OperationalError("database is locked")
+        error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        with patch.dict(c.server_games, {"81": {key}}), TestCase().assertNoLogs(level="ERROR"), \
+                patch.object(shown_ids, "resolve", side_effect=error) as lookup:
+            text = await base._request(c, c.started[key], name=packet["name"], options=packet["options"], channel=89)
+            lookup.assert_called_once()
+            assert text == "The database is busy. Please try again in a moment."
+
+    before = base._snapshot(c)
+    for key, game in c.started.items():
+        await check(key, "rolls", code="abc123")
+        await check(key, "rolls", **{game.commands.roll_number: 17})
+    await check("coc", "report", text="Example", code="abc123")
+    await check("coc", "report", text="Example", roll=17)
+    with patch.object(extended, "read") as task, patch.object(extended, "available", return_value=True):
+        task.return_value.id = 1
+        task.return_value.character = 1
+        await check("im", "extended edit", task=1, action="exclude", code="abc123")
+
+        async def confirm(it, **kwargs):
+            from engine.storage.connection import get_conn
+
+            # Saving a question needs the write lock even when no roll was selected.
+            with get_conn(it.client.db_path) as db:
+                db.execute("BEGIN EXCLUSIVE")
+                db.rollback()
+            await it.response.send_message("Confirm", ephemeral=True)
+
+        def pending(tx, task):
+            return tx.execute("SELECT 1, name FROM sqlite_master LIMIT 1")
+
+        with patch.dict(c.server_games, {"81": {"im"}}), patch.object(commands, "submit", confirm), \
+                patch.object(extended, "pending_rolls", pending):
+            args = [dict(name="task", type=4, value=1), dict(name="action", type=3, value="close")]
+            options = wire.command("extended edit", args)["options"]
+            line = await base._request(c, c.started["im"], name="extended", options=options)
+            assert line == "Confirm", line
+    assert base._snapshot(c) == before
+
+
+async def shared_loop(c, base):
+    from contextlib import closing
+    import sqlite3
+    from threading import Event
+    from unittest import TestCase
+    from engine import launch
+    from engine.discord import response_watch as watch, routing
+
+    first, second = c.started["coc"], c.started["im"]
+    before = base._snapshot(c)
+    with patch.dict(c.server_games, {"81": {"im"}}), closing(sqlite3.connect(c.database_paths["im"])) as db:
+        db.execute("BEGIN EXCLUSIVE")
+        from engine.discord import help
+
+        draw = help.draw
+        menus = []
+
+        def capture(declared, lang, start, *args):
+            result = draw(declared, lang, start, *args)
+            menus.append((start.card, len(result[1].menu.options)))
+            return result
+
+        from tests import conftest
+        # Avoid the fixture's extra synchronous pragma on the exclusively locked file.
+        with patch.object(sqlite3, "connect", conftest._real_connect), patch.object(help, "draw", capture), \
+                patch.object(routing.resolver, "active_links", return_value={}):
+            assert await base._request(c, second, shared=False) == second.title
+        assert menus[0][0] == "help_busy" and menus[0][1] > 0
+        db.rollback()
+        db.execute("BEGIN IMMEDIATE")
+        options = [dict(name="subject", type=3, value="demo"), dict(name="value", type=4, value=50)]
+        with TestCase().assertNoLogs(level="ERROR"):
+            line = await base._request(c, second, name="test", options=options)
+        assert line == "The database is busy. Please try again in a moment."
+        assert db.execute("SELECT count(*) FROM tests").fetchone() == (0,)
+
+    from apps.universal import main
+    values = dict(BOT_AUTOCOMPLETE_TYPES="1")
+    with TestCase().assertLogs(main.log, "WARNING") as warnings:
+        assert main.autocomplete_limit(values, test=False) == 0
+        assert len(warnings.output) == 1 and "only available on the test application" in warnings.output[0]
+    c.autocomplete_left = main.autocomplete_limit(values, test=True)
+    options = [dict(name="subject", type=3, focused=True, value="private"), dict(name="sheet", type=4, value="9123")]
+    with TestCase().assertLogs(level="INFO") as captured:
+        await base._request(c, second, name="test", channel=82, kind=4, options=options)
+        for _ in range(20):
+            routing._autocomplete_types(c, dict(name="test", options=options))
+    records = [r.getMessage() for r in captured.records if r.getMessage().startswith("Autocomplete /")]
+    assert records == ["Autocomplete /test focused=subject options=subject=3/str sheet=4/str"] * 20
+
+    loop = asyncio.get_running_loop()
+    held = Event()
+    started = asyncio.Queue()
+
+    def slow():
+        loop.call_soon_threadsafe(started.put_nowait, launch.current())
+        held.wait()
+        return launch.current()
+
+    with launch.using(first):
+        jobs = [asyncio.create_task(launch.blocking(slow)) for _ in range(3)]
+    try:
+        assert await started.get() is first and await started.get() is first
+        with launch.using(second):
+            assert await launch.blocking(launch.current) is second
+        heard = asyncio.Event()
+        watch.background_log(loop.call_soon_threadsafe, heard.set)
+        await heard.wait()
+        assert started.empty()
+        from engine.discord import announcer
+        ran = []
+
+        async def queued(it):
+            await launch.blocking(ran.append, True)
+
+        # Advance just the queue timer. No wall-clock assumptions about worker startup.
+        later = loop.call_later
+
+        def fire(seconds, callback, *args, **kwargs):
+            if seconds == launch.WORKER_WAIT and callback.__name__ == "expire":
+                return loop.call_soon(callback)
+            return later(seconds, callback, *args, **kwargs)
+
+        with patch.dict(c.server_games, {"81": {"coc"}}), patch.object(loop, "call_later", fire), \
+                patch.object(c.game_commands["coc"].roots["help"], "_callback", announcer._entry(queued, 0)):
+            line = await base._request(c, first, channel=84)
+        assert line == "All workers for this game are busy. Please try again in a moment."
+    finally:
+        held.set()
+        await asyncio.gather(*jobs)
+    assert not ran
+
+    # Even when the channel and its send are immediately available, another
+    # task should get a turn between successive pending posts.
+    with launch.using(first):
+        from apps.discord_bot.play.rolls import push_delivery
+        order = []
+
+        async def complete(path, number, **kwargs):
+            order.append(number)
+            loop.call_soon(order.append, "peer")
+
+        with patch.object(push_delivery, "pending", return_value=[(1, "82"), (2, "82")]), \
+                patch.object(push_delivery, "complete", complete), patch.object(c, "get_channel"):
+            await push_delivery.sweep(c)
+        assert order == [1, "peer", 2]
+
+    # Simulate a single blocking turn, then a different game running before the delayed tick.
+    alarms = []
+    with patch.object(loop, "call_at", lambda when, fn, due: alarms.append((fn, due))), \
+            patch.object(loop, "time", return_value=10) as now, patch.object(watch, "_background_warning") as warning:
+        watch.watch_loop(lambda: False)
+        with launch.using(first), watch.running("/help"):
+            now.return_value = 11
+        with launch.using(second), watch.running("control"):
+            now.return_value = 11.1
+        tick, due = alarms.pop()
+        tick(due)
+        assert warning.call_count == 1
+        fmt, *args = warning.call_args.args
+        assert fmt % tuple(args) == "Event loop wake-up delayed 1.000s (game coc, entry /help)"
+        tick, due = alarms.pop()
+        now.return_value = due - 0.001
+        with launch.using(first), watch.running("/help"):
+            now.return_value = due + 0.001
+        with launch.using(second), watch.running("/test"):
+            now.return_value = due + 1.001
+        tick(due)
+        fmt, *args = warning.call_args.args
+        assert fmt % tuple(args) == "Event loop wake-up delayed 1.001s (game im, entry /test)"
+    assert base._snapshot(c) == before
+
+
+async def campaign_save(c, base):
+    from contextlib import closing
+    import sqlite3
+    from engine import launch
+    from engine.table.roster import CampaignRoster, roster
+    from tools.proof import wire
+
+    first = c.started["coc"]
+    options = wire.command("campaign create", [dict(name="name", type=3, value="Demo"),
+                                               dict(name="ruleset", type=3, value="pulp")])["options"]
+
+    async def create():
+        with base._responses(c) as calls:
+            c._connection.parse_interaction_create(base._payload(None, 2, name="campaign", channel=84, options=options))
+            await base._drain()
+        (game, line, private), = calls
+        assert game is first and private
+        return line
+
+    before = base._snapshot(c)
+    with patch.dict(c.server_games, {"81": {"coc"}}):
+        with patch.object(CampaignRoster, "set_rules", side_effect=sqlite3.OperationalError("database is locked")) as save:
+            assert await create() == "The database is busy. Please try again in a moment."
+            save.assert_called_once()
+        assert base._snapshot(c) == before
+        assert "Demo" in await create()
+
+        from engine.discord import announcer
+        from engine.storage.connection import get_conn
+        from engine.storage.one_tx import one_tx
+
+        async def later(it):
+            with get_conn(it.client.db_path) as db, one_tx(db) as tx:
+                tx.execute("UPDATE campaign_records SET name='Saved' WHERE name='Demo'")
+            raise sqlite3.OperationalError("database is locked")
+
+        with patch.object(c.game_commands["coc"].roots["help"], "_callback", announcer._entry(later, 0)):
+            line = await base._request(c, first, channel=84)
+        assert line == ("A change was saved before the database became busy. "
+                        "Check the result before repeating this action.")
+    with launch.using(first), closing(sqlite3.connect(c.database_paths["coc"])) as db:
+        assert db.execute("SELECT name FROM campaign_records").fetchall() == [("Saved",)]
+        assert db.execute("SELECT channel_id FROM campaign_links").fetchall() == [("84",)]
+        assert roster(db)._rules(1)[1].ruleset == "pulp"
+
+
+async def legacy(c, base):
+    from contextlib import closing
+    import sqlite3
+    from unittest import TestCase
+    from engine import config, launch
+    from engine.discord import controls
+
+    before = base._snapshot(c)
+    with patch.dict(config._universal_values, {"BOT_LEGACY_GAME": "mosh"}):
+        c._legacy(None)
+    with launch.using(c.started["mosh"]):
+        custom = controls.stamped("screen:jhelp:s")
+        lineage = controls.active.lineage
+    assert custom.startswith("!")
+    with patch.dict(c.server_games, {"81": {"mosh"}}):
+        assert "Mothership" in await base._press(c, custom, c.started["mosh"])
+        old = "!99" + custom[3:]
+        assert "predates an update" in await base._press(c, old, c.started["mosh"])
+    # An old marker carries no game identity. A shared control of the
+    # same generation is indistinguishable until the mapping is disabled.
+    with launch.using(c.started["im"]):
+        foreign = "!" + controls.stamped("screen:jhelp:s")[1:]
+    assert foreign == custom
+    with patch.dict(c.markers), patch.dict(config._universal_values, {"BOT_LEGACY_GAME": "im"}):
+        del c.markers["!"]
+        with TestCase().assertLogs(level="WARNING") as logs:
+            c._legacy(("mosh", lineage))
+        assert "!" not in c.markers and "differs" in logs.output[0]
+        assert await base._press(c, foreign, None) == (
+            "This control is from an earlier version. Please open a new screen.")
+    with closing(sqlite3.connect(c.store.path)) as db:
+        assert db.execute("SELECT game, lineage FROM legacy").fetchall() == [("mosh", lineage)]
     assert base._snapshot(c) == before
 
     from tests import roll_lookups
@@ -180,7 +548,7 @@ async def partial_numbers(c, base):
     ):
         key = c.channel_games[str(channel)]
         param = c.game_commands[key].roots[name]._params[focus]
-        request = partial(base._request, c, name=name, channel=channel, shared=len(keys) > 1)
+        request = partial(base._request, c, name=name, channel=channel)
         callback = param.autocomplete
         completed = []
 

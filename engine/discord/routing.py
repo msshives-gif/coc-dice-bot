@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 
 from engine import launch
-from engine.discord import announcer, bot_admin, game_free, merged, replies, resolver, tasks
+from engine.discord import announcer, bot_admin, game_free, merged, replies, resolver, response_watch, tasks
 from engine.discord.resolver import Refusal
 from engine.game import Game
 from engine.storage.bot_store import owners_of
@@ -17,8 +17,10 @@ log = launch.logger(__name__)
 def gate(client, it, key: str) -> Game | Refusal:
     if it.guild_id is None:
         reason = "server"
+    elif not (enabled := client.server_games.get(str(it.guild_id))):
+        reason = "no_games"
     else:
-        reason = resolver.blocked(key, client.is_started(key), client.failed, client.server_games.get(str(it.guild_id), ()))
+        reason = resolver.blocked(key, client.is_started(key), client.failed, enabled)
         if reason is None:
             return client.started[key]
     log.info("Refused interaction %s for %s (%s)", it.id, key, reason)
@@ -50,80 +52,74 @@ def _leaf(data):
     return path, data
 
 
+def _declared_leaf(root, path):
+    for part in path.split()[1:]:
+        root = next((o for o in root.get("options", ()) if o["name"] == part and o["type"] in (1, 2)), None)
+        if root is None:
+            return None
+    if not any(o["type"] in (1, 2) for o in root.get("options", ())):
+        return root
+
+
 def _off_leaf(client, it, enabled, path):
-    # Discord may still show a subcommand unique to a game just switched off.
+    # A separate launch can leave an entire command behind, or just one subcommand.
+    if any(k in client.failed and k not in client.known_roots for k in enabled):
+        # A game without a saved declaration might also own this path.
+        return Refusal(client.publisher.unavailable(str(it.guild_id)))
     name = it.data["name"]
-    for key, commands in client.game_commands.items():
-        root = commands.roots.get(name)
-        if key not in enabled and isinstance(root, app_commands.Group):
-            if any(c.qualified_name == path for c in root.walk_commands()):
-                return gate(client, it, key)
-    return Refusal("stale")
+    off = (client.started.keys() | client.failed.keys()).difference(enabled)
+    games = merged.declarations(client, off, name).get(name, {})
+    matches = [key for key, (_, root, _) in games.items() if _declared_leaf(root, path)]
+    if matches:
+        title = client.titles.get(matches[0]) if len(matches) == 1 else None
+        return Refusal("disabled", title)
+    return Refusal(client.publisher.unavailable(str(it.guild_id)))
 
 
-def command(client, it) -> Game | Refusal | tuple[str, ...]:
+def command(client, it) -> Refusal | tuple[str, ...]:
     """Only raw Discord data is safe here. The first command lookup can be cached."""
     if (current := launch.peek()) is not None:
         log.error("Refused interaction %s in game %s (unrouted)", it.id, current.key)
         return Refusal("unrouted")
     if it.guild_id is None:
         return Refusal("server")
+    guild = str(it.guild_id)
+    enabled = client.server_games.get(guild, ())
+    if not enabled:
+        return Refusal("no_games")
     data = it.data if isinstance(it.data, dict) else {}
     name = data.get("name")
     if data.get("type") != 1 or not isinstance(name, str):
-        return Refusal("stale")
-    guild = str(it.guild_id)
-    enabled = client.server_games.get(guild, ())
+        return Refusal(client.publisher.unavailable(guild))
+    path, _ = _leaf(data)
     games = merged.declarations(client, enabled, name).get(name, {})
     owners = tuple(games)
+    if not owners:
+        return _off_leaf(client, it, enabled, path)
     row = client.published.get(guild)
     if row:
-        if row.uncertain or not owners or owners_of(row.owners, name) != owners:
-            return Refusal("stale")
+        published = owners_of(row.owners, name)
+        if row.uncertain or published != owners:
+            if published and not row.uncertain:
+                client.publisher.stale(guild)
+            return Refusal(client.publisher.unavailable(guild))
     elif client.is_ready() or client.get_guild(it.guild_id) or guild in client.publisher.removed:
-        return Refusal("stale")
-    if not owners:
-        if not any(k in enabled for k in client.failed):
-            for key, commands in client.game_commands.items():
-                if name in commands.roots:
-                    return gate(client, it, key)
-        return Refusal("stale")
-    path, node = _leaf(data)
-    if len(owners) == 1:
+        return Refusal(client.publisher.unavailable(guild))
+    if len(owners) == 1 and not (path == "campaign join" and merged.shared_join(client, enabled)):
         key, = owners
-        selected = gate(client, it, key)
-        if isinstance(selected, Refusal):
-            return selected
-        own = games[key][1]
-        for part in path.split()[1:]:
-            own = next((o for o in own.get("options", ()) if o["name"] == part and o["type"] in (1, 2)), None)
-            if own is None:
-                return _off_leaf(client, it, enabled, path)
-        if any(o["type"] in (1, 2) for o in own.get("options", ())):
-            return Refusal("stale")
-        # A confirmed replacement does not invalidate a packet already in flight.
-        refusal = _validate(it, selected, path, node, own)
-        if refusal and refusal.reason in ("missing", "unknown_option"):
-            client.publisher.stale(it.guild_id)
-        return refusal or selected
+        own = _declared_leaf(games[key][1], path)
+        if own is None:
+            return _off_leaf(client, it, enabled, path)
+        it.extras["native_leaf"] = own
+        return owners
     try:
         layout = merged.merge(name, games)
     except merged.MergeRefused:
-        return Refusal("stale")
+        return Refusal(client.publisher.unavailable(guild))
     if path not in layout.leaves:
         return _off_leaf(client, it, enabled, path)
     leaf = layout.leaves[path]
     it.extras["merged_leaf"] = leaf
-    if len(leaf.own) == 1:
-        return gate(client, it, next(iter(leaf.own)))
-    if path == "campaign create":
-        choices = [o for o in node.get("options", ()) if o["name"] == "game"]
-        if choices:
-            option = choices[0]
-            if (len(choices) != 1 or option["type"] != 3 or not isinstance(option.get("value"), str)
-                    or option["value"] not in leaf.own):
-                return Refusal("bad_option", fields=dict(option="game"))
-            return gate(client, it, option["value"])
     return tuple(leaf.own)
 
 
@@ -171,6 +167,15 @@ def _check_value(param, option, title, *, switch=False, check_limits=True):
 def fit(it, game, leaf):
     """Validate presence before defaults and before discord.py builds a Namespace."""
     path, node = _leaf(it.data)
+    if path == "campaign create" and len(leaf.own) > 1:
+        choices = [o for o in node.get("options", ()) if o["name"] == "game"]
+        if choices:
+            option = choices[0]
+            if (len(choices) != 1 or option["type"] != 3 or not isinstance(option.get("value"), str)
+                    or option["value"] not in leaf.own):
+                return Refusal("bad_option", fields=dict(option="game"))
+            if option["value"] != game.key:
+                return Refusal("other_game", game.title)
     return _validate(it, game, path, node, leaf.own[game.key], leaf)
 
 
@@ -218,6 +223,10 @@ def _validate(it, game, path, node, declaration, leaf=None):
             switch = leaf and raw["name"] in leaf.switches
             if reason := _check_value(param, item, game.title, switch=switch, check_limits=check_limits):
                 return reason
+            if leaf and path == "campaign join" and raw["name"] == merged.JOIN_OPTION:
+                if not item["value"].strip():
+                    return Refusal("bad_option", fields=dict(option=raw["name"]))
+                it.extras["join_option"] = raw["name"]
         elif raw.get("focused") and not param.get("autocomplete"):
             choices = _choice_list(param, raw["value"]) if leaf else []
             return Refusal("unrouted", fields=dict(choices=choices))
@@ -259,6 +268,42 @@ def guard_autocomplete(commands):
                 leaf._invoke_autocomplete = _autocomplete(leaf)
 
 
+def _autocomplete_types(client, data):
+    """Only log names and type numbers present in the public declarations."""
+    if not client.autocomplete_left:
+        return
+    client.autocomplete_left -= 1
+    try:
+        path, node = _leaf(data)
+        declarations = set()
+        for commands in client.game_commands.values():
+            root = commands.roots.get(data["name"])
+            if root:
+                for leaf in root.walk_commands() if isinstance(root, app_commands.Group) else (root,):
+                    if isinstance(leaf, app_commands.Command) and leaf.qualified_name == path:
+                        declarations.update(p.display_name for p in leaf.parameters)
+                        declarations.update(leaf.extras.get("merge", {}).get("published_as", {}).values())
+                        if path == "campaign create":
+                            declarations.add("game")
+        if not declarations:
+            return
+        focused, parts = "-", []
+        for option in node.get("options", ()):
+            name = option["name"]
+            if name not in declarations:
+                continue
+            if option.get("focused") is True:
+                focused = name
+            kind = type(option.get("value"))
+            value_type = kind.__name__ if kind in (str, int, float, bool) else "missing"
+            number = option.get("type")
+            if type(number) is int and 3 <= number <= 11:
+                parts.append(f"{name}={number}/{value_type}")
+        log.info("Autocomplete /%s focused=%s options=%s", path, focused, " ".join(parts))
+    except Exception:
+        log.warning("Could not inspect autocomplete types.")
+
+
 class UniversalTree(announcer.Tree):
     def __init__(self, client):
         super().__init__(client, fallback_to_global=False)
@@ -291,21 +336,19 @@ class UniversalTree(announcer.Tree):
         try:
             if isinstance(interaction.data, dict) and interaction.data.get("name") == "bot":
                 return bot_admin.schedule(interaction)
-            selected = command(self.client, interaction)
+            if interaction.type is discord.InteractionType.autocomplete:
+                _autocomplete_types(self.client, interaction.data)
+            with response_watch.running("routing"):
+                selected = command(self.client, interaction)
             if isinstance(selected, Refusal):
-                if selected.reason == "stale":
-                    self.client.publisher.stale(interaction.guild_id)
                 game_free.schedule(interaction, *selected)
-            elif isinstance(selected, tuple):
-                tasks.schedule(self._route(interaction, selected))
-            elif resolver.location(interaction) is None:
-                game_free.schedule(interaction)
             else:
-                self._invoke(interaction, selected)
+                tasks.schedule(self._route(interaction, selected))
         except (Exception, SystemExit) as exc:
             failure(interaction, exc)
             game_free.schedule(interaction)
 
+    @response_watch.measured("routing")
     async def _route(self, it, owners):
         try:
             selected = await resolver.resolve(self.client, it, owners)
@@ -316,12 +359,13 @@ class UniversalTree(announcer.Tree):
                     if path == "help":
                         selected = Refusal("help_games", fields=dict(games=_titles(self.client, games)))
                     else:
-                        selected = Refusal("create_game" if path == "campaign create" else "choose_game")
+                        selected = Refusal("choose_game")
                     menu = None if it.type is discord.InteractionType.autocomplete else bot_admin.channel_menu(it)
                     return await game_free.reply(it, selected.reason, view=menu, **(selected.fields or {}))
                 elif selected.reason == "not_here":
                     selected = Refusal("no_leaf", selected.title,
-                                       dict(path=_leaf(it.data)[0], games=_titles(self.client, owners)))
+                                       dict(path=_leaf(it.data)[0], games=_titles(self.client, owners),
+                                            **selected.fields))
                 await game_free.reply(it, selected.reason, selected.title, **(selected.fields or {}))
             else:
                 self._invoke(it, selected)
@@ -330,20 +374,32 @@ class UniversalTree(announcer.Tree):
             await game_free.reply(it)
 
     def _invoke(self, it, game):
-        if leaf := it.extras.pop("merged_leaf", None):
-            try:
+        try:
+            if leaf := it.extras.pop("merged_leaf", None):
                 answer = fit(it, game, leaf)
-            except (Exception, SystemExit) as exc:
-                failure(it, exc, "Command fit")
-                answer = Refusal("unrouted")
-            if answer:
-                if answer.reason == "stale":
+            else:
+                path, node = _leaf(it.data)
+                answer = _validate(it, game, path, node, it.extras.pop("native_leaf"))
+                if answer and answer.reason in ("missing", "unknown_option"):
                     self.client.publisher.stale(it.guild_id)
-                return game_free.schedule(it, *answer)
+        except (Exception, SystemExit) as exc:
+            failure(it, exc, "Command fit")
+            answer = Refusal("unrouted")
+        if answer:
+            return game_free.schedule(it, *answer)
         with launch.using(game):
             it.extras["routed_game"] = game.key
+            path, _ = _leaf(it.data)
+            root = self.client.game_commands[game.key].roots[it.data["name"]]
+            if isinstance(root, app_commands.Group):
+                path = next((leaf.qualified_name for leaf in root.walk_commands()
+                             if leaf.qualified_name == path), root.name)
+            else:
+                path = root.name
+            it.extras["entry"] = "autocomplete" if it.type is discord.InteractionType.autocomplete else "/" + path
             tasks.schedule(self._run_command(it))
 
+    @response_watch.measured(lambda self, it: it.extras["entry"])
     async def _run_command(self, it):
         # Mirror discord.py's CommandTree._from_interaction wrapper inside the task boundary.
         try:
@@ -361,7 +417,8 @@ class UniversalTree(announcer.Tree):
                 return await game_free.reply(interaction)
             if isinstance(error, (app_commands.CommandNotFound, app_commands.CommandSignatureMismatch)):
                 self.client.publisher.stale(interaction.guild_id)
-                return await game_free.reply(interaction, "stale")
+                reason = self.client.publisher.unavailable(str(interaction.guild_id))
+                return await game_free.reply(interaction, reason)
             original = getattr(error, "original", error)
             if launch.peek() is None or isinstance(original, launch.NoGame):
                 failure(interaction, original)

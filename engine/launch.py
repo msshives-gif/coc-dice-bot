@@ -1,10 +1,14 @@
 """Checks shared by launchers. Safe to import before settings or Discord."""
 from __future__ import annotations
 
+import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 import logging
 import os
 import re
+import traceback
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -38,6 +42,14 @@ _proof_resets = []
 def register_proof_reset(reset):
     _proof_resets.append(reset)
     return reset
+
+
+def safe_trace(exc):
+    # Do not format exception arguments, source lines, locals or chained parser
+    # errors. Any of them can contain the credential that caused the failure.
+    frames = [(frame.f_code.co_filename, line, frame.f_code.co_name, "")
+              for frame, line in traceback.walk_tb(exc.__traceback__)]
+    return "\nTraceback (most recent call last):\n" + "".join(traceback.format_list(frames)) + type(exc).__name__
 
 
 def network_attempted() -> None:
@@ -88,6 +100,48 @@ def using(game: Game) -> Iterator[None]:
         yield
     finally:
         _here.reset(token)
+
+
+class WorkerBusy(Exception):
+    """No worker took the job before its queue deadline."""
+
+
+WORKER_WAIT = 5
+WORKERS_PER_GAME = 2
+_workers: dict[str, ThreadPoolExecutor] = {}
+
+
+async def blocking(function, /, *args, **kwargs):
+    """A cancelled caller leaves its running job occupying its own game's slot."""
+    if not _universal:
+        return await asyncio.to_thread(function, *args, **kwargs)
+    key = current().key
+    if key not in _workers:
+        _workers[key] = ThreadPoolExecutor(WORKERS_PER_GAME, thread_name_prefix=key)
+    context = copy_context()
+    job = _workers[key].submit(context.run, function, *args, **kwargs)
+    expired = False
+
+    def expire():
+        nonlocal expired
+        # Cancellation is atomic with the worker taking the job. A running
+        # call keeps its own time limit and slot, even if its caller leaves.
+        expired = job.cancel()
+
+    timer = asyncio.get_running_loop().call_later(WORKER_WAIT, expire)
+    try:
+        return await asyncio.wrap_future(job)
+    except asyncio.CancelledError:
+        if expired:
+            raise WorkerBusy from None
+        raise
+    finally:
+        timer.cancel()
+
+
+async def between_items():
+    if _universal:
+        await asyncio.sleep(0)
 
 
 def peek() -> Game | None:
