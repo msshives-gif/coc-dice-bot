@@ -17,7 +17,7 @@ from cocbot.combat_luck import special_refusal
 from cocbot.rolls import opposed
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
-from apps.discord_bot.posts.questions import Decision, offers
+from apps.discord_bot.posts.questions import Decision, fresh_recipients, offers
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 from apps.discord_bot.play.rolls.roll_actions import remove_spent, sent_roll
 
@@ -180,7 +180,7 @@ def _extras(view, p, out):
                     view.__dict__.setdefault("side_luck_buttons", []).append(item)
             for roll in sides:
                 if offer_fumble(tx, roll) and special_refusal(tx, roll) is None:
-                    fumble_button(group, p.db_path, roll, _fumble_text(roll, p.lang),
+                    fumble_button(group, p.db_path, roll, _fumble_text(roll, p.lang), p.lang,
                                   partial(remove_spent, view, p.db_path, roll.id))
         if out.by != "ask":
             for roll in sides:
@@ -193,6 +193,12 @@ def _extras(view, p, out):
 
 def _body(p, out, view):
     lines = [view.lead, p.text(out, p.lang), *view.tail]
+    if getattr(view, "buttons", None):
+        from cocbot.ui.roll_text import tick_instructions
+        with get_conn(p.db_path) as tx:
+            for roll in (out.first, out.second):
+                if roll.id in view.buttons:
+                    lines.extend(tick_instructions(tx, roll, p.lang))
     if getattr(view, "side_luck_buttons", None):
         lines.append(render("tr1_luck_damage" if out.by == "ask" or out.combat else "tr1_luck", p.lang))
     return "\n".join(filter(None, lines))
@@ -246,6 +252,13 @@ async def _draw(p, interaction, out, send, lead):
         _swap(view, p, out)
     view.signature = _signature(out)
     text = _body(p, out, view)
+    notify = fresh_recipients(view, kind="run.verdict")
+    if notify:
+        first = send or replies.sender(interaction)
+
+        async def ping(**kw):
+            return await replies.addressed(interaction, first, (), kw, notify)
+        send = ping
     sent = await contests.parts(interaction, send, text, view if view.children else None, path=p.db_path)
     p.comparison = view
     view.tie = None

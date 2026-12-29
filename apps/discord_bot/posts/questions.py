@@ -25,6 +25,9 @@ _parent = ContextVar("parent_question", default=None)
 _OLD = re.compile(r"question:([1-9]\d{0,18}):([^:]{1,80})")
 
 
+KEEPER_REQUESTS = ("fatal.rule", "talent", "typed.zero", "damage.zero", "table.hit", "run.verdict")
+
+
 def old_key(custom):
     match = _OLD.fullmatch(custom)
     return int(match[1]) if match and int(match[1]) < 2**63 else None
@@ -130,8 +133,14 @@ class Question(StoredQuestion):
                     self.notify_request = request.key if kind != "tough" else None
                     player = ids.get("user") if audience in ("either", "owner", "opener") else None
                     # A request for a ruling, unlike an optional Keeper control, needs an answer.
+                    ruling = kind in KEEPER_REQUESTS and (kind != "table.hit" or audience == "keeper")
+                    if kind == "run.verdict":
+                        # Redrawing a comparison can create another copy of the same ruling.
+                        ruling = not conn.execute(
+                            "SELECT 1 FROM questions WHERE kind=? AND roll_id=? AND question_id<? LIMIT 1",
+                            (kind, ids["roll"], self.question_id)).fetchone()
                     self.notify = pings.recipients(request.actor, tx=conn, waiting=(player,),
-                                                   request=ids.get("campaign") if kind == "fatal.rule" else None,
+                                                   request=ids.get("campaign") if ruling else None,
                                                    visible=not request.quiet)
                 if forward:
                     conn.receipt = f"next:{self.question_id}"
@@ -213,12 +222,13 @@ def offers(view):
     return offers
 
 
-def fresh_recipients(view):
+def fresh_recipients(view, *, kind=None):
     """Only questions just created for this action, including combined controls."""
     req = current.get()
     if not req or not hasattr(view, "children"):
         return ()
-    questions = (q for q in offers(view) if getattr(q, "notify_request", None) == req.key)
+    questions = (q for q in offers(view) if getattr(q, "notify_request", None) == req.key
+                 and (kind is None or getattr(q, "waiting_kind", None) == kind))
     return tuple(dict.fromkeys(u for q in sorted(questions, key=lambda q: q.question_id) for u in q.notify))
 
 

@@ -275,7 +275,7 @@ class RecoveryDiceView(QuestionView):
                 kwargs["view"] = view
             changes = sheet_receipts.Receipt(interaction)
             kwargs["content"] = changes.with_text(result_text(res, p.lang))
-            sent = await changes.followup(interaction, **kwargs)
+            sent = await changes.followup(interaction, notify=(roll.user_id,), **kwargs)
             await sent_roll(interaction, p.db_path, roll, view, sent, context=dict(name=name))
             changes.claim()
 

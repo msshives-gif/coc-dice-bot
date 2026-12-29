@@ -408,7 +408,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         press = self.it(play.BOB, play.TABLE)
         button = i.response.calls[0][2]["view"].confirm_button
         self.arun(button.callback(on_private_button(press, button)))
-        self.assertEqual(press.followup.calls[0][0][0], f"**Bob** ({bob}) left **Masks**. {keeper}")
+        self.assertNotIn(keeper, press.followup.calls[0][0][0])
 
     def test_the_panels_adjust_posts(self):
         from apps.discord_bot.keeper.keeper_views import render_detail

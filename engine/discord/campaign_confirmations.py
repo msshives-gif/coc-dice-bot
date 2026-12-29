@@ -142,7 +142,7 @@ def _changes(old, now, lang):
 def _snapshot(kind, data, reading, lang, channel, *, previous=None):
     prompt = _prompt(kind, reading["terms"], lang)
     if warning := reading["terms"].get("warning"):
-        prompt += "\n" + warning
+        prompt += "\n" + (warning[lang] if isinstance(warning, dict) else warning)
     if previous:
         old = (previous.snapshot or {}).get("terms")
         prompt = _changes(old, reading["terms"], lang) + "\n" + prompt
@@ -217,9 +217,16 @@ def _still(tx, ask, presser):
         raise InvalidState(Msg(key("inactive")))
     kind = ask.kind.split(".", 1)[1]
     reading = _read(tx, ask.campaign, kind, presser, _target(ask))
+    def comparable(field, value):
+        if (field == "terms" and isinstance(value, dict) and kind in ("leave", "remove")
+                and screen().informational_warning):
+            return {k: v for k, v in value.items() if k != "warning"}
+        return value
+
     if (not ask.snapshot or not ask.snapshot.get("prompt")
             or kind == "remove" and _data(ask).get("target") != _target(ask)
-            or any(ask.snapshot.get(field) != value for field, value in reading.items())):
+            or any(comparable(field, ask.snapshot.get(field)) != comparable(field, value)
+                   for field, value in reading.items())):
         return decision_types.Changed(reading)
     return None
 
@@ -238,6 +245,7 @@ def _leave(call):
     p = svc.seat(cid, presser)
     name = svc._owned(presser, p.character_id, None).name if p else None
     cleanup = screen().leave_cleanup(tx, cid, p.character_id) if p else None
+    private = screen().leave_receipt(tx, cid, presser, lang)
     svc.leave(presser, cid)
     gm = gm_mention(tx, cid)
     carries = screen().leave_line(tx, p.character_id, cid, lang) if p else None
@@ -245,6 +253,8 @@ def _leave(call):
     post = (text("post_left", lang, name=name, user=user, campaign=camp.name, gm=gm) if name
             else text("post_left_none", lang, user=user, campaign=camp.name, gm=gm))
     reply = text("left", lang, campaign=camp.name)
+    if private:
+        reply += "\n" + private
     if carries:
         post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
     public = Post(limits.fit(post, limits.MESSAGE), campaign=cid)

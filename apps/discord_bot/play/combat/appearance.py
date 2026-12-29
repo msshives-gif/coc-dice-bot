@@ -24,8 +24,7 @@ async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks,
     with get_conn(db_path) as conn:
         revise(conn, view.question_id, appearance=modal.parent.roll_id if modal else None)
     view.resume = partial(resume_appearance, modal)
-    await interaction.response.send_message(text, view=view)
-    view.sent()
+    await view.post(interaction, text)
 
 
 def resume_appearance(modal, view, interaction, declare):

@@ -59,7 +59,14 @@ def _feed(tx, place, lang, limit, *, event=None):
         return history.Line(e.id, body, event_line(e, lang, names, skills, time_style=None),
                             event_line(e, lang, names, skills))
 
-    return history.Reading(names.get(place.character, camp.name), tuple(map(line, events)), names)
+    people = dict(tx.execute(
+        "SELECT p.user_id,i.name FROM campaign_investigators p JOIN investigators i USING(investigator_id) "
+        "WHERE p.campaign_id=? AND p.status='active'", (place.campaign,)))
+    for user, role in tx.execute("SELECT user_id,role FROM campaign_people WHERE campaign_id=? AND status='active'",
+                                 (place.campaign,)):
+        if role in audience.gm_roles():
+            people[user] = render("kp_role_keeper", lang)
+    return history.Reading(names.get(place.character, camp.name), tuple(map(line, events)), names, people)
 
 
 def _back(it, path, place, lang):

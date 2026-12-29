@@ -113,7 +113,8 @@ def card_text(conn, entry: dict, ruleset: Optional[str], lang: str) -> str:
     v = WL.values(entry, ruleset)
     era = render("fx17b2_modern_era", lang) if v["era"] == "modern" else v["era"]
     other = v["en"] if lang == "zh" else v["zh"]
-    lines = [render("sw_d_card_head", lang, name=weapon_name(v, lang), other=other, kind=render(f"sw_d_kind_{v['kind']}", lang),
+    lines = [render("sw_d_card_head_single" if lang == "en" else "sw_d_card_head", lang,
+                    name=weapon_name(v, lang), other=other, kind=render(f"sw_d_kind_{v['kind']}", lang),
                     skill=skill_names(conn, lang).get(v["skill"], v["skill"])),
              render("sw_d_card_fields", lang, damage=v["damage"], range=v["range"], attacks=v["attacks"],
                     ammo=v["ammo"] or "—", malf=v["malfunction"] if v["malfunction"] is not None else "—"),

@@ -66,7 +66,7 @@ def loss_notice(conn, db_path, keeper_id, roll_id, lang):
     except SL.AlreadyApplied as exc:
         return Receipt(_already(exc.loss, lang, db_path))
     except CharacterError as exc:
-        if getattr(exc.args[0], "code", None) in ("rs3_expired", "fx13z_bout_still_closed"):
+        if getattr(exc.args[0], "code", None) in ("rs3_expired", "sanity_window_away", "fx13z_bout_still_closed"):
             return localize(exc.args[0], lang)
     return None
 
@@ -201,7 +201,10 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         rec = SL.apply_loss(conn, actor, roll_id, typed, creature=creature)
         assessed = assess(conn, actor, rec.campaign_id, rec.investigator_id, rec.event_id, lang)
         pulp = CampaignService(conn).channel_rules(rec.campaign_id)[1].ruleset == PULP
-        reducible = pulp and SL.offers_reduce(conn, rec)        # not after a success
+        reducible = pulp and SL.offers_reduce(conn, rec)
+        blocked = None
+        if pulp and rec.lost and not reducible and rec.halved_from is None:
+            blocked = "san_pass_no_reduce" if SL._halving_on(conn, rec) else "san_off_no_reduce"
         halve = reducible and rec.failed and SL._halving_on(conn, rec)
         if halve:
             luck = CampaignService(conn).participant(rec.campaign_id, rec.investigator_id).luck
@@ -213,6 +216,8 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
     if near:                                    # a new creature name close to one already used
         lines = [render("in_near" if rec.event_id is not None else "in_near_zero", lang, typed=rec.creature,
                         known=", ".join(near)), *lines]     # a loss of 0 has nothing to revert
+    if blocked:
+        lines = [*lines, render(blocked, lang)]
     text = with_lines(loss_text(rec, lang, insanity_line=news is None), lines)
     if reducible and news:
         sb = getattr(view, "sanity_buttons", None)

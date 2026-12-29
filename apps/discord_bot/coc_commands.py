@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from engine.storage.one_tx import one_tx
-from apps.discord_bot.play.rolls import check_command, push_delivery
+from apps.discord_bot.play.rolls import check_command, deadlines, push_delivery
 from engine.discord import announcer
 # Load the whole restart path during setup so a broken import fails before the first press.
 from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa: F401
@@ -35,6 +35,7 @@ async def expire_questions(bot) -> None:
 async def sweep(bot) -> None:
     await push_delivery.sweep(bot)
     await announcer.sweep(bot.db_path, bot=bot)
+    await deadlines.sweep(bot)
 
 
 # /help's topics in menu order (engine/discord/help.py), the text of docs/GUIDE.md by topic: tests/test_bug_reports.py
@@ -68,9 +69,12 @@ def _start(conn, asker) -> Start:
                                                  ("draft", s.draft), ("ready", s.ready)) if v}
     keeper = s.runs_here or (s.campaign is None and s.runs_any)
     cards = []
+    if s.invitation:
+        name, number = s.invitation
+        cards.append(("help_start_invited", {"name": escape_markdown(name), "number": number}))
     if s.runs_here:
         cards.append(("help_start_keeper", {"campaign": names["campaign"]}))
-    elif keeper:
+    elif keeper and not cards:
         cards.append(("help_start_keeper_away", {}))
     if s.playing:
         key = "help_start_play" if s.luck_spending else "help_start_play_no_luck"
@@ -89,7 +93,7 @@ def _start(conn, asker) -> Start:
         elif s.blocked:
             cards.append(("help_start_blocked", {"campaign": names["campaign"]}))
     also = [("help_also" + key[len("help_start"):], params) for key, params in cards[1:]]
-    if s.runs_any and not keeper:
+    if s.runs_any and (not keeper or s.invitation):
         also.append(("help_also_keeper", {}))
     card, params = cards[0] if cards else ("help_start_new", {})
     flags = frozenset({"gm"} if s.runs_any else ()) | frozenset({"pulp"} if s.pulp_here or s.pulp_owned else ())

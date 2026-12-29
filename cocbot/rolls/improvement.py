@@ -23,14 +23,14 @@ from cocbot.characters.draft_rules import SKILL_MAX
 from cocbot.characters.collection import playing_campaign, touch
 from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
-from engine.text.i18n import Msg, age_seconds
+from engine.text.i18n import Msg, age_seconds, localize
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _utcnow
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.specializations import (needs_name, own_language_twins, own_twin_msg, drop_unused, OWN_LANGUAGE,
                                     is_own_language_name)
-from engine.table import audience
+from engine.table import audience, recovery
 
 TICK_WINDOW_SECONDS = LUCK_WINDOW_SECONDS       # the tick is offered with the roll's other buttons
 SANITY_SKILL_LEVEL = 90
@@ -157,27 +157,64 @@ def expired(roll: Roll, now: Optional[datetime] = None) -> bool:
     return _age(roll, now) > TICK_WINDOW_SECONDS
 
 
+# Membership at a particular phase event e. A leave followed by a new
+# invitation must not change which personal rolls a past phase closed.
+_SEATED = ("(SELECT s.kind FROM campaign_events s WHERE s.campaign_id=e.campaign_id "
+           "AND s.investigator_id=r.investigator_id AND s.event_id<e.event_id "
+           "AND s.kind IN (?,?,?) ORDER BY s.event_id DESC LIMIT 1)=?")
+_SEAT_EVENTS = (ek.JOIN, ek.LEAVE, ek.REMOVE, ek.JOIN)
+
+
 def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
-    """The roll was made before its campaign's latest development phase (the "development_phase" event
-    /keeper development logs, cocbot.campaigns.sanity_used), so it earns nothing in a later one (Keeper Rulebook
-    p. 94: the checks of an adventure are rolled in its development phase). A roll outside a campaign: never."""
-    if roll.campaign_id is None:
-        return False
+    """A phase closes the seated investigator's personal rolls too. Use the seat at
+    the event, so leaving and rejoining cannot bring a spent success back."""
     row = conn.execute(
         "SELECT 1 FROM campaign_events e JOIN rolls r ON r.roll_id = ? "
-        "LEFT JOIN development_roll_order d ON d.event_id=e.event_id WHERE e.campaign_id = ? AND e.kind = ? "
+        "LEFT JOIN development_roll_order d ON d.event_id=e.event_id WHERE e.kind=? "
         "AND e.reverted_by_event_id IS NULL AND (utc_epoch(e.created_at) > utc_epoch(r.created_at) OR "
-        "(utc_epoch(e.created_at) = utc_epoch(r.created_at) AND (d.event_id IS NULL OR r.roll_id <= d.last_roll_id))) LIMIT 1",
-        (int(roll.id), int(roll.campaign_id), ek.DEVELOPMENT_PHASE)).fetchone()
+        "(utc_epoch(e.created_at) = utc_epoch(r.created_at) AND (d.event_id IS NULL OR r.roll_id <= d.last_roll_id))) "
+        f"AND (e.campaign_id=r.campaign_id OR {_SEATED}) LIMIT 1",
+        (roll.id, ek.DEVELOPMENT_PHASE, *_SEAT_EVENTS)).fetchone()
     return row is not None
 
 
 def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None, *, pending=None) -> bool:
     """Whether the roll's message carries the Tick button now."""
-    from engine.table import recovery
-    return (not expired(roll, now) and not recovery.forfeited(conn, roll.id) and not before_phase(conn, roll)
-            # any skill of a combined roll not yet ticked
-            and any(not is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll, pending)))  # type: ignore[arg-type]
+    return not expired(roll, now) and bool(outstanding(conn, roll, pending))
+
+
+def outstanding(conn, roll, pending=None):
+    keys = tick_keys(conn, roll, pending)
+    if not keys or before_phase(conn, roll) or recovery.forfeited(conn, roll.id) or developed(conn, roll.id):
+        return []
+    return [key for key in keys if not is_ticked(conn, roll.investigator_id, key)]
+
+
+def pending_skills(conn, campaign, investigator):
+    """Unmarked skills at the phase boundary, one entry per skill. Hide private evidence."""
+    from cocbot.campaigns import standing
+    svc = RollService(conn)
+    found = {}
+    for number, in conn.execute(
+            "SELECT r.roll_id FROM rolls r WHERE r.investigator_id=? "
+            "AND (r.campaign_id IS NULL OR r.campaign_id=?) "
+            "AND r.visibility<>'concealed' AND (r.subject_kind='skill' OR EXISTS (SELECT 1 FROM roll_combined b "
+            "WHERE b.roll_id IN (r.roll_id,r.parent_roll_id))) AND NOT EXISTS ("
+            "SELECT 1 FROM development_roll_order d JOIN campaign_events e USING(event_id) "
+            "WHERE e.campaign_id=? AND e.reverted_by_event_id IS NULL AND r.roll_id<=d.last_roll_id "
+            f"AND (e.campaign_id=r.campaign_id OR {_SEATED}))",
+            (investigator, campaign, campaign, *_SEAT_EVENTS)):
+        roll = svc._get(number, links=False)
+        if roll.replaced_by or standing.refusal(conn, standing.roll_campaign(roll), investigator):
+            continue
+        public = not roll.private and roll.visibility == "public" and roll.campaign_id == campaign
+        for key in outstanding(conn, roll):
+            found[key] = public or found.get(key, False)
+    return found
+
+
+def lapsed(conn, roll):
+    return outstanding(conn, roll) if expired(roll) else []
 
 
 def shows_ticked(conn: sqlite3.Connection, roll: Roll) -> bool:
@@ -282,6 +319,22 @@ def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
     return out
 
 
+def tick_message(conn, roll, key, code):
+    from cocbot import skill_names
+    names = {lang: skill_names.skill_name(conn, key, lang) for lang in ("en", "zh")}
+    return Msg(code, iid=roll.investigator_id, name=roll.investigator_name or "?", skill=names)
+
+
+def expired_message(conn, roll):
+    if before_phase(conn, roll) or developed(conn, roll.id):
+        return Msg("b16p1_tick_before_phase")
+    items = [tick_message(conn, roll, k, "tick_earned_late") for k in outstanding(conn, roll)]
+    if len(items) == 1:
+        return items[0]
+    return Msg("b3_tick_expired", items={lang: "\n".join(localize(item, lang) for item in items)
+                                        for lang in ("en", "zh")})
+
+
 def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
                    now: Optional[datetime] = None) -> Tuple[Roll, bool]:
     """The roller's Tick press: (the roll, whether it set the tick now; False: it was already ticked). Others get
@@ -297,8 +350,8 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
         if not keys:
             raise InvalidState(Msg("b3_tick_not_earned"))
         if expired(roll, now):
-            raise InvalidState(Msg("b3_tick_expired"))
-        if before_phase(conn, roll):
+            raise InvalidState(expired_message(conn, roll))
+        if before_phase(conn, roll) or developed(conn, roll.id):
             raise InvalidState(Msg("b16p1_tick_before_phase"))
         inv = repo.get(conn, int(roll.investigator_id))            # type: ignore[arg-type]
         new = False
@@ -307,6 +360,21 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
         if new:
             touch(conn, inv.id)
     return roll, new
+
+
+def _earned_sources(conn, inv, key):
+    """Development needs the source ID too, for a skill barred from manual entry."""
+    from cocbot.campaigns import standing
+    svc = RollService(conn)
+    for (number,) in conn.execute(
+            "SELECT roll_id FROM rolls WHERE investigator_id=? AND user_id=? "
+            "AND (subject_key=? OR EXISTS (SELECT 1 FROM roll_combined b WHERE b.subject_key=? "
+            "AND b.roll_id IN (rolls.roll_id, rolls.parent_roll_id))) ORDER BY roll_id DESC",
+            (inv.id, inv.owner_user_id, key, key)):
+        roll = svc._get(number, links=False)
+        if not roll.replaced_by and not standing.refusal(conn, standing.roll_campaign(roll), inv.id):
+            if key in outstanding(conn, roll):
+                yield number
 
 
 def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, skill: str, on: bool
@@ -326,9 +394,12 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
         if inv.status != STATUS_READY:
             raise InvalidState(Msg("b3_not_finished", name=inv.name))
         why = holding_refusal(conn, inv, sd.key) if on else None
+        source = next(_earned_sources(conn, inv, sd.key), None) if why is not None else None
+        if source is not None:
+            why = holding_refusal(conn, inv, sd.key, earned=True)
         if why is not None:
             raise ValidationError(why)
-        changed = _mark(conn, inv, sd.key, on)
+        changed = _mark(conn, inv, sd.key, on, source)
     return svc.get(actor_id, inv.id), sd.key, changed
 
 
@@ -417,6 +488,14 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                 conn.execute("INSERT OR IGNORE INTO developed_rolls (roll_id) VALUES (?)", (sources[key],))
             gains.append(Gain(key, d, value, new, die, san))
         conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=?", (inv.id,))
+        if campaign_id is None:
+            # Solo development has no campaign event. Retire alternative sources
+            # for the restricted marks just rolled, including failed improvements.
+            for gain in gains:
+                if sources[gain.skill] and holding_refusal(conn, inv, gain.skill):
+                    spent = list(_earned_sources(conn, inv, gain.skill))
+                    conn.executemany("INSERT OR IGNORE INTO developed_rolls (roll_id) VALUES (?)",
+                                     [(number,) for number in spent])
         from cocbot.specializations import drop_unused
         drop_unused(conn)
         total = sum(g.sanity for g in gains)

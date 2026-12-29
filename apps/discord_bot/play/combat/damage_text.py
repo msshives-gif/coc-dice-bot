@@ -177,15 +177,21 @@ def damage_text(d: C.Damage, lang: str, luck: bool = True, *, db_path, reverted=
     out = per_lang(lang, lines)
     if d.detail.get("volleys"):
         from apps.discord_bot.play.rolls.improvement_views import missed_ticks
+        from cocbot.ui.roll_text import tick_instructions
+        from cocbot.rolls import improvement
         reasons = {}
+        instructions = []
         with get_conn(db_path) as conn:
             svc = RollService(conn)
             for shot in d.detail["volleys"]:
                 if shot.get("roll_id"):
                     roll = svc._get(shot["roll_id"])
+                    if roll and not instructions and not outcome(roll).critical_miss and improvement.offer(conn, roll):
+                        instructions = tick_instructions(conn, roll, lang)
                     if roll and not (outcome(roll).malfunction or outcome(roll).waiting):
                         for why in missed_ticks(conn, roll, lang):
                             reasons.setdefault(why, []).append(f"#{roll.shown}")
+        out.extend(instructions)
         out.extend(f"{', '.join(ids)} · {why}" for why, ids in reasons.items())
     if d.triggers:
         dl = "en" if lang == "both" else lang
@@ -408,7 +414,7 @@ def _auto_lines(d: C.Damage, lang: str, refs) -> List[str]:
     lines += set_text(det, lang, refs, armed=bool(d.weapon_name))
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
-        lines.append(render("cb_auto_stopped", lang, left=det["stopped"]))
+        lines.append(render("cb_auto_stopped_1" if det["stopped"] == 1 else "cb_auto_stopped", lang, left=det["stopped"]))
     lines += _jam_lines(d, lang)
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
@@ -523,7 +529,8 @@ def _shots_lines(d: C.Damage, lang: str, refs) -> List[str]:
     lines += set_text(det, lang, refs)                         # Insane accuracy's die and its end
     lines += _ignored_lines(d, lang)
     if det.get("stopped"):
-        lines.append(render("fx17z_not_thrown" if det.get("throw") else "sw_d_shots_stopped", lang, left=det["stopped"]))
+        key = "sw_d_shots_stopped_1" if det["stopped"] == 1 else "sw_d_shots_stopped"
+        lines.append(render("fx17z_not_thrown" if det.get("throw") else key, lang, left=det["stopped"]))
     lines += _jam_lines(d, lang)
     hits = d.hits
     n_hit = det.get("hit_count", len(hits))
@@ -581,6 +588,8 @@ def _ignored_lines(d: C.Damage, lang: str) -> List[str]:
             key = ("b15l_ignored_jam_auto" if auto else "b15l_ignored_jam_shots") if left > 0 else "b15l_ignored_jam"
         else:
             key = "b15l_ignored_jam" if v.get("malfunction") else "b15l_ignored_fumble"
+        if key == "b15l_ignored_jam_shots" and left == 1:
+            key += "_1"
         what = render("b15l_what_volley" if auto else "b15l_what_shot", lang, n=v["n"])
         out.append(render(key, lang, n=v["n"], left=left, what=what))
     return out

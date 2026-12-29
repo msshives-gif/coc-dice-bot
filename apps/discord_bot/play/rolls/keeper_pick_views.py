@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from time import monotonic
+from time import monotonic, time
 from typing import Optional, Sequence, Tuple
 from dataclasses import asdict
 
 import discord
 
-from engine.discord import replies
-from apps.discord_bot.posts.questions import QuestionView
+from engine.discord import delivery, replies
+from apps.discord_bot.posts.questions import QuestionView, fresh_recipients
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view
 
@@ -20,7 +20,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
 from engine.storage.connection import busy, get_conn
-from engine.text.i18n import label, render
+from engine.text.i18n import label, render, utc_epoch
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.roll_text import difficulty_name
 from cocbot.pulp.roll_talents import Choice
@@ -55,6 +55,32 @@ async def post_request_roll(interaction, lang, content, view=None, **kw):
     return sent
 
 
+def request_line(data, lang):
+    hero, player = data["hero"], data["display_name"]
+    who = f"{hero} · {player}" if hero and hero != player else player
+    choice = Choice(data["talent_key"], data["part_id"], "")
+    diff = {c: difficulty_name(data["args"]["difficulty"], c) for c in ("en", "zh")}
+    return render("tk_request", lang, who=who, talent=part_name(data["talent_key"], choice.part),
+                  skill=data["skill"], difficulty=diff)
+
+
+async def end_request(path, key, message, lang):
+    """Win the same decision as Cancel or Roll before replacing a public prompt."""
+    with get_conn(path) as db, one_tx(db) as tx:
+        request = get(tx, key)
+        if not request or not questions.finish(tx, key, "stale", None, "expired"):
+            return
+    if message is not None:
+        try:
+            async with delivery.edit_lock(None, None, message.id):
+                line = request_line(request["snapshot"]["data"], lang)
+                end = render("tk_expired", lang, minutes=LUCK_WINDOW_SECONDS // 60)
+                await message.edit(content=line[:1999-len(end)] + "\n" + end,
+                                   view=None, allowed_mentions=discord.AllowedMentions.none())
+        except (discord.HTTPException, OSError):
+            log.warning("Could not retire talent request %s", key, exc_info=True)
+
+
 class KeeperPickView(QuestionView):
     """The public request a /check posts when a Keeper picks a declared part's effect (nothing rolled
     yet). One button per possible effect for a Keeper or assistant of the campaign (checked on each press); for the
@@ -74,7 +100,7 @@ class KeeperPickView(QuestionView):
                  guild_id: Optional[object], channel_id: Optional[object], request_id: object, campaign_id: int,
                  investigator_id: int, args: CheckArgs, talent_key: str, part_id: str, effects: Sequence[str],
                  skill: str, typed: str = ""):
-        super().__init__(timeout=LUCK_WINDOW_SECONDS)
+        super().__init__(timeout=LUCK_WINDOW_SECONDS + 2)
         self.db_path, self.roller, self.display_name, self.lang = db_path, str(roller), display_name, lang
         self.guild_id, self.channel_id, self.request_id, self.campaign_id = guild_id, channel_id, request_id, campaign_id
         self.investigator_id = investigator_id
@@ -136,9 +162,7 @@ class KeeperPickView(QuestionView):
         return self._text(self.pick, self.picked_by)
 
     def _text(self, pick: Optional[str], picked_by: str) -> str:
-        diff = {c: difficulty_name(self.args.difficulty, c) for c in ("en", "zh")}
-        lines = [render("tk_request", self.lang, who=self.who, talent=self._talent(), skill=self.skill,
-                        difficulty=diff)]
+        lines = [request_line(self.request_data, self.lang)]
         if self.talent_key == "insane_appearance":
             lines.append(render("fx18w_looks_ask", self.lang))
         if self.args.bonus_penalty:                 # the dice the roller asked for
@@ -154,6 +178,28 @@ class KeeperPickView(QuestionView):
         return "\n".join(lines)[:2000]
 
     # --- presses ---
+    async def post(self, interaction, text):
+        await replies.send_parts(None, None, text, self, ping_it=interaction, notify=fresh_recipients(self))
+        self.sent()
+
+    def on_held(self):
+        if getattr(self, "_scheduled", False):
+            return
+        self._scheduled = True
+        with get_conn(self.db_path) as conn:
+            asked = utc_epoch(get(conn, self.question_id)["asked_at"])
+        delay = max(0, asked + LUCK_WINDOW_SECONDS - time())
+        asyncio.get_running_loop().call_later(delay, lambda: asyncio.create_task(self.expire_request()))
+
+    async def expire_request(self):
+        before, mine = self._join()
+        try:
+            await self._turn(before)
+            await end_request(self.db_path, self.question_id, getattr(self, "message", None), self.lang)
+            self.stop()
+        finally:
+            self._leave(before, mine)
+
     def sent(self) -> None:
         """The request's message has been sent; its window is counted from now."""
         self.posted_at = monotonic()

@@ -195,6 +195,24 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertEqual(both, f"Spot Hidden / {zh}")
 
         auto = self.bot.tree.get_command("check")._params["target_or_skill"].autocomplete
+        from cocbot.characters.check_target import resolve_check_target, CheckTargetError
+        check = self.bot.tree.get_command("check")
+        read = check.extras["read_options"]
+        self.assertEqual(self.arun(auto(it(KEEPER), "STR"))[0].value, "STR")
+        with self.conn() as c:
+            def resolve(raw):
+                try:
+                    return resolve_check_target(c, ALICE, GUILD, raw)
+                except CheckTargetError as exc:
+                    return str(exc)
+            for choice in self.arun(auto(it(ALICE), "")):
+                text = read(it(ALICE), choice.name, None, None, None, 0, None)[0]
+                with self.subTest(label=choice.name):
+                    self.assertEqual(resolve(text), resolve(choice.value))
+        weapon = self.arun(check._params["weapon"].autocomplete(it(ALICE), ""))[0]
+        self.assertEqual(read(it(ALICE), "50", None, weapon.name, None, 0, None)[2], weapon.value)
+        hero = self.arun(self.character_cog.live_autocomplete(it(ALICE), "Ada"))[0]
+        self.assertEqual(self.character_cog._investigator(it(ALICE), hero.name), str(self.ada_id))
         for user in (ALICE, KEEPER):                              # with and without an investigator
             for typed in ("", "s", "luck"):
                 names = [c.name for c in self.arun(auto(it(user), typed))]

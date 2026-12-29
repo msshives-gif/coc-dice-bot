@@ -160,7 +160,10 @@ def resolve(conn: sqlite3.Connection, plan, value: str, lang: str = "en") -> Pic
         if text.startswith(SHEET_PREFIX) and text[1:].isdigit():
             hit = next((w for w in ws if w.id == int(text[1:])), None)
         else:
-            hit = next((w for w in ws if w.name.strip().casefold() == low), None)
+            matches = [w for w in ws if w.name.strip().casefold() == low]
+            if len(matches) > 1:
+                raise InvalidState(Msg("weapon_ambiguous"))
+            hit = next(iter(matches), None)
         if hit is not None:
             return from_sheet(hit)
         if low in (UNARMED, "unarmed", "徒手") and t.key == UNARMED_SKILL:

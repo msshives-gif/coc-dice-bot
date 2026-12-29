@@ -145,6 +145,13 @@ class PhaseRow:
     cap: int
 
 
+def recent_phase(conn, campaign_id):
+    return conn.execute(
+        "SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND reverted_by_event_id IS NULL AND "
+        "julianday('now') - julianday(utc_epoch(created_at), 'unixepoch') < ?",
+        (int(campaign_id), DEVELOPMENT_PHASE, PHASE_WINDOW_SECONDS / 86400.0)).fetchone() is not None
+
+
 def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: int,
                       investigator_ids: List[int]) -> Tuple[bool, List[PhaseRow]]:
     """/keeper development: the campaign's development phase is logged (it lowers every tally by 1), unless one was
@@ -153,11 +160,7 @@ def development_phase(conn: sqlite3.Connection, actor_id: object, campaign_id: i
     from cocbot.db import repo_investigators as repo
     svc = CampaignService(conn)
     with one_tx(conn):
-        recent = conn.execute(
-            "SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND reverted_by_event_id IS NULL AND "
-            "julianday('now') - julianday(utc_epoch(created_at), 'unixepoch') < ?",
-            (int(campaign_id), DEVELOPMENT_PHASE, PHASE_WINDOW_SECONDS / 86400.0)).fetchone()
-        if recent is not None:
+        if recent_phase(conn, campaign_id):
             return False, []
         before = {iid: tallies(conn, campaign_id, iid) for iid in investigator_ids}
         svc.log_event(campaign_id, actor_id, DEVELOPMENT_PHASE)

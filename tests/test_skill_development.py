@@ -124,8 +124,8 @@ class DevelopmentChannelTests(_PlayBase):
     def test_restricted_skills_need_a_keeper_but_a_roll_can_improve_an_existing_value(self):
         from cocbot.characters.service import InvestigatorService
         from engine.errors import ValidationError
-        from cocbot.rolls.improvement import develop, set_tick, tick_from_roll
-        cid = self.campaign()
+        from cocbot.rolls.improvement import set_tick, tick_from_roll
+        self.campaign()
         with self.conn() as c:
             svc = InvestigatorService(c)
             with self.assertRaisesRegex(ValidationError, "Psychic Power.*keeper change"):
@@ -142,7 +142,8 @@ class DevelopmentChannelTests(_PlayBase):
                 svc.set_skill(ALICE, self.ada_id, "Divination", 51)
             with self.assertRaises(ValidationError):
                 set_tick(c, ALICE, self.ada_id, "Divination", True)
-            roll = self.check(ALICE, "Divination", 2, 2, channel=TABLE)["view"].roll_id
+            self.check(ALICE, "Divination", 2, 1, channel=play.LOUNGE)
+            roll = self.check(ALICE, "Divination", 2, 2, channel=play.LOUNGE)["view"].roll_id
             # A manual mark left over from before the restriction cannot block the earned one.
             with c:
                 c.execute("INSERT INTO investigator_ticks(investigator_id,skill_key) VALUES(?,'divination')",
@@ -150,7 +151,19 @@ class DevelopmentChannelTests(_PlayBase):
             self.assertTrue(tick_from_roll(c, ALICE, roll)[1])
             self.assertEqual(c.execute("SELECT roll_id FROM investigator_ticks WHERE skill_key='divination'").fetchone()[0],
                              roll)
-            develop(c, ALICE, self.ada_id, SeqRandom([98, 4]), campaign_id=cid, channel_id=TABLE)
+            from unittest.mock import patch
+            from cocbot.rolls.history import detail
+            set_tick(c, ALICE, self.ada_id, "Divination", False)
+            with patch("cocbot.rolls.improvement.TICK_WINDOW_SECONDS", -1):
+                display = detail(self.db, ALICE, roll, "en")
+                self.assertIn(f"/character tick investigator:{self.ada_id} skill:Divination", str(display))
+                self.assertTrue(set_tick(c, ALICE, self.ada_id, "Divination", True)[2])
+            for _ in range(2):
+                view = self.keeper_cmd("development", play.it(KEEPER, TABLE))[2]["view"]
+                play.feed(98, 4)
+                self.arun(view.buttons[self.ada_id].callback(play.it(ALICE, TABLE)))
+                with self.assertRaises(ValidationError):
+                    set_tick(c, ALICE, self.ada_id, "Divination", True)
             self.assertEqual(svc.get(ALICE, self.ada_id).skills["divination"], 54)
 
     def test_development_only_in_the_campaigns_channels(self):
@@ -194,7 +207,12 @@ class DevelopmentChannelTests(_PlayBase):
 
         self.enterContext(patch("sqlite3.connect", frozen))
         old = self.check(play.ALICE, "Spot Hidden", 2, 1, channel=play.TABLE)["view"].roll_id
-        self.keeper_cmd("development", play.it(play.KEEPER, play.TABLE))
+        confirm = self.keeper_cmd("development", play.it(play.KEEPER, play.TABLE))[2]["view"]
+        with self.conn() as c:
+            from cocbot.rolls.improvement import offer
+            from cocbot.rolls.service import RollService
+            self.assertTrue(offer(c, RollService(c)._get(old)))
+        self.arun(confirm.confirm_button.callback(play.it(play.KEEPER, play.TABLE)))
         with self.conn() as c:
             with self.assertRaises(InvalidState) as e:
                 tick_from_roll(c, play.ALICE, old)

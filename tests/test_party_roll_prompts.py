@@ -263,6 +263,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         kept = self.press(post, KEEPER, 3, 1, 2)
         kind, args, kw = kept.response.calls[0]
         self.assertNotIn("ephemeral", kw)
+        self.assertEqual([u.id for u in kw["allowed_mentions"].users], [ALICE])
         self.assertIn("rolled this check for **Ada** from the party prompt", kw["embed"].description)
         self.assertEqual(self.q("SELECT user_id, investigator_id, subject_key, difficulty, bonus_penalty FROM rolls"),
                          [(str(ALICE), self.ada_id, "spot_hidden", "hard", 1)])
@@ -278,6 +279,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.arun(panel._prompt_picked(prompt))
         result = self.press(prompt.response.calls[0][2]["view"], ALICE, 0, tens)
         roll = result.response.calls[0][2]
+        self.assertFalse(getattr(roll.get("allowed_mentions"), "users", None))
         buttons = [b.label for b in getattr(roll.get("view"), "children", ())]
         return roll["embed"].description, buttons, result.followup.calls
 

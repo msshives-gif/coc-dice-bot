@@ -12,8 +12,9 @@ from engine.discord import cards
 from engine.text import limits
 from engine.table.records import Display, Section
 
-from cocbot.rolls.history import campaign_name, outsider_line
+from cocbot.rolls.history import campaign_name, loss_line, outsider_line
 from cocbot.rolls.outcome import outcome
+from cocbot.rolls.opposed import invitation_closed
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
 from cocbot.campaigns.service import CampaignService
@@ -23,7 +24,8 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from cocbot.rolls.rules import luck_kind_reason, NO_DICE_SUBJECTS
 from cocbot.rolls.service import Roll
-from cocbot.ui.roll_text import result_lines, actor_name
+from cocbot.ui.roll_text import result_lines, actor_name, tick_instructions
+from cocbot.rolls import improvement
 from cocbot.pulp.roll_talent_service import RollTalentService
 from cocbot.ui.roll_talent_text import roll_talent_lines
 from cocbot.rolls.combined import shown_numbers, dice_line, lines as combined_lines, title as combined_title
@@ -52,22 +54,29 @@ def roll_card(db_path: str, roll: Roll, display_name: str, lang: str,
             away = CampaignService(conn).playing_elsewhere(roll.investigator_id, roll.campaign_id or 0)
         outside = (render("check_other_channel", lang, name=roll.investigator_name or display_name, campaign=away.name)
                    if away and roll.guild_id is not None else outsider_line(conn, roll, display_name, lang))
+        closed = loss_line(conn, roll, lang)
         display = talent_display(conn, roll)
         # Resilient directs the Keeper to enter the loss. A preset can leave a
         # re-entry button after a positive loss, or no button at all after zero.
         if roll.luck_scope == "campaign" and any(h.talent == "resilient" for h in display.manual):
-            if not buttons or not can_offer(conn, roll) or standing_loss(conn, roll.id) is not None:
+            if not buttons or closed or not can_offer(conn, roll) or standing_loss(conn, roll.id) is not None:
                 display = dataclasses.replace(display, manual=tuple(h for h in display.manual if h.talent != "resilient"))
         from apps.discord_bot.play.rolls.after_roll import result_lines as next_lines
         steps = next_lines(conn, roll, lang)                  # a next step taken on the roll
         from apps.discord_bot.play.rolls.after_roll import consequence_title
         heading = consequence_title(conn, roll, lang)
+        if closed:
+            steps.append(closed)
+        if roll.opposed_of == roll.id and not roll.opposed_by and invitation_closed(roll):
+            steps.append(render("opposed_window_closed", lang))
         one_lines = natural_one_lines(roll, lang, conn)
         bout = roll.campaign_id is not None and bout_done(conn, roll.id)
         from apps.discord_bot.play.rolls.improvement_views import tick_line
         ticked = tick_line(conn, roll, lang)                  # the skill is ticked for improvement
         if ticked:
             steps = steps + [ticked]
+        if buttons or improvement.expired(roll):
+            steps.extend(tick_instructions(conn, roll, lang))
         from apps.discord_bot.play.combat.combat_result import result_lines as combat_lines
         ammo = earlier_ammo(conn, f"roll:{roll.id}") if not roll.private else ""
         combat = combat_lines(conn, roll, lang)

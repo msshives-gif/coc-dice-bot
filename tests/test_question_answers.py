@@ -29,8 +29,8 @@ def test_two_copies_share_one_answer_and_one_successor():
                                      campaign=cid, investigator=hero, user=user, channel=TABLE)
                 question_records.posted(tx, copy, message, TABLE, delivery=("public", None))
         items = waiting.keeper_waiting(db, cid, keeper=KEEPER)
-        assert [w.message_id for w in items if w.player_roll] == ["61", "63"]
-        assert [w.message_id for w in items if not w.player_roll] == ["62", "64"]
+        assert [w.message_id for w in items if w.player_roll] == ["63", "61"]
+        assert [w.message_id for w in items if not w.player_roll] == ["64", "62"]
 
         def visible(actor):
             return [item["kind"] for _, item in bug_reports._questions(db, str(TABLE), actor)]

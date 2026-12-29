@@ -33,6 +33,22 @@ class CampaignJoinLeaveTests(unittest.TestCase):
         self.camps.set_rules(KEEPER, camp, pulp_low_hp=True)
         self.camps.invite(KEEPER, camp, ALICE)
         self.camps.join(ALICE, camp, ada.id)
+        from engine.discord.campaign_screen import screen
+        from engine.errors import NotFound
+        def join_id(user, text):
+            return screen().join_id(self.camps, user, text, str)
+        self.assertEqual(join_id(ALICE, "pulp run"), camp)
+        self.assertEqual(join_id(BOB, f" Pulp Run (#{camp}) "), join_id(BOB, str(camp)))
+        with self.assertRaises(NotFound) as wrong:
+            join_id(BOB, f"Another (#{camp})")
+        with self.assertRaises(NotFound) as missing:
+            join_id(BOB, "Pulp Run (#999999)")
+        self.assertEqual(str(wrong.exception), str(missing.exception))
+        other = self.camps.create(KEEPER, f"Pulp Run (#{camp})").id
+        self.camps.invite(KEEPER, other, ALICE)
+        with self.assertRaises(NotFound):
+            join_id(ALICE, f"Pulp Run (#{camp})")
+        self.assertEqual(join_id(ALICE, str(camp)), camp)
         notes = [n for n in self.camps.join_warnings(camp, ada) if n.code == "cs_k_join_low_hp"]
         self.assertEqual(len(notes), 1)
         self.assertIn("/keeper low_hp", notes[0])

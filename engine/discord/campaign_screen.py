@@ -10,7 +10,7 @@ from engine.discord import replies
 from engine.errors import InvalidState, NotFound
 from engine.game import resolve
 from engine.storage import builds
-from engine.table import campaign_actions
+from engine.table import audience, campaign_actions
 from engine.table.campaigns import is_campaign_number
 from engine.table.console_text import mention
 from engine.text import limits
@@ -89,21 +89,45 @@ class Screen:
             return int(ref)
         player = launch.current().campaign_player_role
         mine = svc.list_for(user, (player,), statuses=("invited", "requested"))
-        if not mine:
-            raise NotFound(Msg("campaign_join_none"))
         # A displayed number may also be a literal part of another campaign's name.
         # The name without its "(#N)" counts only for campaign N itself.
         name = value.strip().casefold()
         shown = re.fullmatch(r"(.*?)\s*\(#(\d+)\)", name)
-        whole = {c.id for c, _ in mine if c.name.strip().casefold() == name}
-        part = {c.id for c, _ in mine if shown and c.name.strip().casefold() == shown[1]} - whole
-        matches = whole | part
-        if len(matches) == 1 and part <= {int(shown[2]) if shown else None}:
-            return matches.pop()
+        number = int(shown[2]) if shown and is_campaign_number(shown[2]) else None
+        seats = svc.list_for(user, (player,))
+        if shown:
+            literal = {c.id for c, _ in mine + seats if c.name.strip().casefold() == name}
+            base = shown[1].strip()
+            camp = svc.campaign(number) if number is not None and base else None
+            # Same membership gate as the numeric request. Sheet checks follow
+            # selection. Never disclose an inactive campaign via this fallback.
+            if (camp and camp.status == "active" and camp.name.strip().casefold() == base
+                    and svc.role_of(number, user) not in audience.gm_roles()):
+                if literal - {number}:
+                    raise NotFound(Msg("campaign_join_ambiguous"))
+                return number
+            if len(literal) == 1 and not any(c.name.strip().casefold() == base for c, _ in mine + seats):
+                return literal.pop()
+        else:
+            for group in (mine, seats):
+                matches = {c.id for c, _ in group if c.name.strip().casefold() == name}
+                if len(matches) == 1:
+                    return matches.pop()
+                if matches:
+                    mine = group
+                    break
+        if not mine:
+            raise NotFound(Msg("campaign_join_none"))
         choices = ", ".join(f"{self.display_name(c.name, markdown=True)} (#{c.id})" for c, _ in mine)
         raise NotFound(Msg("campaign_join_choices", campaigns=choices))
 
     def join_choices(self, svc, interaction, parse_campaign):
+        value = getattr(getattr(interaction, "namespace", None), "campaign", None)
+        if value is not None:
+            try:
+                self.join_id(svc, interaction.user.id, value, parse_campaign)
+            except NotFound:
+                return []
         return self.choices(svc, interaction.user.id)
 
     def notes(self, svc, campaign, character, lang) -> Notes:
@@ -129,6 +153,8 @@ class Screen:
     def terms(self, tx, target, participants):
         return {}
 
+    informational_warning = False
+
     def confirmation_warning(self, tx, campaign, kind, target):
         """Optional consequences to show and recheck on leave, removal or end."""
         return ""
@@ -144,6 +170,10 @@ class Screen:
 
     def changes(self, old, now, renamed, lang):
         return []
+
+    def leave_receipt(self, tx, campaign, actor, lang):
+        """Private consequences that must be read before releasing the seat."""
+        return None
 
     def leave_line(self, tx, character, campaign, lang):
         return ""

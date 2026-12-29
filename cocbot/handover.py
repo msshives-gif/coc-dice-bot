@@ -43,6 +43,30 @@ def end_personal_run(tx, run, event):
                "SELECT ?, 'fight', actor FROM events WHERE event_id=?", (run, event))
 
 
+def _roll_choice(kind, roll):
+    return Msg("archive_" + kind, number=roll.shown)
+
+
+def seat_choices(tx, campaign, n, owner, now, *, public_only):
+    """Archive's optional roll choices while this seat is still occupied."""
+    svc = RollService(tx)
+    for item in pending(tx, n, str(owner), campaign, now):
+        if item.kind in ("run", "psychic") or item.expired(now):
+            continue
+        roll = svc._get(item.record)
+        if standing.roll_campaign(roll) == campaign and not (public_only and roll.private):
+            yield _roll_choice(item.kind, roll)
+    # Heal has no deadline. Include combined checks with either healing skill.
+    for rid, in tx.execute(
+            "SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id=? AND user_id=? "
+            "AND (subject_key IN ('first_aid','medicine') OR EXISTS "
+            "(SELECT 1 FROM roll_combined b WHERE b.roll_id IN (rolls.roll_id,rolls.parent_roll_id))) "
+            "ORDER BY roll_id DESC", (n, campaign, str(owner))):
+        roll = svc._get(rid)
+        if not (public_only and roll.private) and offer_heal(tx, roll):
+            yield _roll_choice("heal", roll)
+
+
 def archive_choices(tx, n, owner, now, items):
     for item in items:
         if item.kind == "psychic":
@@ -63,7 +87,7 @@ def archive_choices(tx, n, owner, now, items):
                 else:
                     yield replace(item, settler="wait", control="expiry", code="archive_joint")
             else:
-                yield replace(item, forfeit=Msg("archive_" + item.kind, number=roll.shown))
+                yield replace(item, forfeit=_roll_choice(item.kind, roll))
     # Heal has no timer. Several posts can offer the same personal roll.
     for rid, in tx.execute("SELECT DISTINCT test_id FROM question_records WHERE kind='personal.heal' "
                            "AND status='open' AND character_id=? AND user_id=? AND test_id IS NOT NULL "
@@ -72,7 +96,7 @@ def archive_choices(tx, n, owner, now, items):
         if roll and offer_heal(tx, roll):
             yield Item("heal", rid, NEVER, "owner", Msg("nb_btn_heal"), "give_window",
                        f"personal heal #{roll.shown}", details=dict(number=roll.shown),
-                       forfeit=Msg("archive_heal", number=roll.shown))
+                       forfeit=_roll_choice("heal", roll))
     # The 24-hour transfer check does not limit the damage writer.
     for roll in older_hits(tx, n, owner, now):
         if roll.opposed_of is None:

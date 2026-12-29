@@ -15,6 +15,8 @@ from engine.text.i18n import label, localize, render
 from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
 from cocbot.rolls.outcome import outcome
 from engine.table.console_text import mention
+from engine.table import pings
+from cocbot.campaigns import sanity_loss
 
 
 async def post_check_roll(interaction: discord.Interaction, db_path: str, subject: str, lang: str,
@@ -32,6 +34,11 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
                                CheckArgs(subject), lang, None, judge_dying=dying_roll,
                                question_subject=getattr(question, "roll_subject", None),
                                tx=tx, judge_hit=judge if subject == "CON" else None)
+            # Pulp p. 66. A successful rescue check has a fixed loss. Record
+            # the zero in this question's transaction, just like a preset.
+            if near_death and sanity_loss.is_sanity_roll(out.roll) and outcome(out.roll).passed:
+                keeper = pings.primary_gm(tx, out.roll.campaign_id)
+                sanity_loss.apply_loss(tx, keeper, out.roll.id, "0/1")
             if judge is not None and subject != "CON":
                 judge(out.roll)
     except CheckTargetError as e:
@@ -142,7 +149,8 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
         changes = sheet_receipts.Receipt()
         changes.attach(embed)
         sent = await replies.send_parts(None, None, None, view, embed=embed, track=False, ping_it=interaction,
-                                        notify=(*changes.notify, *fresh_recipients(view)),
+                                        notify=pings.recipients(interaction.user.id, waiting=(
+                                            roll.user_id, *changes.notify, *fresh_recipients(view))),
                                         allowed_mentions=discord.AllowedMentions.none())
         await sent_roll(interaction, db_path, roll, view, sent, context=context)
         changes.claim()

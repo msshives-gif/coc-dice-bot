@@ -7,6 +7,7 @@ import discord
 from discord import app_commands
 
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC
+from apps.discord_bot.posts.option_labels import value_for
 from engine.discord import announcer, campaign_commands
 from engine.discord.campaign_commands import CampaignCogBase
 
@@ -50,6 +51,8 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
     @announcer.command(name="leave", description="Leave a campaign (your investigator keeps its values)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def leave(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
+        if campaign and " (#" in campaign:
+            campaign = value_for(campaign, await self.any_campaigns(interaction, campaign))
         await campaign_commands.leave(self, interaction, campaign)
 
     leave.autocomplete("campaign")(CampaignCogBase.any_campaigns)

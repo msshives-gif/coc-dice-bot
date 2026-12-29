@@ -110,6 +110,9 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
     try:
         with get_conn(db_path) as conn:
             camp, iid = resolve_keeper_target(conn, interaction, investigator, campaign)
+            from apps.discord_bot.play.rolls.check_subjects import subject_value
+            inv = CampaignService(conn).entry(interaction.user.id, camp.id, iid).investigator
+            subject = subject_value(conn, ctx.lang, subject, inv, inv.ruleset, numeric=True)
             roll = concealed_check(conn, interaction.user.id, camp.id, iid, subject,
                                    dice_requested=bool(bonus or penalty),
                                    bonus_penalty=int(bonus or 0) - int(penalty or 0), difficulty=difficulty,

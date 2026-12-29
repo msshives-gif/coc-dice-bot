@@ -16,6 +16,8 @@ from cocbot.campaigns.insanity_offers import can_recover, last_removal, recovery
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+from cocbot.campaigns import questions
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from engine.table.console_text import mention
@@ -24,13 +26,13 @@ from engine.table.console_text import mention
 class RecoveryOffers(QuestionView):
     """A separate row of offers so a full page of improvement buttons still fits."""
 
-    def __init__(self, ctx, period, rows):
+    def __init__(self, ctx, period, rows, *, tx=None):
         super().__init__(timeout=PANEL_TIMEOUT)
         self.message = None
         for name, mark, removed in rows:
             button = discord.ui.Button(label=label("fx18z_end", ctx.lang, 80, name=name, id=mark.id))
             from apps.discord_bot.posts.questions import Decision
-            question = Decision(button).ask(ctx.db_path, "recovery", "keeper", campaign=mark.campaign_id,
+            question = Decision(button).ask(ctx.db_path, "recovery", "keeper", tx=tx, campaign=mark.campaign_id,
                                             investigator=mark.investigator_id, channel=ctx.channel_id,
                                             data=dict(period=period, mark=asdict(mark), removed=removed, name=name))
             button.callback = self._end(ctx, period, mark, removed, question)
@@ -75,10 +77,29 @@ def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
         code = "tr2_phase_pulp"
     heading = render(code, ctx.lang)
     posts = []
-    for i in range(0, len(rows), 25):
-        group = rows[i:i + 25]
-        lines = [f"• #{mark.id} **{name}** · {mark.shown(ctx.lang)}" for name, mark, _ in group]
-        posts.append(("\n".join([heading, *lines]), RecoveryOffers(ctx, period, group)))
+    with one_tx(conn):
+        # Day and Rest can offer the same mark. A new period or a mark
+        # restored after removal needs a fresh decision instead.
+        held = {m.id: (name, m, removed) for name, m, removed in rows}
+        current = set()
+        for key, in conn.execute(
+                "SELECT question_id FROM questions WHERE campaign_id=? AND kind='recovery' AND status='open' "
+                "ORDER BY question_id DESC", (campaign_id,)).fetchall():
+            data = questions.get(conn, key)["snapshot"]["data"]
+            number = (data.get("mark") or {}).get("id")
+            if number not in held:
+                continue
+            name, mark, removed = held[number]
+            if (number not in current and data["period"] == period and data["removed"] == removed
+                    and data["mark"] == asdict(mark)):
+                current.add(number)
+            else:
+                questions.finish(conn, key, "withdrawn", ctx.owner_id, "superseded")
+        rows = [row for number, row in held.items() if number not in current]
+        for i in range(0, len(rows), 25):
+            group = rows[i:i + 25]
+            lines = [f"• #{mark.id} **{name}** · {mark.shown(ctx.lang)}" for name, mark, _ in group]
+            posts.append(("\n".join([heading, *lines]), RecoveryOffers(ctx, period, group, tx=conn)))
     return posts
 
 
@@ -123,7 +144,36 @@ def day_text(conn, campaign_id: int, keeper_id: object, number: int, rows, lang:
     return "\n".join(lines)
 
 
-async def day_command(db_path: str, interaction: discord.Interaction) -> None:
+async def confirm_advance(interaction, ctx, code, items, proceed):
+    from apps.discord_bot.posts.panels import ConfirmView
+
+    async def finish(it, go):
+        if view.is_finished():
+            return await replies.private(it, render("phase_changed", ctx.lang))
+        view.stop()
+        await it.response.edit_message(content=render("phase_continue" if go else "kp_cancelled", ctx.lang),
+                                       embed=None, view=None)
+        if go:
+            await proceed(it)
+
+    view = ConfirmView(ctx, lambda it: finish(it, True), lambda it: finish(it, False))
+    await replies.private(interaction, render(code, ctx.lang, items=", ".join(items)), view=view,
+                          allowed_mentions=discord.AllowedMentions.none())
+
+
+def open_losses(tx, actor, cid):
+    from cocbot.campaigns import sanity_loss as loss
+    from cocbot.rolls.service import RollService
+    svc = RollService(tx)
+    rows = tx.execute("SELECT roll_id FROM rolls WHERE campaign_id=? AND subject_key='SAN' "
+                      "AND visibility='public' AND (utc_epoch(created_at)>=unixepoch()-? OR roll_id IN "
+                      "(SELECT roll_id FROM questions WHERE kind='bout' AND status='open')) ORDER BY roll_id",
+                      (cid, loss.WINDOW_SECONDS))
+    return [f"#{svc._get(n).shown}" for n, in rows
+            if not loss.continued_bout(tx, n) and loss.can_enter(tx, actor, n, decision=loss.pending_bout(tx, n))]
+
+
+async def day_command(db_path: str, interaction: discord.Interaction, confirmed=None) -> None:
     """/keeper day: in a campaign channel, a Keeper or assistant begins a new game day, posted there."""
     from apps.discord_bot.campaigns.campaign_context import campaign_command_context
     ctx = campaign_command_context(db_path, interaction)
@@ -134,10 +184,21 @@ async def day_command(db_path: str, interaction: discord.Interaction) -> None:
             if camp is None:
                 await replies.private(interaction, render("s2_day_need_channel", ctx.lang))
                 return
-            number, rows = SD.begin_day(conn, interaction.user.id, camp.id)
-            text = day_text(conn, camp.id, interaction.user.id, number, rows, ctx.lang)
-            day_event = SD.current_day(conn, camp.id)[0]
-            offers = recovery_offers(conn, ctx, camp.id)
+            with one_tx(conn) as tx:
+                CampaignService(tx).require_keeper(interaction.user.id, camp.id)
+                state = (camp.id, SD.current_day(tx, camp.id)[0])
+                if confirmed and confirmed[0] != state:
+                    raise InvalidState(Msg("phase_changed"))
+                items = open_losses(tx, interaction.user.id, camp.id)
+                warn = items and (not confirmed or not set(items) <= set(confirmed[1]))
+                if not warn:
+                    number, rows = SD.begin_day(tx, interaction.user.id, camp.id)
+                    text = day_text(tx, camp.id, interaction.user.id, number, rows, ctx.lang)
+                    day_event = SD.current_day(tx, camp.id)[0]
+                    offers = recovery_offers(tx, ctx, camp.id)
+        if warn:
+            return await confirm_advance(interaction, ctx, "day_pending_losses", items,
+                                         lambda it: day_command(db_path, it, (state, items)))
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return

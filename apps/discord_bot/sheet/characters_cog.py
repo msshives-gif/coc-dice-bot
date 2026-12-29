@@ -18,6 +18,7 @@ from discord.ext import commands
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
 from apps.discord_bot.sheet.editor import CreateModal, check_line, render_panel, selection_notice
 from cocbot.characters import journal
+from apps.discord_bot.posts.option_labels import guard_labels, value_for
 from cocbot.characters.collection import suggestions
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
@@ -57,17 +58,30 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         return ctx_for(self.db_path, interaction, lang)
 
     # --- autocomplete --------------------------------------------------------
-    async def _choices(self, interaction: discord.Interaction, current: str, archived: Optional[bool]):
+    def _listed(self, interaction, current, archived, *, read=False):
+        from apps.discord_bot.posts.option_labels import labels, numbered
         ctx = self.ctx(interaction)
-        out: List[app_commands.Choice[str]] = []
         with service(ctx) as svc:
             owned = svc.list(interaction.user.id, include_archived=archived is not False)
-            visible = (i for i in owned if archived is None or i.is_archived == archived)
-            for inv in suggestions(visible, current)[:25]:
+            visible = [i for i in owned if archived is None or i.is_archived == archived]
+            rows = []
+            for inv in visible:
                 title = occupation_title(svc.conn, inv, ctx.lang)
-                label = inv.name + (f" — {title}" if title else "") + f" (#{inv.id})"
-                out.append(app_commands.Choice(name=label[:100], value=str(inv.id)))
-        return out
+                label = inv.name + (f" — {title}" if title else "")
+                rows.append((str(inv.id), inv.name, numbered(label, inv.id)))
+            if read:
+                rows.extend((str(i.id), i.name, i.name) for i in owned if i not in visible)
+                return labels(rows, read=current)
+            by_id = {c.value: c for c in labels(rows)}
+            return [by_id[str(i.id)] for i in suggestions(visible, current)[:25]]
+
+    async def _choices(self, interaction, current, archived):
+        return self._listed(interaction, current, archived)
+
+    def _investigator(self, interaction, text, archived=False):
+        if text and (" (#" in text or len(text.strip()) == 100 or archived is not False and not text.isdigit()):
+            return self._listed(interaction, text, archived, read=True)
+        return text
 
     async def live_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._choices(interaction, current, archived=False)
@@ -85,12 +99,20 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def allocation_autocomplete(self, interaction: discord.Interaction, current: str):
         return self._skills(interaction, current, creation=True)
 
+    def _skill(self, interaction, text, inv):
+        if " / " in text or len(text.strip()) == 100:
+            return value_for(text, self._skill_list(interaction, "", inv, limit=None))
+        return text
+
     def _skills(self, interaction, current, *, creation):
         ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
         try:
-            inv = self._resolve(interaction, ref, creation=creation)
+            inv = self._resolve(interaction, self._investigator(interaction, ref), creation=creation)
         except CharacterError:
             inv = None
+        return self._skill_list(interaction, current, inv)
+
+    def _skill_list(self, interaction, current, inv, limit=25):
         ruleset = inv.ruleset if inv is not None else default_ruleset()
         with get_conn(self.db_path) as conn:
             lang = replies.language(conn, interaction)
@@ -98,8 +120,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             if inv is not None:
                 offered -= modern.hidden(conn, inv)
                 offered.update(held(conn, inv.id))           # and the hero's own specializations
-            found = search_skills(conn, current, 25, lang, only=offered)   # others never take a place
-        return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:25]]
+            found = search_skills(conn, current, limit or len(offered), lang, only=offered)   # others never take a place
+        return [app_commands.Choice(name=label[:100], value=key) for key, label in found[:limit]]
 
     def _resolve(self, interaction: discord.Interaction, ref: Optional[str], include_archived: bool = False,
                  *, creation=False):
@@ -134,6 +156,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         chosen = ruleset.value if ruleset is not None else None
         try:
             with get_conn(self.db_path) as conn:
+                if campaign and not campaign.strip().isdigit():
+                    found = choosable_campaigns(conn, interaction.user.id, interaction.guild_id)
+                    if not any(c.name.strip().casefold() == campaign.strip().casefold() for c in found):
+                        campaign = value_for(campaign, self._campaign_list(ctx, found, ""))
                 plan = plan_creation(conn, interaction.user.id, interaction.guild_id, ctx.channel_id, campaign, chosen)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
@@ -148,11 +174,14 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         ctx = self.ctx(interaction)
         with get_conn(self.db_path) as conn:
             found = choosable_campaigns(conn, interaction.user.id, interaction.guild_id)
+        return self._campaign_list(ctx, found, current)[:25]
+
+    def _campaign_list(self, ctx, found, current):
         cur = current.lower().strip().lstrip("#")
         out = [app_commands.Choice(name=label("ha_no_campaign", ctx.lang, 100), value=NO_CAMPAIGN_OPTION)]
         out += [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
                 for c in found if not cur or cur in c.name.lower() or cur == str(c.id)]
-        return out[:25]
+        return out
 
     @announcer.command(name="list", defer_private=True, description="List your investigators and which one is active here")
     @app_commands.describe(show_archived="Include archived investigators")
@@ -161,8 +190,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="view", description="Show an investigator's sheet")
     @app_commands.describe(investigator=INVESTIGATOR_DESC, public="Post the sheet in the channel for everyone")
+    @guard_labels
     async def view(self, interaction: discord.Interaction, investigator: Optional[str] = None,
                    public: bool = False) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         try:
             inv = self._resolve(interaction, investigator, include_archived=True)
         except CharacterError as e:
@@ -173,7 +204,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    @guard_labels
     async def pdf(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         await player_pdf(self, interaction, investigator)
 
     @announcer.command(name="import", description="Make a new draft from a filled-in sheet PDF (only you see the reply)")
@@ -183,7 +216,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="edit", description="Open the sheet editor for an investigator")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
+    @guard_labels
     async def edit(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         try:
             inv = self._resolve(interaction, investigator)
             def draw():
@@ -201,7 +236,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         investigator=INVESTIGATOR_DESC,
         everywhere="Set your default for all servers and DMs. A server where you chose someone else keeps that choice.",
     )
+    @guard_labels
     async def select(self, interaction: discord.Interaction, investigator: str, everywhere: bool = False) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         ctx = self.ctx(interaction)
         try:
             with service(ctx) as svc:
@@ -230,15 +267,18 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @app_commands.describe(skill=render("skill_command_name", "en"), value="Skill value (0-200); leave it out to clear the skill (back to base)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one",
                            base="Base (0-99) of a new Fighting, Firearms or custom skill named here")
+    @guard_labels
     async def skill(self, interaction: discord.Interaction, skill: str,
                     value: Optional[app_commands.Range[int, 0, 200]] = None,
                     investigator: Optional[str] = None,
                     base: Optional[app_commands.Range[int, 0, 99]] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         try:
             inv = self._resolve(interaction, investigator)
             lang = self.ctx(interaction).lang
             with service(self.ctx(interaction), atomic=True) as svc:
                 from cocbot.specializations import names_for, own_language_label
+                skill = self._skill(interaction, skill, inv)
                 own = own_language_label(svc.conn, skill)     # "Language (Own) (English)": its name
                 # read before the save, which may remove a specialization's definition (its last value)
                 sd = resolve_skill("language_own" if own is not None else skill, conn=svc.conn)
@@ -272,12 +312,15 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="tick", description="Set or clear a skill's improvement tick by hand")
     @app_commands.describe(skill=render("skill_tick_name", "en"), ticked="True to tick it, False to clear the tick",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    @guard_labels
     async def tick(self, interaction: discord.Interaction, skill: str, ticked: bool = True,
                    investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
             with service(ctx, atomic=True) as svc:
+                skill = self._skill(interaction, skill, inv)
                 inv, key, changed = set_tick(svc.conn, interaction.user.id, inv.id, skill, ticked)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
@@ -293,7 +336,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="development", description="Roll your investigator's ticked skills (outside a campaign)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    @guard_labels
     async def development(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator)
@@ -307,7 +352,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="archive", description="Archive an investigator (reversible)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC)
+    @guard_labels
     async def archive(self, interaction: discord.Interaction, investigator: str) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         try:
             with service(self.ctx(interaction)) as svc:
                 notices = []
@@ -324,7 +371,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="restore", description="Restore an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
+    @guard_labels
     async def restore(self, interaction: discord.Interaction, investigator: str) -> None:
+        investigator = self._investigator(interaction, investigator, True)
         try:
             with service(self.ctx(interaction)) as svc:
                 inv = svc.restore(interaction.user.id,
@@ -337,8 +386,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="copy", description="Save a separate copy of one of your investigators")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one",
                            name="The copy's name (default: the name with (copy) after it)")
+    @guard_labels
     async def copy(self, interaction: discord.Interaction, investigator: Optional[str] = None,
                    name: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, None)
         ctx = self.ctx(interaction)
         try:
             src = self._resolve(interaction, investigator, include_archived=True)
@@ -351,7 +402,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     @announcer.command(name="delete", description="Permanently delete an archived investigator")
     @app_commands.describe(investigator="An archived investigator")
+    @guard_labels
     async def delete(self, interaction: discord.Interaction, investigator: str) -> None:
+        investigator = self._investigator(interaction, investigator, True)
         ctx = self.ctx(interaction)
         try:
             with service(ctx) as svc:
@@ -366,18 +419,23 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def occupation_autocomplete(self, interaction: discord.Interaction, current: str):
         ref = getattr(getattr(interaction, "namespace", None), "investigator", None)
         try:
-            inv = self._resolve(interaction, ref, creation=True)
+            inv = self._resolve(interaction, self._investigator(interaction, ref), creation=True)
         except CharacterError:
             inv = None
         with get_conn(self.db_path) as conn:
             found = (catalogue.for_investigator(conn, inv, getattr(interaction, "channel_id", None), current, limit=25)
                      if inv else catalogue.search(conn, interaction.user.id, current, 25, ruleset=default_ruleset()))
             lang = replies.language(conn, interaction)
+        return self._occupations(found, lang)
+
+    def _occupations(self, found, lang):
         return [app_commands.Choice(name=occupation_label(o, lang)[:100], value=str(o.id)) for o in found]
 
     @announcer.command(name="creation", description="Open the occupation & skill-point creation steps")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    @guard_labels
     async def creation(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator, include_archived=True, creation=True)
@@ -393,11 +451,19 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="occupation", description="Choose an investigator's occupation (searchable)")
     @app_commands.describe(occupation="Occupation",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    @guard_labels
     async def occupation(self, interaction: discord.Interaction, occupation: str,
                          investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         ctx = self.ctx(interaction)
         try:
             inv = self._resolve(interaction, investigator, creation=True)
+            if not occupation.strip().isdigit():
+                with get_conn(self.db_path) as conn:
+                    from cocbot.campaigns.creation import pulp_occupation_fallback
+                    rules = "pulp" if pulp_occupation_fallback(conn, inv, ctx.channel_id) else inv.ruleset
+                    found = catalogue.search(conn, inv.owner_user_id, "", limit=-1, ruleset=rules)
+                    occupation = value_for(occupation, self._occupations(found, ctx.lang))
             # the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
             def validate(tx):
                 require_occupation(tx, inv, ctx.channel_id, occupation)
@@ -417,10 +483,12 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                            occupation_points="Occupation points on this skill (omit to keep, 0 to clear)",
                            interest_points="Personal interest points on this skill (omit to keep, 0 to clear)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
+    @guard_labels
     async def allocate(self, interaction: discord.Interaction, skill: str,
                        occupation_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        interest_points: Optional[app_commands.Range[int, 0, 99]] = None,
                        investigator: Optional[str] = None) -> None:
+        investigator = self._investigator(interaction, investigator, False)
         ctx = self.ctx(interaction)
         if occupation_points is None and interest_points is None:
             await replies.private(interaction, "Give occupation_points and/or interest_points.")
@@ -431,7 +499,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await replies.reply_error(interaction, e, ctx.db_path)
             return
         # The same preview as the points boxes. Only Save applies the changes.
-        await command_preview(interaction, ctx, inv.id, skill, occupation_points, interest_points)
+        await command_preview(interaction, ctx, inv.id, self._skill(interaction, skill, inv), occupation_points, interest_points)
 
     # autocomplete wiring
     create.autocomplete("campaign")(campaign_autocomplete)

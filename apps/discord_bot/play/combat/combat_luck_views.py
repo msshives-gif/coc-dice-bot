@@ -72,11 +72,14 @@ def _eligible(conn, roll) -> bool:
     return roll is not None and roll.investigator_id is not None and RollService(conn)._status(roll).eligible
 
 
-def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, then) -> None:
+def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, lang: str, then) -> None:
     """The Pulp 10 Luck on a fumble or a jam (Pulp Cthulhu p. 61) for this roll, its roller's only: the usual private
     confirmation of /pulp shrug_fumble, keyed to the roll (charged once); ``then(interaction, button, message)``
     redraws the post once paid."""
-    b = discord.ui.Button(label=text[:80], emoji="🍀", style=discord.ButtonStyle.primary)
+    from apps.discord_bot.play.combat.fumbles import fumble_state
+    with get_conn(db_path) as conn:
+        state = fumble_state(conn, roll, text, lang)
+    b = discord.ui.Button(**state, emoji="🍀", style=discord.ButtonStyle.primary)
     roll_id = roll.id
 
     async def cb(interaction: discord.Interaction) -> None:
@@ -143,7 +146,7 @@ def set_buttons(db_path: str, d, lang: str):
         if luck:
             _add_set_luck(view, d.roll_id, lang)
         for roll, text in fumbles:
-            fumble_button(view, db_path, roll, text,
+            fumble_button(view, db_path, roll, text, lang,
                           lambda it, _b, message: redraw_fresh(view, message, it.followup.send, it))
     return add
 

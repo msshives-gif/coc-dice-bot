@@ -64,6 +64,9 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
         pick = _pick(conn, roll)
         if pick and C.spreading_shot(pick.skill or roll.subject_key, pick.damage):
             out.append(render("tr1_shot_band", lang))
+    from apps.discord_bot.play.combat.fumbles import fumble_hint, fumble_state, offer_fumble
+    if hint := fumble_hint(conn, roll, lang):
+        out.append(hint)
     malf = outcome(roll).malfunction
     saw = chainsaw_line(conn, roll, lang)
     if malf is not None:                                 # a malfunction, said once on the roll
@@ -75,8 +78,7 @@ def result_lines(conn, roll, lang: str, runs: bool = True) -> List[str]:
             ammo = C.plain_ammo(pick.ammo) if pick.source == "sheet" else None
             if ammo is not None:
                 line += " " + render("tr1_malf_ammo_one" if ammo == 1 else "tr1_malf_ammo", lang, ammo=ammo)
-            from apps.discord_bot.play.combat.fumbles import offer_fumble
-            if offer_fumble(conn, roll):
+            if offer_fumble(conn, roll) and not fumble_state(conn, roll, "", lang).get("disabled"):
                 out.append(render("tr1_malf_luck", lang))
         out.insert(0, line)
         clear = jam_line(C.family(conn, pick.skill or roll.subject_key) if pick is not None else None,

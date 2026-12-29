@@ -148,6 +148,17 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.assertEqual(posted[2]["view"].sanity_button.label, "Enter Sanity loss 0/1 (Keeper)")
         self.assertIn("used already", play.text_of(self.press(kw["view"].san_button).response.calls[0]))
 
+        from apps.discord_bot.play.wounds.wound_followups import SanityRollView
+        from cocbot.campaigns.sanity_loss import can_enter
+        from cocbot.campaigns.waiting import keeper_waiting
+        again = SanityRollView(kw["view"].ctx, kw["view"].about)
+        play.feed(1, 0)
+        self.press(again.san_button)
+        latest = self.reader.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
+        self.assertGreater(latest, posted[2]["view"].roll_id)
+        self.assertFalse(can_enter(self.reader, rs.KEEPER, latest))
+        self.assertFalse(any(q.roll_id == latest for q in keeper_waiting(self.reader, self.cid, keeper=rs.KEEPER)))
+
     def test_a_fumble_is_ignored_once_per_chain(self):
         """Ignore a fumbled Handgun shot (50 -> 40), then apply Rapid Fire after the roll: the replacement still
         fumbles, says the fumble was ignored and offers no second "Ignore"; its button, pressed anyway, charges nothing."""

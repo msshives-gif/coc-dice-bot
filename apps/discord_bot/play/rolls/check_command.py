@@ -13,7 +13,9 @@ from engine.discord import sheet_receipts, contests, replies
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
-from apps.discord_bot.play.rolls.check_subjects import subject_choices
+from apps.discord_bot.play.rolls.check_subjects import subject_choices, subject_value
+from apps.discord_bot.posts.option_labels import value_for
+from apps.discord_bot.posts.questions import fresh_recipients
 from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
 from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
 from apps.discord_bot.play.rolls.roll_views import roll_view
@@ -136,6 +138,12 @@ def register_check(bot) -> app_commands.Command:
         yards: Optional[app_commands.Range[int, 0]] = None,
         volley: Optional[app_commands.Range[int, 3, 100]] = None,
     ) -> None:
+        read = check.extras["read_options"]
+        try:
+            target_or_skill, also, weapon, declare = read(interaction, target_or_skill, also, weapon, declare,
+                                                          bonus_penalty, difficulty)
+        except CharacterError as exc:
+            return await replies.reply_error(interaction, exc, bot.db_path)
         args = CheckArgs(target_or_skill, bonus_penalty, difficulty.value if difficulty else "regular", talents, hidden,
                          declare, range.value if range else None, int(bullets or 0), int(shots or 0),
                          (weapon or "").strip() or None, also=(also or "").strip() or None,
@@ -218,8 +226,7 @@ def register_check(bot) -> app_commands.Command:
                                            request_id=getattr(interaction, "id", None))
             if args.weapon or args.pick:
                 contests.check_destination(bot.db_path, channel_id)
-            await replies.sender(interaction)(text, view=request)
-            request.sent()                      # its window counts from the posting
+            await request.post(interaction, text)
             return
         roll = out.roll
         if stored is not None and not question:
@@ -232,6 +239,7 @@ def register_check(bot) -> app_commands.Command:
             kwargs = {"embed": embed}
             view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
             if view is not None:
+                view.extra_lines = tuple(difficulty_dropped_line(args, roll, lang))
                 kwargs["view"] = view
             if roll.private:
                 kwargs["ephemeral"] = True
@@ -240,7 +248,11 @@ def register_check(bot) -> app_commands.Command:
                 changes.attach(embed)
                 if args.weapon or args.pick:
                     contests.check_destination(bot.db_path, channel_id)
-            sent = await replies.sender(interaction)(**kwargs)
+            notify = fresh_recipients(view, kind="run.verdict") if not roll.private else ()
+            if notify:
+                sent = await replies.addressed(interaction, replies.sender(interaction), (), kwargs, notify)
+            else:
+                sent = await replies.sender(interaction)(**kwargs)
             await sent_roll(interaction, bot.db_path, roll, view, sent)
             if not roll.private:
                 changes.claim(attack=f"roll:{roll.id}")
@@ -263,19 +275,22 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
         """The roller's sheet weapons for the skill typed (all of them when it cannot be read), then
         the weapons list (a search of what is typed, else the weapons for the skill)."""
         try:                                    # an autocomplete that fails offers nothing, never raises
-            return _weapon_choices(interaction, current)
+            raw = getattr(getattr(interaction, "namespace", None), "target_or_skill", None)
+            subject, _ = read_subjects(interaction, raw, None)
+            return _weapon_choices(interaction, current, subject=subject)
         except Exception:                       # noqa: BLE001 - the box shows no choices; typing the weapon still works
             log.warning("/check weapon autocomplete failed", exc_info=True)
             return []
 
-    def _weapon_choices(interaction, current: str) -> List[app_commands.Choice[str]]:
+    def _weapon_choices(interaction, current: str, *, subject=None, read=None):
         cur = (current or "").strip()
-        out: List[app_commands.Choice[str]] = []
+        from apps.discord_bot.posts.option_labels import labels
+        rows, matches = [], set()
         with get_conn(bot.db_path) as conn:
             lang = replies.language(conn, interaction)
             skill, inv, ruleset = None, None, None
             modern = False
-            raw = str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
+            raw = subject or str(getattr(getattr(interaction, "namespace", None), "target_or_skill", "") or "")
             try:
                 plan = plan_check(conn, interaction.user.id, interaction.guild_id,
                                   getattr(interaction, "channel_id", None), raw, pending=[])
@@ -292,17 +307,24 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
             low = cur.casefold()
             if inv is not None:
                 for w in load_weapons(conn, inv.id):
-                    if (skill is None or w.skill_key == skill) and (not low or low in w.name.casefold()):
-                        out.append(app_commands.Choice(name=f"🎒 {w.name}"[:100], value=f"{P.SHEET_PREFIX}{w.id}"))
-                if skill == P.UNARMED_SKILL and (not low or low in render("b15w_opt_unarmed", lang).casefold()):
-                    out.append(app_commands.Choice(name=render("b15w_opt_unarmed", lang)[:100], value=P.UNARMED))
+                    if skill is None or w.skill_key == skill:
+                        code = f"{P.SHEET_PREFIX}{w.id}"
+                        rows.append((code, w.name, f"🎒 {w.name}"))
+                        if not low or low in w.name.casefold():
+                            matches.add(code)
+                if skill == P.UNARMED_SKILL:
+                    name = render("b15w_opt_unarmed", lang)
+                    rows.append((P.UNARMED, None, name))
+                    if not low or low in name.casefold():
+                        matches.add(P.UNARMED)
             found = WL.search(cur) if cur else (P.list_for_skill(skill, ruleset) if skill else WL.weapons())
-            for e in WL.available(found, modern, ruleset):
-                if len(out) >= 25:
-                    break
-                name = e["zh"] if lang == "zh" else e["en"]
-                out.append(app_commands.Choice(name=f"📜 {name}"[:100], value=f"{P.LIST_PREFIX}{e['id']}"[:100]))
-        return out[:25]
+            matches.update(f"{P.LIST_PREFIX}{e['id']}" for e in found)
+            for entry in WL.available(WL.weapons(), modern, ruleset):
+                name = entry["zh"] if lang == "zh" else entry["en"]
+                rows.append((f"{P.LIST_PREFIX}{entry['id']}", None, f"📜 {name}"))
+        if read:
+            return labels(rows, read=read, weapons=True)
+        return [c for c in labels(rows, weapons=True) if c.value in matches or (low and low in c.name.casefold())][:25]
 
     @check.autocomplete("also")
     async def also_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
@@ -324,15 +346,19 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
                 InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
             # the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
             return subject_choices(conn, lang, current, inv,
-                                   check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id))
+                                   check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id),
+                                   stat_names=inv is None)
 
     @check.autocomplete("declare")
     @at_channel(0)
     async def declare_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """The hero's held talent parts that can act on a roll, for the subject typed when it resolves
         (every such part when it does not); declare-only parts and free ones."""
-        ns = getattr(interaction, "namespace", None)
+        return _declarations(interaction, current, getattr(interaction, "namespace", None))
+
+    def _declarations(interaction, current, ns, limit=25):
         typed = str(getattr(ns, "target_or_skill", None) or "").strip()
+        typed, also = read_subjects(interaction, typed, getattr(ns, "also", None))
         channel_id = getattr(interaction, "channel_id", None)
         # the other options as filled in so far (who settles a two-effect part depends on them)
         net, asked_difficulty = _asked(ns)
@@ -365,7 +391,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
                 found = (declare_choices(inv.talents, plan.target.kind, plan.target.key, plan.target.alias,
                                          can_pay=can_pay) if plan.target.investigator is not None
                          else declare_choices(inv.talents, can_pay=can_pay))
-                also = str(getattr(ns, "also", None) or "").strip()
+                also = (also or "").strip()
                 if also and plan.target.investigator is not None:
                     try:
                         second = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, also, pending=[])
@@ -381,4 +407,30 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
             name = declare_choice_label(c, lang)
             if not cur or cur in name.lower() or cur in c.value:
                 out.append(app_commands.Choice(name=name[:100], value=c.value[:100]))
-        return out[:25]
+        return out[:limit]
+
+    def read_subjects(it, subject, also):
+        if any(s and (" / " in s or s.strip().endswith((")", "]")) or s.strip()[-1:].isdigit() or len(s) >= 100)
+               and not s.isdigit() for s in (subject, also)):
+            channel = getattr(it, "channel_id", None)
+            with get_conn(bot.db_path) as tx:
+                lang = replies.language(tx, it)
+                ctx = CampaignService(tx).context(it.user.id, channel)
+                inv = ctx.investigator if ctx else InvestigatorService(tx).active(it.user.id, it.guild_id)
+                ruleset = check_ruleset(tx, it.user.id, it.guild_id, channel)
+                subject = subject_value(tx, lang, subject, inv, ruleset, numeric=True)
+                also = subject_value(tx, lang, also, inv, ruleset)
+        return subject, also
+
+    def read_options(it, subject, also, weapon, declare, net, difficulty):
+        from types import SimpleNamespace
+        subject, also = read_subjects(it, subject, also)
+        if weapon and not (weapon.startswith(P.LIST_PREFIX) or
+                           (weapon.startswith(P.SHEET_PREFIX) and weapon[len(P.SHEET_PREFIX):].isdigit())):
+            weapon = _weapon_choices(it, "", subject=subject, read=weapon)
+        if declare:
+            ns = SimpleNamespace(target_or_skill=subject, also=also, bonus_penalty=net, difficulty=difficulty)
+            declare = value_for(declare, _declarations(it, "", ns, limit=None))
+        return subject, also, weapon, declare
+
+    check.extras["read_options"] = read_options

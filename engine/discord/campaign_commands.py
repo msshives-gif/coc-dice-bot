@@ -57,7 +57,7 @@ class CampaignCogBase(commands.GroupCog):
             mine = roster(conn).list_for(interaction.user.id, roles, statuses=statuses)
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
-                for c, _ in mine if not cur or cur in c.name.lower() or cur == str(c.id)][:25]
+                for c, _ in mine if not cur or cur in f"{c.name} (#{c.id})".lower() or cur == str(c.id)][:25]
 
     async def gm_campaigns(self, interaction: discord.Interaction, current: str):
         return await self._campaign_choices(interaction, current, audience.gm_roles())
@@ -86,7 +86,7 @@ class CampaignCogBase(commands.GroupCog):
             choices = screen().join_choices(roster(conn), interaction, self.parse_campaign)
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
-                for c in choices if not cur or cur in c.name.lower()][:25]
+                for c in choices if not cur or cur in f"{c.name} (#{c.id})".lower()][:25]
 
 
 def gm_sheet_access(tx, user, sheet, cid, *, missing):

@@ -145,7 +145,8 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
                     _check_npc(tx, side, interaction.user.id)
                 _check_comparison(tx, side, interaction)
             dmg, new = roll_damage(tx, interaction.user.id, parent.roll_id, key, opposed, bonus, npc)
-            private = RollService(tx)._get(parent.roll_id).private
+            attack = RollService(tx)._get(parent.roll_id)
+            private = attack.private
     except NotFound:
         await replies.private(interaction, f"⚠️ {render('cb_not_roller', lang)}")
         return
@@ -168,7 +169,10 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
                 target = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
                 return await target(part, **options)
 
-            await replies.send_parts(send, send, text, view, ephemeral=False, **kw)
+            from engine.table import pings
+            owners = (attack.user_id,) if attack.investigator_id and not dmg.detail.get("npc") else ()
+            await replies.send_parts(send, send, text, view, ephemeral=False, ping_it=interaction,
+                                     notify=pings.recipients(interaction.user.id, waiting=owners), **kw)
     await replies.committed(interaction, post(), number=parent.roll_id, path=parent.db_path)
 
 

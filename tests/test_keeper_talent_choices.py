@@ -176,6 +176,12 @@ class KeeperPickTests(_Helpers):
         self.table()
         before = self.state()
         i, text, view = self.request()
+        self.assertEqual(view.notify, (str(KEEPER),))
+        from engine.storage.requests import request
+        from apps.discord_bot.posts.questions import Decision
+        with request(KEEPER, TABLE, "en"):
+            own = Decision().ask(self.db, "talent", "either", user=KEEPER, campaign=self.cid)
+            self.assertFalse(own.notify)
         self.assertEqual(self.state(), before)
         self.assertNotIn("ephemeral", i.response.calls[0][2])
         self.assertIn("Ada · User asks to use **Scary** on **Intimidate** (Hard)", text)
@@ -391,6 +397,11 @@ class KeeperPickTests(_Helpers):
                         self.assertEqual(self.ephemeral(p), ended)
                         self.assertEqual(self.everything(), before)
             self.assertEqual(view.pick, "easier")
+            custom = bare(view.cancel_button.custom_id)
+            self.arun(view.expire_request())
+            self.assertEqual(self.q("SELECT status,answer FROM questions WHERE question_id=?", view.question_id),
+                             [("stale", "expired")])
+            self.assertIn("30 minutes", recover(self.db, KEEPER, TABLE, "en", custom=custom)[1])
             # control: a request posted at minute 31 still rolls at minute 31 + 29:59
             _, _, view = self.request()
             clock[0] += 29 * 60 + 59
@@ -426,7 +437,7 @@ class KeeperPickTests(_Helpers):
             content, allowed = sent(call)
             with self.subTest(post=what):
                 self.assertIn(name, content)
-                self.assertEqual(allowed, {"parse": []})
+                self.assertEqual(allowed, {"users": [KEEPER], "parse": []} if what == "request" else {"parse": []})
 
 
 if __name__ == "__main__":

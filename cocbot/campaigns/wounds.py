@@ -391,7 +391,9 @@ def treatment_day(conn, campaign_id, target_id, kind, *, roll=None, extreme=Fals
         elif outcome(roll).level not in (SuccessLevel.HARD, SuccessLevel.EXTREME, SuccessLevel.CRITICAL):
             raise InvalidState(Msg("fx18w_late_med", hard=roll.target // 2))
     elif kind == "first_aid" and S.DYING not in S.held(conn, campaign_id, target_id):
-        raise InvalidState(Msg("fx18w_late_aid"))
+        from cocbot.pulp.judged import medicine_heals
+        used = medicine_heals(conn, campaign_id, target_id)
+        raise InvalidState(Msg("fx18w_late_aid", next_step=Msg("aid_treated" if used else "aid_medicine")))
 
 
 def std_healing(kind: str, rng):

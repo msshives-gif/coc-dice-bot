@@ -24,7 +24,7 @@ from cocbot.pulp.psychoanalysis import as_psy, offer_treat, recorded_patient
 from cocbot.combat_damage import damage_choices, damage_gate
 from cocbot.combat_luck import on_a_post
 from cocbot.campaigns.standing import refusal, roll_campaign
-from cocbot.campaigns.sanity_loss import roll_of_loss
+from cocbot.campaigns.sanity_loss import can_enter, closed_unentered, expired_message, pending_bout, roll_of_loss
 from cocbot.pulp.insane_failures import resisted_hit
 from cocbot.pulp.table_effects import halved
 from cocbot.rolls.push import can_push
@@ -152,6 +152,10 @@ def _display_roll(conn, roll: Roll) -> Roll:
     return roll
 
 
+def loss_line(conn, roll, lang):
+    return localize(expired_message(conn, roll), lang) if closed_unentered(conn, roll) else ""
+
+
 def recent(db_path: str, user_id: int, lang: str, channel=None) -> Display:
     with get_conn(db_path) as conn:
         svc = RollService(conn)
@@ -187,9 +191,11 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
         parts = chain_rows(conn, roll.id)
         talents = roll_talent_field(parts, roll, lang, shown_ids.shown_many(conn, (t.roll_id for t in parts)))
         side = opposed_earns(conn, roll)                                        # the comparison decides
+        closed = loss_line(conn, roll, lang)
         roll = _display_roll(conn, roll)
         summary = recent_line(roll, lang, {roll.campaign_id: name} if name else None, time_style="f") + grade
-    fields = [(n, v or "—") for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side)]
+        fields = [(n, v or "—") for n, v in detail_fields(roll, events, status, lang, name,
+                                                           opposed_earns=side, conn=conn)]
     if incoming:
         effect = render("fx17d2_half", lang, damage=incoming, half=halved(incoming))
         talents = "\n".join(filter(None, (talents, effect)))
@@ -199,7 +205,7 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
     if cost:
         fields.append((render("ps_detail_field", lang), cost))
     title = render("rolls_detail_title", lang, id=roll.shown, subject=roll.subject_label)
-    return Display(title, 0x5865F2, (summary,), tuple(fields), "")
+    return Display(title, 0x5865F2, tuple(filter(None, (summary, closed))), tuple(fields), "")
 
 
 def projection(path, user, channel, number, lang, *, controls, line, show_luck):
@@ -211,7 +217,17 @@ def projection(path, user, channel, number, lang, *, controls, line, show_luck):
             damage = finished_damage(path, user, channel, roll=number)
             if damage:
                 return None, None, damage
-            raise
+            with get_conn(path) as conn:
+                roll = RollService(conn)._get(number)
+                if (not roll or roll.private or roll.visibility != "public" or not roll.campaign_id
+                        or not audience.is_gm(conn, roll.campaign_id, user)):
+                    raise
+                closed = loss_line(conn, roll, lang)
+                if closed:
+                    return None, f"#{roll.shown} · {closed}", None
+                if pending_bout(conn, number) or can_enter(conn, user, number):
+                    return None, render("sanity_elsewhere", lang, id=roll.shown), None
+                return None, render("roll_keeper_idle", lang, id=roll.shown, roller=f"<@{roll.user_id}>"), None
         with get_conn(path) as conn:
             roll = RollService(conn)._get(number)
             keeper = roll and roll.campaign_id and audience.is_gm(conn, roll.campaign_id, user)

@@ -793,7 +793,9 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("no damage is offered", reply["content"])
         tick = it(ALICE, message=FakeMessage())
         self.arun(reply["view"].buttons[1].callback(tick))
-        self.assertIn(reply["content"], tick.response.calls[0][2]["content"])
+        edited = tick.response.calls[0][2]["content"]
+        self.assertIn("no damage is offered", edited)
+        self.assertNotIn("/character tick", edited)
 
     def test_tick_keeps_the_other_players_luck_receipt(self):
         first = self.start(ALICE, "Spot Hidden", 3)["view"]

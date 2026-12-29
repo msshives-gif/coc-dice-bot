@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 import logging
 import re
@@ -74,6 +74,7 @@ class Reading:
     name: str
     lines: tuple[Line, ...]
     context: object = None
+    people: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -122,20 +123,20 @@ def panel(path, place, lang, previous=None):
                                 first=place.start + 1, last=place.start + len(lines))
     card = discord.Embed(title=label("history_title", lang, limits.TITLE, name=reading.name),
                          description=body, color=discord.Color.dark_purple())
-    return card, View(path, place, lang, lines, previous, older)
+    return card, View(path, place, lang, lines, previous, older, reading.people)
 
 
-def _option(line):
-    text = re.sub(r"<@!?(\d+)>", lambda m: "@" + m[1][-4:], line.option)
+def _option(line, people):
+    text = re.sub(r"<@!?(\d+)>", lambda m: people.get(m[1], "@" + m[1][-4:]), line.option)
     return discord.SelectOption(label=text.replace("**", "").replace("_", "")[:limits.OPTION_TEXT],
                                 value=str(line.number))
 
 
 class View(announcer.View):
-    def __init__(self, path, place, lang, lines, previous, older):
+    def __init__(self, path, place, lang, lines, previous, older, people):
         super().__init__(timeout=decision_types.TIMEOUT)
         self.path, self.place, self.lang, self.previous = path, place, lang, previous
-        options = [_option(line) for line in lines if line.option is not None]
+        options = [_option(line, people) for line in lines if line.option is not None]
         if options:
             menu = discord.ui.Select(placeholder=label("history_pick", lang, limits.PLACEHOLDER),
                                      row=0, options=options, custom_id=place.menu())

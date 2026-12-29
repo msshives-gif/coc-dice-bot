@@ -691,7 +691,7 @@ class RollDiscordTests(unittest.TestCase):
         self.check(ALICE, "Spot Hidden", 40)
         _, _, kw = self.rolls_cmd(ALICE, 1)
         imp = next(f.value for f in kw["embed"].fields if f.name == "📈")
-        self.assertIn("Improvement check: earned", imp)
+        self.assertIn(f"/character tick investigator:{self.ada_id} skill:Spot Hidden", imp)
 
     def test_rolls_command_is_private_and_owner_only(self):
         self.check(ALICE, "STR", 62, difficulty="hard")

@@ -147,14 +147,14 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("dying", {getattr(s, "state_key", None) for s in states})
 
     def test_a_long_automatic_post_keeps_every_line_after_armour(self):
-        # 30 bullets at Submachine Gun 99, every die 1 (01: all hit): one message of under 2,000 characters, which
+        # 26 bullets at Submachine Gun 99, including the Tick reminder: one message of under 2,000 characters, which
         # typed armour makes longer than one message holds; the rest goes out as a further message with the buttons
         from apps.discord_bot.play.combat.damage_text import damage_text
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, "Submachine Gun", 99)
             c.execute("UPDATE investigator_weapons SET ammo='100' WHERE name='Tommy gun'")
             c.commit()
-        i = self.check("Submachine Gun", *([1] * 900), bullets=30, weapon="Tommy gun")
+        i = self.check("Submachine Gun", *([1] * 900), bullets=26, weapon="Tommy gun")
         self.assertEqual(len(i.response.calls) + len(i.followup.calls), 1)
         view = i.response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
@@ -168,7 +168,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIs(typed.followup.calls[-1][1]["view"], view)
         self.assertIsNone(original.edits[-1]["view"])
         from apps.discord_bot.play.combat.combat_views import luck_on       # the Luck line only with its button
-        self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 70\n" +
+        self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 74\n" +
                          damage_text(view._damage(), "en", luck=luck_on(view), db_path=view.db_path))
 
     def test_beady_eye_cancels_the_third_penalty_before_the_limit(self):

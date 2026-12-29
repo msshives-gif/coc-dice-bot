@@ -482,7 +482,7 @@ class InvestigatorService(Characteristics):
     def check_finish(self, inv: Investigator, talents_allowed: Optional[int] = None) -> Optional[int]:
         """Check the stops even an unchecked Finish must pass. Return the effective talent count."""
         if not inv.is_complete:
-            raise InvalidState("Still missing: " + ", ".join(inv.missing_characteristics) + ".")
+            raise InvalidState(Msg("finish_missing", stats=", ".join(inv.missing_characteristics)))
         zero = zero_stops(inv)             # a hero who would start dead or permanently insane
         if zero:
             raise InvalidState(Msg("not_finished", errors=zero))

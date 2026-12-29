@@ -251,7 +251,7 @@ def _payments(conn, campaign_id, investigator_id):
 
 def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     """These reminders live on the roll itself, without a separate question."""
-    from cocbot.campaigns.sanity_loss import can_enter, failed_reminder
+    from cocbot.campaigns.sanity_loss import WINDOW_SECONDS, can_enter, failed_reminder
     from cocbot.rolls.opposed import can_answer
     from cocbot.rolls.outcome import outcome
     from cocbot.rolls.service import RollService
@@ -259,10 +259,10 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     rows = conn.execute(
         "SELECT r.roll_id FROM rolls r JOIN campaigns c ON c.campaign_id=r.campaign_id "
         "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
-        "AND utc_epoch(r.created_at)>=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) "
+        "AND utc_epoch(r.created_at)>=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now'))-? "
         "AND utc_epoch(r.created_at)<=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) "
         "AND (r.opposed_of=r.roll_id OR r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
-        "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
+        "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id, WINDOW_SECONDS))
     for row in rows:
         roll = rolls._get(row[0])
         if roll is None:
@@ -437,12 +437,31 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
                     items[index] = item
                 continue
             run_items[key] = len(items)
-        if kind in ("develop", "self_help", "wake"):
+        if kind == "recovery" and (data.get("mark") or {}).get("id"):
+            # Earlier saves may have two prompts for one mark.
+            latest[kind, data["mark"]["id"]] = item
+        elif kind in ("develop", "self_help", "wake"):
             latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
         else:
             items.append(item)
     items.extend(latest.values())
     items.extend(payments.values())
     # A roll precedes the questions it generated, even at the same millisecond.
-    items.sort(key=lambda item: (item.asked_at is None, item.asked_at))
+    # All five clocks have the same duration. Keep a pushed failure immediately
+    # ahead of its follow-ups even if a question was posted later.
+    clocks = {"loss", "involuntary", "loss.reverted", "opposed", "talent"}
+    newest = {}
+    for item in items:
+        if item.roll_id and item.asked_at:
+            newest[item.roll_id] = max(item.asked_at.timestamp(), newest.get(item.roll_id, 0))
+
+    def priority(item):
+        stamp = item.asked_at.timestamp() if item.asked_at else 0
+        if item.kind in clocks:
+            return 0, stamp, item.question_id or 0
+        if item.kind == "push_failed":
+            return 1, -newest.get(item.roll_id, stamp), float("-inf")
+        return 1, -stamp, -(item.question_id or 0)
+
+    items.sort(key=priority)
     return items

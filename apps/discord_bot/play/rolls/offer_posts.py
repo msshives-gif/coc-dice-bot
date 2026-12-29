@@ -90,7 +90,7 @@ class CheckPost:
                 if roll.luck_spent:
                     why = Msg("b16p1_tick_luck")
                 elif improvement.expired(roll):
-                    why = Msg("b3_tick_expired")
+                    why = improvement.expired_message(tx, roll)
                 elif improvement.before_phase(tx, roll):
                     why = Msg("b16p1_tick_before_phase")
                 else:

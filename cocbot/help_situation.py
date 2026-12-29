@@ -17,6 +17,7 @@ RUNS = ("keeper", "assistant")
 
 @dataclass(frozen=True)
 class Situation:
+    invitation: tuple[str, int] | None
     campaign: Optional[str]     # the name of this place's active campaign
     pulp_here: bool             # this place's campaign plays Pulp
     runs_here: bool             # Keeper or assistant of this place's campaign
@@ -56,7 +57,15 @@ def read(conn, user, channel) -> Situation:
                       and (here.packages or not row[4])), None)
     else:
         ready = min(finished, key=lambda row: row[0] in busy, default=None)
+    invite = None
+    if not owned:
+        invite = conn.execute(
+            "SELECT c.name,c.campaign_id FROM campaign_people p JOIN campaign_records c USING(campaign_id) "
+            "WHERE p.user_id=? AND p.status='invited' AND c.status='active' "
+            "ORDER BY c.campaign_id IS ? DESC, c.campaign_id DESC LIMIT 1",
+            (str(user), here.id if here else None)).fetchone()
     return Situation(
+        invitation=tuple(invite) if invite else None,
         campaign=here.name if here else None,
         pulp_here=bool(here and here.ruleset == PULP),
         runs_here=role in RUNS,

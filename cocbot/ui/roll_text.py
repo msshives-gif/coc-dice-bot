@@ -158,7 +158,29 @@ def recent_line(roll: Roll, lang: str, campaign_names: Optional[dict] = None, *,
             f"{level}{verdict}{tail}")
 
 
-def improvement_line(roll, lang, opposed_earns=None):
+def tick_instructions(conn, roll, lang):
+    from cocbot.rolls import improvement as imp
+    if roll.replaced_by:
+        return []
+    return [tick_status(conn, roll, key, lang) for key in imp.outstanding(conn, roll)]
+
+
+def tick_status(conn, roll, key, lang, *, offered=False):
+    from cocbot.rolls import improvement as imp
+    if conn is None or key not in imp.tick_keys(conn, roll):
+        return None
+    if imp.before_phase(conn, roll) or imp.developed(conn, roll.id):
+        code = "tick_phase_over"
+    elif imp.is_ticked(conn, roll.investigator_id, key):
+        code = "tick_earned_marked"
+    elif key not in imp.outstanding(conn, roll):
+        return None
+    else:
+        code = "tick_earned_late" if not offered and imp.expired(roll) else "tick_earned_open"
+    return render("rolls_improvement", lang, status=imp.tick_message(conn, roll, key, code))
+
+
+def improvement_line(roll, lang, opposed_earns=None, *, conn=None):
     """One explanation on the check itself and in /rolls."""
     c = roll.combined
     # the reason is rendered per language inside the line, so bilingual mode says it once
@@ -170,6 +192,8 @@ def improvement_line(roll, lang, opposed_earns=None):
     elif roll.improvement_eligible and outcome(roll).malfunction:
         code = "fx13c_improvement_malf"
     elif roll.improvement_eligible:
+        if status := tick_status(conn, roll, roll.subject_key, lang):
+            return status
         code = "rolls_improvement_yes"
     elif roll.replaced_by:                                   # the talent rows decide these two
         code, params = "rt_improvement_replaced", {"id": roll.related[roll.replaced_by]}
@@ -194,7 +218,7 @@ def improvement_line(roll, lang, opposed_earns=None):
 
 
 def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[LuckStatus], lang: str,
-                  campaign_name: Optional[str], opposed_earns: Optional[bool] = None) -> List[Tuple[str, str]]:
+                  campaign_name: Optional[str], opposed_earns: Optional[bool] = None, *, conn=None) -> List[Tuple[str, str]]:
     """Include the comparison's tick decision when this is an opposed side."""
     d = roll.dice
     c = getattr(roll, "combined", None)
@@ -222,12 +246,13 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
     if getattr(roll, "combined", None) is not None:      # the same verdict the post shows
         fields.append(("🎯", "\n".join(combined_lines(roll, lang))))
     if roll.subject_kind == "skill" and not (roll.opposed_of == roll.id and roll.opposed_by is None):
-        fields.append(("📈", improvement_line(roll, lang, opposed_earns)))
+        fields.append(("📈", improvement_line(roll, lang, opposed_earns, conn=conn)))
     if c is not None and c.kind == "skill":
         code = ("b16r_second_tick_yes" if second_earns(roll) else
                 "fx16b_second_tick_luck" if roll.luck_spent and outcome(roll).subjects[1].natural_passed
                 else "b16r_second_tick_no")
-        fields.append(("📈", render(code, lang, skill=c.label)))
+        second = tick_status(conn, roll, c.key, lang) if second_earns(roll) else None
+        fields.append(("📈", f"{c.label} · {second}" if second else render(code, lang, skill=c.label)))
     if status is not None:
         code = "rolls_luck_available" if status.eligible else status.reason      # each language its own
         state = {c: render(code, c) for c in ("en", "zh")}

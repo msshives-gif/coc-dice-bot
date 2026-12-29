@@ -25,7 +25,7 @@ from cocbot.specializations import held
 CHANGE_CHARS = ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")     # what /keeper change sets (not Luck, SAN)
 
 
-def change_choices(db_path: str, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+def change_choices(db_path: str, interaction: discord.Interaction, current: str, *, read=None) -> List[app_commands.Choice[str]]:
     """The choices for /keeper change's what (the Keeper's language): the participant named in
     the investigator option first (its characteristics, then its skills by value), then any other skill of its
     ruleset that matches. Nothing for someone who is not a Keeper of the campaign."""
@@ -37,9 +37,9 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
             lang = replies.language(conn, interaction)
             svc = CampaignService(conn)
             camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None),
-                                    getattr(ns, "campaign", None), KEEPER_ROLES)
+                                    str(read[0]) if read else getattr(ns, "campaign", None), KEEPER_ROLES)
             inv = None
-            ref = getattr(ns, "investigator", None)
+            ref = str(read[1]) if read else getattr(ns, "investigator", None)
             if ref:
                 try:
                     inv = svc.entry(interaction.user.id, camp.id, find_investigator(svc, interaction.user.id, camp.id,
@@ -62,7 +62,7 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
                     out.append(app_commands.Choice(name=render("fx17c3_change", lang), value="Believer"))
                 if "psychic_power" in inv.talents and (not cur or cur in "psychic power" or cur in "超能力"):
                     out.append(app_commands.Choice(name=render("fx17w_psychic", lang), value="Psychic Power"))
-                if inv.is_pulp and cur:
+                if inv.is_pulp and (cur or read):
                     from cocbot.campaigns.keeper_talents import catalogue
                     for key, item in catalogue().items():
                         if cur in f"talent {item.name} {key} 天赋".casefold():
@@ -88,12 +88,12 @@ def change_choices(db_path: str, interaction: discord.Interaction, current: str)
                         out.append(app_commands.Choice(name=en if lang == "en" else zh if lang == "zh"
                                                        else f"{en} / {zh}", value=en))
             seen = {c.value for c in out}
-            for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
+            for key, label in search_skills(conn, current, len(offered) if read else 25 + len(seen), lang, only=offered):
                 if key not in seen:
                     out.append(app_commands.Choice(name=label[:100], value=key))
     except CharacterError:
         return []
-    return out[:25]
+    return out if read else out[:25]
 
 
 def closest_change_name(db_path: str, err: Exception, lang: str) -> Optional[str]:

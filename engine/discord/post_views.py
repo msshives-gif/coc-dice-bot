@@ -422,6 +422,13 @@ class JoinedView(announcer.View):
                 delay = max(0, deadline - time.time()) if deadline else part.timeout
                 loop.call_later(delay, lambda p=part: asyncio.ensure_future(self.expire(p)))
 
+    def expired_edit(self, part):
+        """Extra fields to publish with the removal of a timed group."""
+        return {}
+
+    def expired_published(self, message):
+        """A timed edit with replacement content reached this message."""
+
     async def expire(self, part):
         async with delivery.edit_lock(None, None, getattr(self.message, "id", None)):
             if not current_view(self, self.message) or self.is_finished():
@@ -434,7 +441,11 @@ class JoinedView(announcer.View):
             try:
                 with self._redraw(expired=part):
                     if self.message is not None:
-                        await self.message.edit(view=self if self._items else None)
+                        changes = self.expired_edit(part)
+                        message = self.message
+                        await message.edit(view=self if self._items else None, **changes)
+                        if changes:
+                            self.expired_published(message)
             except (discord.HTTPException, OSError):
                 log.warning("Could not remove a joined post's expired buttons")
 

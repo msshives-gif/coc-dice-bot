@@ -14,7 +14,7 @@ from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.play.rolls.roll_actions import current_card, sent_roll
 from apps.discord_bot.posts.questions import Decision, Question
 from apps.discord_bot.play.post_gate import gate
-from apps.discord_bot.play.rolls.check_post import talent_display
+from apps.discord_bot.play.rolls.check_post import roll_embed, talent_display
 
 from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError, NotFound
@@ -29,8 +29,8 @@ from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService, RollStored
 from cocbot.ui.roll_talent_text import apply_button_label
 from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
-from cocbot.campaigns.sanity_loss import can_offer, standing_loss
-from cocbot.rolls import offers
+from cocbot.campaigns.sanity_loss import can_offer, closed_unentered, standing_loss
+from cocbot.rolls import improvement, offers
 from apps.discord_bot.play.rolls import offer_posts
 from cocbot.combat_damage import damage_choices
 from cocbot.combat import damage_rolled
@@ -83,7 +83,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
                    and not roll.private and not recovery)
         display = talent_display(conn, roll)
         eligible = quoted.get("luck")
-        sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
+        sanity = can_offer(conn, roll) and not closed_unentered(conn, roll)          # a participant's Sanity check, its loss not yet entered
         recorded = sanity and standing_loss(conn, roll.id) is not None
         from apps.discord_bot.play.sanity.bout_roll import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
@@ -155,7 +155,7 @@ class RollActionsView(Question, JoinedView):
                  treat: bool = False, psy_fumble: bool = False, damage: Sequence = (), fatal: bool = False, injury=None):
         start = utc_epoch(roll.created_at)
         self.offers = announcer.View(timeout=LUCK_WINDOW_SECONDS)
-        self.offers.deadline = int(start) + LUCK_WINDOW_SECONDS if start else None
+        self.offers.deadline = start + LUCK_WINDOW_SECONDS + 0.05 if start else None
         self.steps = announcer.View(timeout=LUCK_WINDOW_SECONDS)
         super().__init__((self.offers, self.steps), compact=True, page_key=f"rollpage:{roll.id}")
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
@@ -190,12 +190,18 @@ class RollActionsView(Question, JoinedView):
             self.sanity_button = discord.ui.Button(label=label("rs3_btn_loss", lang, 80), emoji="🧠",
                                                    style=discord.ButtonStyle.danger)
             self.sanity_button.callback = self._sanity  # type: ignore[assignment]
-            self.add_item(self.sanity_button)
+            # A stored question in steps may outlive this button.
+            loss = announcer.View(timeout=LUCK_WINDOW_SECONDS + 2)
+            loss.deadline = self.offers.deadline
+            self.include(loss)
+            self.add_to(loss, self.sanity_button)
         self.fumble_button: Optional[discord.ui.Button] = None
         self.heal_button: Optional[discord.ui.Button] = None
         if fumble:                  # /pulp shrug_fumble for this roll (apps/discord_bot/play/combat/fumbles.py)
-            self.fumble_button = discord.ui.Button(label=label("nb_btn_fumble", lang, 80, cost=fumble), emoji="🍀",
-                                                   style=discord.ButtonStyle.primary)
+            from apps.discord_bot.play.combat.fumbles import fumble_state
+            with get_conn(db_path) as conn:
+                state = fumble_state(conn, roll, label("nb_btn_fumble", lang, 80, cost=fumble), lang)
+            self.fumble_button = discord.ui.Button(**state, emoji="🍀", style=discord.ButtonStyle.primary)
             self.fumble_button.callback = self._next("fumble")  # type: ignore[assignment]
             self.add_item(self.fumble_button)
         if heal:                    # the healing /pulp heal gives for this roll
@@ -221,6 +227,8 @@ class RollActionsView(Question, JoinedView):
                 Decision(self.psychic_button).ask(db_path, "psychic.pay", "opener", amounts=("mp",), user=roll.user_id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, roll=roll.id, data=dict(charge=psychic))
         if tick:
+            # Let the absolute deadline win the race with discord.py's inactivity timeout.
+            self.offers.timeout = LUCK_WINDOW_SECONDS + 2
             self.tick_button = offer_posts.attach(self, roll, tick)
         self.recorded_patient = None
         self.treat_button: Optional[discord.ui.Button] = None
@@ -266,6 +274,27 @@ class RollActionsView(Question, JoinedView):
         # the campaign must still be active and the investigator must still play in it (cocbot/campaigns/standing.py).
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
+
+    def expired_published(self, message):
+        from apps.discord_bot.play.rolls.deadlines import remember
+        remember(self.db_path, self.roll_id, message.id)
+
+    def expired_edit(self, part):
+        if self.sanity_button not in part.children and self.tick_button not in part.children:
+            return {}
+        with get_conn(self.db_path) as conn:
+            roll = RollService(conn)._get(self.roll_id)
+            if not roll or roll.replaced_by:
+                return {}
+            if not closed_unentered(conn, roll) and not improvement.lapsed(conn, roll):
+                return {}
+            from engine.table import results
+            context = results.post_context(conn, roll.id, roll.channel_id)
+        extra = self.extra_lines
+        if "keeper" in context:
+            from apps.discord_bot.play.rolls.followup_checks import delegation
+            extra = [delegation(roll, None, self.lang, context)]
+        return dict(embed=roll_embed(self.db_path, roll, self.display_name, self.lang, extra))
 
     def add_item(self, item):
         if len(self.steps.children) == limits.CONTROLS:

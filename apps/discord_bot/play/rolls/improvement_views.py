@@ -477,11 +477,29 @@ def _with_used(text: str, used, lang: str) -> str:
     return f"{text}\n{said}"
 
 
-async def keeper_development(interaction, ctx, camp) -> None:
+def pending_ticks(conn, cid, people, lang):
+    items, private = [], False
+    for iid, name in people:
+        for key, public in sorted(imp.pending_skills(conn, cid, iid).items()):
+            if public:
+                items.append(f"{name} (#{iid}) · {skill_names.skill_name(conn, key, lang)}")
+            else:
+                private = True
+    if private:
+        items.append(render("phase_private", lang))
+    return items
+
+
+async def keeper_development(interaction, ctx, camp, confirmed=None) -> None:
     """`/keeper development`: Keeper roles only, in a channel linked to the campaign; public messages with a button per
     active participant (25 to a message)."""
+    from engine.storage.one_tx import one_tx
+    from engine.errors import InvalidState
+    from engine.text.i18n import Msg
+    from apps.discord_bot.play.sanity.game_day_views import confirm_advance, post_recovery, recovery_offers
+    warn = False
     try:
-        with get_conn(ctx.db_path) as conn:
+        with get_conn(ctx.db_path) as db, one_tx(db) as conn:
             svc = CampaignService(conn)
             svc.require_keeper(interaction.user.id, camp.id)
             here = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
@@ -492,11 +510,19 @@ async def keeper_development(interaction, ctx, camp) -> None:
                     people.append((inv.id, inv.name))
             used = None
             if here is not None and here.id == camp.id and people:     # every tally of a horror falls by 1
-                from cocbot.campaigns.sanity_used import development_phase
-                used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
-                from apps.discord_bot.play.sanity.game_day_views import post_recovery, recovery_offers
+                from cocbot.campaigns.sanity_used import development_phase, recent_phase
                 from cocbot.campaigns.sanity_day import INDEFINITE
-                offers = recovery_offers(conn, ctx, camp.id, INDEFINITE)
+                phase = phase_event(conn, camp.id)
+                if confirmed and confirmed[0] != phase:
+                    raise InvalidState(Msg("phase_changed"))
+                items = [] if recent_phase(conn, camp.id) else pending_ticks(conn, camp.id, people, ctx.lang)
+                warn = items and (not confirmed or not set(items) <= set(confirmed[1]))
+                if not warn:
+                    used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
+                    offers = recovery_offers(conn, ctx, camp.id, INDEFINITE)
+        if warn:
+            return await confirm_advance(interaction, ctx, "phase_pending_ticks", items,
+                                         lambda it: keeper_development(it, ctx, camp, (phase, items)))
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return

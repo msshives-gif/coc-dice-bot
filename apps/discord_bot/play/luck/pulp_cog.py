@@ -17,6 +17,7 @@ from engine.discord import announcer, sheet_receipts, replies
 from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
+from apps.discord_bot.posts.option_labels import value_for
 from discord.ext import commands
 
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
@@ -198,7 +199,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def cheat_death(self, interaction: discord.Interaction) -> None:
         await self._spend(interaction, "avoid_death")
 
-    @announcer.command(name="shrug_fumble", description="Spend Luck so a fumble or malfunction causes no extra trouble")
+    @announcer.command(name="shrug_fumble", description=render("shrug_description", "en"))
     async def shrug_fumble(self, interaction: discord.Interaction) -> None:
         await self._spend(interaction, "ignore_fumble")
 
@@ -219,16 +220,21 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @announcer.command(name="talent_luck", description="Use a talent that costs Luck (e.g. Tough Guy)")
     @app_commands.describe(talent="One of your talents with a Luck cost")
     async def talent_luck(self, interaction: discord.Interaction, talent: str) -> None:
+        if talent.strip().casefold().endswith(" luck)"):
+            talent = value_for(talent, self._luck_choices(interaction, ""))
         await self._spend(interaction, "talent_spend", talent_key=talent.strip().lower())
 
     @talent_luck.autocomplete("talent")
     @at_channel(1)
     async def _talent_luck_choices(self, interaction: discord.Interaction, current: str):
+        return self._luck_choices(interaction, current)[:25]
+
+    def _luck_choices(self, interaction, current):
         inv = self._hero_or_none(interaction)
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{talent_display(k)} ({cost} Luck)"[:100], value=k)
                 for k, cost in (luck_cost_talents(inv) if inv else [])
-                if not cur or cur in talent_display(k).lower()][:25]
+                if not cur or cur in talent_display(k).lower()]
 
     def _hero_or_none(self, interaction: discord.Interaction):
         try:
@@ -472,6 +478,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         try:
             with get_conn(self.db_path) as conn:
+                talent = value_for(talent, self._add_choices(kind.value, hero.inv, talent))
                 change = PulpService(conn).add_talent(interaction.user.id, hero.inv.id, talent, kind.value,
                                                       _SOURCE[kind.value],
                                                       channel_id=getattr(interaction, "channel_id", None))
@@ -488,8 +495,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     async def _talent_add_choices(self, interaction: discord.Interaction, current: str):
         ns_kind = getattr(getattr(interaction, "namespace", None), "kind", None)
         kind = getattr(ns_kind, "value", ns_kind) or "pulp"
+        return self._add_choices(kind, self._hero_or_none(interaction), current)
+
+    def _add_choices(self, kind, inv, current):
         catalogue = R.insane_talents() if kind == "insane" else data.talents()
-        inv = self._hero_or_none(interaction)
         held = set(inv.talents) if inv else set()
         cur = current.lower().strip()
         return [app_commands.Choice(name=entry.name[:100], value=key) for key, entry in catalogue.items()
@@ -504,6 +513,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
             return
         try:
             with get_conn(self.db_path) as conn:
+                talent = value_for(talent, await self._talent_remove_choices(interaction, talent.strip()))
                 change = PulpService(conn).remove_talent(interaction.user.id, hero.inv.id, talent)
                 names = localized_names(conn)
         except CharacterError as e:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from typing import Callable, Optional, Tuple
 
 from engine.table.journal import JournalError
@@ -398,6 +399,10 @@ def answered(svc: RollService, first_id: int) -> Optional[Opposed]:
     r = svc.conn.execute("SELECT roll_id FROM rolls WHERE opposed_of=? AND roll_id<>?",
                          (int(first_id), int(first_id))).fetchone()
     return None if r is None else _result(svc, int(first_id), int(r[0]), already=True)
+
+
+def invitation_closed(roll):
+    return age_seconds(roll.created_at, datetime.now(timezone.utc)) > OPPOSED_WINDOW_SECONDS
 
 
 def _expired(svc, first):

@@ -133,15 +133,16 @@ class KeeperDiscordTests(unittest.TestCase):
         from engine.storage.requests import request
         cid = self.setup_campaign()
         self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), True)
+        # Seven items, newest first. Exercise private delivery on the second page.
+        offer = Decision(SimpleNamespace()).ask(self.db, "int", "either", user=ALICE, campaign=cid,
+                                               investigator=self.ada_id, channel=TABLE)
         for message in range(101, 107):
-            offer = Decision(SimpleNamespace()).ask(self.db, "int", "either", user=ALICE, campaign=cid,
-                                                   investigator=self.ada_id, channel=TABLE)
-            posted(offer, SimpleNamespace(id=message, flags=SimpleNamespace(ephemeral=False)))
+            public = Decision(SimpleNamespace()).ask(self.db, "int", "either", user=ALICE, campaign=cid,
+                                                    investigator=self.ada_id, channel=TABLE)
+            posted(public, SimpleNamespace(id=message, flags=SimpleNamespace(ephemeral=False)))
         with self.conn() as db:
             self.assertFalse(waiting.keeper_waiting(db, cid, keeper=ALICE))
         # A private delivery must never claim the jump target, even for a normally public kind.
-        offer = Decision(SimpleNamespace()).ask(self.db, "int", "either", user=ALICE, campaign=cid,
-                                               investigator=self.ada_id, channel=TABLE)
 
         def seventh(who):
             press = self.press_tab(who, self.panel(who)[1], "Show items 7–7")

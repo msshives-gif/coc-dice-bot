@@ -54,6 +54,19 @@ def offer_fumble(conn, roll) -> bool:
             and not pulp_action_recorded(conn, fumble_chain_key(conn, roll.id)))
 
 
+def fumble_hint(conn, roll, lang):
+    if (outcome(roll).fumble and fumble_cost(roll) and hero_owns_roll(conn, roll, sides=True)
+            and not _melee_or_firearm(conn, roll)):
+        return render("fumble_limit", lang)
+
+
+def fumble_state(conn, roll, text, lang):
+    luck = RollService(conn)._current_luck(roll) or 0
+    if luck < fumble_cost(roll):
+        return dict(label=render("fumble_short", lang, action=text)[:80], disabled=True)
+    return dict(label=text[:80])
+
+
 async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> None:
     """The roller's /pulp shrug_fumble for this roll: the usual private confirmation, keyed to the roll so it is
     charged once; once confirmed the roll's message says the fumble was ignored."""

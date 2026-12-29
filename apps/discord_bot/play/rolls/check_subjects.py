@@ -4,9 +4,10 @@ from __future__ import annotations
 from typing import List, Optional
 
 from discord import app_commands
+from apps.discord_bot.posts.option_labels import value_for
 
 from cocbot.campaigns import modern
-from cocbot.characters.check_target import STAT_LABELS
+from cocbot.characters.check_target import STAT_LABELS, stat_key_for
 from cocbot.db.repo_skill_defs import search_skills, skill_names_by_lang
 from cocbot.occupations.choices import all_skill_keys
 from cocbot.characters.skill_bases import skill_bases
@@ -14,7 +15,7 @@ from cocbot.specializations import held
 
 
 def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
-                    stat_names: bool = False, *, modern_game: Optional[bool] = None) -> List[app_commands.Choice[str]]:
+                    stat_names: bool = False, *, modern_game: Optional[bool] = None, limit=25) -> List[app_commands.Choice[str]]:
     """/check's target_or_skill choices: ``inv``'s skills by value and its characteristics, then the other skills of
     ``ruleset`` that match. `/keeper party` offers the same list with no investigator (``inv`` None) and
     ``stat_names``: the characteristics, Luck and Sanity by name, without values. For party suggestions
@@ -46,7 +47,22 @@ def subject_choices(conn, lang: str, current: str, inv, ruleset: str,
     seen = {c.value for c in choices}
     if inv is not None:                  # the hero's own specializations; nobody else's
         offered.update(held(conn, inv.id))
-    for key, label in search_skills(conn, current, 25 + len(seen), lang, only=offered):
+    for key, label in search_skills(conn, current, len(offered) if limit is None else limit + len(seen), lang, only=offered):
         if key not in seen:
+            if stat_key_for(label):
+                label = f"{label} [{key}]"
             choices.append(app_commands.Choice(name=label[:100], value=key))
-    return choices[:25]
+    if inv is None and stat_names and cur:
+        choices.sort(key=lambda choice: choice.name.casefold() != cur)
+    return choices[:limit]
+
+
+def subject_value(conn, lang, text, inv, ruleset, *, numeric=False, modern_game=None):
+    raw = (text or "").strip()
+    if numeric and raw[:7].casefold() == "target " and raw[7:].isdigit() and len(raw) <= 100:
+        return raw[7:]
+    # Plain names and keys already go through the typed parser, including aliases.
+    if not raw or not (" / " in raw or raw.endswith((")", "]")) or raw[-1].isdigit() or len(raw) == 100):
+        return text
+    return value_for(text, subject_choices(conn, lang, "", inv, ruleset, stat_names=inv is None,
+                                           modern_game=modern_game, limit=None))

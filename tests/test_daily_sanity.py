@@ -69,8 +69,11 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], [("rest", "92")])
         refusal = self.press(earlier.rest_button, KEEPER).response.calls[0]
         self.assertIn("A newer game day has begun", play.text_of(refusal))
+        play.feed(1, 0)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "SAN"))
+        self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["loss", "rest"])
         self.keeper_cmd("rest", self.it(KEEPER, TABLE))
-        self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
+        self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["loss"])
 
     def test_development_copies_share_one_place_in_the_phase(self):
         from apps.discord_bot.posts.questions import posted
@@ -89,7 +92,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         posted(second, SimpleNamespace(id=102, flags=SimpleNamespace(ephemeral=False)))
         posted(helper, SimpleNamespace(id=103, flags=SimpleNamespace(ephemeral=False)))
         self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, self.ada_id, keeper=KEEPER)],
-                         [("develop", "102"), ("self_help", "103")])
+                         [("self_help", "103"), ("develop", "102")])
         play.feed(90, 4)
         result = self.press(first.buttons[self.ada_id], ALICE)
         posted(result.response.calls[0][2]["view"], SimpleNamespace(id=104, flags=SimpleNamespace(ephemeral=False)))
@@ -195,10 +198,11 @@ class DailySanityTests(rs.KeeperAdjustBase):
         buttons = self.adjust(san="-5")[2]["view"].buttons
         play.feed(0, 4, 3)
         self.press(buttons.int_button, ALICE)
-        self.keeper_cmd("day", play.it(KEEPER, TABLE))
+        day = play.it(KEEPER, TABLE)
+        self.keeper_cmd("day", day)
         rest = play.it(KEEPER, TABLE)
         self.keeper_cmd("rest", rest)
-        args, kw = rest.followup.calls[-1]
+        args, kw = day.followup.calls[-1]
         self.assertIn("3 hours", args[0])
         button = kw["view"].children[0]
         self.press(button, ALICE)

@@ -53,6 +53,8 @@ def resolve_target(db_path: str, interaction: discord.Interaction, text: Optiona
         if here is not None and here.status == "active" and audience.is_gm(svc.conn, here.id, user):
             if not (text or "").strip():
                 return None
+            if " (#" in text:
+                text = _read([e.investigator for e in svc.roster(user, here.id)], text)
             iid = find_investigator(svc, user, here.id, text)
             return Target(svc.entry(user, here.id, iid).investigator, here.id)
         try:
@@ -61,6 +63,8 @@ def resolve_target(db_path: str, interaction: discord.Interaction, text: Optiona
             if (text or "").strip():
                 raise
             return None
+    if text and " (#" in text:
+        text = _read([hero.inv], text)
     if (text or "").strip() and not _is_named(hero.inv, text):
         raise InvalidState(Msg("nt_only_own"))
     return Target(hero.inv, hero.ctx.campaign.id if hero.ctx is not None else None)
@@ -80,8 +84,18 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
                 invs = [PulpService(conn).acting_hero(user, interaction.guild_id, channel).inv]
     except CharacterError:
         return []
-    return [(limits.fit(suggestion_name(i, current), limits.OPTION_TEXT, separators=()), str(i.id))
-            for i in suggestions(invs, current, fold=str.casefold)[:limits.OPTIONS]]
+    by_id = {c.value: c.name for c in _labels(invs, current)}
+    return [(by_id[str(i.id)], str(i.id)) for i in suggestions(invs, current, fold=str.casefold)[:limits.OPTIONS]]
+
+
+def _labels(invs, current, read=None):
+    from apps.discord_bot.posts.option_labels import labels, numbered
+    return labels([(str(i.id), i.name, numbered(i.name, i.id) if suggestion_name(i, current) != i.name else i.name)
+                   for i in invs], read=read, number_search=True)
+
+
+def _read(invs, text):
+    return _labels(invs, text.strip().rsplit(" (#", 1)[-1].rstrip(")"), text)
 
 
 def is_playing_in_campaign(db_path: str, investigator_id: int) -> bool:

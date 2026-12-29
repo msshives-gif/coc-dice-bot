@@ -97,6 +97,21 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertIn("/keeper adjust", line)
         self.assertNotIn("Waiting on you", line)
 
+        from apps.discord_bot.play.rolls.check_post import roll_card
+        from cocbot.campaigns.waiting import keeper_waiting
+        from cocbot.rolls.history import projection
+        from engine.errors import NotFound
+        with patch.object(sanity_loss, "WINDOW_SECONDS", -1), self.conn() as conn:
+            roll = sanity_loss._roll(conn, original.roll_id)
+            card = roll_card(self.db, roll, "Ada", "en")
+            self.assertIn(f"/keeper adjust investigator:{self.ada_id} campaign:{self.cid} san:-N", "\n".join(card.lines))
+            def review(who):
+                return projection(self.db, who, TABLE, roll.id, "en", controls=False, line=None, show_luck=False)
+            self.assertIn("/keeper adjust", review(KEEPER)[1])
+            with self.assertRaises(NotFound):
+                review(play.BOB)
+            self.assertFalse(keeper_waiting(conn, self.cid, keeper=KEEPER))
+
     def test_late_loss_buttons_respect_both_bout_answers(self):
         with self.conn() as c:
             record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
@@ -107,6 +122,15 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
             decision = call[2]["view"]
             with patch.object(sanity_loss, "WINDOW_SECONDS", -1):
                 self.arun(getattr(decision, answer + "_button").callback(play.it(KEEPER, TABLE)))
+                from apps.discord_bot.play.rolls.check_post import roll_card
+                from cocbot.rolls.history import detail, projection
+                with self.conn() as conn:
+                    roll = sanity_loss._roll(conn, original.roll_id)
+                    card = roll_card(self.db, roll, "Ada", "en")
+                owner = detail(self.db, roll.user_id, roll.id, "en")
+                gm = projection(self.db, KEEPER, TABLE, roll.id, "en", controls=False, line=None, show_luck=False)
+                for shown in (card, owner, gm):
+                    self.assertNotIn("/keeper adjust", str(shown))
                 for form in (None, old, submitted):
                     line = self.dead_loss_reply(original, form)
                     with self.subTest(answer=answer, form=form):

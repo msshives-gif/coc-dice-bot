@@ -608,7 +608,7 @@ class RecordTests(KeeperAdjustBase):
         self.assertFalse(status.eligible)
         waiting = queue.group(list(queue.rows(self.reader, waiting_feed, self.cid, None, KEEPER, "en")), "en")
         self.assertEqual([line.split(" · ")[-1] for line in waiting.splitlines()[1:]],
-                         ["<t:1768478280:R>", "<t:1768478340:R>", "<t:1768478400:R>", "—"])
+                         ["<t:1768478400:R>", "<t:1768478340:R>", "<t:1768478280:R>", "—"])
         # Two names that one cut would make the same stay apart in the list.
         two = [(Waiting("int", "wl_int", name=f"Professor Archibald Fitzgerald {who}"), "roll INT")
                for who in ("Montgomery", "Montague")]

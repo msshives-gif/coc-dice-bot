@@ -247,6 +247,31 @@ def standing_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss
     return rec if rec is not None and is_standing(conn, rec) else None
 
 
+def closed_unentered(conn, roll):
+    """The Keeper can no longer record this loss, even through a saved bout answer."""
+    return (is_sanity_roll(roll) and not roll.replaced_by and entry_expired(roll)
+            and not standing_loss(conn, roll.id) and not pending_bout(conn, roll.id)
+            and not continued_bout(conn, roll.id))
+
+
+def expired_message(conn, roll):
+    from cocbot.campaigns.standing import refusal
+    cid, iid = roll.campaign_id, roll.investigator_id
+    camp = CampaignService(conn).campaign(cid)
+    active = camp and not refusal(conn, cid, iid)
+    return Msg("rs3_expired" if active else "sanity_window_away", name=roll.investigator_name or "?",
+               iid=iid, campaign=camp.name if camp else "?", cid=cid)
+
+
+def continued_bout(conn, roll_id):
+    """Only a ruling on a submitted loss settles that loss."""
+    row = conn.execute(
+        "SELECT answer FROM questions WHERE roll_id=? AND kind='bout' AND status='answered' "
+        "AND json_type(snapshot,'$.data.loss') IS NOT NULL ORDER BY question_id DESC LIMIT 1",
+        (roll_id,)).fetchone()
+    return bool(row and row[0] == "still")
+
+
 def can_offer(conn: sqlite3.Connection, roll) -> bool:
     """Whether the roll's message carries the "Sanity loss" button now: no loss yet, or one the Keeper can still
     revert and enter again (the button stays on the roll for that; pressed while the loss stands it says
@@ -288,13 +313,9 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decis
                 "AND kind='bout' AND json_type(snapshot,'$.data.loss') IS NOT NULL", (key, roll.id)).fetchone():
             if pending_bout(svc.conn, roll.id):
                 raise InvalidState(Msg("fx18w_keeper"))
-            ruling = svc.conn.execute(
-                "SELECT answer FROM questions WHERE roll_id=? AND kind='bout' AND status='answered' "
-                "AND json_type(snapshot,'$.data.loss') IS NOT NULL ORDER BY question_id DESC LIMIT 1",
-                (roll.id,)).fetchone()
-            if ruling and ruling[0] == "still":
+            if continued_bout(svc.conn, roll.id):
                 raise InvalidState(Msg("fx13z_bout_still_closed", name=roll.investigator_name or "?"))
-            raise InvalidState(Msg("rs3_expired"))
+            raise InvalidState(expired_message(svc.conn, roll))
     p = svc.participant(roll.campaign_id, roll.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=roll.investigator_name or "?"))

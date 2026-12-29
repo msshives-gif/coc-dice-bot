@@ -1,5 +1,6 @@
 """Keeper Console host, catalogue keys and investigator details for shared campaigns."""
 import re
+import time
 
 import discord
 
@@ -14,7 +15,7 @@ from cocbot.ui.keeper_text import role_name, rules_summary
 from engine.discord import controls, decisions, decision_types
 from engine.discord.campaign_confirmations import format_names
 from engine.discord.campaign_screen import Notes, Screen
-from engine.text.i18n import label, render
+from engine.text.i18n import label, localize, render
 from engine.text.variant_text import notes_text, variant_name
 
 
@@ -56,6 +57,24 @@ class CampaignScreen(Screen):
     context = staticmethod(campaign_command_context)
     roster = staticmethod(render_roster)
     announce_join = staticmethod(announce_join)
+    informational_warning = True
+
+    def confirmation_warning(self, tx, campaign, kind, target):
+        from cocbot.handover import seat_choices
+        from engine.table.roster import roster
+        if kind == "end" or not (seat := roster(tx).seat(campaign, target)):
+            return {}
+        choices = list(seat_choices(tx, campaign, seat.character_id, target, int(time.time()),
+                                    public_only=kind == "remove"))
+        if not choices:
+            return {}
+        names = {lang: sep.join(localize(m, lang) for m in choices)
+                 for lang, sep in (("en", ", "), ("zh", "、"))}
+        return {lang: render("seat_controls", lang, choices=names) for lang in ("en", "zh", "both")}
+
+    def leave_receipt(self, tx, campaign, actor, lang):
+        return self.confirmation_warning(tx, campaign, "leave", actor).get(lang)
+
     leave_line = staticmethod(leave_line)
     end_lines = staticmethod(end_lines)
     words = {
@@ -158,6 +177,10 @@ class CampaignScreen(Screen):
         return context.investigator.name if context else None
 
     def find(self, svc, user, ref):
+        if " (#" in ref:
+            from apps.discord_bot.posts.option_labels import labels, numbered
+            ref = labels([(str(i.id), i.name, numbered(i.name, i.id) if i.status == "ready" else i.name)
+                          for i in svc.investigators.list(user)], read=ref)
         return svc.investigators.find(user, ref)
 
     def choices(self, svc, user):

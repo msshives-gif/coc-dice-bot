@@ -4,6 +4,7 @@ from __future__ import annotations
 import discord
 
 from engine.table import shown_ids
+from apps.discord_bot.posts.questions import fresh_recipients
 from engine.discord import announcer, sheet_receipts, contests, delivery, replies, roll_address
 from engine.discord.decision_types import Field, Form
 from engine.discord.post_views import hold
@@ -19,7 +20,7 @@ from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
 from cocbot.rolls.check_run import CheckArgs
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, localize, render
+from engine.text.i18n import utc_epoch, label, localize, render
 from apps.discord_bot.play.combat.appearance import ask_appearance
 from cocbot.pulp.roll_talents import KeeperPicks
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
@@ -55,7 +56,8 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
     async def publish():
         view = Contest(db_path, roll, interaction.user.display_name, lang)
         contests.check_destination(db_path, channel_id)
-        sent = await interaction.response.send_message(embed=view.embed(roll, started=True), view=view)
+        sent = await replies.addressed(interaction, interaction.response.send_message, (),
+                                       dict(embed=view.embed(roll, started=True), view=view), fresh_recipients(view, kind="run.verdict"))
         await sent_roll(interaction, db_path, roll, view, sent)
         contests.watch(interaction, view)
         if args.declare:
@@ -73,6 +75,11 @@ class Contest(contests.Invitation):
         self.luck_button = None
         super().__init__(db_path, roll.id, lang, timeout=OPPOSED_WINDOW_SECONDS, recovery=recovery,
                          address=lambda shown: f"against:{roll.id}:{shown.digest}")
+        if not recovery and hasattr(self, "against_button"):
+            group = self.parts[0]
+            group.deadline = utc_epoch(roll.created_at) + OPPOSED_WINDOW_SECONDS + 0.05
+            group.timeout = OPPOSED_WINDOW_SECONDS + 2
+            self.timeout = group.timeout
         if recovery or roll.opposed_by:
             return
         from apps.discord_bot.play.combat.talent_run_controls import controls
@@ -86,6 +93,18 @@ class Contest(contests.Invitation):
             self.luck_button = side_luck(tx, self, roll)
             if self.luck_button:
                 self.add_group(OPPOSED_WINDOW_SECONDS, self.luck_button)
+
+    def expired_published(self, message):
+        from apps.discord_bot.play.rolls.deadlines import remember
+        remember(self.db_path, self.roll_id, message.id)
+
+    def expired_edit(self, part):
+        if getattr(self, "against_button", None) in part.children:
+            with get_conn(self.db_path) as tx:
+                roll = RollService(tx)._get(self.roll_id)
+            if roll and not roll.opposed_by:
+                return dict(embed=roll_embed(self.db_path, roll, self.names[roll.id], self.lang))
+        return {}
 
     def embed(self, roll: Roll, started: bool = False) -> discord.Embed:
         lines = [render("po_started", self.lang)] if started else []

@@ -155,6 +155,11 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             q = store.get(conn, key)
             if not q or not store.allowed(conn, q, user, channel):
                 continue
+            if custom and q["kind"] == "talent":
+                from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+                if q["answer"] == "expired" or (q["status"] == "open"
+                        and age_seconds(q["asked_at"], RollService(conn).clock()) >= LUCK_WINDOW_SECONDS):
+                    return None, render("tk_expired", lang, minutes=LUCK_WINDOW_SECONDS // 60)
             if custom and q["kind"] == "personal.heal":
                 if closed := personal_heal_closed(conn, q["roll_id"], archived=q["answer"] == "archived"):
                     return None, render(closed, lang)

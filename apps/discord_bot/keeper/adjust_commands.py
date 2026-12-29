@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import Counter
-from typing import List, Optional
+from typing import Optional
 from types import SimpleNamespace
 
 import discord
@@ -544,10 +544,10 @@ async def _choice_player(interaction, uid):
 
 
 async def investigator_choices(db_path: str, interaction: discord.Interaction,
-                               current: str) -> List[app_commands.Choice[str]]:
+                               current: str, *, campaign=None, read=None):
     """The campaign's active participants by name or number, for its Keepers only."""
     from apps.discord_bot.campaigns.campaign_context import resolve_campaign
-    ref = getattr(getattr(interaction, "namespace", None), "campaign", None)
+    ref = campaign or getattr(getattr(interaction, "namespace", None), "campaign", None)
     try:
         with get_conn(db_path) as conn:
             svc = CampaignService(conn)
@@ -556,21 +556,35 @@ async def investigator_choices(db_path: str, interaction: discord.Interaction,
             roster = svc.roster(interaction.user.id, camp.id)
     except CharacterError:
         return []
+    from apps.discord_bot.posts.option_labels import labels, numbered
     matches = suggestions(roster, current, investigator=lambda entry: entry.investigator, fold=str.casefold)[:25]
-    counts = Counter(e.investigator.name[:100] for e in matches)
+    counts = Counter(e.investigator.name.casefold() for e in roster)
 
-    async def choice(entry):
+    async def row(entry):
         inv = entry.investigator
-        name = inv.name[:100]
-        if counts[name] > 1:
+        label = inv.name
+        if counts[inv.name.casefold()] > 1 and entry in matches:
             player = await _choice_player(interaction, int(entry.participant.user_id))
             suffix = f" #{inv.id} {player}"
-            name = name[:100 - len(suffix)] + suffix
-        else:
-            name = suggestion_name(inv, current)[:100]
-        return app_commands.Choice(name=name, value=str(inv.id))
+            label = label[:100 - len(suffix)] + suffix
+        elif suggestion_name(inv, current) != inv.name:
+            label = numbered(inv.name, inv.id)
+        return str(inv.id), inv.name, label
 
-    return await asyncio.gather(*(choice(e) for e in matches))
+    rows = await asyncio.gather(*(row(e) for e in roster))
+    if read:
+        return labels(rows, read=read, number_search=True)
+    by_id = {c.value: c for c in labels(rows, number_search=True)}
+    return [by_id[str(e.investigator.id)] for e in matches]
+
+
+async def investigator_value(path, it, campaign, text):
+    import re
+    match = re.search(r" #([0-9]+) | \(#([0-9]+)\)$", text.strip())
+    if not match:
+        return text
+    query = match[2] or text[:match.start()].strip()
+    return await investigator_choices(path, it, query, campaign=campaign, read=text) or text
 
 
 def register_adjust(bot) -> None:
