@@ -1,4 +1,5 @@
 """Player-bound work that cannot be inherited with an investigator."""
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from engine.table import recovery, results
@@ -13,6 +14,61 @@ from cocbot.pulp import psychic, runs
 from cocbot.pulp.roll_talent_service import RollTalentService
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import RollService
+
+
+def unrolled(tx, roll):
+    return not combat.before_picks(tx, roll) and any(
+        combat.damage_by_key(tx, f"dmg:{roll.id}:{key}") is None
+        for key, _ in combat_damage.damage_choices(tx, roll, roll.opposed_of is not None))
+
+
+def older_hits(tx, n, owner, now):
+    svc = RollService(tx)
+    rows = tx.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND user_id=? "
+                      "AND utc_epoch(created_at)<?",
+                      (n, owner, now - PARTIAL_DAMAGE_HOURS * 3600))
+    for rid, in rows:
+        roll = svc._get(rid)
+        if roll and not standing.roll_campaign(roll) and not roll.replaced_by and unrolled(tx, roll):
+            yield roll
+
+
+def host_checks(tx, n, owner, now):
+    return dict(review_old_damage=sum(1 for _ in older_hits(tx, n, owner, now)))
+
+
+def end_personal_run(tx, run, event):
+    tx.execute("INSERT INTO talent_run_ends(run_id,reason,actor_user_id) "
+               "SELECT ?, 'fight', actor FROM events WHERE event_id=?", (run, event))
+
+
+def archive_choices(tx, n, owner, now, items):
+    for item in items:
+        if item.kind == "psychic":
+            # A campaign payment cannot be completed after leaving its cast.
+            roll = RollService(tx)._get(item.record)
+            if standing.refusal(tx, standing.roll_campaign(roll), n) or not psychic.offer(tx, roll, check_time=False):
+                yield replace(item, settler="wait", control="expiry")
+            else:
+                yield item
+        elif item.kind == "run":
+            # Archive has no campaign seat. windows() only returned personal runs.
+            yield replace(item, finish=end_personal_run, forfeit=Msg("archive_run", number=item.record))
+        else:
+            roll = RollService(tx)._get(item.record)
+            if standing.roll_campaign(roll) or roll.opposed_of is not None:
+                if item.kind == "damage":
+                    yield item
+                else:
+                    yield replace(item, settler="wait", control="expiry", code="archive_joint")
+            else:
+                yield replace(item, forfeit=Msg("archive_" + item.kind, number=roll.shown))
+    # The 24-hour transfer check does not limit the damage writer.
+    for roll in older_hits(tx, n, owner, now):
+        if roll.opposed_of is None:
+            yield Item("damage", roll.id, NEVER, "owner", Msg("give_roll_control", number=roll.shown),
+                       "give_damage", f"personal damage #{roll.shown}", details=dict(number=roll.shown),
+                       forfeit=Msg("archive_damage", number=roll.shown))
 
 
 def pending(tx, n, owner, campaign, now):
@@ -41,12 +97,10 @@ def pending(tx, n, owner, campaign, now):
             ORDER BY roll_id DESC
             """, dict(n=n, owner=owner, damage=now-PARTIAL_DAMAGE_HOURS*3600)):
         roll = svc._get(rid)
-        if roll.replaced_by or standing.refusal(tx, standing.roll_campaign(roll), n):
+        if recovery.forfeited(tx, rid) or roll.replaced_by or standing.refusal(tx, standing.roll_campaign(roll), n):
             continue
         details = dict(number=roll.shown)
-        if not combat.before_picks(tx, roll) and any(
-                combat.damage_by_key(tx, f"dmg:{rid}:{key}") is None
-                for key, _ in combat_damage.damage_choices(tx, roll, roll.opposed_of is not None)):
+        if unrolled(tx, roll):
             yield Item("damage", rid, int(start) + PARTIAL_DAMAGE_HOURS * 3600,
                        "either" if standing.roll_campaign(roll) else "owner",
                        Msg("give_roll_control", number=roll.shown), "give_damage", details=details)
@@ -63,14 +117,17 @@ def pending(tx, n, owner, campaign, now):
                 yield Item(choice.key, rid, choice.until, "owner", choice.label, "give_window", details=details)
 
 
-def question(tx, kind, test, key, now):
-    if not test or kind not in ("run.end", "run.verdict"):
+def question(tx, kind, test, key, now, audience):
+    # These writers really ask different people. A Keeper ruling can outlive
+    # the player's seat, but a private offer or a pair of rollers cannot.
+    if kind in ("table", "table.hit", "apply.injury", "magic", "defence", "swap"):
+        return "retain" if audience in ("keeper", "opener_keeper") else "close"
+    if kind != "run.verdict":
         return None
-    if kind == "run.end":
-        # The run itself carries the deadline, including on posts with duplicate buttons.
+    if not test:
         return "close"
     roll = RollService(tx)._get(test)
-    if (not runs.ruling_open(tx, roll) or not roll.campaign_id
+    if (not roll or not runs.ruling_open(tx, roll) or not roll.campaign_id
             or standing.refusal(tx, roll.campaign_id, roll.investigator_id)):
         return "close"
     return Item("talent_ruling", test, NEVER, "gm", Msg("give_roll_control", number=roll.shown),
@@ -85,18 +142,32 @@ def imported_contest_until(created):
     return int(utc_epoch(created)) + OPPOSED_WINDOW_SECONDS
 
 
-def check(tx, n, owner, campaign, now):
-    # A separate Tick decision belongs to the roller. The live action on a roll
-    # itself blocks while offered. Old menus cannot acquire a new payer.
-    return Policy(collection_checked=True, archive_ends_build=True, question=question,
+def check(tx, n, owner, campaign, now, *, archiving=False):
+    # Keep independent rulings, including campaign checks a Keeper can
+    # roll for the investigator. Optional menus close even if their author
+    # was the Keeper. Live costs, roll choices and runs are checked above.
+    items = pending(tx, n, owner, campaign, now)
+    if archiving:
+        items = archive_choices(tx, n, owner, now, items)
+    return Policy(collection_checked=True, archive_ends_build=True, question=question, host_checks=host_checks,
                   imported_contest_until=imported_contest_until,
-                  blockers=tuple(pending(tx, n, owner, campaign, now)),
-                  retained=("rejoin", "damage.armour", "damage.zero", "roll.bout", "bout", "recovery",
-                            "san.talent", "mythos", "san.bout", "loss", "fatal.rule", "wake",
-                            "keeper.adjust", "keeper.change", "keeper.condition", "typed.zero", "console"),
-                  personal=("sheet.skill", "sheet.resources", "sheet.characteristics", "creation.arrange",
-                            "tick", "luck", "psychic.pay", "psychic.amount", "psychic.hit", "psychic",
-                            "join.offer", "receipt", "personal", "undo"))
+                  blockers=tuple(items),
+                  retained=(
+                      "rejoin", "keeper.adjust", "keeper.change", "keeper.condition", "campaign.luck",
+                      "damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto",
+                      "damage.hits", "damage.zero", "typed.zero", "npc", "fatal.rule", "wake", "rest",
+                      "con.major", "con.wound", "con.hourly", "con.dying", "con.standard", "int",
+                      "roll.bout", "bout", "recovery", "san.talent", "mythos", "san.bout", "loss", "table.mark"),
+                  personal=(
+                      "sheet.skill", "sheet.resources", "sheet.characteristics", "sheet.age", "sheet.undo_age",
+                      "sheet.package", "sheet.method", "sheet.step", "sheet.ruleset", "sheet.finish", "sheet.roll",
+                      "creation.arrange", "join.offer", "tick", "luck", "push", "tie", "bonus", "roll.effect",
+                      "psychic.pay", "psychic.amount", "psychic.hit", "psychic", "talent", "run.end",
+                      "personal", "undo", "receipt", "personal.luck", "round", "spend", "party",
+                      "wound", "preview", "injury", "damage.resist", "typed.resist", "tough", "conscious",
+                      "week", "personal.heal", "heal", "heal.again", "fatal.pick", "therapy", "therapy.month",
+                      "therapy.recorded", "san.add", "san.roll", "reduce", "amnesia", "belief", "belief.luck",
+                      "belief.first", "develop", "self_help"))
 
 
 def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
@@ -116,4 +187,4 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
         return Policy("give_full")
     if new and name_taken(tx, new, inv.name):
         return Policy("give_name")
-    return check(tx, n, old, campaign, now)
+    return check(tx, n, old, campaign, now, archiving=new is None)

@@ -174,6 +174,8 @@ class TestSet:
             # A game may make both sides together. Answering a prior request needs its invitation.
             raise UnauthorizedRecord("Missing invitation")
         if first == test:
+            if type(until) is not int:
+                raise JournalError("A contest invitation needs a deadline")
             changed = self.tx.execute("""
                 INSERT INTO contests(contest_id,version,state,first_test_id,starter,channel,may,until)
                 SELECT test_id,1,'open',test_id,roller,channel,'others',? FROM tests WHERE test_id=?

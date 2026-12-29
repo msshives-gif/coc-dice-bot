@@ -16,6 +16,7 @@ from engine.table import housekeeping, recovery, transfer
 from engine.text.i18n import stored_time
 from tests import early, test_campaign_investigators as play
 from tests.helpers import fresh_db
+from tests import test_keeper_adjust as table
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +32,87 @@ def test_deadline_required():
             recovery.Item("hit", 1, recovery.NEVER, role, control, "give_match", "hit")
 
 
+def test_deadlines_at_the_writers():
+    import pytest
+    from engine.table import attack_prompts, journal, prompts, test_sets
+    from engine.table.records import Action, Request
+
+    req = Request("1", "101", "501", Action("roll", 1, contest="open"))
+    tx = SimpleNamespace(_journal_request=req)
+    with pytest.raises(journal.InvalidContest):
+        journal.Journal(tx, req, 100, 1).open_contest(1, None)
+    with pytest.raises(journal.JournalError, match="deadline"):
+        test_sets.TestSet(None, None, None).join(1, 1)
+    for until in (None, "42", True):
+        with pytest.raises(ValueError, match="deadline"):
+            prompts.remember(None, SimpleNamespace(until=until), None)
+        with pytest.raises(ValueError, match="deadline"):
+            attack_prompts.open_prompt(None, "action", dict(until=until), "101", 1, None, "501")
+
+
+class CampaignControlTests(table.KeeperAdjustBase):
+    def setUp(self):
+        from tests.test_psychic_power_costs import psychic_campaigns
+        super().setUp(seed=psychic_campaigns)
+
+    def test_help_uses_the_published_join_option(self):
+        from engine.discord import help, recovery
+
+        def campaigns():
+            it = self.it(table.ALICE, table.TABLE)
+            it.client = self.bot
+            it.data = {"component_type": 3, "values": ["campaigns"]}
+            custom = help.PREFIX + "m"
+            self.arun(recovery.route(custom).answer(it, custom))
+            return it.response.calls[0][2]["embed"].description
+
+        self.assertIn("/campaign join investigator:", campaigns())
+        enabled = {str(table.GUILD): ("coc", "im")}
+        with patch.multiple(self.bot, create=True, server_games=enabled, started={"coc", "im"}, failed=set()):
+            self.assertIn("/campaign join character:", campaigns())
+
+    def test_settle_cost_before_archiving(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from tests.test_psychic_power_costs import PsychicPowerCostsTests
+
+        owner = table.ALICE
+        investigators = InvestigatorService(self.reader)
+        self.put(mp=2)
+        power = PsychicPowerCostsTests.check(self, "Divination", 30)
+        table.play.feed(6)
+        con = PsychicPowerCostsTests.press(self, power.psychic_button).response.calls[0][2]["view"].con_button
+        work = housekeeping.inspect(self.reader, self.ada_id, str(owner), int(time.time()))
+        assert any(con.label in refusal for refusal in work.blocks), work.blocks
+        table.play.feed(0, 1)
+        PsychicPowerCostsTests.press(self, con)
+        CampaignService(self.reader).leave(owner, self.cid)
+        assert investigators.archive(owner, self.ada_id).is_archived
+
+
 class TransferTests(play.Base):
+    def test_give_off(self):
+        from tests.housekeeping_kinds import check_give_switch
+        asyncio.run(check_give_switch(self.conn, ":memory:", self.ada.id, play.ALICE))
+
+    def test_question_kinds(self):
+        from tests.housekeeping_kinds import check_kinds
+        from cocbot.campaigns import questions as store
+
+        db, n, owner = self.conn, self.ada.id, play.ALICE
+        check_kinds(db, "coc", n, owner)
+        self.camps.leave(owner, self.camp.id)
+        for kind in ("personal.heal", "wound", "preview", "roll.effect", "table"):
+            store.ask(db, kind, {}, "opener", user=owner, investigator=n)
+        keeper = store.ask(db, "table", {}, "keeper", user=owner, investigator=n)
+        db.commit()
+        plan = transfer.plan(db, n, owner, "404", int(time.time()))
+        assert isinstance(plan, transfer.Plan), plan
+        assert "personal.heal" in plan.receipt("en", preview=True)
+        assert self.inv.archive(owner, n).is_archived
+        assert all(not questions.is_open(db, k) for k, _ in plan.closes)
+        assert questions.is_open(db, keeper)
+
     def test_imported_contest_without_a_stored_deadline(self):
         from cocbot.campaigns.checks import plan_check
         from cocbot.rolls import opposed
@@ -77,6 +158,45 @@ class TransferTests(play.Base):
         with patch("time.time", return_value=deadline + 1):
             assert self.inv.archive(owner, n).is_archived
 
+    def test_personal_roll_controls_end_at_archive(self):
+        from cocbot import combat_damage, combat_pick
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.pulp import psychic
+        from cocbot.rolls import improvement, push
+        from cocbot.rolls.service import RollService
+
+        db, n, owner = self.conn, self.ada.id, play.ALICE
+        self.camps.leave(owner, self.camp.id)
+        for talent, note in (("psychic_power", "divination"), ("power_lifter", "")):
+            db.execute("INSERT INTO investigator_talents (investigator_id,talent_key,kind,source,note) "
+                       "VALUES (?,?,'pulp','award',?)", (n, talent, note))
+        db.commit()
+        self.inv.set_skill(owner, n, "Divination", 50)
+        svc = RollService(db)
+        for subject, face, labels in (("STR", 62, ("Luck", "Push", "Talent choice")),
+                                      ("Divination", 30, ("Optional psychic cost", "Tick")),
+                                      ("Brawl", 5, ("Unrolled damage",))):
+            play.d100(face)
+            plan = plan_check(db, owner, play.GUILD, "999", subject)
+            pick = combat_pick.resolve(db, plan, "Unarmed") if subject == "Brawl" else None
+            roll = svc.roll_check(plan, owner, guild_id=play.GUILD, channel_id="999", pick=pick)
+            assert not isinstance(transfer.plan(db, n, owner, "404", int(time.time())), transfer.Plan)
+            notices = []
+            self.inv.archive(owner, n, notices=notices)
+            assert all(f"{word} on #{roll.shown}" in notices[0] for word in labels), notices
+            self.inv.restore(owner, n)
+            self.inv.select(owner, n, everywhere=True)
+            assert not housekeeping.inspect(db, n, owner, int(time.time())).blocks
+            with self.assertRaisesRegex(InvalidState, "Archiving"):
+                if subject == "STR":
+                    assert not svc.luck_status(owner, roll.id).eligible
+                    push.push(svc, owner, roll.id, "Try again")
+                elif subject == "Divination":
+                    assert not psychic.offer(db, roll)
+                    improvement.tick_from_roll(db, owner, roll.id)
+                else:
+                    combat_damage.roll_damage(db, owner, roll.id, combat_damage.PICK_KEY)
+
     def test_hit_and_luck_are_not_inheritable(self):
         from cocbot import combat_damage, combat_pick
         from cocbot.campaigns import standing
@@ -106,6 +226,14 @@ class TransferTests(play.Base):
         assert any(e.code == "give_damage" for e in errors)
         with patch("time.time", return_value=time.time() + 25 * 3600):
             assert isinstance(transfer.plan(db, self.ada.id, owner, receiver, int(time.time())), transfer.Plan)
+        play.d100(5)
+        personal = plan_check(db, owner, play.GUILD, "999", "Brawl")
+        svc.roll_check(personal, owner, guild_id=play.GUILD, channel_id="999",
+                       pick=combat_pick.resolve(db, personal, "Unarmed"))
+        from engine.storage.one_tx import one_tx
+        with one_tx(db, dry=True) as tx, patch("time.time", return_value=time.time() + 25 * 3600):
+            errors, receipt = transfer.host_move(":memory:", tx, self.ada.id, receiver, close=True)
+            assert not errors and receipt["review_old_damage"] == 1
         # Exercise the write guard independently of the planning refusal.
         db.execute("UPDATE characters SET owner=? WHERE character_id=?", (receiver, self.ada.id))
         db.commit()
@@ -114,6 +242,36 @@ class TransferTests(play.Base):
             combat_damage.roll_damage(db, owner, hit.id, combat_damage.PICK_KEY)
         with self.assertRaises(InvalidState):
             svc.spend_luck(owner, roll.id, "regular")
+
+    def test_membership_in_a_linked_server(self):
+        from engine.discord import transfer as screen
+        from engine.storage.connection import using_connection
+
+        path, n, old, receiver = ":memory:", self.ada.id, play.ALICE, "404"
+        other = 99
+        member = SimpleNamespace(id=404, bot=False, guild=SimpleNamespace(id=other))
+        guild = SimpleNamespace(fetch_member=AsyncMock(return_value=member))
+        client = SimpleNamespace(get_guild={play.GUILD: guild}.get)
+        from dataclasses import replace
+        from engine import config
+        enabled = replace(config.settings_for(config.current()), DISCORD_GIVE=True)
+        with patch.dict(config._settings, coc=enabled), using_connection(path, self.conn):
+            denied = transfer.issue(path, n, old, receiver, other, play.CH2)
+            assert denied.why.code == "give_link_member"
+            verified = asyncio.run(screen.linked_membership(SimpleNamespace(client=client), path, n, old, other, member))
+            guild.fetch_member.assert_awaited_once_with(404)
+            key = transfer.issue(path, n, old, receiver, other, play.CH2, verified=verified).detail
+
+            def press(choice, proof=None):
+                return transfer.answer(path, key, receiver, str(play.CH2), choice, "42", "en", verified=proof)
+
+            assert press("accept").why.code == "give_link_member"
+            confirm = press("accept", verified).detail.code()
+            assert press(confirm).why.code == "give_link_member"
+            self.conn.execute("UPDATE campaign_links SET guild_id='77' WHERE campaign_id=?", (self.camp.id,))
+            self.conn.commit()
+            assert press(confirm, verified).why.code == "give_link_member"
+            assert press(confirm, "77").status == "done"
 
     def test_signed_notices_survive_both_private_failures(self):
         from engine.discord import transfer as screen

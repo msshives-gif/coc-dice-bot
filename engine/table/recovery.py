@@ -28,6 +28,8 @@ class Item:
     finish: Callable | None = None
     details: dict = field(default_factory=dict, kw_only=True)
     settler_id: str | None = field(default=None, kw_only=True)
+    # An optional, owner-only decision. Give and operator recovery still use the normal deadline.
+    forfeit: Msg | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         if self.until is NEVER:
@@ -35,7 +37,7 @@ class Item:
                 raise ValueError("Permanent work needs a settlement and a History entry")
         elif type(self.until) is not int:
             raise TypeError("Expected an epoch second or NEVER")
-        if self.settler not in ("owner", "gm", "either", "wait") or not self.control.strip():
+        if self.settler not in ("owner", "gm", "either", "wait", "specified") or not self.control.strip():
             raise ValueError("Name the decision maker and control")
 
     def expired(self, now):
@@ -43,7 +45,9 @@ class Item:
 
     @property
     def refusal(self):
-        if self.settler == "wait":
+        if self.settler == "specified":
+            action = self.control  # The game's own audience or prerequisite explanation.
+        elif self.settler == "wait":
             action = Msg("give_wait", until=self.until)
         else:
             who = f"<@{self.settler_id}>" if self.settler_id else Msg("give_by_" + self.settler)
@@ -55,6 +59,12 @@ class Item:
 
     def line(self):
         return Line("abandoned", self.kind, self.description, row=self.record)
+
+
+def forfeited(tx, test):
+    """An archive permanently ended the owner's optional controls on this reading."""
+    return tx.execute("SELECT 1 FROM events WHERE kind='sheet.forfeit' AND ref=? AND campaign_id IS NULL",
+                      (test,)).fetchone() is not None
 
 
 def abandoned(tx, character, kind, record):

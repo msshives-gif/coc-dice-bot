@@ -26,7 +26,7 @@ from typing import Callable, List, Optional, Tuple
 
 from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
-from engine.table import shown_ids
+from engine.table import recovery, shown_ids
 from engine.table.test_sets import run_set
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
@@ -497,6 +497,8 @@ class RollService:
 
     def _status(self, roll: Roll) -> LuckStatus:
         luck = self._current_luck(roll)
+        if recovery.forfeited(self.conn, roll.id):
+            return LuckStatus(roll, "archive_ended", (), luck)
         from cocbot.rolls.improvement import developed
         if developed(self.conn, roll.id):
             return LuckStatus(roll, "fx17c_developed", (), luck)

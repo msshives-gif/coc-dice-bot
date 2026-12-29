@@ -8,13 +8,14 @@ from functools import partial
 
 import discord
 
+from engine.config import settings
 from engine.discord import controls, decisions, notifications, post_views, replies, sheet_navigation, sheets, tasks
 from engine.discord.decision_types import Choice, Drawn, Kind, read_in
 from engine.storage.connection import get_conn
 from engine.table import actions, audience, housekeeping, transfer
 from engine.table.records import Action, Request
 from engine.text import limits
-from engine.text.i18n import localize, render
+from engine.text.i18n import LANGS, localize, render
 
 
 log = logging.getLogger(__name__)
@@ -31,7 +32,34 @@ async def grey(it, path, key, lang):
     return True
 
 
+async def disabled(it):
+    return await replies.private(it, render("give_disabled", replies.language(it.client.db_path, it)))
+
+
+def disabled_list_press(it, custom):
+    """Old navigation IDs shared one route. Identify the pressed control on its source message."""
+    if settings.DISCORD_GIVE:
+        return False
+    if it.data.get("component_type") == discord.ComponentType.user_select.value:
+        return True  # Only the Give picker uses a user select on a sheet list.
+    for row in getattr(getattr(it, "message", None), "components", ()):
+        for item in getattr(row, "children", ()):
+            if controls.bare(getattr(item, "custom_id", None) or "") != custom:
+                continue
+            label = getattr(item, "label", "") or ""
+            for lang in LANGS:
+                if label in (render("give_button", lang), render("give_previous", lang), render("give_next", lang)):
+                    return True
+                for key in ("give_inbox", "give_out", "give_last"):
+                    prefix = render(key, lang, n=0, count=0).split("0", 1)[0]
+                    if label.startswith(prefix):
+                        return True
+    return False
+
+
 async def refresh(it):
+    if not settings.DISCORD_GIVE:
+        return
     path = it.client.db_path
     for key in transfer.refresh(path, str(it.user.id)):
         await grey(it, path, key, replies.language(path, it))
@@ -63,6 +91,8 @@ async def toggle(it, *, character, key, revision):
 
 
 def draw(ask, viewer, lang):
+    if not settings.DISCORD_GIVE:
+        return Drawn(render("give_disabled", lang), ())
     keys = ("accept", "decline", "withdraw")
     if viewer is not None:
         keys = ("withdraw",) if str(viewer) == ask.snapshot["owner"] else ("accept", "decline")
@@ -87,6 +117,8 @@ def waiting(tx, user, outgoing):
 
 
 def inbox_button(tx, view, viewer):
+    if not settings.DISCORD_GIVE:
+        return
     for outgoing, label in ((False, "give_inbox"), (True, "give_out")):
         if keys := waiting(tx, viewer.user, outgoing):
             view.add(render(label, viewer.lang, count=len(keys)), partial(inbox, outgoing=outgoing))
@@ -104,17 +136,21 @@ def settlement(ask, lang):
 
 
 async def last(it, *, key):
+    if not settings.DISCORD_GIVE:
+        return await disabled(it)
     ask = decisions.read(it.client.db_path, key)
     lang = replies.language(it.client.db_path, it)
     if not ask or ask.snapshot["owner"] != str(it.user.id):
         return await replies.private(it, render("give_owner", lang))
-    text = render(transfer.ENDED.get(ask.answer, "give_changed"), lang)
+    text = render(transfer.settled_text(ask.answer, True), lang)
     if ask.answer == "accepted" and ask.snapshot.get("receipt"):
         text += "\n" + ask.snapshot["receipt"]
     return await replies.private(it, settlement(ask, lang) + "\n" + text)
 
 
 async def inbox(it, *, page=0, outgoing=False):
+    if not settings.DISCORD_GIVE:
+        return await disabled(it)
     path = it.client.db_path
     lang = replies.language(path, it)
     await refresh(it)
@@ -134,6 +170,8 @@ async def inbox(it, *, page=0, outgoing=False):
 
 
 async def picker(it, *, character):
+    if not settings.DISCORD_GIVE:
+        return await disabled(it)
     lang = replies.language(it.client.db_path, it)
     if not getattr(it, "guild_id", None):
         return await replies.private(it, render("give_server", lang))
@@ -141,6 +179,8 @@ async def picker(it, *, character):
     select = discord.ui.UserSelect(placeholder=render("give_pick", lang))
 
     async def choose(interaction):
+        if not settings.DISCORD_GIVE:
+            return await disabled(interaction)
         if len(select.values) != 1:
             return await replies.private(interaction, render("give_member", lang))
         return await offer(interaction, character, select.values[0])
@@ -166,7 +206,19 @@ async def membership(it, guild_id, user):
     return "give_member"
 
 
+async def linked_membership(it, path, character, owner, guild, receiver):
+    with get_conn(path) as tx:
+        servers = transfer.seat_servers(tx, character, owner)
+    if str(guild) not in servers:
+        for server in sorted(servers):
+            if not await membership(it, server, receiver):
+                return server
+    return None
+
+
 async def offer(it, character, receiver):
+    if not settings.DISCORD_GIVE:
+        return await disabled(it)
     path = it.client.db_path
     lang = replies.language(path, it)
     if not getattr(it, "guild_id", None):
@@ -175,9 +227,10 @@ async def offer(it, character, receiver):
     await replies.defer_private(it)
     if why := await membership(it, it.guild_id, receiver):
         return await replies.private(it, render(why, lang))
+    verified = await linked_membership(it, path, character, str(it.user.id), it.guild_id, receiver)
     replaced = []
     result = transfer.issue(path, character, str(it.user.id), str(receiver.id), it.guild_id, it.channel_id,
-                            replaced=replaced)
+                            replaced=replaced, verified=verified)
     for key in replaced:
         await grey(it, path, key, lang)
     if result.status != "done":
@@ -196,17 +249,22 @@ async def offer(it, character, receiver):
 
 
 async def press(it, path, ask, choice, lang):
+    if not settings.DISCORD_GIVE:
+        return await disabled(it)
     await replies.defer_private(it)
     actor = str(it.user.id)
-    member_error = None
+    verified = member_error = None
     if choice.startswith("ok_") and not controls.on_message(it, decisions.custom_id(ask.key, choice)):
         return await replies.private(it, render("give_again", lang))
     if choice not in ("accept", "decline", "withdraw") and not choice.startswith("ok_"):
         return await replies.private(it, render("action_gone", lang))
     if ask.status == "open" and actor == ask.user and choice not in ("decline", "withdraw"):
         member_error = await membership(it, ask.snapshot["guild"], it.user)
+        if not member_error:
+            verified = await linked_membership(it, path, ask.character, ask.snapshot["owner"],
+                                               ask.snapshot["guild"], it.user)
     result = transfer.answer(path, ask.key, actor, str(it.channel_id),
-                             choice, str(it.id), lang, member_error)
+                             choice, str(it.id), lang, member_error, verified=verified)
     updated = await grey(it, path, ask.key, lang)
     warning = "" if updated else "\n" + render("give_grey_failed", lang)
     if result.status == "refused":

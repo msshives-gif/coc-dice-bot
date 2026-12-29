@@ -293,7 +293,7 @@ class Collection:
         if reason := archive_reason(self.conn, inv):
             raise InvalidState(reason)
 
-    def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
+    def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *, notices=None) -> Investigator:
         with self.write_attempt(actor_id, investigator_id, expect_rev, include_archived=True) as (inv, tx):
             if inv.is_archived:
                 tx.discard()
@@ -307,6 +307,8 @@ class Collection:
             if work.blocks:
                 raise InvalidState(work.blocks[0])
             housekeeping.settle_archive(self.conn, inv.id, actor, work)
+            if notices is not None and (notice := work.notice()):
+                notices.append(notice)
             # trigger trg_investigators_archive_clears_active removes active slots
             self._write(
                 inv,

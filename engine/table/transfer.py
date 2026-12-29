@@ -8,6 +8,7 @@ from collections import Counter
 from uuid import uuid4
 from dataclasses import dataclass
 
+from engine.config import settings
 from engine.storage import campaigns, questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -74,7 +75,7 @@ class Plan:
         return "\n".join(lines)
 
 
-def plan(tx, n, old, new, now, revision=None, *, problems=None, abandon=None):
+def plan(tx, n, old, new, now, revision=None, *, problems=None, abandon=None, checks=None):
     row = tx.execute("SELECT owner,name,variant,revision FROM characters WHERE character_id=?", (n,)).fetchone()
     if not row:
         return Msg("give_deleted")
@@ -93,6 +94,8 @@ def plan(tx, n, old, new, now, revision=None, *, problems=None, abandon=None):
         return Msg("give_many")
     cid, table = playing[0] if playing else (None, "")
     policy = contracts._read("housekeeping", tx, n, old, new, cid, now)
+    if checks is not None and policy.host_checks:
+        checks.update(policy.host_checks(tx, n, old, now))
     work = sheets.inspect(tx, n, old, now, policy)
     blockers = list(work.errors)
     for item in work.items:
@@ -156,12 +159,32 @@ def refresh(path, user):
     return settled
 
 
-def issue(path, n, old, new, guild, channel, *, replaced=None):
+def seat_servers(tx, n, owner):
+    return {guild for guild, in tx.execute("""
+        SELECT DISTINCT l.guild_id FROM campaign_links l
+        JOIN campaign_cast s USING(campaign_id) JOIN campaign_records c USING(campaign_id)
+        WHERE s.character_id=? AND s.user_id=? AND s.status='active' AND c.status='active'
+        AND l.guild_id IS NOT NULL
+    """, (n, owner))}
+
+
+def seat_access(tx, terms, guild, verified):
+    if not terms.campaign:
+        return True
+    servers = seat_servers(tx, terms.character, terms.owner)
+    return not servers or str(guild) in servers or verified in servers
+
+
+def issue(path, n, old, new, guild, channel, *, replaced=None, verified=None):
+    if not settings.DISCORD_GIVE:
+        return Outcome("refused", Msg("give_disabled"))
     with get_conn(path) as conn, one_tx(conn) as tx:
         now = int(time.time())
         terms = plan(tx, n, old, new, now)
         if isinstance(terms, Msg):
             return Outcome("refused", terms)
+        if not seat_access(tx, terms, guild, verified):
+            return Outcome("refused", Msg("give_link_member"))
         if replaced is not None:
             replaced.extend(key for key, in tx.execute(
                 "SELECT question_id FROM question_records WHERE character_id=? AND status='open' AND kind=?",
@@ -237,16 +260,19 @@ def host_move(path, tx, n, receiver, *, close=False, abandon=False):
     owner, = row
     problems = []
     items = []
-    p = plan(tx, n, owner, receiver, int(time.time()), problems=problems, abandon=items if abandon else None)
+    checks = {}
+    p = plan(tx, n, owner, receiver, int(time.time()), problems=problems,
+             abandon=items if abandon else None, checks=checks)
     if isinstance(p, Msg) and not problems:
         problems.append(p)
     if problems:
-        return tuple(problems), {}
+        return tuple(problems), checks
     offers, = tx.execute("SELECT count(*) FROM question_records WHERE kind=? AND status='open' "
                          "AND character_id=?", (sheets.OFFER, n)).fetchone()
     counts = dict(characters=1, seats=int(bool(p.campaign)), selections=len(p.selections),
                   conflicts=len(p.dropped), redirected=len(p.moves), closed=len(p.closes), offers=offers,
                   requests=len(p.requests), replaced=int(bool(p.replaces)), releases=p.releases)
+    counts.update(checks)
     counts.update(Counter("abandoned_" + item.kind for item in items))
     if not close and (offers or p.closes or p.requests or p.replaces or p.releases):
         return (Msg("give_operator_close"),), counts
@@ -258,7 +284,9 @@ def host_move(path, tx, n, receiver, *, close=False, abandon=False):
     return (), counts
 
 
-def answer(path, key, actor, channel, choice, request, lang, member_error=None):
+def answer(path, key, actor, channel, choice, request, lang, member_error=None, *, verified=None):
+    if not settings.DISCORD_GIVE:
+        return Outcome("refused", Msg("give_disabled"))
     with get_conn(path) as conn, one_tx(conn) as tx:
         row = tx.execute("SELECT character_id,user_id,snapshot,status,answer FROM question_records "
                          "WHERE question_id=? AND kind=?", (key, sheets.OFFER)).fetchone()
@@ -274,7 +302,7 @@ def answer(path, key, actor, channel, choice, request, lang, member_error=None):
         if actor not in (old, new):
             return Outcome("refused", Msg("give_parties", old=old, new=new))
         if status != "open":
-            return Outcome("refused", Msg(ENDED.get(end, "give_changed")))
+            return Outcome("refused", Msg(settled_text(end, actor == old)))
         if (actor == old) != (choice == "withdraw"):
             return Outcome("refused", Msg("give_parties", old=old, new=new))
         current = tx.execute("SELECT owner,revision FROM characters WHERE character_id=?", (n,)).fetchone()
@@ -288,7 +316,7 @@ def answer(path, key, actor, channel, choice, request, lang, member_error=None):
         if choice in ("decline", "withdraw"):
             end = "declined" if choice == "decline" else "withdrawn"
             questions.finish(tx, key, "answered" if choice == "decline" else end, actor, end)
-            return Outcome("done", detail=Msg(ENDED[end]))
+            return Outcome("done", detail=Msg(settled_text(end, actor == old)))
         if member_error:
             return Outcome("refused", Msg(member_error))
         p = plan(tx, n, old, new, now, data["revision"])
@@ -296,6 +324,9 @@ def answer(path, key, actor, channel, choice, request, lang, member_error=None):
             if p.code in ("give_owner", "give_deleted", "give_changed", "give_archived"):
                 questions.finish(tx, key, "stale", actor, p.code.removeprefix("give_"))
             return Outcome("refused", p)
+        # Links may change while Discord is checking membership outside the lock.
+        if not seat_access(tx, p, data["guild"], verified):
+            return Outcome("refused", Msg("give_link_member"))
         if choice == "accept":
             return Outcome("needs", detail=p)
         if choice != p.code():
@@ -303,6 +334,12 @@ def answer(path, key, actor, channel, choice, request, lang, member_error=None):
         action = Action(MOVED, n, data=dict(question=key))
         req = Request(request, new, channel, action, campaign=p.campaign)
         return actions.run(path, req, lambda call: _move(call, p, lang), inside=tx)
+
+
+def settled_text(end, owner):
+    if end == "withdrawn" and owner:
+        return "give_you_withdrew"
+    return ENDED.get(end, "give_changed")
 
 
 ENDED = {key: "give_" + key for key in ("accepted", "declined", "withdrawn", "expired", "archived",

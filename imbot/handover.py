@@ -4,20 +4,57 @@ from functools import partial
 from engine.table import audience, results, shown_ids
 from engine.table.records import About, Viewer
 from engine.table.recovery import Item, NEVER
-from engine.text.i18n import render
+from engine.text.i18n import Msg, render
 from engine.text.post_text import display_name
-from imbot import attack_apply, attack_changes, attack_records, superiority
+from imbot import attack_apply, attack_changes, attack_records, extended, superiority
 from imbot.rules import PROFILE
 
 
-def pending_attack(tx, n, now):
+def unanswered(tx, attack, now):
+    """After timeout, settling the invitation can still create a hit on either sheet."""
+    match = results.contest(tx, attack.contest, now)
+    if not match or match.state != "expired":
+        return
+    assigned = results.settlement(tx, match)
+    if assigned:
+        about, rule = assigned
+        candidates = list(about.people)
+        if about.campaign:
+            candidates.extend(user for user, in tx.execute(
+                "SELECT user_id FROM campaign_people WHERE campaign_id=? AND status='active'", (about.campaign,)))
+    else:
+        candidates = [match.starter]
+    actor = next((user for user in candidates if results.may_settle(tx, match, user)), None)
+    if not actor:
+        return
+    offers = results.offers_for(tx, About("contest", match.id), Viewer(actor), "channel", now, match.channel)
+    for offer in offers:
+        if offer.key == results.UNANSWERED:
+            number = shown_ids.shown(tx, attack.first)
+            return Item("unanswered", attack.first, NEVER, "specified" if assigned else "owner",
+                        rule if assigned else offer.label, "give_unanswered", f"unanswered attack #{number}",
+                        settler_id=None if assigned else actor, details=dict(number=number, channel=match.channel))
+
+
+def attacks(tx, n):
     for test, in tx.execute("""
             SELECT test_id FROM tests JOIN test_versions USING(test_id)
             WHERE version=1 AND json_type(record,'$.attack')='object'
               AND (character_id=? OR json_extract(record,'$.attack.target')=?)
             """, (n, n)):
         attack = attack_records.of_test(tx, test)
-        if not attack or not attack.decided or attack_records.defeated(tx, attack.target):
+        if attack:
+            yield attack
+
+
+def pending_attack(tx, n, now, archiving):
+    for attack in attacks(tx, n):
+        test = attack.first
+        if not attack.decided:
+            if archiving and (item := unanswered(tx, attack, now)):
+                yield item
+            continue
+        if attack_records.defeated(tx, attack.target):
             continue
         state = results.position(tx, About("test", test), now)
         done = attack_records.closings(tx, attack)
@@ -39,6 +76,22 @@ def pending_attack(tx, n, now):
                        "wait", "expiry", "give_attack_window", details=dict(number=number))
 
 
+def host_checks(tx, n, owner, now):
+    pending = fumbles = 0
+    for attack in attacks(tx, n):
+        if not attack.decided:
+            pending += int(unanswered(tx, attack, now) is not None)
+            continue
+        for number in (attack.first, attack.second):
+            if not number:
+                continue
+            test = results.recorded_test(tx, number)
+            if test.character == n and test.roller == owner:
+                offers = results.offers_for(tx, About("test", number), Viewer(owner, n), "private", now, test.channel)
+                fumbles += int(any(o.key == "fumble" for o in offers))
+    return dict(review_unanswered=pending, review_fumble=fumbles)
+
+
 def end_fight(now, tx, campaign, event):
     revision = superiority.current(tx, campaign).revision + 1
     tx.execute("INSERT INTO im_superiority(campaign_id,revision,actor,created_at,action,phase,total) "
@@ -53,22 +106,25 @@ def cancel_task(tx, task, event):
                "WHERE task_id=? AND event_id IS NULL", (event, total, goal, task))
 
 
-def check(tx, n, owner, campaign, now):
+def check(tx, n, owner, campaign, now, *, archiving=False):
     from engine.table.housekeeping import Policy
 
     blocks = []
     for task, name, channel in tx.execute("SELECT task_id,name,channel FROM im_tasks WHERE character_id=? "
                                           "AND campaign_id IS NULL AND state='open' ORDER BY task_id", (n,)):
-        blocks.append(Item("task", task, NEVER, "owner", "/extended edit · " + render("ext_cancel"),
+        available = extended.available(tx, extended.read(tx, task), owner, channel, former=True)
+        control = "/extended edit · " + render("ext_cancel") if available else render("give_task_place")
+        blocks.append(Item("task", task, NEVER, "owner" if available else "specified", control,
                            "give_task", f"personal task #{task}", cancel_task,
-                           details=dict(task=task, name=display_name(name, markdown=True), channel=channel)))
+                           details=dict(task=task, name=display_name(name, markdown=True), channel=channel),
+                           forfeit=Msg("archive_task", task=task) if archiving else None))
     if campaign and superiority.current(tx, campaign).phase == "fight":
         blocks.append(Item("fight", campaign, NEVER, "gm", "/gm superiority · " + render("sup_do_end"),
                            "give_fight", f"campaign #{campaign} combat (Superiority reset to zero)",
                            partial(end_fight, now)))
-    blocks.extend(pending_attack(tx, n, now))
-    for test, channel in tx.execute(
-            "SELECT test_id,channel FROM tests t WHERE character_id=:n AND roller=:owner "
+    blocks.extend(pending_attack(tx, n, now, archiving))
+    for test, channel, contest, cid in tx.execute(
+            "SELECT test_id,channel,contest_id,campaign_id FROM tests t WHERE character_id=:n AND roller=:owner "
             "AND (last_roll_or_choice_at>=:start OR EXISTS (SELECT 1 FROM tests other "
             "WHERE other.contest_id=t.contest_id AND other.last_roll_or_choice_at>=:start)) "
             "ORDER BY test_id", dict(n=n, owner=owner, start=now - PROFILE["R24"])):
@@ -79,10 +135,16 @@ def check(tx, n, owner, campaign, now):
         for offer in offers:
             if (offer.may in ("roller", audience.ACTOR, audience.OWNER) and not offer.unavailable
                     and offer.until is not None):
-                blocks.append(Item("fate", test, offer.until, "owner", offer.label, "give_fate_window",
-                                   details=dict(number=shown_ids.shown(tx, test))))
+                number = shown_ids.shown(tx, test)
+                if archiving and (attack or contest or cid):
+                    # Changing the reading does not close the other side's window.
+                    blocks.append(Item("fate", test, offer.until, "wait", "expiry", "give_fate_window",
+                                       details=dict(number=number)))
+                else:
+                    blocks.append(Item("fate", test, offer.until, "owner", offer.label, "give_fate_window",
+                                       details=dict(number=number), forfeit=Msg("archive_fate", number=number)))
                 break
     waiting, = tx.execute("SELECT count(*) FROM im_influence_requests WHERE character_id=? AND status='waiting'",
                           (n,)).fetchone()
     return Policy(notes=("give_influence",) if waiting else (), personal=("talent_request",), releases=waiting,
-                  blockers=tuple(blocks))
+                  blockers=tuple(blocks), host_checks=host_checks)

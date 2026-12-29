@@ -26,7 +26,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from engine.table import shown_ids
+from engine.table import recovery, shown_ids
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.hits import dead
@@ -211,7 +211,7 @@ CON = "con"                         # what offer() gives while the cost waits fo
 def offer(conn: sqlite3.Connection, roll, *, check_time=True) -> Optional[str]:
     """The charge the roll's message offers to pay now, or None; CON while the cost waits for its CON roll."""
     from cocbot.characters.collection import playing_campaign
-    if not _chargeable(roll) or roll.replaced_by is not None:
+    if not _chargeable(roll) or roll.replaced_by is not None or recovery.forfeited(conn, roll.id):
         return None
     if held_power(conn, roll.investigator_id) != roll.subject_key:
         return None
@@ -245,6 +245,8 @@ def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     require_pulp(conn, roll.campaign_id)
     if why := audience.refusal(conn, audience.ACTOR, audience.About(actor=roll.user_id), user_id):
         raise InvalidState(_not_theirs(why, roll))
+    if recovery.forfeited(conn, roll.id):
+        raise InvalidState(Msg("archive_ended"))
     if held_power(conn, roll.investigator_id) != roll.subject_key:
         raise InvalidState(Msg("fx18s_power_changed"))
     done = paid(conn, roll)

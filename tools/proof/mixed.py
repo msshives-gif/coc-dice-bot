@@ -108,11 +108,12 @@ def separate(args, stack):
         os.environ.update(COC_DB_PATH=str(data / "proof.db"), COC_SHEETS_DIR=str(data / "sheets"))
         package.choose()
         from engine import config
-        snapshot = replace(config.settings_for(module.GAME), DATA_DIR=data)
+        snapshot = replace(config.settings_for(module.GAME), DATA_DIR=data, DISCORD_GIVE=True)
         stack.enter_context(patch.dict(config._settings, {key: snapshot}))
     else:
         installation = folder / "installation"
-        installation.write_text(f"DISCORD_TOKEN=offline\n{module.GAME.env_prefix}APPLICATION_ID={wire.APPLICATION}\n",
+        installation.write_text(f"DISCORD_TOKEN=offline\n{module.GAME.env_prefix}APPLICATION_ID={wire.APPLICATION}\n"
+                                f"{module.GAME.env_prefix}DISCORD_GIVE=1\n",
                                 encoding="utf8")
         module.GAME = replace(module.GAME, env_file=str(installation), data_dir=str(data),
                               db_default=str(data / "proof.db"))

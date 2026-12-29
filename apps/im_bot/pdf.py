@@ -8,6 +8,7 @@ from engine.table import audience, contracts
 from engine.table.campaigns import campaign_reference, resolve_campaign
 from engine.table.roster import roster
 from engine.text.i18n import Msg
+from apps.im_bot.campaigns import GM
 from imbot import character_pdf, party_pdf
 from imbot.sheet_forms import FORMS, label
 
@@ -31,6 +32,9 @@ async def send(it, number, *, cast=False, campaign=None):
 
 class Pdf(campaign_commands.CampaignCogBase, group_name="pdf",
           group_description="Private copies of official character sheets."):
+    parse_campaign = staticmethod(campaign_reference)
+    linked_refusal = "camp_linked_role"
+
     @announcer.command(defer_private=True, name="export", description="Get your own character as a filled PDF, including drafts.")
     async def export(self, interaction, sheet: app_commands.Range[int, 1] = None):
         return await form_commands.export_owned(interaction, FORMS, sheet, send)
@@ -48,6 +52,8 @@ class Pdf(campaign_commands.CampaignCogBase, group_name="pdf",
     @announcer.command(defer_private=True, name="cast", description="As GM, get a private character PDF for a cast member.")
     async def cast(self, interaction, sheet: app_commands.Range[int, 1], campaign: str = None):
         return await send(interaction, sheet, cast=True, campaign=campaign)
+
+    cast.autocomplete("sheet")(GM.cast_choices)
 
     @announcer.command(defer_private=True, name="party", description="Get this campaign’s party PDF. GMs can name a campaign by number.")
     async def party(self, interaction, campaign: str = None):

@@ -21,7 +21,7 @@ def roll_terms(db_path: str, interaction, expr: str) -> str:
         with get_conn(db_path) as conn:
             lang = replies.language(conn, interaction)
             if len(expr) > expression.MAX_TEXT:
-                return f"❌ {render('rd_invalid', lang)}"
+                return f"❌ {render('rd_too_long', lang, limit=expression.MAX_TEXT)}"
             named = expression.named_terms()
             terms = expression.parse(expr, named)
             if expression.needs_character(terms):

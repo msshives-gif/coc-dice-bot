@@ -98,6 +98,24 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
         self.assertEqual(self.dice(), [1, 1, 1])
 
+    def test_archive_ends_a_personal_run(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp import runs
+
+        CampaignService(self.reader).leave(ALICE, self.cid)
+        svc = InvestigatorService(self.reader)
+        svc.select(ALICE, self.ada_id, everywhere=True)
+        play.feed(1, 1, 1)
+        it = play.it(ALICE, rs.LOUNGE)
+        self.arun(self.bot.tree.get_command("check").callback(it, "Dodge", declare="insanely_hard_to_hit"))
+        run = runs.current(self.reader, self.ada_id, "insanely_hard_to_hit")
+        assert run.active, it.response.calls
+        notices = []
+        svc.archive(ALICE, self.ada_id, notices=notices)
+        assert f"Talent run #{run.run_id}" in notices[0]
+        svc.restore(ALICE, self.ada_id)
+        assert not runs.current(self.reader, self.ada_id, "insanely_hard_to_hit").active
+
     def test_keeper_recovers_pending_shot_by_number(self):
         from cocbot.campaigns.waiting import keeper_waiting
         self.partial_shot()
@@ -115,6 +133,9 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.arun(next(b for b in buttons if b.label == "Hit").callback(judge))
         self.assertTrue(judge.response.calls[0][2]["view"].damage_buttons)
         self.assertEqual(waiting(), ["run.end"])
+        from cocbot.campaigns.service import CampaignService
+        CampaignService(self.reader).leave(ALICE, self.cid)
+        assert InvestigatorService(self.reader).archive(ALICE, self.ada_id).is_archived
 
     def test_pending_shot_does_not_hide_the_next_miss(self):
         buttons = self.partial_shot()

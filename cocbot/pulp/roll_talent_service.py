@@ -446,6 +446,9 @@ class RollTalentService:
         """Why this part cannot be applied to this roll now (None: it can). The one decision point for the
         buttons shown and for a press."""
         from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+        from engine.table import recovery
+        if recovery.forfeited(self.conn, roll.id):
+            return Msg("archive_ended")
         name = talent_display(talent_key)
         if roll.rules.ruleset != PULP or roll.investigator_id is None:
             return Msg("rt_not_pulp") if roll.rules.ruleset != PULP else \

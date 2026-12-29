@@ -10,6 +10,7 @@ from functools import partial
 import discord
 
 from engine import launch
+from engine.config import settings
 from engine.discord import (
     picker, pick_layout, pick_listing, replies, screen_tags, sheets, sheet_navigation, sheet_viewer, steps,
 )
@@ -39,6 +40,8 @@ def _entries(tx, viewer):
             actions.append(("delete", render("sheets_delete", lang)))
             card = contracts.Card(() if retired else (render("archive_note", lang),),
                                   tuple(actions), danger=("delete",))
+            if retired:
+                label = f"{render('archive_old', lang)} · {label}"
             return contracts.SheetEntry(key, label, category="archived" if retired else "live", card=card,
                                         toggle="restore" if retired else "archive", revision=revisions[int(key)])
 
@@ -109,7 +112,7 @@ def _detail(it, view, spot, entry, lang):
             write = transfer.toggle
         view.add(render(key, lang), partial(write, character=number, key=entry.toggle, revision=entry.revision),
                  disabled=entry.toggle_disabled)
-        if entry.toggle == "archive" and game.housekeeping:
+        if entry.toggle == "archive" and game.housekeeping and settings.DISCORD_GIVE:
             view.add(render("give_button", lang), partial(transfer.picker, character=number))
     return (pick_layout._listed(entry), *card.lines)
 
@@ -135,7 +138,8 @@ def draw(tx, it, viewer, index, listing):
             steps.starts(it, view, lang, starts)
         return render("sheets_empty", lang), sheet_navigation.tag(view, it, "list", None, 0) if view.children else None
     state = listing or {}
-    spot = picker.Spot(category=state.get("category", ""), page=state.get("page", index), entry=state.get("entry", ""))
+    default = "live" if picks.categories and not launch.current().sheet_entries and not listing else ""
+    spot = picker.Spot(category=state.get("category", default), page=state.get("page", index), entry=state.get("entry", ""))
     if "code" in state:
         category = pick_listing._found(state["code"], dict(picks.categories), 10**4)
         spot = spot._replace(category=category)

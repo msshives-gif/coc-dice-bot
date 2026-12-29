@@ -8,9 +8,13 @@ The person rolling sees the pool privately before any dice are drawn.
 
 ## Archiving and giving a character
 
-If you lose access to the old account, ask the host to move your character.
+Ask the host to move a character, including if you lose access to the old account.
+Giving a sheet in Discord is optional and off unless the host switches it on.
+For a campaign seat, the receiver must also belong to a server linked to the campaign if it has one.
+If a deleted channel prevents someone from settling a task or roll, ask the host for help.
 
-Open `/sheet` and choose **Manage sheets** or pick from the list. **Archive**
+Open `/sheet` for live sheets. **Every category** marks archived sheets.
+Choose **Manage sheets** or pick from the list. **Archive**
 clears selections, pending joins and offers. **Restore** under **Archived** brings
 back a sheet with its previous status. Drafts stay drafts. To restore or receive
 a character you need fewer than 100 live sheets. Names can repeat. You can delete
@@ -18,7 +22,7 @@ a live or archived sheet outside a cast. Cards and other made records stay with
 their maker. Leave the campaign or ask the GM to remove you before archiving.
 Settle pending rolls and attacks and close any shared build before archiving.
 
-In a server channel, choose **Give** on your sheet’s card and pick another member.
+If enabled, choose **Give** on your sheet’s card in a server channel and pick another member.
 The channel sees both accounts and the sheet name. Each sheet has one offer. A new
 offer replaces it. Changing the sheet cancels it. Use **Offers sent** in the sheet
 list to withdraw even if the public post is missing. The recipient has seven days.
@@ -28,8 +32,8 @@ can offer it again. If the other terms change, press **Accept** to review them a
 Finish pending rolls, attacks and shared creation before moving. Bots cannot receive
 sheets. The recipient must still belong to the original server when they confirm.
 If the post fails, use **Offers waiting** on the recipient’s sheet list.
-For a seat on another server, check access with the GM first. The bot checks
-membership only where the offer was made.
+For a seat on another server, check access with the GM first. Server membership
+does not guarantee access to individual channels.
 
 The recipient takes the active seat and player membership. Their invitation or request
 for that table is replaced. A GM, assistant or seated player there cannot take it.
@@ -163,6 +167,7 @@ On a universal host, use `python scripts/reports.py --game eote --db PATH list`.
 Replace `PATH` with this installation’s `EOTE_DB_PATH` (default `eote-data/eote.sqlite3`).
 Keep the path under the game's data directory. The separate launcher can omit `--db PATH`. Set
 `EOTE_ISSUES_URL` to an HTTPS issue form to offer a link, or leave it empty to disable it.
+Leave `EOTE_DISCORD_GIVE` unset for host moves only. Set it to `1` and restart to test Discord Give.
 Opening the link sends your text and basic game details to that site. Review the optional
 file before attaching it yourself. It uses stand-ins for people and omits names and typed
 text, but can reveal outcomes. GM files carry a spoiler warning. The host can retrieve

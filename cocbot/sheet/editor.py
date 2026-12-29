@@ -372,9 +372,14 @@ def decide(call, change):
         message = _finished(inv, svc.finish_copy, lang)
         tags += ("link:join",)
     elif key in ("archive", "restore"):
-        writer = svc.archive if key == "archive" else svc.restore
-        writer(call.actor, inv.id, expect_rev=rev)
+        notices = []
+        if key == "archive":
+            svc.archive(call.actor, inv.id, expect_rev=rev, notices=notices)
+        else:
+            svc.restore(call.actor, inv.id, expect_rev=rev)
         message = Msg("editor_archived" if key == "archive" else "editor_restored", name=inv.name)
+        if notices:
+            message = Msg("archive_result", message=message, notice=notices[0])
     else:
         raise ValueError(key)
     return Outcome("done", redraw=tags, say=(Say(message, "private"),))

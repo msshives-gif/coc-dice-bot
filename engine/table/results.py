@@ -12,7 +12,7 @@ from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import Shared, one_tx
-from engine.table import audience, contracts
+from engine.table import audience, contracts, recovery
 from engine.table.audience import previous_holder
 from engine.table.contracts import Reader
 from engine.table.roster import roster
@@ -640,6 +640,8 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
         if not cast and not active(tx, origin.campaign):
             return ()
         if test:
+            if recovery.forfeited(tx, test.id):
+                return ()
             if not contracts.offer_channel(tx, origin.channel, channel, origin.campaign):
                 return ()
             if state.result.closed or tx.execute("SELECT 1 FROM tests WHERE replaces=?", (test.id,)).fetchone():

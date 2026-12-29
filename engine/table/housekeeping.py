@@ -3,7 +3,7 @@ import json
 from dataclasses import dataclass
 from typing import Callable
 
-from engine.storage import builds, campaigns, questions
+from engine.storage import builds, campaigns, history, questions
 from engine.table import attack_prompts, contracts, prompts, recovery, results
 from engine.table.journal import Line
 from engine.table.records import Outcome
@@ -23,6 +23,7 @@ class Policy:
     collection_checked: bool = False
     blockers: tuple[recovery.Item, ...] = ()
     imported_contest_until: Callable | None = None
+    host_checks: Callable | None = None
     seal: Callable | None = None
     question: Callable | None = None
     releases: int = 0
@@ -51,6 +52,11 @@ class Work:
     closes: tuple[tuple[int, str], ...]
     follows: tuple[int, ...]
     errors: tuple[Msg, ...]
+    forfeits: tuple[recovery.Item, ...] = ()
+
+    def notice(self):
+        if self.forfeits:
+            return Msg("archive_forfeit", choices=tuple(item.forfeit for item in self.forfeits))
 
     @property
     def blocks(self):
@@ -62,11 +68,16 @@ def inspect(tx, n, owner, now, policy=None):
     archiving = policy is None
     if archiving:
         policy = contracts._read("housekeeping", tx, n, owner, None, None, now)
-    items, closes, follows, errors = [], [], [], []
+    items, closes, follows, errors, forfeits = [], [], [], [], []
 
     def block(item, question=None):
         if not item.expired(now):
-            items.append(item)
+            if archiving and item.forfeit:
+                forfeits.append(item)
+                if question:
+                    closes.append(question)
+            else:
+                items.append(item)
         elif question:
             closes.append(question)
 
@@ -98,12 +109,12 @@ def inspect(tx, n, owner, now, policy=None):
             continue
         block(recovery.Item("contest", number, until, "wait", "expiry", "give_match", details=dict(number=number)))
     rows = tx.execute("""
-        SELECT q.question_id,q.kind,q.user_id,q.snapshot,q.character_id,t.character_id,q.test_id
+        SELECT q.question_id,q.kind,q.audience,q.snapshot,q.character_id,t.character_id,q.test_id,q.user_id
         FROM question_records q LEFT JOIN tests t ON t.test_id=q.test_id
         WHERE q.status='open' AND (q.character_id=? OR t.character_id=?
              OR q.kind IN ('confirm','attack.action','attack.option')) ORDER BY q.question_id
     """, (n, n))
-    for key, kind, user, raw, direct, rolled, test in rows:
+    for key, kind, audience, raw, direct, rolled, test, user in rows:
         if kind == OFFER:
             continue
         if kind in ("confirm", "attack.action", "attack.option"):
@@ -114,18 +125,24 @@ def inspect(tx, n, owner, now, policy=None):
                 effect = attack_prompts.disposition(snapshot, direct, n)
             if effect == "block" and type(snapshot.get("until")) is int:
                 code = "give_confirm_open" if kind == "confirm" else "give_attack_open"
-                effect = recovery.Item(kind, key, snapshot["until"], "wait", "expiry",
-                                       code, details=dict(number=key))
-        elif kind in ("join", "console") and questions.join_prompt(raw):
-            continue  # cancel_requests closes both prompts with the join itself.
-        elif user != owner and kind in policy.retained:
-            continue  # The decision remains with the same independent actor.
-        elif user == owner and kind in policy.follows:
+                # Attack menus reject at equality. Confirmations accept that second.
+                last = snapshot["until"] if kind == "confirm" else snapshot["until"] - 1
+                optional = (archiving and user == owner and kind == "confirm"
+                            and prompts.personal(tx, snapshot, n))
+                effect = recovery.Item(kind, key, last, "wait", "expiry", code, details=dict(number=key),
+                                       forfeit=Msg("archive_confirmation", number=key) if optional else None)
+        elif kind in ("join", "console", "campaign.leave", "campaign.remove", "campaign.end"):
+            # Request cancellation handles the matching join and denial. Other
+            # campaign controls recheck the roster and keep their own audience.
+            continue
+        elif kind in policy.retained:
+            continue  # The addressee field can name the subject of a GM ruling.
+        elif kind in policy.follows:
             effect = "follow"
-        elif user == owner and kind in ("attack.slot", *policy.personal):
+        elif kind == "attack.slot" or kind in policy.personal:
             effect = "close"
         elif policy.question:
-            effect = policy.question(tx, kind, test, key, now)
+            effect = policy.question(tx, kind, test, key, now, audience)
         else:
             effect = None
         if isinstance(effect, recovery.Item):
@@ -140,10 +157,19 @@ def inspect(tx, n, owner, now, policy=None):
         else:
             # An unknown schema is an eligibility error, never permission to abandon data.
             errors.append(Msg("give_block", kind=kind, number=key))
-    return Work(tuple(items), tuple(closes), tuple(follows), tuple(errors))
+    return Work(tuple(items), tuple(closes), tuple(follows), tuple(errors), tuple(forfeits))
 
 
 def settle_archive(tx, n, actor, work):
+    for item in work.forfeits:
+        if item.kind == "confirm":
+            continue  # Its own question is closed below.
+        # A run or task has its own end record. Immutable tests use the indexed
+        # reference so restoring a sheet cannot bring a discarded roll back.
+        event = history.append(tx, None, n, actor, "owner", "sheet.forfeit", item.kind,
+                               item.record, "archived", ref=None if item.finish else item.record)
+        if item.finish:
+            item.finish(tx, item.record, event)
     cancel_requests(tx, n, actor)
     close_offer(tx, n, actor, "archived")
     for key, _ in work.closes:
@@ -195,4 +221,7 @@ def toggle(call):
         tx.execute("INSERT INTO archived_characters VALUES (?,?,?)", (n, call.now, actor))
     revise(tx, n, actor, row[1])
     call.journal.event("sheet.restore" if restore else "sheet.archive", n, lines=(Line("archived", restore, not restore),))
-    return Outcome("done", detail=Msg("archive_restored" if restore else "archive_done", n=n))
+    message = Msg("archive_restored" if restore else "archive_done", n=n)
+    if not restore and (notice := work.notice()):
+        message = Msg("archive_result", message=message, notice=notice)
+    return Outcome("done", detail=message)

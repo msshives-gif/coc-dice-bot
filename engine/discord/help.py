@@ -21,7 +21,7 @@ from typing import Callable, NamedTuple
 
 import discord
 
-from engine.config import GAME
+from engine.config import GAME, settings
 from engine.discord import announcer, sheet_receipts, decision_types, replies
 from engine.game import resolve
 from engine.launch import current, logger
@@ -81,6 +81,7 @@ class Topic:
     pages: tuple[Page, ...]
     when: str = ""
     pings: bool = False
+    giving: bool = False  # The first page describes the optional Give control.
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,8 @@ def check(declared: Help, game=None) -> None:
                         _checked(page.body, lang, "body", template=True)
                 else:
                     room = limits.DESCRIPTION
+                    if topic.giving and page is topic.pages[0]:
+                        room -= 2 + len(render("give_disabled", lang))
                     if topic.pings and page is topic.pages[0]:
                         room -= 2 + len(_ping_help(game, lang))
                     _checked(page.body, lang, "body", page.params, limit=room)
@@ -212,6 +215,8 @@ def draw(declared: Help, lang: str, start: Start, topic: str | None = None, page
         at, params = pages[page]
         title = render(chosen.heading, lang) + (f" · {render(at.title, lang)}" if at.title else "")
         body = render(at.body, lang, **params)
+        if chosen.giving and page == 0 and not settings.DISCORD_GIVE:
+            body = render("give_disabled", lang) + "\n\n" + body
         if chosen.pings and page == 0:
             body += "\n\n" + _ping_help(GAME, lang)
         footer = f"{page + 1}/{len(pages)}" if len(pages) > 1 else None
@@ -264,6 +269,12 @@ async def open_page(it, topic: str | None = None, page: int = 0):
     declared = resolve(GAME.help)()
     lang, start = _situation(it.client.db_path, it, declared)
     embed, view = draw(declared, lang, start, topic, page)
+    # The native option name remains correct in single-game installations.
+    from engine.discord import merged
+    enabled = getattr(it.client, "server_games", {}).get(str(it.guild_id), ())
+    if enabled and merged.shared_join(it.client, enabled):
+        embed.description = re.sub(r"/campaign join [a-z_]+:", f"/campaign join {merged.JOIN_OPTION}:",
+                                   embed.description)
     sheet_receipts.private_only()
     await replies.in_place(it, None, view, embed=embed)
 

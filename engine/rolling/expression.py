@@ -63,7 +63,9 @@ def _limits() -> Msg:
 def parse(expr: str, named: Mapping[str, NamedTerm]) -> List[Term]:
     """The terms of ``expr``; ExpressionError when it is not a sum of terms or passes a limit."""
     text = str(expr or "").strip()
-    if not text or len(text) > MAX_TEXT:
+    if len(text) > MAX_TEXT:
+        raise ExpressionError(Msg("rd_too_long", limit=MAX_TEXT))
+    if not text:
         raise ExpressionError(Msg("rd_invalid"))
     if text[0] not in "+-":
         text = "+" + text

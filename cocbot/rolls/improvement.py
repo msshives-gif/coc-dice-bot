@@ -174,7 +174,8 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
 
 def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None, *, pending=None) -> bool:
     """Whether the roll's message carries the Tick button now."""
-    return (not expired(roll, now) and not before_phase(conn, roll)
+    from engine.table import recovery
+    return (not expired(roll, now) and not recovery.forfeited(conn, roll.id) and not before_phase(conn, roll)
             # any skill of a combined roll not yet ticked
             and any(not is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll, pending)))  # type: ignore[arg-type]
 

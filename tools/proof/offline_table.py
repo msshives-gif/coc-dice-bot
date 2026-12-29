@@ -84,7 +84,8 @@ settings = folder / "settings"
 APPLICATION = 432
 description = importlib.import_module(packages[key].description)
 if not host:
-    settings.write_text(f"DISCORD_TOKEN=offline\n{description.GAME.env_prefix}APPLICATION_ID={APPLICATION}\n", encoding="utf8")
+    settings.write_text(f"DISCORD_TOKEN=offline\n{description.GAME.env_prefix}APPLICATION_ID={APPLICATION}\n"
+                        f"{description.GAME.env_prefix}DISCORD_GIVE=1\n", encoding="utf8")
 hooks.populate(harness)
 
 from engine import version

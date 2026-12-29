@@ -109,7 +109,7 @@ class Handles(journal_facts.Handles):
                 if not handle and m[2].isdecimal():
                     handle = self.find(int(m[2]))
                 return m[1] + "⟨" + handle + "⟩" if handle else m[0]
-            return NUMBER.sub(named, value)
+            return self.work_ids(NUMBER.sub(named, value))
         return value
 
     def tag(self, value):

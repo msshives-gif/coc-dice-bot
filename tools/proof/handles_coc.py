@@ -22,7 +22,11 @@ SPECIAL = {("build", "character_id"): "hero", ("buildPress", "character_id"): "h
 PREFIX = {"hero": "h", "campaign": "c", "history": "e", "roll": "r", "decision": "q", "damage": "d"}
 TEXT = [
     ("roll", r"(?:Dodge succeeds|Dodge fails|End of fight|闪避成功|闪避失败|战斗结束) · #(?=\d+ )"),
-    ("decision", r"(?:Question #|问题 #)"),
+    ("decision", r"(?:Question|问题|confirmation|检定确认|确认问题|attack choice|攻击选择) #"),
+    ("run", r"(?:Talent run|持续天赋) #"),
+    # A first-game contest uses its opening roll's ID.
+    ("roll", r"(?:finish contest|完成对抗|Damage for hit|命中|Unpaid psychic cost for|Psychic cost on|"
+             r"Talent choice on|Roll choice on|Luck on|Push on|Tick on|Optional psychic cost on|Unrolled damage on) #|#(?=\d+ 的(?:灵能消耗|天赋选择))"),
     ("roll", r"(?:concealed check(?: posted)?: #|暗中检定(?:已公开)?：#)"),
     ("hero", r"(?:Wakes up \(Keeper\)|醒来（守秘人）) · #"),
     ("roll", r"#(?=\d+ · (?:CON|体质|Improvement check|成长检定)\b)"),

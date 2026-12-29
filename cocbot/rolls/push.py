@@ -70,6 +70,9 @@ def refusal(svc: RollService, roll: Roll) -> Optional[Msg]:
     not a combat skill (Fighting, Firearms, Dodge), a success, a fumble, a pushed roll, a roll that took Luck, a roll
     replaced by another, or any roll but the roller's latest with that investigator; once; within the 30 minutes the
     roll's other buttons work; a roll the bot judges or settles only while Luck could still change it."""
+    from engine.table import recovery
+    if recovery.forfeited(svc.conn, roll.id):
+        return Msg("archive_ended")
     if roll.subject_kind not in ("skill", "characteristic") or roll.investigator_id is None or (
             roll.subject_kind == "characteristic" and roll.subject_key in NO_PUSH_SUBJECTS):
         return Msg("push_not_kind")

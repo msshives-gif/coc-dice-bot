@@ -26,7 +26,7 @@ class Inventory(inventory.Inventory):
     UI_PATHS = ("apps/im_bot/", "engine/discord/")
     FORM_MODULES = ("apps.im_bot.", "engine.discord.")
     SQL_WRITERS = SQL_WRITERS
-    CALLS = tuple(KIND_ARGUMENT)
+    CALLS = (*KIND_ARGUMENT, "append")
 
     def binding(self, path, module, n, top_level):
         if module == "engine.table.campaign_events" and isinstance(n, ast.Assign):
@@ -46,6 +46,10 @@ class Inventory(inventory.Inventory):
                 and sql.startswith(("UPDATE {} SET ", "INSERT INTO {}(character_id,")))
 
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
+        if target == "engine.storage.history.append" and path == "engine/table/housekeeping.py":
+            for kind in literals(n.args[5]):
+                self.add("event", "history." + kind, loc)
+            return
         shared = path in ("engine/table/housekeeping.py", "engine/table/transfer.py")
         if fn not in KIND_ARGUMENT or not (shared or path.startswith(("imbot/", "apps/im_bot/"))):
             return

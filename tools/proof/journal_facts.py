@@ -184,6 +184,18 @@ def schema(db, declared):
     return result
 
 
+# The normal disjoint ranges cover journal games. Keep the refusal contexts
+# explicit as well for short IDs and fixtures outside those ranges.
+HOUSEKEEPING = (
+    ("question", r"(?:question|confirmation|attack choice) #"),
+    ("contest", r"finish contest #"),
+    ("roll", r"(?:Attack|Fate or roll choice on|Fate and roll choices on|Required follow-up on|Sealed roll) #"),
+    ("sheet", r"(?:against sheet #|/vitals sheet:|/destiny withdraw sheet:)"),
+    ("task", r"Personal task #"),
+)
+WORK_IDS = [(group, re.compile("(" + pattern + r")(\d+)", re.I)) for group, pattern in HOUSEKEEPING]
+
+
 class Handles:
     """Scenario-local names for stored numbers and action identities. A game adds its text contexts (TEXT)."""
     PREFIX = {"sheet": "s", "roll": "r", "contest": "c", "event": "e", "post": "m", "request": "rq", "unknown post": "?m"}
@@ -224,13 +236,19 @@ class Handles:
                     return f"{match[1]}⟨{handle}⟩"
         return match[0]
 
+    def work_ids(self, text):
+        if "#" in text or "sheet:" in text:
+            for group, pattern in WORK_IDS:
+                text = pattern.sub(lambda m: m[1] + "⟨" + self.get(group, m[2]) + "⟩", text)
+        return text
+
     def text(self, value):
         if isinstance(value, dict):
             return {k: self.text(v) for k, v in value.items()}
         if isinstance(value, (list, tuple)):
             return [self.text(x) for x in value]
         if isinstance(value, str) and self.NUMBER:
-            return self.NUMBER.sub(self.reference, value)
+            return self.work_ids(self.NUMBER.sub(self.reference, value))
         if isinstance(value, str) and any(c.isdigit() for c in value):
             for group, pattern in self.TEXT:
                 value = pattern.sub(lambda m: m[1] + "⟨" + self.get(group, m[2]) + "⟩", value)
@@ -290,6 +308,13 @@ class Handles:
     def field(self, table, column, value, raw, messages, links, interactions=None):
         if value is None:
             return None
+        if table == "events" and raw["kind"] == "sheet.forfeit":
+            if column == "ref":
+                return self.get("roll", value)
+            if column == "lines":
+                line, = json.loads(value)
+                line["old"] = self.get("task" if line["key"] == "task" else "roll", line["old"])
+                return [line]
         if table == "bug_reports" and column == "context_json":
             def linked(value, key=""):
                 if isinstance(value, dict):

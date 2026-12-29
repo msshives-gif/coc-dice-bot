@@ -50,7 +50,7 @@ Type `/` in Discord and pick a command to see its options. `/language` switches 
 
 - Start with `/campaign create name:<name>` in your play channel. You become Keeper and Keeper tools appear in the `/help` menu.
 - Join with a finished investigator who plays nowhere else. The ruleset and any experience package must be allowed.
-- Use `/campaign join investigator:<name>` in the campaign channel. An invitation lets you in at once. Otherwise the Keeper reviews your request.
+- In the campaign channel, use `/campaign join` and fill in `character:` with your investigator’s name. An invitation lets you in at once. Otherwise the Keeper reviews your request. On a single-game server the option is `investigator:`.
 - `/campaign leave`: your investigator keeps its values.
 - `/campaign info`: this channel's campaign, its Keeper and its rules.
 

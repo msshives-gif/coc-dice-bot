@@ -7,6 +7,8 @@ from engine.storage import questions
 def open_prompt(tx, kind, terms, actor, character, campaign, channel):
     if kind not in ("action", "option"):
         raise ValueError("Unknown attack prompt")
+    if type(terms.get("until")) is not int:
+        raise ValueError("An attack prompt needs a deadline")
     terms["characters"] = [character, terms.get("data", {}).get("target")]
     key = questions.ask(tx, "attack.action" if kind == "action" else "attack.option",
                         json.dumps(terms, ensure_ascii=False), "opener", user=str(actor),

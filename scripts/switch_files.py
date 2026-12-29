@@ -223,7 +223,7 @@ def first_login(root):
 
 
 def suffixes(key):
-    common = ("DB_PATH", "DISCORD_GUILD_ID", "ISSUES_URL", "DEFAULT_RULESET", "SHEETS_DIR", "CONTENT_FILE")
+    common = ("DB_PATH", "DISCORD_GUILD_ID", "DISCORD_GIVE", "ISSUES_URL", "DEFAULT_RULESET", "SHEETS_DIR", "CONTENT_FILE")
     # A new external option must be reviewed before the second file can supply it.
     return common if key == SECOND else common + GAMES[key].external_paths
 

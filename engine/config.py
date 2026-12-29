@@ -312,6 +312,7 @@ class Settings:
     # Optional: a development guild for instant slash-command sync. Never required.
     DISCORD_GUILD_ID: Optional[int] = field(default_factory=lambda: _optional_int(
         "DISCORD_GUILD_ID" if GAME.first_install and not launch._universal else _prefix() + "DISCORD_GUILD_ID"))
+    DISCORD_GIVE: bool = field(default_factory=lambda: setting(_prefix() + "DISCORD_GIVE").strip() == "1")
     ISSUES_URL: str = field(default_factory=lambda: setting(_prefix() + "ISSUES_URL", GAME.issues_url).strip())
 
     DEFAULT_VARIANT: str = field(default_factory=lambda: setting(GAME.variant_env).strip() or GAME.default_variant)

@@ -17,6 +17,7 @@ ENGLISH = {
     "give_contract": "Control of serving contractors this character hired and the old owner controls moves too.",
     "roll_abandoned": "The host ended the outstanding choices on this roll during an account move.",
     "give_panic": "Required follow-up on #{number} in <#{channel}>. {action}",
+    "give_sealed": "Sealed roll #{number} in <#{channel}>. {action} If the channel is inaccessible, ask the host. Abandoning it during a move keeps it sealed.",
     "give_rejoin": "the campaign join controls to return, then {control}",
     "give_berth": "The ship berth stays with the character.",
     **PDF,

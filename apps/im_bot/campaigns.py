@@ -268,7 +268,7 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                 rows = cast.sheets(tx, cid)
         except CharacterError:
             return []
-        return self._choices(rows, current)
+        return GM._choices(rows, current)
 
     @staticmethod
     def _choices(rows, current):

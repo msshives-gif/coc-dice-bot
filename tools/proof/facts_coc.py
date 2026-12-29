@@ -411,7 +411,7 @@ class Reader:
         self.rows["characters"] = ids
         return previous
 
-    def history_rows(self, personal):
+    def history_rows(self, personal, changes):
         marks = dict(self.db.execute("SELECT event_id, reversed_by FROM event_reversals"))
         notes = {}
         for event, key, value in self.db.execute("SELECT * FROM event_notes"):
@@ -423,6 +423,17 @@ class Reader:
         for row in self.db.execute("SELECT * FROM events ORDER BY event_id"):
             (number, request, action, kind, hero, actor, authority, reason, lines, follows, reads, reverts,
              pays, test, version, stamp, campaign, silent, ref, origin, given) = row
+            if campaign is None and kind == "sheet.forfeit":
+                line, = json.loads(lines)
+                group = "run" if line["key"] == "run" else "roll"
+                if (authority != "owner" or line["new"] != "archived" or
+                        ref != (None if group == "run" else line["old"])):
+                    raise ValueError("Invalid archive disposition")
+                key = "forfeit/" + self.ids.get("history", number)
+                fact = [self.ids.get("hero", hero), actor, line["key"], self.ids.get(group, line["old"])]
+                if self.rows.get(key) != fact:
+                    changes[key] = self.rows[key] = fact
+                continue
             if campaign is None and kind == "sheet.transfer":
                 owner = json.loads(lines)[0]["old"]
                 if (not owner or actor == owner or action != number or type(stamp) is not int
@@ -480,7 +491,7 @@ class Reader:
         if "events" not in self.layout and "campaign_records" in self.layout:
             if "tests" not in self.layout:
                 history, personal = roll_records.decode(self.db)
-            history.update(self.history_rows(personal))
+            history.update(self.history_rows(personal, changes))
         split = "coc_sheets" in self.layout
         if split:
             revisions = self.check_journal()

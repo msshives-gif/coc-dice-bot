@@ -153,6 +153,24 @@ def concerns(tx, snapshot):
     return {i for i in sheets if type(i) is int}
 
 
+def personal(tx, snapshot, character):
+    """A lone owner's pending roll confirmation can be declined by putting the sheet away."""
+    if snapshot.get("asker") != "roll" or set(snapshot.get("characters") or concerns(tx, snapshot)) != {character}:
+        return False
+    terms = snapshot.get("terms") or {}
+    if start := terms.get("start"):
+        return not start.get("campaign") and not start.get("contest")
+    if answer := terms.get("answer"):
+        try:
+            about = OfferButton.decode(answer["button"]).about
+        except (TypeError, ValueError, KeyError):
+            return False
+        return about.kind == "test" and bool(tx.execute(
+            "SELECT 1 FROM tests WHERE test_id=? AND campaign_id IS NULL AND contest_id IS NULL", (about.id,)
+        ).fetchone())
+    return False
+
+
 def disposition(tx, snapshot, character, *, archiving):
     subjects = snapshot.get("characters")
     if character not in (subjects if subjects is not None else concerns(tx, snapshot)):
@@ -166,6 +184,8 @@ def disposition(tx, snapshot, character, *, archiving):
 
 def remember(path: PathLike, button: Button, asked: Asked, *, clock=None, parts=None) -> None:
     """Store the question before it is shown. Its audience is the person it was drawn for, in its channel."""
+    if type(button.until) is not int:
+        raise ValueError("A confirmation needs a deadline")
     data = dict(button=button.encode(), until=button.until, asker=asked.asker, terms=asked.terms,
                 in_place=asked.in_place)
     with get_conn(path) as conn, one_tx(conn) as tx:

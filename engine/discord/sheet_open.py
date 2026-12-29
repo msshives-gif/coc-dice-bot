@@ -110,6 +110,10 @@ async def restore(it, custom):
         return await replies.private(it, render("action_gone", lang))
     entrance = match[1] == "open"
     screen = "rows" if entrance or match[1] == "sec" else match[1]
+    if screen == "list":
+        from engine.discord import transfer
+        if transfer.disabled_list_press(it, custom):
+            return await transfer.disabled(it)
     # Old section IDs have no revision. A positional row from one is never safe to select.
     opened = None if entrance else int(match[10]) if match[10] else -1
     channel, character, user, index = map(int, match.groups()[1:5])

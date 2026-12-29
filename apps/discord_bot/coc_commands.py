@@ -46,7 +46,7 @@ def _pages(*keys):
 
 TOPICS = (
     Topic("make", "help_make", _pages("make", "make_more")),
-    Topic("sheet", "help_sheet", _pages("sheet")),
+    Topic("sheet", "help_sheet", _pages("sheet"), giving=True),
     Topic("campaigns", "help_campaigns", _pages("campaigns"), pings=True),
     Topic("rolling", "help_rolling", _pages("rolling", "rolling_more")),
     Topic("fights", "help_fights", _pages("fights")),

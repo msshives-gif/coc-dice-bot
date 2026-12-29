@@ -50,6 +50,7 @@ def open_tree(root, install):
     for name in tuple(os.environ):
         if name.startswith("COC_") or name in ("DISCORD_TOKEN", "DISCORD_GUILD_ID"):
             del os.environ[name]
+    os.environ["COC_DISCORD_GIVE"] = "1"
     spec = importlib.util.spec_from_file_location("offline_replay", HERE.parent / "replay/replay.py")
     r = importlib.util.module_from_spec(spec)
     install(r)      # the clock reads the harness's instant from its first line on

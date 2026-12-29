@@ -28,7 +28,7 @@ def guide():
     return Help("help_command", "eote_title", 0x254963, start,
                 (Topic("checks", "help_checks", (Page("help_options", params=lambda: dict(words=adjustment_list(), limit=LIMIT)), Page("help_pool", params=kinds))),
                  Topic("manual", "help_manual", (Page("help_table"),)),
-                 Topic("players", "help_players", (Page("help_play"),), pings=True),
+                 Topic("players", "help_players", (Page("help_play"),), pings=True, giving=True),
                  Topic("gm", "help_gm", (Page("help_manage"),), pings=True),
                  Topic("destiny", "dest_title", (Page("help_spending"),)),
                  Topic("together", "help_together", (Page("help_checks_together", params=fear.words),)),

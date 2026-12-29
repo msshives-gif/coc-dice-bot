@@ -26,8 +26,9 @@ defaults the owner confirms for the game. Tick each item as covered, manual step
   not be taken. The second game’s patron offers choices for unknown names. Its party overview
   exports only because membership and shared resources have separate approval flows. Name record
   kinds without fillable forms in the setup guide.
-- [ ] **Sheet housekeeping.** Copy, archive and restore, delete. Move a character to another
-  account by owner offer and private acceptance. History stays with the original accounts.
+- [ ] **Sheet housekeeping.** Copy, archive and restore, delete. The host can move a character to
+  another account, including after account loss. Discord Give (owner offer and private
+  acceptance) is optional and off by default. History stays with the original accounts.
 - [ ] **The core roll.** The game's roll against a sheet value, its modifiers, its result levels,
   and checks involving other characters. Distinguish a single roll against another
   sheet from a contest where another person answers with a roll of their own.
@@ -86,7 +87,7 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | Licence and legal statements | standing | Where content may live depends on them: read the publisher's third-party licence and the book's legal page, report what they allow; the owner decides. |
 | Where rules content lives | standing | The second game: public code, private tables (a private content file on the owner's machines, an invented fixture for the public tests). A new game: as its licence allows. Never rulebook prose. |
 | Official sheets | standing | Identify every record kind with a publisher’s fillable form. The owner installs the blanks in the game’s data folder (the first game uses `data/sheets/`). |
-| Housekeeping | default | Include archive, restore and moving a character to another account unless the owner opts out. |
+| Housekeeping | default | Include archive, restore and host moves. Discord Give needs explicit installation opt-in. |
 | Terms | standing | Generic tabletop words in `engine/` (`gm`, `character`, `test`); the game's own words in its package and on its screens. |
 | Language | standing | English only to start. |
 | Readings | standing | From the book's text each time, never from earlier work (section 4). |
@@ -142,7 +143,8 @@ including its header. Review registration changes as in section 6.
   For exclusive buttons, declare every radio state and check each choice against
   the printed position. Declare known blank presets exactly and rehearse clearing
   them. See `moshbot/form_map.py` and `tests/mosh_sheet_form.py`.
-- **Housekeeping.** Register the shared decision and supply `Game.housekeeping` beside
+- **Housekeeping.** Keep Discord Give off unless the host sets the game’s prefixed
+  `DISCORD_GIVE` to `1`. Register the shared decision and supply `Game.housekeeping` beside
   `forget_sheet`. Check game-specific blockers for archive and transfer, identify questions
   that close or explicitly follow the sheet and block unknown work. Declare additional
   roll participants in `Game.roll_sheets`. Preserve valid draft stamps on revision changes.

@@ -265,6 +265,11 @@ async def follower(it, button, place):
                 await roll_posts.Posts(it, press).redraw(button.about.id)
                 return False
         if offer is None:
+            from engine.table import recovery
+            if recovery.forfeited(tx, button.about.id) and tx.execute(
+                    "SELECT 1 FROM tests WHERE test_id=? AND roller=?", (button.about.id, str(it.user.id))).fetchone():
+                await replies.private(it, render("archive_ended", replies.language(it.client.db_path, it)))
+                return False
             if results.previous_holder(tx, button.about.id, it.user.id):
                 await replies.private(it, render("give_no_longer", replies.language(it.client.db_path, it)))
                 return False

@@ -16,6 +16,9 @@ async def card(g, n):
     page = await listing(g)
     if page.has("Manage sheets"):
         page = await g.press(page, "Manage sheets")
+    if g.game.NAME != "coc" and g.db.execute(
+            "SELECT 1 FROM archived_characters WHERE character_id=?", (n,)).fetchone():
+        page = await g.press(page, "Every category", value="c:archived")
     return await g.press(page, 0, value=f"e:{n}")
 
 
@@ -410,7 +413,7 @@ async def controls(g, key):
         return await card(g, n)
 
     page = await reach()
-    button = 1 if key == "categories" else "~Last offer" if key == "Last offer" else key
+    button = "Every category" if key == "categories" else "~Last offer" if key == "Last offer" else key
     original = page.get(button)
     await g.click(original, button, "third", value)
     await g.click(original, button, owner, value)

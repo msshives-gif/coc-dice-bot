@@ -685,4 +685,4 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
                    "AND guided_revision=? AND EXISTS (SELECT 1 FROM im_sheets WHERE character_id=? AND finished=0)",
                    (after, n, before, n))
     elif not apply:
-        return check(tx, n, old, campaign, now)
+        return check(tx, n, old, campaign, now, archiving=new is None)

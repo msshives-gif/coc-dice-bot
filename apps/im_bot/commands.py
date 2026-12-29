@@ -551,7 +551,7 @@ def xp_commands(bot, db_path):
 
 
 def _topic(key, heading, body, when=""):
-    return Topic(key, heading, (Page(body),), when)
+    return Topic(key, heading, (Page(body),), when, giving=key == "sheets")
 
 
 # /help's topics in menu order (engine/discord/help.py): a campaign table (this place has a campaign, or the asker plays

@@ -137,6 +137,7 @@ class Host(wire.Inputs):
                 del os.environ[name]
         fields = ["DISCORD_TOKEN=offline", f"BOT_APPLICATION_ID={wire.APPLICATION}", "GAMES=" + ",".join(self.games)]
         for k, path in self.paths.items():
+            fields.append(f"{k.upper()}_DISCORD_GIVE=1")
             data = path.parent
             (data / "sheets").mkdir(parents=True)
             fields.extend([f"{k.upper()}_DB_PATH={path}", f"{k.upper()}_SHEETS_DIR={data / 'sheets'}"])

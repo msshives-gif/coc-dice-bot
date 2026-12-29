@@ -15,7 +15,7 @@ from engine.errors import InvalidState
 from engine.table.campaigns import require, require_active, refusal
 from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
-from engine.table import audience
+from engine.table import audience, recovery
 
 
 def roll_campaign(roll) -> Optional[int]:
@@ -48,6 +48,8 @@ def may_roll_damage(conn, roll, user_id: object) -> bool:
 def require_player_roll(conn, roll):
     """The original player can read past rolls after a move, but cannot spend or mark the new sheet."""
     require_roll(conn, roll)
+    if recovery.forfeited(conn, roll.id):
+        raise InvalidState(Msg("archive_ended"))
     if roll.investigator_id is not None and not conn.execute(
             "SELECT 1 FROM investigators WHERE investigator_id=? AND owner_user_id=? AND status<>'archived'",
             (roll.investigator_id, str(roll.user_id))).fetchone():

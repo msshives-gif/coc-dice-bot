@@ -42,8 +42,10 @@ def seal_item(tx, character, campaign, test, shown):
     control = f"/vitals sheet:{character} · " + render("death_check")
     if campaign and not campaigns.player(tx, campaign, character):
         control = render("give_rejoin", control=control)
+    channel, = tx.execute("SELECT channel FROM tests WHERE test_id=?", (test,)).fetchone()
     return recovery.Item("sealed", test, recovery.NEVER, "either" if campaign else "owner", control,
-                         "give_hidden", f"sealed test #{shown} (still sealed)", details=dict(number=shown))
+                         "give_sealed", f"sealed test #{shown} (still sealed)",
+                         details=dict(number=shown, channel=channel))
 
 
 def eligible(tx, row, channel, user, *, check=False):

@@ -23,7 +23,7 @@ from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
-from engine.text.i18n import render, label
+from engine.text.i18n import render, label, localize
 from cocbot.ui.editor import follow_lines
 from cocbot.ui.creation_text import occupation_title, occupation_label
 from cocbot.rulesets import default_ruleset
@@ -310,13 +310,17 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def archive(self, interaction: discord.Interaction, investigator: str) -> None:
         try:
             with service(self.ctx(interaction)) as svc:
-                inv = svc.archive(interaction.user.id, svc.find(interaction.user.id, investigator).id)
+                notices = []
+                inv = svc.archive(interaction.user.id, svc.find(interaction.user.id, investigator).id, notices=notices)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
         from engine.discord import transfer
         await transfer.retired(interaction, inv.id, "archived", path=self.db_path)
-        await replies.private(interaction, f"🗄️ **{inv.name}** archived. Restore with `/character restore`.")
+        text = f"🗄️ **{inv.name}** archived. Restore with `/character restore`."
+        if notices:
+            text += "\n" + localize(notices[0], self.ctx(interaction).lang)
+        await replies.private(interaction, text)
 
     @announcer.command(name="restore", description="Restore an archived investigator")
     @app_commands.describe(investigator="An archived investigator")

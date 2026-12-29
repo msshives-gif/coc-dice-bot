@@ -20,7 +20,7 @@ from cocbot.db import repo_investigators
 from engine.storage.one_tx import one_tx
 from engine.rolling import expression
 from cocbot.pulp.roll_talents import chain
-from engine.table import audience
+from engine.table import audience, recovery
 
 PICK_KEY = "pick"               # the damage key of the weapon picked before the roll
 NPC_KEY = "npc"                 # opposed combat only, damage supplied after the comparison
@@ -53,6 +53,8 @@ def _number_roll(roll) -> bool:
 
 def damage_choices(conn, roll, opposed: bool = False) -> List[Tuple[str, str]]:
     """Damage choices for a weapon hit, an opposed NPC or an Insane Accuracy stray."""
+    if roll is not None and recovery.forfeited(conn, roll.id):
+        return []
     if roll is not None and not opposed and roll.investigator_id is not None and roll.replaced_by is None:
         if stray_roll(conn, roll.id):
             pick = _pick(conn, roll)
@@ -102,6 +104,8 @@ def roll_damage(conn, user_id: object, roll_id: int, key: str, opposed: bool = F
     """
     with one_tx(conn) as conn:
         roll = RollService(conn)._get(int(roll_id))
+        if roll and str(roll.user_id) == str(user_id) and recovery.forfeited(conn, roll.id):
+            raise InvalidState(Msg("archive_ended"))
         if key == NPC_KEY:
             _check_npc(conn, roll, user_id)
         elif roll is None or not may_roll_damage(conn, roll, user_id):

@@ -5,15 +5,21 @@ A button marked (Keeper) is yours; the bot refuses it to players.
 
 ## Archiving and giving a character
 
-If you lose access to the old account, ask the host to move your character.
+Ask the host to move a character, including if you lose access to the old account.
+Giving a sheet in Discord is optional and off unless the host switches it on.
+For a campaign seat, the receiver must also belong to a server linked to the campaign if it has one.
+If a deleted channel prevents someone from settling a task or roll, ask the host for help.
 
 Open `/character list` and select an investigator. **Archive** clears selections
 and cancels an outstanding offer. Use **Restore** under **Archived** to bring the
 sheet back. Only archived investigators can be deleted. To restore or receive an
 investigator you need a free name and fewer than 25 live investigators.
 Leave the campaign or ask the Keeper to remove you before archiving.
+Archive gives up personal Luck, Push, Tick, optional power costs, after-roll talents,
+unrolled personal damage and solo talent runs. Check the private result for the numbers.
+Restore cannot reopen those choices. Settle shared rolls and any cost already rolled first.
 
-In a server channel, choose **Give** on your sheet’s card and pick another member.
+If enabled, choose **Give** on your sheet’s card in a server channel and pick another member.
 The channel sees both accounts and the sheet name. Each sheet has one offer. A new
 offer replaces it. Changing the sheet cancels it. Use **Offers sent** in the sheet
 list to withdraw even if the public post is missing. The recipient has seven days.
@@ -23,14 +29,14 @@ can offer it again. If the other terms change, press **Accept** to review them a
 Finish pending rolls, attacks and shared creation before moving. Bots cannot receive
 sheets. The recipient must still belong to the original server when they confirm.
 If the post fails, use **Offers waiting** on the recipient’s sheet list.
-For a seat on another server, check access with the Keeper first. The bot checks
-membership only where the offer was made.
+For a seat on another server, check access with the Keeper first. Server membership
+does not guarantee access to individual channels.
 
 The recipient takes the active seat and player membership. Their invitation or request
 for that table is replaced. A Keeper, assistant or seated player there cannot take it.
 The Keeper must invite a removed player back first. The recipient keeps any existing
 selection in each scope. Other selections follow the sheet. Pending joins close.
-Settle open decisions before archiving or giving. Before confirmation the
+Settle open decisions before giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
 personal work blocks the change. Settle damage, psychic costs and fights first. Finish Luck, Push and Tick choices
 or wait for their windows to close. Open personal sheet forms close.

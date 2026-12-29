@@ -264,13 +264,14 @@ async def show(it, character, *, key="page", index=0, place=None, campaign=None,
     return await replies.screen(it, text, view)
 
 
-async def collection(it, *, category=""):
+async def collection(it, *, category=None):
     """List the presser's sheets, optionally starting on one category."""
     await replies.defer_private(it)
     if launch.current().housekeeping:
         from engine.discord import transfer
         await transfer.refresh(it)
-    return await replies.screen(it, *draw(it, key="list", listing={"category": category}))
+    listing = {"category": category} if category is not None else None
+    return await replies.screen(it, *draw(it, key="list", listing=listing))
 
 
 def _redraw_rows(it, result, *, character, screen=None, restore=None, opened=None):

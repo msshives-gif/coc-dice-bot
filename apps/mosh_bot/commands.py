@@ -30,7 +30,7 @@ def guide():
                      flags=frozenset(flags))
 
     return Help("help_command", "mosh_title", 0x296575, start,
-                (Topic("table", "help_table", (Page("help_body"),)),
+                (Topic("table", "help_table", (Page("help_body"),), giving=True),
                  Topic("campaign", "help_campaign", (Page("help_join"),), pings=True),
                  Topic("warden", "help_warden", (Page("help_tools"),), when="warden", pings=True),
                  Topic("fight", "help_fight", (Page("help_combat"), Page("help_injuries")), when="fight"),

@@ -789,7 +789,7 @@ Database triggers refuse an active selection whose investigator is not owned by 
 
 ### Hand repairs
 
-Use **Give** on the sheet list for changes of owner. A direct update would miss the seat,
+Use the offline host tool for changes of owner. A direct update would miss the seat,
 membership, selections, waiting questions, game-specific controls and signed History.
 If a player has lost their account, the host can move one character offline.
 Verify the request, the new human account ID and access to the campaign’s server
@@ -817,8 +817,15 @@ and remove `--dry-run` only when ready.
   History reason for the GM to adjudicate. No automatic roll, award or charge occurs.
   A personal prompt associated with a payment may require both flags.
 
+Archive alone lets an owner give up optional personal choices. The same transaction
+logs `sheet.forfeit` with the original test reference for discarded roll controls,
+ends personal runs or tasks in their own tables and closes personal confirmations.
+Restore never reopens those actions. The transfer checks below still apply to host moves
+and optional Discord Give.
+
 The engine uses one UTC second for Archive, Give and host recovery. A timed decision
-still counts in its last second. Neither flag shortens it. A decision without a
+still counts in its last usable second. Attack prompts expire at the stored second,
+confirmations just after it. Neither flag shortens a window. A decision without a
 deadline must name a player or GM control and a History entry. Review the dry run
 with the GM before abandoning work, especially a fight or a hit on another sheet.
 
@@ -826,7 +833,7 @@ with the GM before abandoning work, especially a fight or a hit on another sheet
 | --- | --- | --- |
 | All | Players can answer a contest or the opener can answer a confirmation or attack prompt. Otherwise wait for the stored deadline. | The owner can stop sharing a build. The host stops sharing and keeps the draft. |
 | Call of Cthulhu | The roller has 30 minutes from the original roll for Luck, Push, Tick, a talent or a psychic cost, including a rolled amount awaiting payment or CON. An unpaid cost stays on record after expiry and needs manual settlement. The roller or campaign Keeper can roll damage for a hit. That block lasts 24 hours. Either can end a talent run, including a waiting one, before three quiet hours elapse. | The Keeper can still rule on a waiting shot or Dodge after the run expires. Abandoning closes the ruling without choosing a result. |
-| Imperium Maledictum | Rollers can change a reading during the Fate window. A miss stops blocking both sheets after the later side’s last roll or choice plus that window. | The opener can cancel a personal task with `/extended edit`. Each affected player or authorized GM can settle an outstanding hit. The host cancels the task and closes pending hits on either side without damage. **Abandoning a fight ends combat for the whole campaign and resets Superiority to zero**, as with the GM’s End combat action in `/gm superiority`. |
+| Imperium Maledictum | Rollers can change a reading during the Fate window. A miss stops blocking both sheets after the later side’s last roll or choice plus that window. | The opener needs a finished, unseated sheet in the original unlinked channel for `/extended edit`. An actionable unanswered attack also prevents Archive until its authorized starter or card handler settles it. Each affected player or authorized GM can settle an outstanding hit. The host cancels the task and closes pending hits on either side without damage. **Abandoning a fight ends combat for the whole campaign and resets Superiority to zero**, as with the GM’s End combat action in `/gm superiority`. |
 | Mothership | No extra timed blocks. | The roller can finish Panic, overflow, choice, draw or relief on the latest public test in each channel. A campaign member or Warden can check vitals in the original channel while the character is seated. Restore the link or seat if needed. Solo saves belong to the owner. Abandoned saves stay sealed. A campaign that ended has no available reveal and no block. |
 | Edge of the Empire | No extra timed blocks. | The spender can use `/destiny withdraw`. The host releases reservations by the departing player or targeting this sheet, keeping the balances. |
 
@@ -835,6 +842,20 @@ ownership or campaign eligibility. Discord Give and Archive still enforce the bl
 The transaction signs History as a host move. Verify the seat and selections,
 restart the service and check the GM panel. Tell the players directly. The tool
 sends no messages and cannot edit old offer posts. Their buttons check storage.
+
+After a host move, review these cases with the GM. Compare the dry run’s advisory
+counts with the table’s records. Neither flag resolves these cases.
+
+- IM `review_unanswered` counts expired attacks involving either sheet that still
+  offer No answer. Agree the outcome if only the old starter could settle it,
+  and warn them against using the old button.
+- IM `review_fumble` counts attack readings with a Fumble available to the old
+  roller. Check equipment and adjudicate any choice lost in the move.
+- CoC `review_old_damage` counts personal hits past the 24-hour wait with unrolled
+  damage. Neither account can use those choices after the move. Settle them at the table.
+- Mothership `review_contractor_payer` counts serving hires made by the old owner
+  for this character. Check each payer and any pending quotes (`review_wage_quotes`)
+  with the Warden. Moving the seat can prevent payment through the hiring sheet.
 
 `investigators` and `active_investigators` are read-only views. Change the name or
 variant (ruleset) in `characters` by `character_id`, and other sheet fields in
@@ -894,6 +915,11 @@ Questions carry roll, event, damage and user IDs. `live` records what the bot's 
 can tell about whether an answer is still possible, with `null` for unknown.
 Keep the database and output private. They can include other players' and Keepers' activity
 and the labels they typed.
+
+Discord Give is optional and off by default per installation and game. Leave it off
+for live play and use the host tool under Hand repairs, including for lost accounts.
+To test it, set `COC_DISCORD_GIVE`, `IM_DISCORD_GIVE`, `MOSH_DISCORD_GIVE` or
+`EOTE_DISCORD_GIVE` to `1` and restart. Any other value leaves it off.
 
 At startup the log names the issue form host or explains why the link is off. Set `COC_ISSUES_URL`,
 `IM_ISSUES_URL`, `MOSH_ISSUES_URL` or `EOTE_ISSUES_URL`
