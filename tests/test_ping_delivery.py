@@ -37,7 +37,12 @@ def test_bound_response_survives_slow_and_disconnected_members():
     press = it(ALICE, TABLE)
     press.channel = channel(lookup)
     first = press.response.send_message
-    asyncio.run(replies.send_parts(first, None, "Please answer", None, notify=(101, 102, 103, 104), ping_it=press))
+
+    async def exercise():
+        await replies.send_parts(first, None, "Please answer", None, notify=(101, 102, 103, 104), ping_it=press)
+        assert not stopped  # The deadline returned the answer. Only loop shutdown may cancel the read.
+
+    asyncio.run(exercise())
     (kind, args, options), = press.response.calls
     assert kind == "send_message" and stopped == [101]
     assert options["allowed_mentions"].to_dict() == {"users": [101, 102, 104], "parse": []}

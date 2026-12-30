@@ -247,14 +247,39 @@ def hull(row, amount, extra=0, reading=None, *, bypass=0):
     return suit["ap"], total, text + "\n" + render("ship_total", old=row["mdmg"], new=total)
 
 
-def reminder(item):
+def reminder(item, *, preview=False):
     """Keep the two exposures separate (SBT 4, 35 and PSG 32)."""
-    text = ships.effect_text(item)
+    text = ships.effect_text(item, preview=preview)
     if "smoke" in item:
         if content().combat:
             text += "\n" + render("ship_burn_route")
         text += "\n" + render("ship_smoke_route", hazard=item["smoke"])
     return text
+
+
+def damage_mark(plus, minus):
+    return render("roll_cancelled") if plus and minus else "[+]" if plus else "[−]" if minus else ""
+
+
+def dice_preview(row, dice, plus, minus, extra=0, reading=None, *, enemy=False):
+    """Preview net totals without capping damage at the final tracker threshold."""
+    mark = damage_mark(plus, minus)
+    low, high = bounds(dice)
+    minimum = hull(row, low, extra, reading)[1]
+    maximum = hull(row, high, extra, reading)[1]
+    yield render("ship_throw", dice=" ".join(filter(None, (dice, mark))), hull=row["hull"], mdmg=row["mdmg"],
+                 totals=str(minimum) if minimum == maximum else f"{minimum}–{maximum}")
+    if extra:
+        yield render("ship_fragile", extra=extra, reading=render("ship_choice_" + reading))
+    if minimum == row["mdmg"]:
+        yield render("ship_zero")
+    threshold = len(content().ships["megadamage"]) - 1
+    describe = ships.effect_text if enemy else reminder
+    for i in range(max(row["mdmg"] + 1, minimum), min(maximum + 1, threshold)):
+        yield f"{i} · {describe(ships.effect(i), preview=True)}"
+    if maximum >= threshold:
+        warning = render("ship_loss_certain" if minimum >= threshold else "ship_loss_possible")
+        yield f"{threshold}+ · {warning} · {describe(ships.effect(threshold), preview=True)}"
 
 
 def damage(call, row, data):
@@ -280,27 +305,14 @@ def damage(call, row, data):
         lines.append(render("ship_capped", base=row["base"]["hull"], now=row["hull"]))
     edge = int(plus) - int(minus)
     if dice:
-        mark = render("roll_cancelled") if plus and minus else {1: "[+]", -1: "[−]", 0: ""}[edge]
         if call.confirmed:
+            mark = damage_mark(plus, minus)
             hit = dict(damage=dice, edge=edge)
             attacks.damage(call, hit, {})
             amount = hit["amount"]
             lines.append(f'{dice} {mark} · {attacks.damage_dice(hit)} = {amount}')
         else:
-            lines.append(render("ship_throw", dice=" ".join(filter(None, (dice, mark))), **ships.values(row)))
-            ceiling = len(content().ships["megadamage"])-1
-            low, high = bounds(dice)
-            if extra:
-                lines.append(render("ship_fragile", extra=extra, reading=render("ship_choice_" + reading)))
-            minimum = hull(row, low, extra, reading)[1]
-            start = max(row["mdmg"]+1, minimum)
-            end = hull(row, high, extra, reading)[1]
-            if minimum == row["mdmg"]:
-                lines.append(render("ship_zero"))
-            if end >= start:
-                for i in range(min(start, ceiling), min(end, ceiling)+1):
-                    item = ships.effect(i)
-                    lines.append(f"{i} · {reminder(item)}")
+            lines.extend(dice_preview(row, dice, plus, minus, extra, reading))
     if amount is not None:
         left, total, note = hull(row, amount, extra, reading, bypass=data.get("bypass", 0))
         if total > ships.FIELDS["mdmg"]:
@@ -308,7 +320,7 @@ def damage(call, row, data):
         lines.append(note)
         item = ships.effect(total)
         if total != row["mdmg"]:
-            lines.append(reminder(item))
+            lines.append(reminder(item, preview=not call.confirmed))
     if upkeep.other_dice(row) and (dice or total != row["mdmg"] and ("chance" in item or "dice" in item)):
         lines.append(render("ship_other_dice"))
     players, hires = ships.aboard(call.tx, row)
@@ -322,7 +334,7 @@ def damage(call, row, data):
         consequences(call, row, item, lines, players, hires, owners)
         if item.get("code") != "destroyed":
             lines.append(render("ship_due" if upkeep.installed() else "ship_report_manual", ship=call.character))
-    notify = pings.recipients(call.actor, waiting=owners)
+    notify = pings.RollCall(owners)
     if warning := crew.call_overflow(notify):
         lines.append(warning)
     ships.record(call, row, "damage", "\n".join(lines), operation="hit" if total > row["mdmg"] else "absorbed")

@@ -117,15 +117,31 @@ def waiting(tx, cid, lines, offset=0):
     if not enemies.settings() or not results.active(tx, cid):
         return
     view = announcer.View(timeout=900)
-    rows = tx.execute("SELECT g.*,NULL AS test_id FROM mosh_engagements g WHERE campaign_id=? AND end_event IS NULL "
-                      "UNION ALL SELECT g.*,h.test_id FROM mosh_engagements g JOIN mosh_ship_hits h USING(open_event) "
+    rows = tx.execute("SELECT g.*,NULL AS test_id,NULL AS character_id,NULL AS kind,NULL AS amount "
+                      "FROM mosh_engagements g WHERE campaign_id=? AND end_event IS NULL "
+                      "UNION ALL SELECT g.*,h.test_id,h.character_id,h.kind,h.amount "
+                      "FROM mosh_engagements g JOIN mosh_ship_hits h USING(open_event) "
                       "WHERE campaign_id=? AND status='pending' ORDER BY test_id,open_event LIMIT 9 OFFSET ?",
                       (cid, cid, offset)).fetchall()
+    offered = set()
     for row in rows[:8]:
         n = row["ship_id"]
         label = engagements.summary(tx, row)
         if test := row["test_id"]:
             name = render("battle_pending", roll=shown_ids.shown(tx, test))
+            if row["kind"] == "own":
+                target = row["character_id"]
+                card = render("battle_own_enemy" if target == row["enemy_id"] else "battle_own_ship", ship=target)
+                label += " · " + render("battle_own_target", card=card, amount=row["amount"])
+                scope = row["open_event"], row["character_id"]
+                if scope not in offered:
+                    offered.add(scope)
+                    group = ship_hits.own_hits(tx, row)
+                    if len(group) > 1:
+                        first = group[0]["test_id"]
+                        title = render("battle_void_own", count=len(group), card=card,
+                                       roll=shown_ids.shown(tx, first))
+                        view.add_item(button(title, "voidownend" if row["end_event"] else "voidown", first))
             lines.append(label + " · " + name)
             view.add_item(button(name, "end" if row["end_event"] else "hit", test))
         else:
@@ -157,11 +173,11 @@ async def press(it, custom):
             return await resume(it, key, selection)
         return await impact(it, key, "end" if choice[2] else "hit",
                             **({"partner": selection} if choice[1] == "pair" else {"page": selection}))
-    match = re.fullmatch(r"ship:fight:(bids|costs|crew|enemy|hit|void|end|more|voidend|resume):([1-9][0-9]{0,18})", custom)
+    match = re.fullmatch(r"ship:fight:(bids|costs|crew|enemy|hit|void(?:own)?(?:end)?|end|more|resume):([1-9][0-9]{0,18})", custom)
     if not match or int(match[2]) >= 2**63:
         return await replies.private(it, render("battle_changed"))
     action, key = match[1], int(match[2])
-    if action in ("hit", "end", "void", "more", "voidend"):
+    if action in ("hit", "end", "more") or action.startswith("void"):
         return await impact(it, key, action)
     with get_conn(it.client.db_path) as tx:
         row = tx.execute("SELECT m.*,g.ship_id,g.enemy_id,g.campaign_id FROM mosh_ship_movements m "
@@ -228,7 +244,7 @@ def quote(tx, it, test, action, partner=None, page=0):
         if hit["end_event"] and ships.membership(tx, it.channel_id, it.user.id) == cid:
             return outstanding(tx, hit["end_event"], test) or "battle_invalid"
         return "battle_invalid"
-    end = action in ("end", "voidend")
+    end = action.endswith("end")
     if why := ship_hits.refused(tx, hit, end):
         return why
     if not enemies.settings():
@@ -239,7 +255,7 @@ def quote(tx, it, test, action, partner=None, page=0):
     enemy = hit["enemy_id"] == n
     service = enemies if enemy else ships
     row = service.card(tx, n)
-    void = action in ("void", "voidend")
+    void = action.startswith("void")
     candidates = {} if void or service.state(row) else ship_hits.partners(tx, hit)
     if partner is None and len(candidates) > 1:
         return choose_pair(tx, hit, candidates, end, page)
@@ -249,6 +265,8 @@ def quote(tx, it, test, action, partner=None, page=0):
         return "battle_stale"
     group = [hit, candidates[partner]] if partner else [hit]
     data = dict(hit_test=test, end=end, partner=partner or None)
+    if action.startswith("voidown"):
+        data["void_own"] = True
     names = ship_hits.numbers(tx, group)
     kind = "enemy" if enemy else "ship"
     choices = {} if service.state(row) else ship_hits.options(tx, group, row)

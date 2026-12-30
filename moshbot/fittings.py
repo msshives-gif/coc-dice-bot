@@ -209,6 +209,12 @@ def raised(item):
         return effect.get("field", effect["code"])
 
 
+def later_upgrade(item, items):
+    key = raised(item)
+    if key:
+        return next((i for i in reversed(items) if i["item_id"] > item["item_id"] and raised(i) == key), None)
+
+
 def remove(call, row, data, items):
     raw = (data["item"] or "").strip().lstrip("#")
     item = next((i for i in items if str(i["item_id"]) == raw), None)
@@ -219,12 +225,9 @@ def remove(call, row, data, items):
     if item["changes"] is None:
         lines.append(render("eco_legacy", ship=call.character))
     else:
-        key = raised(item)
-        if key:
-            later = next((i for i in reversed(items) if i["item_id"] > item["item_id"] and raised(i) == key), None)
-            if later:
-                return refuse("eco_reverse", field=key, entry=later["item_id"], name=escape(later["name"]),
-                              ship=call.character)
+        if later := later_upgrade(item, items):
+            return refuse("eco_reverse", field=raised(item), entry=later["item_id"], name=escape(later["name"]),
+                          ship=call.character)
         for field, (before, after) in json.loads(item["changes"]).items():
             if field in RAISED and before != after and row[field] != after:
                 return refuse("eco_restore", field=field, expected=after, amount=after-row[field], ship=call.character)
@@ -275,9 +278,9 @@ def fit(call, row, data):
     from moshbot import resupply
     items = inventory(call.tx, call.character)
     increase = data.get("increase")
-    if increase and data["operation"] != "install":
-        return refuse("eco_capacity_only")
     if data["operation"] == "remove":
+        if increase:
+            return refuse("eco_capacity_only")
         return remove(call, row, data, items)
     if data["operation"] == "resupply":
         return resupply.buy(call, row, data, items)

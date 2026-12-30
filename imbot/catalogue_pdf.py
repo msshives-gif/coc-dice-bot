@@ -12,7 +12,7 @@ SHEET_PDF = {
         "Use /pdf party in a linked campaign as a member. A GM can also give a campaign number. "
         "Party files are for printing. Manage membership, the patron and Superiority in Discord."
     ),
-    "sheetpdf_busy": "Both PDF slots are busy. Try again shortly.",
+    "sheetpdf_busy": "This PDF request is busy. Try again shortly.",
     "sheetpdf_waiting": "Waiting for a PDF slot. Your copy will arrive here.",
     "sheetpdf_changed": "The sheet or your access changed. Request a fresh copy.",
     "sheetpdf_ready": "Private PDF · {name}",

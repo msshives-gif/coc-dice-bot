@@ -36,6 +36,10 @@ def money(n):
     return f"{n:,}cr"
 
 
+def credits(n):
+    return render("eco_credits", amount=f"{n:,}")
+
+
 def payer(call, expense):
     employer = terms(call.tx, call.character)["employer"]
     if not employer:
@@ -65,7 +69,7 @@ def manifest(tx, row, warden):
     if current["employer"] == "owner_operator":
         yield render("eco_save", value=current["bankruptcy"])
     if current["debt"]:
-        yield render("eco_debt", amount=money(current["debt"]))
+        yield render("eco_debt", amount=credits(current["debt"]))
     if current["resupply"] != "ready":
         yield render("eco_" + current["resupply"])
         if not ships.state(row) and results.active(tx, row["campaign_id"]):
@@ -114,10 +118,16 @@ def blocked(tx, row, move, role, data, key):
                             or move == "adjust" and field in LIMITS
                             or move == "set" and any(data.get(k) is not None for k in ("employer", "output"))):
         return Msg("eco_missing")
-    if role != "warden" and (move == "fit" and op != "resupply" or data.get("source") is not None
-                             or data.get("covered") or move == "set" and any(
-                                 data.get(k) is not None for k in ("employer", "output"))):
-        return Msg("refuse_gm")
+    if role != "warden":
+        if move == "fit" and op != "resupply":
+            from moshbot import resupply
+            if role != "crew" or resupply.blocked(tx, row, {}):
+                return Msg("eco_warden_only_fit")
+            return Msg("eco_warden_fit", ship=row["character_id"])
+        if move == "set" and any(data.get(k) is not None for k in ("employer", "output", "name")):
+            return Msg("eco_warden_set", ship=row["character_id"])
+        if data.get("source") is not None:
+            return Msg("refuse_gm")
     if move == "distress" and role not in ("warden", "crew") and ships.state(row):
         return Msg("ship_living")
     if move == "adjust" and role == "warden" and field == "bankruptcy" and terms(tx, row["character_id"])["bankruptcy"] is None:
@@ -125,10 +135,8 @@ def blocked(tx, row, move, role, data, key):
             return Msg("ship_inactive", state=ships.state(row))
         return Msg("eco_owner", ship=row["character_id"])
     if move == "fit" and op == "resupply" and role in ("warden", "crew"):
-        if terms(tx, row["character_id"])["resupply"] == "ready":
-            if row["source"] == "list" and not ships.items(tx, row["character_id"], "weapon"):
-                return Msg("eco_no_weapons")
-            return Msg("eco_ready")
+        from moshbot import resupply
+        return resupply.blocked(tx, row, data)
     if move == "check" and key == "bankruptcy":
         if why := check_options(key, data):
             return why
@@ -185,10 +193,14 @@ def adjust(call, row, field, amount):
         return refuse("eco_owner", ship=call.character)
     prior = STATES.index(old) if field == "resupply" else old
     new = prior + amount
+    label = render("eco_debt_field") if field == "debt" else field
     if not 0 <= new <= LIMITS[field]:
-        return refuse("ship_bounds", field=field, low=0, high=LIMITS[field], old=prior)
+        if field == "debt":
+            return refuse("ship_bounds", field=label, low=credits(0), high=credits(LIMITS[field]), old=credits(prior))
+        return refuse("ship_bounds", field=label, low=0, high=LIMITS[field], old=prior)
     value = STATES[new] if field == "resupply" else new
-    text = render("roll_change", field=field, old=old, new=value)
+    text = (render("roll_change", field=field, old=credits(old), new=credits(value)) if field == "debt"
+            else render("roll_change", field=field, old=old, new=value))
     if field == "resupply" and value != "ready" and not ships.state(row):
         from moshbot import resupply
         text += "\n↳ " + resupply.route(call.tx, row)
@@ -302,14 +314,18 @@ def distress(call, row, data):
             note += " · " + render("eco_loss", dice=ships.expression(entry["loss"]))
         lines.append(note)
         for n in players:
-            event = call.journal.event("call", n, lines=(Line("call", None, note),))
-            crew.ask(call, event, save, character=n, note=note, minus=bool(entry.get("sign")))
+            route = ""
+            if "loss" in entry:
+                route = "".join(render("eco_loss_route", sheet=n, field=code) for code in content().scores)
+            personal = note + route
+            event = call.journal.event("call", n, lines=(Line("call", None, personal),))
+            crew.ask(call, event, save, character=n, note=personal, minus=bool(entry.get("sign")))
             owners.append(campaigns.player(call.tx, call.campaign, n))
-            lines.append(f"<@{owners[-1]}> · #{n}")
+            lines.append(f"<@{owners[-1]}> · #{n}" + route)
         lines.append(render("eco_manual_people"))
         if not players:
             lines.append(render("ship_no_calls"))
-    notify = pings.recipients(call.actor, waiting=owners)
+    notify = pings.RollCall(owners)
     if warning := crew.call_overflow(notify):
         lines.append(warning)
     ships.record(call, row, "distress", "\n".join(lines))

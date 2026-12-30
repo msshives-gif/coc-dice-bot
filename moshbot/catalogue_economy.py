@@ -13,6 +13,11 @@ ECONOMY = {
     "eco_employer": "Employer · {employer}",
     "eco_save": "Bankruptcy Save · {value}",
     "eco_debt": "Ship debt · {amount}",
+    "eco_credits": "{amount} credits",
+    "eco_debt_field": "debt (whole credits)",
+    "eco_warden_only_fit": "Ask a Warden of this campaign to fit or remove equipment.",
+    "eco_warden_fit": "Ask a Warden of this campaign to fit or remove equipment. Crew aboard can use /ship fit ship:{ship} move:resupply in port.",
+    "eco_warden_set": "Ask a Warden of this campaign to change the name, employer or output. Crew aboard can use /ship set ship:{ship} for captain, cargo, notes or transponder.",
     "eco_start": "Confirm rolls the starting Bankruptcy Save · {roll} + {add}",
     "eco_cancel_seal": "The change will cancel the sealed order. Seal again after confirming.",
     "eco_source_tank": "Source #{ship} fuel",
@@ -68,8 +73,8 @@ ECONOMY = {
     "ship_choice_wait": "Maximum only",
     "ship_choice_stack": "Apply again",
     "ship_choice_name_only": "Name only",
-    "eco_fill": "Add the increase to both Hull figures, even on a repeat.",
-    "eco_wait": "Leave current Hull for repairs.",
+    "eco_fill": "Raise maximum Hull to the fitting’s rating and add only that increase to current Hull. Another copy at the same maximum adds nothing.",
+    "eco_wait": "Raise only maximum Hull to the fitting’s rating. Leave current Hull for repairs.",
     "eco_stack": "Use the effect of this additional copy.",
     "eco_name_only": "Use a slot without applying the effect again.",
     "ship_choice_take_hit": "Take the hit",
@@ -150,7 +155,9 @@ ECONOMY = {
     "eco_rescue": "Distress d{die} · {face:02d} · {name}. No time tracked.",
     "eco_never": "No response.",
     "eco_minus": "[−] Distress exposure",
-    "eco_loss": "Failure · Warden rolls {dice} loss by hand.\n↳ Warden · /warden adjust sheet:<sheet> field:<stat or save> amount:<negative loss> for each.",
+    "eco_loss": "On each failed Save, reduce every Stat and every Save on that sheet. "
+                "Warden · roll {dice} manually, once for the sheet or separately for each field as agreed.",
+    "eco_loss_route": "\n↳ /warden adjust sheet:{sheet} field:score:{field} amount:<negative loss>",
     "eco_manual_people": "Resolve contractors and others without player sheets by hand.",
     "eco_help": "Crew aboard or Warden · /ship fuel to buy fuel (add), buy cores or siphon from a source_class. "
                 "Only Wardens can specify a source card. Use /ship fit to resupply in port after firing. "

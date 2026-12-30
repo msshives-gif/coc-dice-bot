@@ -26,6 +26,7 @@ ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = ("sheet/award//award/False/change:", "symbols/spend//symbols/False/",
              "sheet/train//advance/False/change:skills",
+             "sheet/remove//advance/False/change:skills",
              "sheet/box//advance/False/change:trees", "sheet/box//advance/False/change:advancement",
              "sheet/talent//advance/False/change:trees", "sheet/mark//advance/False/change:advancement",
              "sheet/remove//gear/False/change:gear",

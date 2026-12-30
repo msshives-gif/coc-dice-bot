@@ -19,6 +19,12 @@ async def trained(g):
     return await g.option(await section(g, "Skills"), g.r.MENU)
 
 
+async def ranked(g):
+    await draft(g)
+    await train(g, 0, 1)
+    return await g.option(await section(g, "Skills"), g.r.MENU)
+
+
 async def acquired(g):
     await funded(g)
     await buy(g, "Buy talent", "Float", "Loom", "1")
@@ -111,6 +117,7 @@ def register(add):
     control("other.form", menu, "Other agreed spend", values=("Umbrella", "1", "0"))
     prompts["spend"] = fill(then(menu, None), "1")
     prompts["award"] = award
+    prompts["skill_remove"] = then(ranked, "Reset and remove")
     for key, reach in prompts.items():
         for label in ("Confirm", "Cancel"):
             control(key + "." + label, reach, label, GM if key == "award" else "hero")

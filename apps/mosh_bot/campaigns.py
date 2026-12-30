@@ -140,6 +140,8 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                         raise InvalidState(Msg("crew_gone"))
                     sheet = pending[0]
         except CharacterError as exc:
+            if operation == "pay" and exc.args and getattr(exc.args[0], "code", None) == "refuse_gm":
+                exc = InvalidState(Msg("warden_pay_only"))
             return await replies.reply_error(it, exc, self.db_path)
         change = Change("gm", sheet, (), "", dict(values, operation=operation, linked=linked))
         return await sheets.change(it, change, command=True, campaign=cid)

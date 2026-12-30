@@ -1,12 +1,11 @@
 """Server changes, kept declarations and cross-game link checks on invented databases."""
 import asyncio
-from contextlib import asynccontextmanager, closing
+from contextlib import closing
 from functools import partial
 import json
 from pathlib import Path
 import sqlite3
 import sys
-from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
@@ -120,58 +119,13 @@ async def publication(c):
     await ownership(c, base, servers, wire)
 
 
-def _response(status, data):
-    return SimpleNamespace(status=status, reason="test", headers={"content-type": "application/json", "Via": "test"},
-                           text=AsyncMock(return_value=json.dumps(data)))
-
-
-async def global_limit():
-    """Use the pinned client's actual retry and global gate, with no network session."""
-    import discord
-    from engine.discord import tasks
-
-    calls = []
-    sleeping = asyncio.Event()
-    release = asyncio.Event()
-    sleep = asyncio.sleep
-
-    async def pause(delay):
-        if delay == 7.25:
-            sleeping.set()
-            await release.wait()
-        else:
-            await sleep(delay)
-
-    @asynccontextmanager
-    async def request(method, url, **kwargs):
-        calls.append(method)
-        if len(calls) == 1:
-            yield _response(429, {"retry_after": 7.25, "global": True})
-        else:
-            yield _response(200, [])
-
-    http = discord.http.HTTPClient(asyncio.get_running_loop(), max_ratelimit_timeout=30)
-    http._HTTPClient__session = SimpleNamespace(request=request)
-    http._global_over = asyncio.Event()
-    http._global_over.set()
-    with patch.object(discord.http.asyncio, "sleep", pause):
-        check = asyncio.create_task(tasks.bounded(http.get_global_commands(432), 0.02))
-        await asyncio.wait_for(sleeping.wait(), 2)
-        with TestCase().assertRaises(asyncio.TimeoutError):
-            await check
-        assert not http._global_over.is_set()
-        later = asyncio.create_task(http.bulk_upsert_guild_commands(432, 81, []))
-        await sleep(0)
-        assert calls == ["GET"]
-        release.set()
-        await tasks.bounded(later, 2)
-        assert http._global_over.is_set() and calls == ["GET", "GET", "PUT"]
-
-
 async def old_commands(original, servers):
-    from engine.discord import bot, publication
+    from engine.discord import bot, publication, tasks
+    from tests.limited_http import global_limit
 
-    await global_limit()
+    async with global_limit() as http:
+        with TestCase().assertRaises(asyncio.TimeoutError):
+            await tasks.bounded(http.get_global_commands(432), 0.02)
     old = [{"name": "roll"}, {"name": "help"}]
     for result in (old, [], RuntimeError("private detail"), "", {}, [{}]):
         client = servers._restart(original)

@@ -62,13 +62,13 @@ async def upload(it, pdf, kind, file, *, scope=None, deferred=False):
     if file.size > pdf.maximum:
         raise InvalidState(Msg(pdf.key("size")))
     try:
-        with pdf.slots.download(scope or str(it.user.id), pdf.key("busy")):
+        with pdf.slots.download(scope or str(it.user.id), pdf.key("busy")) as hold:
             if not deferred:
                 await it.response.defer(ephemeral=True, thinking=True)
             await launch.blocking(pdf.installed, kind)
-            return await forms.attachment(it, file, partial(pdf.read, kind), deferred=True)
+            return await forms.attachment(it, file, partial(pdf.read, kind), deferred=True, hold=hold)
     except forms.DownloadError as exc:
-        await replies.private(it, render(pdf.key("size" if str(exc) == "size" else "fetch")))
+        await replies.private(it, render(pdf.key(str(exc))))
         return None
 
 

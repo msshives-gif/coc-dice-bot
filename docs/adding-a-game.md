@@ -45,7 +45,8 @@ defaults the owner confirms for the game. Tick each item as covered, manual step
   number does not see that it changed.
 - [ ] **Who is pinged.** The owner when someone else changes their sheet in a way they may see,
   the person a roll, contest, attack or question waits for, and the GM on a request. Never for
-  one's own action, never twice for one event. List each event in the setup guide.
+  one's own action except that a group call for a required roll pings everyone it waits for,
+  the caller included. Never twice for one event. List each event in the setup guide.
 - [ ] **Help.** `/help` with a starting card chosen from the asker's situation and topics for
   players and for GMs (`engine/discord/help.py`; the second game's `imbot/help_situation.py`).
 - [ ] **Table utilities.** A free public dice roll, with a private option where the game has

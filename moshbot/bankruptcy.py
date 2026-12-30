@@ -8,17 +8,17 @@ from moshbot import campaigns, crew, economy, rules, ship_moves, ships, upkeep
 from moshbot.economy_content import MAX
 
 
-def throw(call, pool):
+def throw(call, pool, *, currency=economy.money):
     faces = call.dice(pool["dice"], pool["sides"])
     if pool["sides"] == 100:
         faces = [v % 100 for v in faces]
     total = sum(faces) * pool.get("multiplier", 1) + pool.get("add", 0)
     text = f'{ships.expression(pool)} · ({rules.dice_text(faces)})'
     if "multiplier" in pool:
-        text += " × " + economy.money(pool["multiplier"])
+        text += " × " + currency(pool["multiplier"])
     if "add" in pool:
         text += f' + {pool["add"]}'
-    return total, text + " = " + (economy.money(total) if "multiplier" in pool else str(total))
+    return total, text + " = " + (currency(total) if "multiplier" in pool else str(total))
 
 
 def roll(call, row, options):
@@ -55,13 +55,13 @@ def roll(call, row, options):
         if saved["critical"]:
             lines.append(render("eco_bankrupt"))
         else:
-            debt, rolled = throw(call, table["failure"])
+            debt, rolled = throw(call, table["failure"], currency=economy.credits)
             total = current["debt"] + debt
             if total > MAX:
-                return refuse("ship_range", field="debt", maximum=MAX)
+                return refuse("ship_range", field=render("eco_debt_field"), maximum=MAX)
             economy.save(call, "debt", total)
             contracts.revise(tx, n)
-            lines.append(render("eco_borrow", roll=rolled, total=economy.money(total)))
+            lines.append(render("eco_borrow", roll=rolled, total=economy.credits(total)))
         lines.append(render("eco_stress"))
         if players:
             crew.ship_offer(call, test, saved, players, 1)

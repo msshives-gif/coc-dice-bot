@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
-from engine.discord import replies
+from engine.discord import replies, tasks
 from apps.discord_bot.posts.questions import fresh_recipients
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from discord import app_commands
@@ -527,7 +527,10 @@ def restore_adjustment(conn, db, q, lang):
     return view
 
 
-async def _choice_player(interaction, uid):
+_players = tasks.RequestLimit(64)
+
+
+async def _choice_player(interaction, uid, lookup=None):
     """Choices are plain text. Resolve the refusal's mention without holding up autocomplete."""
     guild = getattr(interaction, "guild", None)
     client = getattr(interaction, "client", None)
@@ -537,8 +540,8 @@ async def _choice_player(interaction, uid):
     fetch = getattr(guild, "fetch_member", None) or getattr(client, "fetch_user", None)
     if not player and fetch:
         try:
-            player = await asyncio.wait_for(fetch(uid), timeout=1)
-        except (discord.HTTPException, OSError, asyncio.TimeoutError):
+            player = await (lookup or _players.batch(1))(fetch, uid)
+        except (tasks.RequestBusy, discord.HTTPException, OSError, asyncio.TimeoutError):
             pass
     return f"@{player.display_name}" if player else mention(uid)
 
@@ -559,12 +562,13 @@ async def investigator_choices(db_path: str, interaction: discord.Interaction,
     from apps.discord_bot.posts.option_labels import labels, numbered
     matches = suggestions(roster, current, investigator=lambda entry: entry.investigator, fold=str.casefold)[:25]
     counts = Counter(e.investigator.name.casefold() for e in roster)
+    lookup = _players.batch(1)
 
     async def row(entry):
         inv = entry.investigator
         label = inv.name
         if counts[inv.name.casefold()] > 1 and entry in matches:
-            player = await _choice_player(interaction, int(entry.participant.user_id))
+            player = await _choice_player(interaction, int(entry.participant.user_id), lookup)
             suffix = f" #{inv.id} {player}"
             label = label[:100 - len(suffix)] + suffix
         elif suggestion_name(inv, current) != inv.name:

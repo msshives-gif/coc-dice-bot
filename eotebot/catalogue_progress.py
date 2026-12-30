@@ -61,6 +61,7 @@ PROGRESS = {
     "tree_compare": "Your entry paid {paid} · this row costs {price}",
     "tree_settle": "Nothing charged or refunded. Agree any difference with the GM and edit available experience.",
     "tree_remove": "Remove {name} from {tree} ({position})? No experience will be refunded.",
+    "skill_remove": "Remove {name} at rank {rank}? No experience will be refunded.",
     "tree_lost": "These boxes give no reach until you restore their path.",
     "gear_drop": "Remove {name} (quantity {quantity})? No credits will be refunded.",
     "tree_tips": "Buy specialisation marks bonus career skills. Mark career skills repairs older sheets. Enter creation ranks yourself. Buy talent checks links on installed trees. Listed repeats cost another rank or are free if unranked. Use Place on tree for unmatched entries. Check typed trees yourself. Apply effects in Edit.",

@@ -58,10 +58,20 @@ class Slots:
         if key in self.active or len(self.active) >= self.count:
             raise InvalidState(Msg(busy))
         self.active.add(key)
+        request = None
+
+        def hold(task):
+            nonlocal request
+            request = task
+
         try:
-            yield
+            yield hold
         finally:
-            self.active.remove(key)
+            # Keep both the scope and the total slot while a late read owns the file.
+            if request is not None and not request.done():
+                request.add_done_callback(lambda _: self.active.remove(key))
+            else:
+                self.active.remove(key)
 
     @contextmanager
     def job(self, action, *, busy=None):

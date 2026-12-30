@@ -137,8 +137,11 @@ def effect(total):
     return rows[min(total, len(rows)-1)]
 
 
-def effect_text(item):
+def effect_text(item, *, preview=False):
     text = item["name"] + " · " + item["effect"]
+    if preview and item.get("code") == "destroyed":
+        pool = item["dice"]
+        text += "\n" + render("ship_evacuation", dice=expression(pool), unit=pool["unit"])
     if "smoke" in item:
         hazard = content().care["hazards"][item["smoke"]]
         text += "\n" + render("ship_smoke", sides=hazard["sides"], save=content().saves[hazard["save"]])
@@ -170,16 +173,21 @@ def blocked(tx, row, move, role, data, key=None):
         return why
     if (move in ("issue", "repair") or data.get("purpose")) and not upkeep.installed():
         return Msg("ship_no_upkeep")
+    if move == "repair":
+        from moshbot import repairs
+        item = repairs.selected(tx, n, data.get("entry"))
+        if data.get("covered") and item and item["kind"] == "minor" and data.get("target") in (None, "issue"):
+            return Msg("eco_major")
+        if role == "crew" and not repairs.targets(upkeep.effective(tx, row), role):
+            return Msg("ship_no_minor", ship=n)
+        if role != "warden" and (data.get("covered") or data.get("target") not in (None, "issue")
+                                 or item and item["kind"] != "minor"):
+            return Msg("ship_warden_repair", ship=n)
     if role != "warden":
         if move not in ("check", "fuel", "set", "repair", "move", "crew", "fit", "outcome", "distress"):
             return Msg("refuse_gm")
-        if any(data.get(k) is not None for k in ("name", "helper", "others", "winner")):
+        if any(data.get(k) is not None for k in ("helper", "others", "winner")):
             return Msg("refuse_gm")
-        if move == "repair":
-            from moshbot import repairs
-            item = repairs.selected(tx, n, data.get("entry"))
-            if data.get("target") not in (None, "issue") or item and item["kind"] != "minor":
-                return Msg("refuse_gm")
         if move != "crew" and role != "crew":
             return Msg("ship_board", ship=n)
     if move == "retire":

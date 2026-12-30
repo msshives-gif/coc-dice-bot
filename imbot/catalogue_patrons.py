@@ -105,7 +105,7 @@ PATRONS = {
     "patron_pdf_reopen": "Needs approval again · {steps}",
     "patron_pdf_separator": "NOTES 2 has more than one separator. Put a backslash before each literal --- line.",
     "patron_pdf_route": "This draft would keep a GM choice outside its route. Check Liabilities in GM view first.",
-    "patron_pdf_busy": "A sheet is already being processed. Try again shortly.",
+    "patron_pdf_busy": "This PDF request is busy. Try again shortly.",
     "patron_pdf_complex": "I couldn’t read this PDF within the processing limits. Try a fresh copy of the official form.",
     "patron_pdf_saved": "Imported · {fields}",
     "patron_pdf_same": "The sheet matches. Nothing changed.",

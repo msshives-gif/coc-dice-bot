@@ -4,6 +4,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import Outcome
 from engine.text.i18n import render
 from moshbot import attacks, enemies, engagements, fittings, ship_moves, ships, upkeep
+from moshbot.content import content
 
 
 def marks(plus, minus):
@@ -125,6 +126,13 @@ def numbers(tx, group):
     return ", ".join("#" + str(shown_ids.shown(tx, h["test_id"])) for h in group)
 
 
+def own_hits(tx, hit):
+    """Bound the list of roll numbers in one correction and the resulting post edits."""
+    return tx.execute("SELECT * FROM mosh_ship_hits WHERE open_event=? AND character_id=? "
+                      "AND kind='own' AND automatic=0 AND status='pending' ORDER BY test_id LIMIT 40",
+                      (hit["open_event"], hit["character_id"])).fetchall()
+
+
 def refused(tx, hit, end):
     if not hit:
         return "battle_invalid"
@@ -181,7 +189,8 @@ def damage(call, row, data):
         lines.append(escape_typed(data["reason"]))
     if dice:
         if not call.confirmed:
-            return enemies.preview(call, row, "\n".join([*lines, dice, render("battle_confirm")]))
+            lines.extend(ship_moves.dice_preview(row, dice, data["advantage"], data["disadvantage"], enemy=True))
+            return enemies.preview(call, row, "\n".join(lines), tracker=content().ships["megadamage"])
         hit = dict(damage=dice, edge=int(data["advantage"]) - int(data["disadvantage"]))
         attacks.damage(call, hit, {})
         amount = hit["amount"]
@@ -192,7 +201,7 @@ def damage(call, row, data):
     lines.append(text)
     item = ships.effect(total)
     if total > row["mdmg"]:
-        lines.append(ships.effect_text(item))
+        lines.append(ships.effect_text(item, preview=not call.confirmed))
     if not call.confirmed:
         return enemies.preview(call, row, "\n".join(lines), tracker=item)
     if total > row["mdmg"]:
@@ -216,14 +225,24 @@ def apply(call, row, data):
     enemy = n == hit["enemy_id"]
     policy = data.get("reading")
     if policy == "void":
-        group, text = [hit], numbers(tx, [hit]) + " · " + render("battle_correct")
+        group = [hit]
+        if data.get("void_own"):
+            group = own_hits(tx, hit)
+            if len(group) < 2 or group[0]["test_id"] != hit["test_id"]:
+                return refuse("battle_reload")
+            text = render("battle_correct_own", rolls=numbers(tx, group), count=len(group),
+                          amount=sum(h["amount"] for h in group))
+        else:
+            text = numbers(tx, group) + " · " + render("battle_correct")
         if not call.confirmed:
             return enemies.preview(call, row, text) if enemy else ship_moves.preview(row, text)
+        rolls = numbers(tx, group)
+        receipt = rolls + " · " + render("battle_adjusted_many" if len(group) > 1 else "battle_adjusted")
         if enemy:
-            result = enemies.record(call, numbers(tx, group) + " · " + render("battle_adjusted"),
-                                    public=numbers(tx, group) + " · " + render("battle_void_hit"))
+            public = rolls + " · " + render("battle_void_hits" if len(group) > 1 else "battle_void_hit")
+            result = enemies.record(call, receipt, public=public)
         else:
-            ships.record(call, row, "damage", numbers(tx, group) + " · " + render("battle_adjusted"), operation="void")
+            ships.record(call, row, "damage", receipt, operation="void")
             result = Outcome("done")
     else:
         group = [hit]

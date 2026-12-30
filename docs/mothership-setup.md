@@ -391,7 +391,9 @@ the saved file with `share` even with the link off.
 | Sealed Death Save or concealed test | No alert while hidden. Checking vitals or revealing the test alerts the owner on first publication. |
 | A join request | The primary Warden. Invitations, membership decisions, removals and assistant changes alert the person concerned. |
 
-Only the first live post can ping you. You never ping yourself. Two posts for the same
+Only the first live post can ping you. Group calls such as distress and breach Saves ping
+everyone asked to roll, including the caller. Taking your own share stays silent for you
+even when it creates a Panic Check or Save. Two posts for the same
 action give you one alert at most. Quiet changes, hidden values, unowned cards and open
 challenges have no recipient. Reveal is a new event. Edits, copies, retries and recovered
 posts are silent. A new answer after a restart can still alert someone.
@@ -1363,7 +1365,8 @@ require upkeep. Existing open effects remain attached to their ship.
    For custom fuel the starting amount also sets capacity. Use `/ship adjust`
    to change a maximum before raising its current value. Wardens can rename
    with `/ship set`. `/ship retire` previews retirement and its cleared crew
-   before Confirm.
+   before Confirm. During a fight the reason menu stays empty for both ships until
+   a Warden ends the engagement with `/ship engage ship:N move:end` on the crew ship.
 2. Members read `/ship list` privately. Select a ship for history. Its maker
    can also use `/sheet`. Use `/ship crew ship:N move:board` or
    `/ship crew ship:N move:leave` for your seated character. Boarding
@@ -1536,6 +1539,9 @@ intact. Reaching Hull removes it and passes the remainder through.
 The destruction row stops ordinary action. Crew receipts are public.
 Enemy receipts stay private and the table sees that the hit was applied.
 Use **Void mistaken hit** on an attack or in the reading choices to cancel a pending hit.
+For repeated mistaken checks, use the group Void button on `/warden waiting`.
+Review the roll numbers before confirming. It clears up to 40 pending own failures
+for one ship in one engagement. It leaves opposing hits and Stress alone.
 
 With no working weapons, Battle fails automatically and the opposing attack
 succeeds without check dice. The Warden chooses whether failure damage
@@ -1656,7 +1662,8 @@ total and adding that much when these differ. Enter `increase:K` to add a
 smaller amount within the allowance. Check the preview before paying for
 a zero gain. We do not recalculate earlier
 work on a Class change. Choose whether current Hull also gains the
-increase or needs repairs. Choose whether another copy adds its effect
+increase or needs repairs. A repeat at the same Hull maximum adds nothing.
+For stacking effects choose whether another copy adds its effect
 or occupies a slot in name only. The receipt records the reading.
 For output outside the listed steps, use `/ship set ship:N output:2d6`
 with the agreed expression (0–999 or 1–10 dice with 2–100 sides).
@@ -1728,6 +1735,7 @@ manually. The roster at confirmation determines the listed recipients.
 Failure increases the ship debt. Critical failure leaves the amount to
 the Warden. Use `/ship adjust ship:N field:debt amount:-K` for a repayment,
 positive amounts for new debt, and field bankruptcy for Save corrections.
+Enter and read ship debt in whole credits.
 The example includes everyone in Stress while the general Save rule
 points to the roller. Accept individually as agreed. Our reading assigns
 no automatic Panic to a company. Decide personal consequences manually.
@@ -1740,8 +1748,10 @@ at the table. No loans or salaries run on a schedule.
 Confirm rolls the response using zero as the first face. We call each
 eligible player sheet aboard when required. Answer on the post or in
 `/campaign required`. Any distress disadvantage joins the other signs.
-The Warden rolls losses manually and uses `/warden adjust` for each
-affected Stat and Save. Resolve people without sheets by hand.
+On a failure, lower every Stat and every Save on that sheet. The Warden rolls
+the indicated loss by hand. Agree whether to roll once per failing sheet or
+once per field. Run each numbered `/warden adjust` on the call with a negative
+amount. Resolve people without sheets by hand.
 
 Keep trade and cargo income, crew shares, tickets, shuttles, towing,
 small craft and hangar operations at the table. The freighter estimate

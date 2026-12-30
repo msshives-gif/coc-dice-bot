@@ -6,10 +6,12 @@ import re
 import discord
 
 from engine import launch
+from engine.discord import tasks
 from engine.forms import precheck
 from engine.text import limits
 
 NOTES_SHOWN = 12
+_downloads = tasks.RequestLimit(8)
 
 
 class DownloadError(Exception):
@@ -20,7 +22,8 @@ def filename_stem(name, fallback):
     return re.sub(r"[^\w.-]+", "_", name or "").strip("._")[:60] or fallback
 
 
-async def download(it, file, *, maximum=None, seconds=15, deferred=False, errors=(discord.HTTPException, OSError)):
+async def download(it, file, *, maximum=None, seconds=15, deferred=False, errors=(discord.HTTPException, OSError),
+                   hold=None):
     """Omit maximum only when admission has already checked the declared size."""
     if maximum is not None and precheck(file.size, maximum):
         raise DownloadError("size")
@@ -29,13 +32,12 @@ async def download(it, file, *, maximum=None, seconds=15, deferred=False, errors
     try:
         if seconds is None:
             return await file.read()
-        if not hasattr(asyncio, "timeout"):  # Python 3.10 has a separate asyncio.TimeoutError.
-            try:
-                return await asyncio.wait_for(file.read(), seconds)
-            except asyncio.TimeoutError:
-                raise DownloadError("fetch") from None
-        async with asyncio.timeout(seconds):
-            return await file.read()
+        try:
+            return await _downloads.run(seconds, file.read, hold=hold)
+        except tasks.RequestBusy:
+            raise DownloadError("busy") from None
+        except asyncio.TimeoutError:
+            raise DownloadError("fetch") from None
     except errors:
         raise DownloadError("fetch") from None
 

@@ -5,12 +5,14 @@ from contextvars import ContextVar
 
 import discord
 
-from engine.discord import delivery
+from engine.discord import delivery, tasks
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import current
 from engine.table import pings
 from engine.text import limits, neutral
+
+_members = tasks.RequestLimit(256)
 
 
 class _Addressed(discord.AllowedMentions):
@@ -64,7 +66,7 @@ def tags(text, users):
     return "\n".join(filter(None, (missing, text))) if missing else text
 
 
-async def _reason(channel, uid):
+async def _reason(channel, uid, lookup):
     guild = getattr(channel, "guild", None)
     if not guild or not hasattr(guild, "fetch_member"):
         return
@@ -72,7 +74,7 @@ async def _reason(channel, uid):
         member = guild.get_member(uid) if hasattr(guild, "get_member") else None
         if member is None:
             try:
-                member = await guild.fetch_member(uid)
+                member = await lookup(guild.fetch_member, uid)
             except discord.NotFound as error:
                 if error.code == 10007:  # Unknown Member, not a missing guild or channel.
                     return "missing"
@@ -82,11 +84,12 @@ async def _reason(channel, uid):
             return "channel"
         if getattr(channel, "type", None) == discord.ChannelType.private_thread and not perms.manage_threads:
             try:
-                await channel.fetch_member(uid)
+                await lookup(channel.fetch_member, uid)
             except discord.NotFound as error:
                 if error.code == 10007:
                     return "channel"
-    except (discord.DiscordException, discord.http.aiohttp.ClientError, OSError, AttributeError, TypeError, ValueError):
+    except (tasks.RequestBusy, discord.DiscordException, discord.http.aiohttp.ClientError, OSError, asyncio.TimeoutError,
+            AttributeError, TypeError, ValueError):
         # A cache miss, rate limit, unknown parent or failed lookup proves nothing.
         return
 
@@ -121,6 +124,9 @@ def link_guard(it, channel=None, *, path=None, target=None, expected=None):
 
 
 def targets(it, ids):
+    # Rebuilding recipients as plain tuples or lists in announcer.py, sheet_receipts.py or replies.py drops RollCall.
+    if isinstance(ids, pings.RollCall):
+        return ids
     return pings.recipients(getattr(getattr(it, "user", None), "id", None), waiting=ids)
 
 
@@ -143,16 +149,10 @@ async def prepare(it, ids, channel=None):
     channel = channel or getattr(it, "channel", None)
     if users and getattr(channel, "guild", None):
         # One deadline for the whole group. The sender owns the acknowledgement.
-        lookups = {asyncio.create_task(_reason(channel, int(u))): u for u in users}
-        try:
-            done, _ = await asyncio.wait(lookups, timeout=0.45)
-            for task, uid in lookups.items():
-                state[uid] = (task.result() if task in done else None) or "failed"
-        finally:
-            for task in lookups:
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(*lookups, return_exceptions=True)
+        lookup = _members.batch(0.45)
+        results = await asyncio.gather(*(_reason(channel, int(uid), lookup) for uid in users))
+        for uid, reason in zip(users, results):
+            state[uid] = reason or "failed"
     return Recipients((u for u in users if state[u] == "failed"), state)
 
 

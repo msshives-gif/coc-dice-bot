@@ -18,6 +18,8 @@ PDF = {
     "pdf_sample": "Matches the sheet’s sample value. Check this box.",
     "pdf_retirement": "Reason for retirement",
     "pdf_oxygen": "Campaign oxygen",
+    "pdf_ship_debt": "No debt box on this form. Import keeps an existing card’s balance.",
+    "pdf_ship_balance": "On a new card, ask a Warden to use /ship adjust ship:<new number> field:debt amount:{amount}.",
     "pdf_supply": "Discord only. Open the ship with /ship list to check the supply ·",
     "pdf_bad_value": "Check {box}. Use a valid check state or readable text up to {limit} characters.",
     "pdf_waiting": "Your export is waiting for a free PDF worker. You can leave this open.",
@@ -27,7 +29,7 @@ PDF = {
     "pdf_pair_limit": "{key} {value} must be between 0 and {limit} {maximum}.",
     "pdf_battle": "Battle base {base} plus weapon bonuses {bonus} differs from Battle {battle}. "
                   "Checks will use Battle {battle}.",
-    "pdf_busy": "The PDF workers are busy. Please try again shortly.",
+    "pdf_busy": "This PDF request is busy. Try again shortly.",
     "pdf_wrong": "Attach a readable, unencrypted copy of the installed fillable form. Keep the original fields.",
     "pdf_use_ship": "This is a manifest. A Warden can use /ship import in the linked channel.",
     "pdf_use_character": "This is a character sheet. Use /pdf import to make your own draft.",

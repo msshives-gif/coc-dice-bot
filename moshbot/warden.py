@@ -100,7 +100,8 @@ def change(call, change):
             if result.status != "done":
                 return result
             owners.extend(result.notify)
-        return Outcome("done", notify=pings.recipients(call.actor, waiting=owners))
+        # Each individual already excluded self changes and kept new required rolls for other owners.
+        return Outcome("done", notify=pings.RollCall(owners))
     return individual(call, change, call.character)
 
 
@@ -243,8 +244,10 @@ def individual(call, change, n, pending=()):
     event = call.journal.event(op, n, lines=tuple(lines), follows=source, reads=reads)
     if save or panic:
         crew.ask(call, event, "panic" if panic else save, character=n)
-    return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=(n,) if changed else (),
-                                                   invited=(n,) if save or panic else ()))
+        if str(owner) == str(call.actor):
+            return Outcome("done", notify=pings.recipients(call.actor, tx=tx, invited=(n,)))
+        return Outcome("done", notify=pings.RollCall([owner]))
+    return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=(n,) if changed else ()))
 
 
 SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")

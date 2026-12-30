@@ -6,7 +6,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
-from moshbot import cards, engagements, ship_moves, ships, upkeep
+from moshbot import cards, economy, engagements, ship_moves, ships, upkeep
 from moshbot.content import content
 from moshbot.form_map import TRACK
 from moshbot.sheet_forms import mapping
@@ -52,6 +52,9 @@ def values(tx, row, viewer):
     if row["upper"] != row["crew_capacity"]:
         record.pop("crew_capacity")
     fields, notes = export("ship", record)
+    if economy.installed() and (debt := economy.terms(tx, row["character_id"])["debt"]):
+        notes.append(Omission(render("eco_debt", amount=economy.credits(debt)),
+                              render("pdf_ship_balance", amount=debt), "pdf_ship_debt"))
     if "crew_capacity" not in record:
         notes.append(Omission(label("crew_capacity"), upkeep.capacity(row), "ship_rounding"))
     for key in row["changes"]:

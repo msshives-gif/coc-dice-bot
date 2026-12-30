@@ -1,6 +1,6 @@
 """One stores state, with weapon use evidenced by the recorded Battle check (SBT 30, 35)."""
 from engine.table.outcomes import refuse
-from engine.text.i18n import render
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
 from moshbot import economy, fittings, ship_moves, ships
 from moshbot.economy_content import MAX
@@ -69,9 +69,19 @@ def question(tx, fight):
     return False
 
 
-def buy(call, row, data, items):
+def blocked(tx, row, data):
+    n = row["character_id"]
+    if state(tx, n) == "ready":
+        if row["source"] == "list" and not ships.items(tx, n, "weapon"):
+            return Msg("eco_no_weapons")
+        return Msg("eco_ready")
+    if data.get("increase"):
+        return Msg("eco_capacity_only")
     if any(data.get(k) is not None for k in ("item", "kind", "bonus")):
-        return refuse("eco_supply_args")
+        return Msg("eco_supply_args")
+
+
+def buy(call, row, data, items):
     weapons = [i for i in items if i["kind"] == "weapon"]
     lines = [render("eco_port")]
     total = 0

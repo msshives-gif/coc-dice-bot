@@ -110,10 +110,24 @@ async def check_views():
     await world.scenario(game.spec("mosh_battle.fight", False, False), battle_views, fight)
     assert revealed
 
-    from cases.mosh_ships import ALL, board, make, shares
+    from cases.mosh_ships import ALL, TAKE, board, make, shares
     from cases.mosh_table import cast, enter, person
 
-    from cases.mosh_economy import supplies
+    from cases.mosh_economy import accept, begin, supplies
+
+    async def alerts(g):
+        ship = await begin(g, True)
+        await board(g, ship, "peer")
+        offer = await g.cmd("ship check", ship=ship, subject="systems", who=WARDEN, feed=[99])
+        await g.press(offer, TAKE)
+        assert "must roll here" in str(g.line["messages"])
+        assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
+        await accept(g, "distress", 2, 3, ship=ship, who="hero")
+        sent = [m for m in g.line["messages"] if (m.get("mentions") or {}).get("users")]
+        assert len(sent) == 1 and not sent[0]["private"] and sent[0]["kind"] != "edit"
+        assert sorted(sent[0]["mentions"]["users"]) == sorted([g.uid("hero"), g.uid("peer")])
+
+    await world.scenario(game.spec("mosh_ships.alerts", False, False), lambda _: None, alerts)
     await world.scenario(game.spec("mosh_economy.supplies", False, False), lambda _: None, supplies)
 
     from cases.mosh_upkeep import yard

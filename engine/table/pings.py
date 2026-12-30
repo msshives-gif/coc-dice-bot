@@ -2,6 +2,13 @@
 from engine.config import GAME
 
 
+class RollCall(tuple):
+    """A new required roll can address the person who triggered it, too."""
+
+    def __new__(cls, users):
+        return super().__new__(cls, recipients(None, waiting=users))
+
+
 def primary_gm(tx, campaign):
     if GAME.campaign_gm_role:
         row = tx.execute("SELECT user_id FROM campaign_people WHERE campaign_id=? AND role=? AND status='active'",

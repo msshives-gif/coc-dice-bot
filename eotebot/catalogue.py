@@ -28,7 +28,7 @@ ENGLISH = {
     "pdf_missing": "Ask the operator to check {file} in {folder}, the field map and the PDF library.",
     "pdf_bad_map": "Ask the operator to correct sheet_forms.{kind} in {file} in {folder} against this catalogue.",
     "pdf_bad_value": "Check {box}. Use a valid check mark or readable text up to {limit} characters.",
-    "pdf_busy": "The PDF workers are busy. Try again shortly.",
+    "pdf_busy": "This PDF request is busy. Try again shortly.",
     "pdf_waiting": "Your export is waiting for a free PDF worker.",
     "pdf_select": "Choose one of your characters with /pdf export sheet: or find its number with /sheet.",
     "pdf_size": "Attach a filled PDF no larger than 8 MiB.",

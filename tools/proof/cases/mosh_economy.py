@@ -1,4 +1,5 @@
 """Ship accounts with invented yard prices, equipment and outcome tables."""
+from cases._made import notified
 from cases.mosh_battle import adjust, confirm, start
 from cases.mosh_ships import board, make
 from cases.mosh_table import WARDEN, cast, install_death, scalar
@@ -52,6 +53,9 @@ async def supplies(g):
     for label, feed in (("Automatic success", []), ("Roll normally", [12])):
         await accept(g, "check", *feed, subject="battle", ship=enemy, choice=label)
         assert "Empty target" in screen(g), g.line
+    for options in ({}, {"move": "resupply"}):
+        assert await g.autocomplete("ship fit", "ship", "Rain", **options)
+    assert not await g.autocomplete("ship fit", "ship", move="remove")
     await accept(g, "fit", ship=ship, move="resupply", who="hero")
     assert "71cr" in screen(g) and scalar(g, "SELECT resupply FROM mosh_ship_terms") == "ready"
     await remove(g, ship, weapon)
@@ -116,14 +120,18 @@ async def signals(g):
     await g.cmd("ship distress", ship=n, who="peer")
     assert "Crew aboard" in screen(g)
     await accept(g, "distress", 8, 3, ship=n, who="hero")
+    assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     await accept(g, "distress", 2, 3, ship=n, who="hero")
+    notified(g, "hero")
+    sheet = scalar(g, "SELECT character_id FROM mosh_ship_crew")
+    assert f"/warden adjust sheet:{sheet} " in screen(g)
     await adjust(g, n, "mdmg", 9)
     await g.cmd("ship distress", ship=n, who="peer")
     assert "Warden" in screen(g) and "move:board" not in screen(g)
     post = await accept(g, "distress", 3, 4, ship=n)
     assert "Distress exposure" in screen(g)
     assert scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check'") == 2
-    assert sum(g.uid("hero") in (m.get("mentions") or {}).get("users", []) for m in g.line["messages"]) == 1
+    notified(g, "hero")
     form = await g.restart(post, "Glee [+]")
     await g.fill(form, "", "", "", feed=[13])
     assert "Distress exposure" in screen(g)
@@ -400,6 +408,10 @@ async def unlisted(g):
     await g.cmd("ship engage", ship=ship, move="range", band="firing", who=WARDEN)
     assert " · firing" in screen(g) and " · near" not in screen(g)
     await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    for n, expected in ((ship, {"sold", "lost", "abandoned", "other"}),
+                        (card, {"fled", "surrendered", "destroyed", "other"})):
+        await g.autocomplete("ship retire", "reason", ship=n, who=WARDEN)
+        assert {c.value for c in g.suggestions[g.n]} == expected
     await confirm(g, "ship retire", ship=card, reason="fled")
     await g.cmd("ship list", who=WARDEN)
     assert "Gone · fled" in screen(g)

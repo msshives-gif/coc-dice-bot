@@ -18,7 +18,7 @@ from engine.text import limits
 from engine.text.i18n import render
 
 from apps.mosh_bot import combat, pdf
-from moshbot import contractors, economy, enemies, engagements, fittings, ships, upkeep
+from moshbot import contractors, economy, enemies, engagements, fittings, repairs, ships, upkeep
 from moshbot.content import content
 
 Number = combat.Number
@@ -44,9 +44,22 @@ async def names(it, current: str):
         move = it.command.name
         data = dict(vars(it.namespace))
         data["operation"] = data.get("move")
+
+        def available(row):
+            role = ships.authority(tx, row, it.user.id)
+            options = data
+            if move == "fit" and role == "crew" and not data["operation"]:
+                # Ship comes first. Crew can only choose resupply.
+                options = dict(data, operation="resupply")
+            if ships.blocked(tx, row, move, role, options, data.get("subject")):
+                return False
+            if move == "repair":
+                work = repairs.targets(upkeep.effective(tx, row), role, data.get("covered"))
+                return bool(work) and (not data.get("target") or data["target"].strip().casefold() in work)
+            return True
+
         if move not in ("list", "pdf"):
-            rows = [r for r in rows if not ships.blocked(tx, r, move, ships.authority(tx, r, it.user.id),
-                                                         data, data.get("subject"))]
+            rows = [r for r in rows if available(r)]
         if move == "move":
             rows = [r for r in rows if course_allowed(tx, r, data)]
         choices = [(ships.title(row, plain=True), row["character_id"]) for row in rows]
@@ -123,8 +136,17 @@ async def bands(it, current: str):
     return combat.choices(((b, b) for b in engagements.bands()), current) if enemies.settings() else []
 
 
-def workshop(tx, it):
+def ship_number(it):
+    """An unfocused integer option may still be text while the client completes another field."""
     n = getattr(it.namespace, "ship", None)
+    if isinstance(n, str) and re.fullmatch(r"[0-9]{1,16}", n):
+        n = int(n)
+    if type(n) is int and 0 < n < 2**53:
+        return n
+
+
+def workshop(tx, it):
+    n = ship_number(it)
     row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
     if not upkeep.installed() or not row or ships.state(row) or (
             getattr(it.namespace, "covered", False) and ships.blocked(
@@ -139,16 +161,7 @@ async def targets(it, current: str):
         ship, role = workshop(tx, it)
         if role not in ("crew", "warden"):
             return []
-        options = []
-        covered = getattr(it.namespace, "covered", False)
-        if any((role == "warden" and not covered) or i["kind"] == ("major" if covered else "minor")
-               for i in ship["issues"]):
-            options.append("issue")
-        if role == "warden":
-            if ship["hull"] < ship["max_hull"]:
-                options.append("hull")
-            if ship["mdmg"]:
-                options.append("megadamage")
+        options = repairs.targets(ship, role, getattr(it.namespace, "covered", False))
         return combat.choices(((key, key) for key in options), current)
 
 
@@ -175,32 +188,41 @@ async def models(it, current: str):
 
 @at_channel(0)
 async def fields(it, current: str):
-    keys = ships.FIELDS
+    if not (n := ship_number(it)):
+        return []
     with get_conn(it.client.db_path) as tx:
-        n = getattr(it.namespace, "ship", None)
-        if any(r["character_id"] == n for r in opponents(tx, it)):
+        enemy = next((r for r in opponents(tx, it) if r["character_id"] == n), None)
+        if enemy:
+            if not allowed(tx, enemy, "adjust", {}):
+                return []
             keys = enemies.FIELDS
-        elif economy.installed():
+        else:
             row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
             role = ships.authority(tx, row, it.user.id) if row else None
             if not row or ships.blocked(tx, row, "adjust", role, {}):
                 return []
-            keys = (*keys, *(field for field in economy.LIMITS
-                             if not ships.blocked(tx, row, "adjust", role, dict(field=field))))
-    return combat.choices(((k.replace("_", " "), k) for k in keys), current)
+            keys = (*ships.FIELDS, *(field for field in economy.LIMITS
+                                     if not ships.blocked(tx, row, "adjust", role, dict(field=field))))
+    return combat.choices(((render("eco_debt_field") if k == "debt" else k.replace("_", " "), k)
+                           for k in keys), current)
 
 
 @at_channel(0)
 async def reasons(it, current: str):
+    if not (n := ship_number(it)):
+        return []
     with get_conn(it.client.db_path) as tx:
-        n = getattr(it.namespace, "ship", None)
-        if any(r["character_id"] == n for r in opponents(tx, it)):
-            values = enemies.REASONS
-        elif any(r["character_id"] == n and ships.authority(tx, r, it.user.id) == "warden" for r in roster(tx, it)):
-            values = ships.REASONS
+        enemy = next((r for r in opponents(tx, it) if r["character_id"] == n), None)
+        if enemy:
+            if not allowed(tx, enemy, "retire", {}):
+                return []
+            values, label = enemies.REASONS, "enemy_retire_choice"
         else:
-            return []
-    return combat.choices(((value, value) for value in values), current)
+            row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
+            if not row or ships.blocked(tx, row, "retire", ships.authority(tx, row, it.user.id), {}):
+                return []
+            values, label = ships.REASONS, "ship_retire_choice"
+    return combat.choices(((render(label, reason=value, ship=n), value) for value in values), current)
 
 
 def candidates(tx, it, helper=False):
@@ -266,13 +288,14 @@ async def gear(it, current: str):
     with get_conn(it.client.db_path) as tx:
         data = dict(vars(it.namespace))
         data["operation"] = data.get("move")
-        n = data.get("ship")
+        n = ship_number(it)
         row = next((r for r in roster(tx, it) if r["character_id"] == n), None)
         if not row or ships.blocked(tx, row, "fit", ships.authority(tx, row, it.user.id), data):
             return []
         if data["operation"] == "remove":
+            items = fittings.inventory(tx, n)
             return combat.choices(((f'#{i["item_id"]} {i["name"]}', str(i["item_id"]))
-                                   for i in fittings.inventory(tx, n)), current)
+                                   for i in items if not fittings.later_upgrade(i, items)), current)
         if data["operation"] == "install":
             effective = upkeep.effective(tx, row)
             def available(item):
@@ -528,6 +551,7 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
 
     @announcer.command(name="adjust", description="Warden · signed correction to a stored number. For repairs use /ship repair.")
     @app_commands.autocomplete(ship=names, field=fields)
+    @app_commands.describe(amount="Signed change. For debt use whole credits, e.g. -4000 to repay 4,000 credits.")
     async def adjust(self, interaction, ship: Number, field: str, amount: app_commands.Range[int, -999999999999, 999999999999]):
         await change(interaction, ship, "adjust", field=field, amount=amount)
 

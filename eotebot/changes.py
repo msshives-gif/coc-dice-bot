@@ -212,6 +212,9 @@ def make_change(call, change):
         code = next((k for k, s in taken.items() if s["skill_id"] == number), None)
         if not code:
             return refuse("sheet_select")
+        if taken[code]["rank"] > 0 and not call.confirmed:
+            text = render("skill_remove", name=content().skills[code]["label"], rank=taken[code]["rank"])
+            return advancement.preview(sheet.sheet(tx, character), text)
         tx.execute("DELETE FROM eote_skills WHERE character_id=? AND skill_id=?", (character, number))
         call.journal.event("remove", character, lines=(Line("skill", code, None, row=number),
                            *(Line(k, taken[code][k], None, row=number) for k in sheet.SKILL)))

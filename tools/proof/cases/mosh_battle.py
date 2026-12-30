@@ -9,7 +9,7 @@ BID = 6473
 
 def register(add):
     for case in (fight, courses, opposed, leaks, attacks, automatic, boundaries, closing, yard, absent_data,
-                 sealed_changes, recovery, loadouts, resume_orders, archived):
+                 sealed_changes, recovery, loadouts, resume_orders, archived, corrections):
         add(case.__name__, case)
 
 
@@ -501,6 +501,34 @@ async def resume_orders(g):
     await g.cmd("ship check", ship=card, subject="battle", who=WARDEN, advantage=True,
                 output_disadvantage=True, feed=[88, 23, 4, 2])
     assert scalar(g, "SELECT amount FROM mosh_ship_hits") == 2
+
+
+async def corrections(g):
+    from engine.table import shown_ids
+    ship, enemy = await start(g)
+    for face in (74, 99):
+        await g.cmd("ship check", ship=ship, subject="battle", feed=[face])
+    first = shown_ids.shown(g.db, scalar(g, "SELECT min(test_id) FROM mosh_ship_hits"))
+    for feed in ([74], [24, 2]):
+        await g.cmd("ship check", ship=enemy, subject="battle", who=WARDEN, feed=feed)
+    waiting = await g.cmd("warden waiting", who=WARDEN)
+    label = f"Void 2 own failures · ship #{ship} · from #{first}"
+    preview = await g.restart(waiting, label, who=WARDEN)
+    assert "8 MDMG" in str(g.line["messages"])
+    await g.cmd("ship check", ship=ship, subject="battle", feed=[71])
+    await g.restart(preview, "Confirm", who=WARDEN)
+    assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='pending'") == 5
+    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    waiting = await g.cmd("warden waiting", who=WARDEN)
+    label = f"Void 3 own failures · ship #{ship} · from #{first}"
+    prompt = await g.restart(waiting, label, who=WARDEN)
+    await g.restart(prompt, "Confirm", who=WARDEN)
+    assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='void'") == 3
+    assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='pending' "
+                     "AND (kind='dealt' OR character_id IN (SELECT character_id FROM mosh_enemy_ships))") == 2
+    assert scalar(g, "SELECT mdmg FROM mosh_ships") == 0
+    await g.press(waiting, label, who=WARDEN)
+    assert "voided" in str(g.line["messages"])
 
 
 async def absent_data(g):

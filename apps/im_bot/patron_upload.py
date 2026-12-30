@@ -21,15 +21,15 @@ def _review_record(it, at):
 
 async def upload(it, at, sheet):
     await it.response.defer(ephemeral=True, thinking=True)
-    with patron_pdf.slots.download(at.campaign, "patron_pdf_busy"):
+    with patron_pdf.slots.download(at.campaign, "patron_pdf_busy") as hold:
         await launch.blocking(patron_pdf.installed)
         require(sheet.size <= patron_pdf.MAX_BYTES, "pdf_size")
         with get_conn(it.client.db_path) as tx:
             doc = patron_import.current(tx, at.channel, at.actor, at.campaign)
         try:
-            fields = await attachment(it, sheet, patron_pdf.read, deferred=True)
-        except DownloadError:
-            require(False, "pdf_fetch")
+            fields = await attachment(it, sheet, patron_pdf.read, deferred=True, hold=hold)
+        except DownloadError as exc:
+            require(False, "pdf_busy" if str(exc) == "busy" else "pdf_fetch")
     await _preview(it, at=at._replace(revision=doc.revision), fields=fields, answers={})
 
 

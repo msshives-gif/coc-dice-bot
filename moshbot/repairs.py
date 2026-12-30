@@ -88,6 +88,20 @@ def inspect(call, row, reading, purpose):
         reading["repeats"] = [item["entry"] for item in opened if item["repeat_of"]]
 
 
+def targets(ship, role, covered=False):
+    options = []
+    if role == "warden":
+        if any(not covered or item["kind"] == "major" for item in ship["issues"]):
+            options.append("issue")
+        if ship["hull"] < ship["max_hull"]:
+            options.append("hull")
+        if ship["mdmg"]:
+            options.append("megadamage")
+    elif role == "crew" and not covered and any(item["kind"] == "minor" for item in ship["issues"]):
+        options.append("issue")
+    return options
+
+
 def selected(tx, n, entry):
     return tx.execute("SELECT * FROM mosh_ship_repairs WHERE character_id=? AND entry=?", (n, entry)).fetchone()
 
@@ -220,8 +234,6 @@ def repair(call, row, data):
     if not call.confirmed:
         text = "\n".join([text, *fittings.notes(call.tx, call.character, "repair")])
     covered = data.get("covered")
-    if covered and minor:
-        return refuse("eco_major")
     if covered:
         cost = render("eco_covered_repair")
     elif not minor and not level:
