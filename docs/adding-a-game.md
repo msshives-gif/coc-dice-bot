@@ -169,6 +169,10 @@ including its header. Review registration changes as in section 6.
   needs installed labels. For review before Finish, give `Creation.need` the same terms
   that the Finish writer checks under lock. Use a section form with stable row IDs for
   repeated values. A modal holds at most five inputs.
+  For a section with a selected diagram or other row detail, leave `Section.heading`
+  empty. A heading selects the card layout, which omits row detail. Plain sections
+  also repeat their summaries on the parent sheet. Allow space on both screens.
+  Set `positional=True` when an edit can reorder the numbered choices.
   Register history with `engine/discord/rolls.py::register_history`.
 - **Table utilities.** Set `Game.free_roll=FreeRoll()` for numbered dice. Supply `Game.dice_terms`
   and the `roller` lookup for named terms, and pair a `hidden` description with `refuse_hidden`
@@ -207,7 +211,8 @@ including its header. Review registration changes as in section 6.
   secret rolls. A roll in another channel or a failed post after a save can also
   leave a gap. Give the same private answer and controls for a missing roll and
   one the caller cannot open. Response times can differ.
-- **Migrations.** The game's own folder, listed first, with `001_<game>.sql` as the identifying
+- **Migrations.** The game's own folder, listed first, with a unique `001_` filename such as
+  `001_eote_sheet.sql` as the identifying
   file, then 100 and up; 002 through 099 belong to `engine/schema/` (the migrations bullet in
   [AGENTS.md](../AGENTS.md); [docs/code/stored-names.md](code/stored-names.md)). Add only: a
   released migration is never changed. Each runs once and is safe on old rows.
@@ -233,7 +238,10 @@ including its header. Review registration changes as in section 6.
   `*_content.py` modules beside it). Unknown or duplicate fields stop start-up.
   For private tables report the position without echoing an unknown key or value.
   See `fields(..., indexed=True)` and the duplicate-key check in `eotebot/content.py`.
-  Resolve references by key so reordering rows preserves their meaning.
+  Resolve references by key so reordering rows preserves their meaning. Where position
+  itself matters, store both the position and the stable key. Surface any disagreement
+  after a table correction. Recheck the table digest along with the sheet revision
+  when confirming a purchase.
   A member added after the first release is optional where it can be; where not, file and code ship
   together and the setup guide says so. The invented fixture (`tests/im_fixture.json`) has the same
   shape with made-up names and numbers; the public tests and recordings use it.

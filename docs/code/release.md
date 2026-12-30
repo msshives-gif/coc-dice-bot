@@ -278,6 +278,21 @@ Check each upgraded database separately before going back across any migration.
     AND json_type(record,'$.ordinary') IS NOT NULL;
   ```
 
+- **EotE 104 adds positions to talent purchases.** The nullable code, spec and
+  box columns preserve typed entries. A partial unique index reserves each placed
+  box once per sheet and specialisation. Keep the matching content file. Before
+  rollback count affected rows, including archives, on a backup copy.
+
+  ```sql
+  SELECT count(*) FROM eote_talents WHERE box IS NOT NULL;
+  ```
+
+  The 103 reader needs its earlier content file without trees. It displays name,
+  tree and row but Copy drops all three new fields. On upgrade those copies can
+  match by name, tree and row only where unambiguous. The earlier reader cannot
+  check links or preserve box identity in copies. Pause writes and repair forward
+  or restore a matching backup after reconciling subsequent play.
+
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

@@ -336,6 +336,9 @@ def describe(tx, test, private, now):
         if "after" in row:
             if not hidden or private:
                 yield render("fight_applied", track=sheet.label(shot["track"]), n=row["after"] - row["before"])
+                # P. 216. Use the saved change, even if the threshold has since changed.
+                if row["part"] == 1 and shot["track"] == "wounds" and row["after"] - row["before"] < shot["loss"]:
+                    yield render("fight_capped")
                 yield render("fight_track", old=row["before"], new=row["after"])
                 yield from row["warnings"]
             else:

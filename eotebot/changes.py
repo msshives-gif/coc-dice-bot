@@ -192,7 +192,7 @@ def make_change(call, change):
     section = change.data.get("section")
     if section == "gear":
         return gear.change(call, change)
-    if section in ("advancement", "talents") or change.kind == "train":
+    if section in ("advancement", "talents", "trees") or change.kind == "train":
         return advancement.change(call, change)
     if change.kind == "remove" and section in ("weapons", "injuries"):
         return weapons.remove(call, change)

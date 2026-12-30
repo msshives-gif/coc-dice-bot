@@ -75,102 +75,45 @@ For a rollback across migration 020, follow [the stored reference check](code/re
 
 ## Supplying tables
 
-Use [the invented example](../tests/eote_fixture.json) for field names and data types only.
-Supply all six required members together. Update the file with the code before restarting.
-Use distinct labels and stable lowercase keys for named entries.
-Keep names and tables from your book local.
+Follow the [installation tables and PDF bindings](eote-tables.md) for required data,
+optional prices and other tables. Use the [invented fixture](../tests/eote_fixture.json)
+for structure. Keep your installation private.
 
-- **dice** has seven roles (pp. 10–12). Enter one object per side in face order, starting
-  at 1. Give counts for symbols present and an empty object for a blank. Use the role and
-  symbol keys in `eotebot/dice.py`. Resource faces must give one kind of pip.
-  Each die label needs at least three letters. The validator takes its first three letters,
-  ignoring case, and rejects any abbreviation, key or label that also identifies another die.
-- **characteristics** has six rows (pp. 15, 31). Mark one as the soak source.
-- **skills** has 33 rows with a characteristic key and type (p. 103).
-- **difficulties** has one ordinary level for each count from 0 through 5 and a separate
-  Impossible entry with five dice (pp. 17–18). Mark only that entry impossible. The menu
-  follows the file's order.
-- **social** maps five acting skills to lists of opposing skills by key. One acting
-  skill has two possible replies. Keep both options in its list (p. 113).
-- **fear** specifies the ordinary and prepared skill keys, five levels linked to
-  ordinary difficulties, three upgrade modifiers and the effects for six symbols
-  (pp. 298–300). Use the example's field names. Enter your own book's values.
-  The base and modifier are independent. Row position never selects an effect.
+### Optional talent trees
 
-The optional **combat** member enables weapons, attacks and GM cards. Give each skill a
-combat kind and an unambiguous three-letter short form. A ranged skill's **engaged**
-difficulty can be null to prohibit that shot. Set **close** to the close check difficulty
-and **damage** to the characteristic for additive damage. Number the five **bands**
-from 0 at contact to 4 at greatest distance. Each band or quality can override its first three
-letters with an explicit lowercase **short** value. Keep all spellings unambiguous
-within their own list. For qualities specify ranking, activation, base cost if active,
-and the role in `eotebot/combat_data.py`. For **injuries** supply continuous inclusive
-intervals from 1, a null final upper end, severity, kind and a brief effect in your own
-words. Use null severity only for a terminal result with no recovery difficulty.
-Keep the skills, bands and qualities referenced by saved weapons installed.
-Active qualities require `activation`. Use `standard` for a fixed cost on success. Mark exceptions `miss_only`, `miss_price`, `size`, `repeat` or `manual` for table settlement (pp. 155–157). Omit this field on passive qualities.
+Install **trees** with **advancement** for checked paths. Supply all three nonempty lists
+below. Give each entry a unique `key` and a unique `label` within its list. Labels
+ignore case for matching. Use one trimmed, printable line of up to 55 characters.
+Avoid the at sign, asterisk, vertical bar, angle brackets and backtick. Keep commas
+out of specialisation labels. To make a key, lowercase the label, replace each run
+outside a–z and 0–9 with one underscore, trim edge underscores, then take the first
+30 characters. Start with a letter. For example, Silver Spindle gives `silver_spindle`.
 
-The optional **recovery** object enables encounters, group cards, treatment and rest.
-Use the same stable keys as the skill and difficulty tables. Order does not matter.
-Supply the complete object if you use it. The descriptions below cover every field.
-
-| Fields | Source and meaning |
+| List | Fields besides key and label |
 | --- | --- |
-| `ready`, `unsure`, `initiative` | Two initiative skill keys and a difficulty key (pp. 198–199). Use the second skill for an unclear start. |
-| `compose`, `focus`, `recover` | Two skills and the level for end-of-fight recovery (pp. 199, 220). |
-| `cost`, `maximum` | Voluntary strain cost and manoeuvre ceiling per turn (p. 200). |
-| `care`, `repair`, `rest` | Different skill keys for medical work, droid repair and weekly rest (pp. 219–220). |
-| `light`, `heavy`, `over`, `injury` | Three ordinary difficulty keys in increasing order and the literal marker `severity` (p. 220). |
-| `self`, `droid`, `unequipped` | Increases for treating yourself, repairing yourself and missing tools (pp. 176–177, 219–220). |
-| `first`, `fall`, `uses` | Initial healing, decrease per dose and number of useful doses. The next dose must yield nothing (pp. 177, 220). |
-| `patch`, `limit`, `night` | Healing per patch, patches per day and wounds healed per night (pp. 219–220). |
+| `careers` | `skills` holds eight distinct installed skill keys. Give each career at least one specialisation. |
+| `specialisations` | Set `career` to its career key. Give `skills` four distinct keys. Overlap with the career is fine. Include the three arrays below. |
+| `talents` | Use a boolean for `ranked` and either `active` or `passive` for `activation`. Omit descriptions and prices. A talent may appear many times or never. |
 
-Use positive integers up to 20 for the amounts. Keep the combat tables for weapons
-and injury severities. Without recovery, existing ordinary checks still work.
+Read each drawing from the top, left to right. Each line below describes a list of lists.
 
-Add these three optional members independently. Use integers for amounts. A missing member disables its operations. Keep saved item keys installed.
-
-| Member and fields | Meaning |
+| Field | Shape and meaning |
 | --- | --- |
-| `advancement.skill`, `extra`, `skill_cap` | Multiplier for the new rank, flat non-career surcharge and draft cap (pp. 92–93, 300). |
-| `characteristic`, `characteristic_cap` | Multiplier for the new score and draft ceiling. Neither cap exceeds 5. |
-| `specialisation`, `outside`, `talents` | Multiplier for total paths after purchase, flat surcharge outside the career and five prices keyed by tree row strings `1` through `5`. Prices run from 1 to 9999. |
-| `gear.base`, `stat`, `affected`, `reduction` | Threshold constant, characteristic key, two penalised keys including that one, and worn discount (pp. 152, 168). |
-| Optional `gear.items` | Each object has `key`, `label`, `kind` (`item` or `armour`), `encumbrance`, `price` and `increase` to threshold. Armour also needs `soak` and `defence` for reminders. Enter zero for no cost or benefit (pp. 170–183). |
-| `spending` | One object per option on pp. 206–207. Give a stable `key`, short original `label`, `side` (`good` or `bad`), ordinary `cost`, `special` alternative (0–2), boolean `repeat` and `role`. Zero excludes that currency. At least one price must be positive. |
-| `condition` | Required for each option. Use `any` for strain, `damage` for criticals and `attack` for qualities. For story and reminder rows use `any`, `attack`, `target` (attack with recorded target), `ranged`, `close`, `hit` (success), `damage` (past soak) or `manual` for facts the bot cannot establish. |
-| Roles | Only `recover_strain` and `suffer_strain` repeat. Use `critical` and `quality` for weapon pricing, `reminder` or `story` for other options. |
+| `rows` | Five rows of four talent keys. Box 1 is top left, box 4 top right, box 20 bottom right. |
+| `right` | Five rows of three flags for the gaps between columns. For example, [1, 0, 1] connects the first pair and the last pair. |
+| `down` | Four rows of four flags. The first row covers the gap below row 1. For example, [0, 1, 0, 0] joins only the second column across that gap. |
+
+Enter integer 1 for a line and 0 for a gap. Each line works both ways. Every box must
+connect to the top by some route. Leave the start implicit. Prices come from
+`advancement.talents`. Keep the installed tree and talent keys used by saved boxes,
+including archived sheets. Missing keys stop startup. If a correction changes a
+box's talent, the sheet shows both names for the GM to settle.
 
 ## Official sheets
 
 Export and import omit weapons, injuries, experience, credits, talents and gear.
 
-Put the publisher's blank fillable character PDF in `eote-data/character.pdf`. Merge the
-**sheet_forms** member from the private `eote-sheet-forms.json` into the top level of
-`eote-data/eote-content.json` (or the file selected by EOTE_CONTENT_FILE). The bot reads
-the combined file. Keep both the blank and the bindings private. For the test application
-use `eote-test-data/` instead. Run the offline check from the checkout before restarting.
-
-```
-python -m eotebot.sheet_forms --positions
-python -m eotebot.sheet_forms --folder eote-test-data --content eote-content.json
-```
-
-Use `--folder` and `--content` for custom locations. A relative content path starts in
-that folder. The check matches fields and widgets, including blank defaults, and checks
-the bindings against the catalogue. On the unrotated blank, `--positions` prints private
-record keys by page and row, with centres in points from the top left. Compare them with
-the printed labels, including each career mark and its five ranks from left to right.
-A round trip cannot detect a pair of swapped bindings. A missing or mismatched
-map or blank prevents PDF transfers only. Check the private reply and the service log.
-
-For a replacement map, `sheet_forms.character` lists each field once with `field` (exact
-name), `kind` and an optional `key`. Bind text to each column in
-[`COLUMNS`](../eotebot/form_map.py), `score:CODE` for each characteristic and
-`career_skill:CODE` for each skill. Bind five check boxes per skill to `rank:CODE:1`
-through `rank:CODE:5`. Use kinds `text` and `check`. Leave other readable fields
-unbound. Mark unsupported fields as `omit_text`, `omit_check`, `text_group` or `group`
-as appropriate. The [invented example](../tests/eote_sheet_form.py) shows the structure.
+For the host's blank, bindings and offline checks see [Official sheet bindings](eote-tables.md#official-sheet-bindings).
 
 - Owners use `/pdf export` for a private copy of a draft or finished character. Supply
   `sheet` to choose one. GMs use `/gm pdf` with the participant's sheet number and an
@@ -285,8 +228,31 @@ Check `/gm panel` for applications and `/rolls` for recent checks.
 
 In **Edit → Experience and credits**, enter starting experience from your species (pp. 43–53) and your balance. Start with 500 credits plus any agreed Obligation increase. Ask the GM before buying restricted goods. Keep the balance. After shopping, roll 1d100 and add the result to credits for play. You cannot use that roll for creation purchases (pp. 97–98).
 After a session a GM or assistant can preview `/cast award` with amount and public reason in a linked channel. Omit **sheet** for all active player sheets. Check every recipient before **Confirm**. Cards have no experience, credits or inventory.
-Take a skill at zero, set its career flag and select **Train**. In **Advancement** raise a characteristic before Finish, buy a specialisation or enter a talent, tree and row. Confirm the quoted cost. Set new career flags yourself. **Talents** lists purchases. Remove gives no refund. Agree corrections and edit the balance.
-Without gear rules, load is recorded only. Supply penalties manually. With gear rules, in **Gear** type a row with per-unit load and carrying bonus, or **Pick from list** and **Add and pay** or **Add without paying**. Select to edit quantity, mark worn armour or remove it. Enter armour separately in **Soak and defence**. Removing gear returns nothing. Agree any resale price and edit credits.
+Take a skill at zero, set its career flag and select **Train**. In **Advancement**
+raise a characteristic before Finish. Enter your career and free first specialisation
+in **Details**. Separate multiple names with commas.
+
+- With trees installed, **Buy specialisation** quotes the price and highlights which
+  bonus skills it will mark. **Mark career skills** also checks your career and every
+  listed tree. Confirm to mark missing flags. New skills start at zero.
+- Open **Talent trees** and select a name. The GM can inspect the same grid.
+  A hash marks a held box, a plus a purchase you can make and a dot a later choice.
+  An exclamation mark means the entry opens no path. An equals sign marks a free
+  repeat already in effect. Recording it is optional. Short labels distinguish
+  different talents. **Buy talent here** lists full names and prices. You can also
+  start with **Buy talent** in Advancement. Check the box and balance before confirming.
+- **Talents** shows each entry and any problems. For an unmatched entry on a
+  listed tree, use **Place on tree** to select a vacant matching box. Compare
+  the original payment and row price. Placement moves no experience. **Remove talent**
+  asks first and gives no refund. Check for broken paths before confirming. Agree corrections
+  with the GM and edit available experience.
+- Use **Other (typed)** for an unlisted specialisation. Without trees, type every
+  purchase. Declare career membership and mark the bonus skills yourself. Enter
+  talent, tree and row, checking links and prior purchases on your own drawing.
+  For a name outside the list on a second tree, choose the paid rank or free entry.
+  Without advancement prices the bot cannot quote purchases.
+
+Without gear rules, load is recorded only. Supply penalties manually. With gear rules, in **Gear** type a row with per-unit load and carrying bonus, or **Pick from list** and **Add and pay** or **Add without paying**. Select to edit quantity, mark worn armour or remove it. Enter armour separately in **Soak and defence**. **Remove item** asks first and gives no refund. Agree any resale price and edit credits.
 
 ### Opposition, competition, help and fear
 
@@ -418,8 +384,9 @@ check, then edit strain on the card.
    throw. A changed sheet or table requires a new preview. Without a target, resolve
    defence, soak, damage and criticals at the table.
 4. The target player or a GM here can **Apply hit** or **Decline hit**. A card needs a
-   campaign GM. Use `/rolls` for fresh controls after another decision or edit. The
-   original damage stands. Public group results show losses and survivors. Individual cards show damage dealt. Check
+   campaign GM. If a card or sheet changed, review the fresh result and press again.
+   Use `/rolls` to reopen it. The original damage stands. Wounds stop at twice
+   the threshold (p. 216). Public group results show losses and survivors. Individual cards show damage dealt. Check
    soak privately in `/rolls` and the tracks on the card. Settle pending hits and
    injuries before moving or deleting either record. Use `/rolls pending:true` in a
    linked channel for open attacks involving you. GMs see the whole campaign. Use
@@ -442,9 +409,9 @@ check, then edit strain on the card.
 ### Spending symbols
 
 Without spending data resolve remaining symbols manually. With the table installed, use **Spend advantage** as roller or a card’s GM, or **Spend threat** as campaign GM. Pick a price privately, including triumph or despair where offered. Give a count for strain or use **Other agreed spend** with a public description and both amounts, entering zero where unused. Confirm to update the post. Reopen it with `/rolls` in the original channel.
-Strain changes immediately. Recover only up to current strain. Rivals and groups take it as wounds and cannot recover strain. Only standard activations on successful attacks have fixed menu prices. Use **Other agreed spend** for manual conditions, exceptional activations and missing or changed activation terms. Apply effects yourselves. Use **Buy critical** for an eligible hit. Settle exceptions and anything after 15 minutes at the table. Archive or transfer closes optional spending.
+Strain changes immediately. Recover only up to current strain. Rivals and groups take it as wounds and cannot recover strain. Only standard activations on successful attacks have fixed menu prices. Use **Other agreed spend** for manual conditions, exceptional activations and missing or changed activation terms. Apply effects yourselves. Use **Buy critical** for an eligible hit. After 15 minutes the buttons grey out on the next redraw. Settle late spends and exceptions at the table. Archive or transfer closes optional spending.
 
-After a restart, the private End encounter preview and the choice between a paid talent rank and free access expire. An old press reports that it is unavailable. Start again from the encounter post or Buy talent. Nothing was charged by the expired press.
+After a restart, the private End encounter preview and the two-button choice for a repeated talent outside the installed list expire. Without trees this applies to every such choice. An old press reports that it is unavailable. Start again from the encounter post or Buy talent. Nothing was charged by the expired press.
 
 ### Groups and recovery
 
@@ -505,8 +472,28 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 ## How we read the rules
 
 - Creation ends at **Finish**. Multiply the new rank by the skill rate, then add the non-career surcharge. Caps are 2 in creation and 5 later. Direct score purchases stop at 5 and end with creation. Apply talent increases by editing the score (pp. 92–93, 300).
-- Count nonempty comma-separated names in Details plus the new one. Enter the free first choice there. Players declare career membership and mark additional career skills without adding ranks (pp. 35, 93, 300).
-- Check talent boxes once each, starting at the top or following links. Reaching the same name on a different tree offers a paid rank or free unranked access. The table verifies paths and effects (pp. 93, 128, 300).
+- The free first choice belongs to your career (p. 35). We warn about a known mismatch
+  and leave the sheet intact. For later purchases multiply the rate by the resulting count
+  of nonempty names and add the outside surcharge if applicable (pp. 93, 300).
+  We match career labels ignoring case. An unknown career gets the outside price
+  with a warning and the recognised names. Correct Details before confirming.
+  Earlier self-declared purchases keep their original price. Settle errors by agreement.
+  Bonus career flags grant no ranks on purchase.
+- Start anywhere across the top. Buy each position once. Follow drawn links in either
+  direction through held boxes back to the top (pp. 93, 128, 300). A disconnected
+  holding stays visible but opens nothing until reconnected.
+- Pay the row price for each ranked purchase. An unpaid rank opens no path and
+  gives no rank. Remove the entry and buy again. A corrected drawing that conflicts
+  with a saved position also blocks passage there until the GM settles the mismatch.
+- Reaching an unranked talent held elsewhere opens the way automatically at no cost
+  (pp. 93, 128). No entry is needed on the second tree. A disconnected copy opens
+  nothing. We apply the same treatment to repeats within a custom tree. We match
+  typed names ignoring case across the sheet. We keep only the broad activation category
+  from the list (pp. 128–131). Apply timing and effects at the table.
+- We reserve saved positions first. Then we read older entries in entry order.
+  Tree, row and talent must identify a single vacant box. Ambiguous or conflicting
+  entries stay typed with a reason. Only **Place on tree** saves a correction.
+  Removing a name from Details suspends reach there until you restore it.
 - We keep earned and available totals separately. Awards raise both, purchases and signed experience corrections affect only available. Unused points carry over. Check party Obligation before buying. Above 100, wait until below 100 (pp. 30, 43, 301).
 - Only listed rows and weapons count (pp. 152, 158, 168, 180, 183). We floor worn armour at zero per piece and add all threshold bonuses. Count small objects in tens, or twenties packed together, and enter carried creatures separately. Handle lifting at the table.
 - Threshold is five plus Brawn and bonuses. Each excess point adds a setback on Agility and Brawn checks before removals. At excess of at least Brawn, pay two strain for each manoeuvre with **Second manoeuvre** or edit strain (p. 152).
@@ -675,6 +662,11 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
   with a public reason. The bot flips a point. The table decides the consequences (p. 316).
 
 ## Manual steps and accepted limits
+
+Choose your species, starting totals, first tree and free creation ranks yourself (p. 35).
+Use **Edit** for talent effects on ratings, thresholds, protection and pools. Track limited
+uses yourself. The Force tree (p. 277) and supplement trees use typed entry with links
+unchecked. Official PDF exchange omits talents.
 
 Assign slots and track rounds yourselves. Resolve extra hits, quality effects, talent activations,
 next-check dice, rerolls, conditions, environmental damage, group healing and time in bacta or oil baths (p. 220).

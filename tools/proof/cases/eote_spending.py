@@ -82,6 +82,13 @@ async def attack(g):
     return await confirm(g, "attack", "hero", weapon=weapon, target=b, feed=[4, 6, 4]+[3]*8)
 
 
+async def expired_redraw(g):
+    roll = await attack(g)
+    assert not roll.get(GOOD)[2].disabled
+    fresh = await g.click(roll.get("Decline hit"), "Decline hit", "peer", elapsed=901)
+    assert fresh.get(GOOD)[2].disabled and "15-minute window closed" in messages(g)
+
+
 async def split(g, first):
     roll = await attack(g)
     if first:
@@ -214,7 +221,7 @@ def register(add):
     add("legacy", legacy)
     add("archive", keep, False)
     add("host", keep, True)
-    for case in (strain, complication, options, special):
+    for case in (strain, complication, options, special, expired_redraw):
         add(case.__name__, case)
     for kind in ("minion", "rival", "nemesis"):
         add(kind, opponent, kind)

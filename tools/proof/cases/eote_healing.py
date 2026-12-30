@@ -118,7 +118,7 @@ async def during(g):
     assert "/rolls pending:true" in messages(g), messages(g)
     await confirm(g, "cast adjust", sheet=n, field="wounds", amount=1, reason="Fall")
     await g.press(offer, "Apply healing", who="peer")
-    assert "out of date" in messages(g), messages(g)
+    assert any(m["private"] and "press again" in (m.get("content") or "") for m in g.line["messages"])
     assert scalar(g, "SELECT max(wounds) FROM eote_sheets") == 11, messages(g)
     refreshed = await g.cmd("rolls", roll=scalar(g, "SELECT max(test_id) FROM tests"), who="peer")
     await g.press(refreshed, "Apply healing", who="peer")

@@ -95,6 +95,11 @@ async def seed(bot):
     if (tree / "eotebot/advancement.py").exists():
         from tools.proof.eote_press import progress
         buttons.update(await progress(bot, DB, view, message, reply, cid))
+        _, panel = sheets.draw(message(bot, user=8, channel=85), 12, "rows", place=sheets.Place("", "advancement"))
+        buttons.update({b.label: b.custom_id for b in panel.children if b.label in ("Buy talent", "Buy specialisation")})
+    if (tree / "eotebot/trees.py").exists():
+        from tools.proof.eote_press import tree_controls
+        buttons.update(await tree_controls(bot, DB, view, message, reply))
     return buttons
 
 
@@ -102,7 +107,8 @@ async def rollback(bot, buttons):
     before = query("SELECT test_id,version FROM test_versions")
     for key, address in buttons.items():
         gm = key.startswith("crit_") or key in ("End encounter", "Group and wounds", "Award", "Spend advantage", "Spend threat")
-        press = await click(bot, address, user=7 if gm else 8, channel=85)
+        press = await click(bot, address, user=7 if gm else 8, channel=85,
+                            component=3 if key.startswith("select ") else 2)
         data = reply(press)
         assert data["ephemeral"] and data["body"], key
         assert query("SELECT test_id,version FROM test_versions") == before
@@ -138,6 +144,14 @@ async def check():
             elif "Advancement" in buttons and not (tree / "eotebot/advancement.py").exists():
                 new = {"Advancement", "Talents", "Gear", "Award", "Spend advantage", "Spend threat"}
                 await rollback(bot, {k: v for k, v in buttons.items() if k in new})
+            if "Buy talent" in buttons and (tree / "eotebot/advancement.py").exists():
+                old = {"Buy talent", "Buy specialisation"}
+                saved = query("SELECT experience,specialisations FROM eote_sheets")
+                saved_rows = query("SELECT name,tier,paid FROM eote_talents")
+                await rollback(bot, {k: v for k, v in buttons.items() if k in old or k.startswith("select ") or k in
+                                     ("Talent trees", "Buy talent here", "Place on tree", "Mark career skills")})
+                assert saved == query("SELECT experience,specialisations FROM eote_sheets")
+                assert saved_rows == query("SELECT name,tier,paid FROM eote_talents")
             faces = iter([1])
             dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
             first = await click(bot, custom)

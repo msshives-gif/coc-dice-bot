@@ -91,6 +91,7 @@ def register(add):
     control("item.form", gear, "Add item", values=("Cord", "2", "1", "0", "0"))
     control("edit", loaded, "Edit")
     control("drop", loaded, "Remove item")
+    prompts["drop"] = then(loaded, "Remove item")
     control("list", gear, "Pick from list")
     picker = then(then(funded, "Gear"), "Pick from list")
     for index, label in enumerate((None, "Type it", "Cancel")):

@@ -52,7 +52,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Typed sheet commands and receipts | `engine/table/changes.py` (names, copy checks and field parsing), `engine/table/outcomes.py` (refusal, redraw and receipt helpers) | `engine/discord/sheet_command.py` (selection and ownership) |
 | Starting a journal roll | `engine/table/records.py::option_values` and `engine/table/records.py::Option` (defaults, types, ranges and conflicts) | `engine/discord/rolls.py` (command and form submission), `engine/discord/roll_options.py` (subject suggestions and typed values) |
 | Edge combat spends and history | `eotebot/spending.py` | `apps/eote_bot/spending.py` |
-| Edge purchases and carrying | `eotebot/advancement.py`, `eotebot/gear.py`, `eotebot/sheet_rows.py`, `eotebot/progress_data.py`, `eotebot/catalogue_progress.py` | `apps/eote_bot/advancement.py` |
+| Edge purchases and carrying | `eotebot/advancement.py`, `eotebot/gear.py`, `eotebot/sheet_rows.py`, `eotebot/progress_data.py`, `eotebot/tree_data.py`, `eotebot/trees.py`, `eotebot/catalogue_progress.py` | `apps/eote_bot/advancement.py` |
 | Edge encounters and recovery | `eotebot/encounters.py`, `eotebot/rest.py`, `eotebot/healing.py`, `eotebot/minions.py` | `apps/eote_bot/encounters.py`, `apps/eote_bot/recovery.py` |
 | Edge attacks and cards | `eotebot/attacks.py`, `eotebot/hits.py`, `eotebot/cards.py`, `eotebot/weapons.py`, `engine/table/pending.py` | `apps/eote_bot/combat.py` |
 | Mothership PDF sheets | `moshbot/sheet_forms.py`, `moshbot/form_map.py`, `moshbot/pdf_values.py`, `moshbot/character_pdf.py`, `moshbot/manifest.py`, `moshbot/catalogue_pdf.py` | `apps/mosh_bot/pdf.py` |

@@ -248,6 +248,63 @@
       }
     ]
   },
+  "trees": {
+    "careers": [
+      {"key": "weaver", "label": "Weaver", "skills": ["kite_mending", "star_sewing", "wind_riding", "cloud_painting", "dew_tasting", "frost_calling", "river_tuning", "hill_folding"]},
+      {"key": "dyer", "label": "Dyer", "skills": ["ice_weaving", "pearl_sorting", "marsh_mapping", "pebble_polishing", "root_binding", "lake_singing", "moth_dancing", "light_bending"]}
+    ],
+    "specialisations": [
+      {
+        "key": "spindle",
+        "label": "Spindle",
+        "career": "weaver",
+        "skills": ["kite_mending", "ice_weaving", "pearl_sorting", "marsh_mapping"],
+        "rows": [["moss", "cinder", "lantern", "fern"], ["ember", "quill", "thorn", "thorn"], ["gale", "ripple", "hush", "fern"], ["moss", "ember", "lantern", "quill"], ["gale", "cinder", "fern", "ripple"]],
+        "right": [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0,0,0]],
+        "down": [[0,1,1,1], [1,1,1,1], [1,1,1,1], [1,1,1,1]]
+      },
+      {
+        "key": "bobbin",
+        "label": "Bobbin",
+        "career": "weaver",
+        "skills": ["kite_mending", "pebble_polishing", "root_binding", "lake_singing"],
+        "rows": [["moss", "cinder", "lantern", "fern"], ["quill", "thorn", "gale", "gale"], ["ripple", "hush", "moss", "ember"], ["cinder", "quill", "fern", "thorn"], ["ripple", "lantern", "ember", "hush"]],
+        "right": [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0,0,0]],
+        "down": [[0,1,1,1], [1,1,1,1], [1,1,1,1], [1,1,1,1]]
+      },
+      {
+        "key": "dapple",
+        "label": "Dapple",
+        "career": "dyer",
+        "skills": ["kite_mending", "moth_dancing", "light_bending", "crane_whispering"],
+        "rows": [["moss", "cinder", "lantern", "fern"], ["thorn", "gale", "ripple", "ripple"], ["hush", "moss", "cinder", "quill"], ["lantern", "thorn", "ember", "gale"], ["hush", "fern", "quill", "moss"]],
+        "right": [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0,0,0]],
+        "down": [[0,1,1,1], [1,1,1,1], [1,1,1,1], [1,1,1,1]]
+      },
+      {
+        "key": "glaze",
+        "label": "Glaze",
+        "career": "dyer",
+        "skills": ["kite_mending", "tide_reading", "rain_chasing", "coral_growing"],
+        "rows": [["moss", "cinder", "lantern", "fern"], ["gale", "ripple", "hush", "hush"], ["moss", "cinder", "lantern", "thorn"], ["fern", "gale", "quill", "ripple"], ["moss", "ember", "thorn", "cinder"]],
+        "right": [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0,0,0]],
+        "down": [[0,1,1,1], [1,1,1,1], [1,1,1,1], [1,1,1,1]]
+      }
+    ],
+    "talents": [
+      {"key": "moss", "label": "Moss", "ranked": true,"activation": "passive"},
+      {"key": "cinder", "label": "Cinder", "ranked": false,"activation": "active"},
+      {"key": "lantern", "label": "Lantern", "ranked": true,"activation": "active"},
+      {"key": "fern", "label": "Fern", "ranked": false,"activation": "passive"},
+      {"key": "ember", "label": "Ember", "ranked": true,"activation": "active"},
+      {"key": "quill", "label": "Quill", "ranked": false,"activation": "active"},
+      {"key": "thorn", "label": "Thorn", "ranked": true,"activation": "passive"},
+      {"key": "gale", "label": "Gale", "ranked": false,"activation": "active"},
+      {"key": "ripple", "label": "Ripple", "ranked": true,"activation": "active"},
+      {"key": "hush", "label": "Hush", "ranked": false,"activation": "passive"},
+      {"key": "windchime", "label": "Windchime", "ranked": true,"activation": "active"}
+    ]
+  },
   "advancement": {
     "skill": 3,
     "extra": 7,

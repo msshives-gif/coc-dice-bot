@@ -46,6 +46,33 @@ def test_bad_table():
         assert "0xff" not in str(stopped.value).lower()
 
 
+def test_bad_trees(tmp_path):
+    fixture = Path(__file__).with_name("eote_fixture.json").read_text(encoding="utf8")
+    path = tmp_path / "input.json"
+    for field, index, value, problem in (
+        ("right", 1, [1, 0], "right[1]"),
+        ("down", 0, [True, 1, 1, 1], "down[0][0]"),
+        ("rows", 0, ["private_value"] * 4, "rows[0][0]"),
+        ("down", 3, [0, 1, 1, 1], "rows[4][0]"),
+        ("label", None, "Private, value", ".label"),
+        ("advancement", None, None, "tree prices"),
+    ):
+        data = json.loads(fixture)
+        spec = data["trees"]["specialisations"][0]
+        if field == "advancement":
+            del data[field]
+        elif index is None:
+            spec[field] = value
+        else:
+            spec[field][index] = value
+        path.write_text(json.dumps(data), encoding="utf8")
+        with pytest.raises(SystemExit) as stopped:
+            read_file(path)
+        error = str(stopped.value).replace(str(path), "")
+        assert "root.trees" in error and problem in error
+        assert str(value) not in error and "private" not in error.lower() and "Spindle" not in error
+
+
 def test_fear_references_and_private_errors(tmp_path):
     data = json.loads(Path(__file__).with_name("eote_fixture.json").read_text(encoding="utf8"))
     path = tmp_path / "input.json"

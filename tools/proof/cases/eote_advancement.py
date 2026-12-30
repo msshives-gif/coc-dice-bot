@@ -76,7 +76,7 @@ async def trees(g, flag):
     await g.cmd("sheet", sheet=scalar(g, "SELECT character_id FROM characters"), name="Pine")
     assert scalar(g, "SELECT count(*) FROM eote_talents") == 8, messages(g)
     row = await g.option(await section(g, "Talents"), g.r.MENU, 0)
-    await g.press(row, "Remove talent")
+    await g.press(await g.press(row, "Remove talent"), "Confirm")
     assert scalar(g, "SELECT count(*) FROM eote_talents") == 7
     await funds(g, "0")
     await purchase(g, "Buy specialisation", "Glass", flag)

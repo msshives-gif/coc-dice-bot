@@ -167,6 +167,9 @@ def change(call, change):
         old = sheet_rows.rows(tx, n, "gear").get(number)
         if not old:
             return refuse("gear_gone")
+        if not call.confirmed:
+            text = render("gear_drop", name=escape_typed(old["name"]), quantity=old["quantity"])
+            return Outcome("needs", need=Need(("gear",), text, {"revision": row["revision"]}))
         tx.execute("DELETE FROM eote_gear WHERE gear_id=?", (number,))
         c.revise(tx, n)
         call.journal.event("gear", n, lines=(Line("gear_name", old["name"], None, row=number),))

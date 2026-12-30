@@ -38,7 +38,7 @@ def guide():
                                                  Page("fight_prepare", params=combat.play),
                                                  Page("fight_words", params=combat.words))),
                  Topic("recovery", "care_help", (Page("care_guide", params=recovery.words),)),
-                 Topic("progress", "progress_title", (Page("progress_help"),))))
+                 Topic("progress", "progress_title", (Page("progress_help", params=advancement.tips),))))
 
 
 async def subjects(it, current: str):
@@ -69,6 +69,8 @@ def register(bot):
     sections.link("raise_stat", advancement.raise_stat)
     sections.link("specialise", advancement.specialise)
     sections.link("talent", advancement.talent)
+    sections.link("tree_buy", advancement.tree_buy)
+    sections.link("place", advancement.placement)
     sections.link("weekly", recovery.weekly)
     combat.register(bot)
     rolls.register_history(bot, render("cmd_history"), render("opt_number"),

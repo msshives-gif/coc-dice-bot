@@ -84,6 +84,36 @@ def spend(path):
         return {b.label: controls.stamped(b.custom_id) for b in buttons}
 
 
+async def tree_controls(bot, path, view, message, reply):
+    """Carry actual menu addresses as well as the sheet buttons that led to them."""
+    from engine.discord import sheets
+
+    def owner():
+        return message(bot, user=8, channel=85)
+
+    def button(page, label):
+        item, = [b for b in page.children if getattr(b, "label", None) == label]
+        assert not item.disabled
+        return item
+
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE eote_sheets SET career='Weaver',specialisations='Spindle',experience=20 WHERE character_id=12")
+        row = db.execute("INSERT INTO eote_talents(character_id,name,tree,tier,paid) "
+                         "VALUES(12,'Thorn','Spindle',2,6)").lastrowid
+    _, panel = sheets.draw(owner(), 12, "rows", place=sheets.Place("", "advancement"))
+    _, talents = sheets.draw(owner(), 12, "rows", place=sheets.Place("", "talents", row=row))
+    _, trees = sheets.draw(owner(), 12, "rows", place=sheets.Place("", "trees", row=1))
+    found = {label: button(page, label).custom_id for page, label in (
+        (view, "Talent trees"), (panel, "Mark career skills"), (talents, "Place on tree"), (trees, "Buy talent here"))}
+    for page, label in ((trees, "Buy talent here"), (panel, "Buy specialisation"), (talents, "Place on tree")):
+        it = owner()
+        await button(page, label).callback(it)
+        select, = reply(it)["view"].children
+        assert select.options
+        found["select " + label] = controls.stamped(select.custom_id)
+    return found
+
+
 async def progress(bot, path, view, message, reply, cid):
     from apps.eote_bot.campaigns import change
 

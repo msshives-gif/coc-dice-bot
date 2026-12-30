@@ -30,7 +30,10 @@ async def outfit(g):
     await g.cmd("sheet", name="Cloud", sheet=scalar(g, "SELECT character_id FROM characters"))
     assert scalar(g, "SELECT sum(worn) FROM eote_gear") == 2
     row = await g.option(await section(g, "Gear"), g.r.MENU, 0)
-    await g.press(row, "Remove item")
+    prompt = await g.press(row, "Remove item")
+    await g.press(prompt, "Cancel")
+    assert scalar(g, "SELECT count(*) FROM eote_gear") == 6
+    await g.press(await g.press(row, "Remove item"), "Confirm")
     assert scalar(g, "SELECT sum(credits) FROM eote_sheets") == 166
     assert scalar(g, "SELECT count(*) FROM eote_gear") == 5
 

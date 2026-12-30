@@ -1,16 +1,18 @@
 """Owner inputs for priced changes. Selected rows return to their original section."""
 from functools import partial
 
-from engine.discord import announcer, confirm, replies, sheets
+from engine.discord import announcer, confirm, pick_controls, replies, sheets
 from engine.storage.connection import get_conn
 from engine.table import audience, contracts
 from engine.table.records import Outcome
 from engine.text.i18n import render
-from eotebot import advancement, sheet
+from eotebot import advancement, sheet, trees
 from eotebot.content import content
 
 
 async def submit(it, kind, character, place, revision, **data):
+    if place.section == "trees":
+        data["tree_row"] = place.row
     change = contracts.Change(kind, character, (), "", dict(section=place.section, **data))
     return await sheets.change(it, change, revision=revision, screen=place)
 
@@ -18,6 +20,22 @@ async def submit(it, kind, character, place, revision, **data):
 async def choose(it, kind, *, character, place, revision, row):
     if not content().advancement:
         return await replies.private(it, render("advance_missing"))
+    if content().trees and kind != "raise_stat":
+        with get_conn(it.client.db_path) as tx:
+            state = current(tx, it, character, revision)
+        if not state:
+            return await replies.private(it, render("advance_stale"))
+        menu = Selection(state, character, place, revision, row)
+        if kind == "specialise":
+            return await menu.specialisations(it)
+        if kind == "place":
+            return await menu.placement(it)
+        if kind == "tree_buy":
+            return await menu.boxes(it, state.listed[row.id-1][1])
+        if state.drawings:
+            return await menu.held(it)
+    if kind in ("place", "tree_buy"):
+        return await replies.private(it, render("tree_changed"))
     if kind != "raise_stat":
         return await it.response.send_modal(Purchase(it, kind, character, place, revision))
     view = sheets.Controls(it)
@@ -30,6 +48,106 @@ async def choose(it, kind, *, character, place, revision, row):
     await replies.private(it, render("advance_score"), view)
 
 
+def current(tx, it, character, revision):
+    if tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=? AND revision=?",
+                  (character, str(it.user.id), revision)).fetchone():
+        return advancement.model(tx, sheet.sheet(tx, character))
+
+
+class Selection:
+    """Private menus carry the displayed prices and drawing through to the sheet writer."""
+    def __init__(self, state, character, place, revision, row):
+        self.state, self.character, self.place, self.revision = state, character, place, revision
+        self.row = row
+        self.shown = advancement.stamps(content())
+
+    async def menu(self, it, options, title, selected, text="", page=0):
+        shown, page, count = pick_controls.window(options, page)
+        view = sheets.Controls(it)
+
+        async def pick(interaction, key):
+            if self.shown != advancement.stamps(content()):
+                return await replies.private(interaction, render("tree_changed"))
+            with get_conn(interaction.client.db_path) as tx:
+                state = current(tx, interaction, self.character, self.revision)
+            if not state:
+                return await replies.private(interaction, render("advance_stale"))
+            if key not in {choice[0] for choice in shown}:
+                return await replies.private(interaction, render("advance_box"))
+            await selected(interaction, key)
+
+        view.choose_keys(shown, "", title, pick)
+        for target, caption in ((page-1, "sheets_previous"), (page+1, "sheets_next")):
+            if 0 <= target < count:
+                view.add(render(caption), partial(self.menu, options=options, title=title, selected=selected,
+                                                  text=text, page=target))
+        await replies.private(it, text or title, view)
+
+    async def submit(self, it, kind, **data):
+        await submit(it, kind, self.character, self.place, self.revision, **self.shown, **data)
+
+    async def typed(self, it, kind):
+        await it.response.send_modal(Purchase(it, kind, self.character, self.place, self.revision))
+
+    async def specialisations(self, it):
+        if not self.state.listed:
+            return await replies.private(it, render("advance_first"))
+        options = []
+        for key, item in self.state.specs.items():
+            if key not in self.state.drawings:
+                career = self.state.careers[item["career"]]["label"]
+                price, note = self.state.specialisation(key)
+                options.append((key, f'{item["label"]} · {career}', render("tree_rate", note=render(note), price=price)))
+        options.append(("-", render("tree_other"), render("tree_typed")))
+
+        async def selected(interaction, key):
+            if key == "-":
+                return await self.typed(interaction, "specialise")
+            await self.submit(interaction, "specialise", spec=key)
+
+        await self.menu(it, options, render("advance_specialise"), selected)
+
+    async def held(self, it):
+        if len(self.state.listed) == 1:
+            return await self.boxes(it, self.state.listed[0][1])
+        options = [(str(i), name, "" if key else render("tree_typed"))
+                   for i, (name, key) in enumerate(self.state.listed)]
+        options.sort(key=lambda opt: bool(opt[2]))
+
+        async def selected(interaction, key):
+            await self.boxes(interaction, self.state.listed[int(key)][1])
+
+        await self.menu(it, options, render("tree_choose"), selected)
+
+    async def boxes(self, it, key):
+        if not key:
+            return await self.typed(it, "talent")
+        text = "\n".join((self.state.specs[key]["label"], *self.state.grid(key)))
+        options = list(self.state.options(key))
+        if not options:
+            return await replies.private(it, text + "\n" + render("tree_done"))
+
+        async def selected(interaction, box):
+            await self.submit(interaction, "box", spec=key, box=int(box))
+
+        await self.menu(it, options, render("tree_select"), selected, text)
+
+    async def placement(self, it):
+        n = self.row.id
+        key = self.state.sources.get(n)
+        options = [(str(b), self.state.box_label(key, b),
+                    render("tree_compare", paid=self.state.entries[n]["paid"],
+                           price=self.state.prices["talents"][str(trees.tier(b))]))
+                   for b in self.state.choices(n)]
+        if not options:
+            return await replies.private(it, render("tree_no_place"))
+
+        async def selected(interaction, box):
+            await self.submit(interaction, "place", spec=key, box=int(box), row=n)
+
+        await self.menu(it, options, render("tree_place"), selected)
+
+
 class Purchase(announcer.Modal):
     LABELS = True
 
@@ -37,6 +155,7 @@ class Purchase(announcer.Modal):
         super().__init__(title=render("advance_" + kind), timeout=900)
         self.about = audience.About(channel=it.channel_id, actor=it.user.id, private=True)
         self.kind, self.character, self.place, self.revision = kind, character, place, revision
+        self.shown = advancement.stamps(content())
         self.fields = {"name": self.add_text(render("advance_name_label"), required=True, max_length=55)}
         if kind == "talent":
             self.fields["tree"] = self.add_text(render("advance_tree"), required=True, max_length=100)
@@ -47,7 +166,10 @@ class Purchase(announcer.Modal):
     async def on_submit(self, it):
         if not await replies.admit(it, audience.ACTOR, self.about, channel=True):
             return
+        if self.shown != advancement.stamps(content()):
+            return await replies.private(it, render("tree_changed"))
         data = {k: item.value.strip() for k, item in self.fields.items()}
+        data.update(self.shown)
         if self.kind == "talent":
             with get_conn(it.client.db_path) as tx:
                 if str(it.user.id) not in dict(tx.execute(
@@ -80,9 +202,9 @@ class Purchase(announcer.Modal):
             if choice is None:
                 return await replies.edit_private(interaction, render("action_cancelled"), None)
             await submit(interaction, self.kind, self.character, self.place, self.revision, **data,
-                         free=choice, book=book, revision_stamp=self.revision)
+                         free=choice, revision_stamp=self.revision)
 
-        book = content().advancement["digest"]
+        data["book"] = content().advancement["digest"]
         for button, choice in ((paid, False), (free, True), (cancel, None)):
             button.callback = partial(decide, choice=choice)
             view.add_item(button)
@@ -104,3 +226,15 @@ async def specialise(it, **kwargs):
 
 async def talent(it, **kwargs):
     await choose(it, "talent", **kwargs)
+
+
+async def tree_buy(it, **kwargs):
+    await choose(it, "tree_buy", **kwargs)
+
+
+async def placement(it, **kwargs):
+    await choose(it, "place", **kwargs)
+
+
+def tips():
+    return dict(trees=render("tree_tips" if content().trees else "tree_old_tips"))

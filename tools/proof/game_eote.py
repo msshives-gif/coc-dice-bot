@@ -3,6 +3,7 @@ import ast
 import asyncio
 import json
 import re
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
@@ -25,6 +26,10 @@ ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = ("sheet/award//award/False/change:", "symbols/spend//symbols/False/",
              "sheet/train//advance/False/change:skills",
+             "sheet/box//advance/False/change:trees", "sheet/box//advance/False/change:advancement",
+             "sheet/talent//advance/False/change:trees", "sheet/mark//advance/False/change:advancement",
+             "sheet/remove//gear/False/change:gear",
+             "sheet/remove//advance/False/change:talents", "sheet/place//advance/False/change:talents",
              *(f"sheet/{kind}//gear/False/change:gear" for kind in ("pay", "take")),
              *(f"sheet/{kind}//advance/False/change:advancement" for kind in ("talent", "specialise", "raise_stat")),
              *(f"sheet/{k}//recovery/False/change:recovery" for k in ("stim", "patch", "day", "night", "week")),
@@ -34,6 +39,10 @@ QUESTIONS = ("sheet/award//award/False/change:", "symbols/spend//symbols/False/"
              "roll/start_test//pool/True/invitation private", "roll/start_test//counts/True/invitation private",
              "sheet/counts//counts/False/change:", "sheet/gm//cast/False/change:")
 GREYED_PAIRS = (
+    (("engine.discord.sheets.show,key=rows,section=trees", "Buy talent here"),
+     ("apps.eote_bot.advancement.tree_buy,section=trees", "Buy talent here")),
+    (("engine.discord.sheets.show,key=rows,section=talents", "Place on tree"),
+     ("apps.eote_bot.advancement.placement,section=talents", "Place on tree")),
     (("engine.discord.sheets.change,section=advancement", "Raise characteristic"),
      ("apps.eote_bot.advancement.raise_stat,section=advancement", "Raise characteristic")),
     (("engine.discord.announcer._entry.<locals>.wrapped", "Recover strain here"),
@@ -121,7 +130,22 @@ class Hooks:
 
 
 def open_tree(root, install):
-    return adapter.open_table(NAME, Hooks, install)
+    r = adapter.open_table(NAME, Hooks, install)
+    prepared = r.prepared_db
+
+    @contextmanager
+    def scenario(*args, **kwargs):
+        with prepared(*args, **kwargs) as pair:
+            try:
+                yield pair
+            finally:
+                # Restarts within this scenario must still see its installed tables.
+                if getattr(r, "typed_fixture", False):
+                    r.CONTENT.write_text(r.fixture, encoding="utf8")
+                    r.typed_fixture = False
+
+    r.prepared_db = scenario
+    return r
 
 
 def suggestion(ids, option, choice):
@@ -175,6 +199,20 @@ def prepare(g, instructions):
     from engine.config import settings
     from eotebot.content import load_content
     for op, in instructions:
+        if op == "bad_menu":
+            # A stale menu advertises an unconnected box. Keep the real writer and graph.
+            from eotebot.trees import Sheet
+            original = Sheet.options
+
+            def forged(self, key):
+                Sheet.options = original
+                yield from original(self, key)
+                yield "5", self.box_label(key, 5), "Unconnected"
+                if 1 in self.drawings[key].held:
+                    yield "1", self.box_label(key, 1), "Already held"
+
+            Sheet.options = forged
+            continue
         if op == "earlier_attack":
             older_attack_writer()
             continue
@@ -206,7 +244,13 @@ def prepare(g, instructions):
             finally:
                 g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
         elif op in ("single_dose", "without_items", "without_prices", "without_recovery", "rename", "restore",
-                    "no_menus", "reprice", "unusual"):
+                    "no_menus", "reprice", "unusual", "without_trees", "correct_box", "tree_price"):
+            if op in ("without_prices", "without_trees"):
+                del data["trees"]
+            if op == "correct_box":
+                data["trees"]["specialisations"][0]["rows"][0][0] = "fern"
+            if op == "tree_price":
+                data["advancement"]["talents"]["1"] = 3
             if op == "no_menus":
                 del data["spending"], data["gear"]
             if op in ("reprice", "unusual"):
@@ -239,7 +283,7 @@ SCHEMA = journal.SCHEMA | {
     "eote_injuries": ("injury", "injury_id character_id total code severity label effect test_id version"),
     "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
                     "strain_threshold strain soak_extra ranged melee notes members stims patches earned experience credits"),
-    "eote_talents": ("talent", "talent_id character_id name tree tier paid"),
+    "eote_talents": ("talent", "talent_id character_id name tree tier paid code spec box"),
     "eote_gear": ("gear", "gear_id character_id code name encumbrance quantity worn increase paid"),
     "eote_spends": ("spend", "test_id sequence side code label quantity ordinary special"),
     "eote_encounters": ("encounter", "encounter_id campaign_id place channel guild message status"),
@@ -294,9 +338,9 @@ class Handles(journal.Handles):
         if isinstance(obj, dict) and obj.get("row"):
             if obj.get("key") in ("weapon_name", "weapon_skill", "profile", "qualities", "weapon_note"):
                 obj = dict(obj, row=self.get("weapon", obj["row"]))
-            if obj.get("key") in ("gear_name", "encumbrance", "quantity", "worn", "increase"):
+            if obj.get("section") == "gear" or obj.get("key") in ("gear_name", "encumbrance", "quantity", "worn", "increase"):
                 obj = dict(obj, row=self.get("gear", obj["row"]))
-            if obj.get("key") == "talent":
+            if obj.get("section") == "talents" or str(obj.get("key", "")).startswith("talent"):
                 obj = dict(obj, row=self.get("talent", obj["row"]))
             if obj.get("key") == "injury":
                 obj = dict(obj, row=self.get("injury", obj["row"]))
@@ -309,7 +353,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|award|pay|take|spend|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -319,6 +363,18 @@ class Reader(journal.Reader):
 
     def __init__(self, db, r, game, layout):
         super().__init__(db, r, game, layout, Handles(), LINKS, SCHEMA)
+        # These scenarios exercise the original installation, including its two typed forms.
+        if game.scenario.startswith(("eote_advancement.", "eote_progress_controls.")):
+            r.typed_fixture = True
+            prepare(game, [("without_trees",)])
+
+    def read(self):
+        changes = super().read()
+        # An entirely unplaced talent has the original fact shape. Keep every placed field.
+        for path, value in changes.items():
+            if path.startswith("talent/") and value and all(value[k] is None for k in ("code", "spec", "box")):
+                changes[path] = {k: v for k, v in value.items() if k not in ("code", "spec", "box")}
+        return changes
 
 
 class facts:

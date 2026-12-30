@@ -33,7 +33,7 @@ def campaigns(host):
                        (str(channel), cid))
             if k == "eote":
                 db.execute("INSERT INTO characters(character_id,owner,name,variant) VALUES (11,'7','Wisp','eote')")
-                db.execute("INSERT INTO eote_sheets(character_id, finished) VALUES (11, 1)")
+                db.execute("INSERT INTO eote_sheets(character_id, finished, career) VALUES (11, 1, 'Weaver')")
                 db.execute("INSERT INTO characters(character_id,owner,name,variant) VALUES (12,'8','Pip','eote')")
                 db.execute("INSERT INTO eote_sheets(character_id, finished) VALUES (12, 1)")
                 from eotebot.content import content
@@ -261,6 +261,17 @@ class Cases:
         await self.host.drain()
         assert self.check(req).private and not req.row["writes"]
 
+    async def foreign_mark(self):
+        options = [dict(name="sheet", type=4, value=11)]
+        page = await self.request("M22", "eote", "sheet", options=options, guild=101)
+        button = next(b for b in page.view.children if b.label == "Advancement")
+        panel = await self.request("M22", "eote", press=(button.custom_id, page.mid, page.rows, []), guild=101)
+        mark = next(b for b in panel.view.children if b.label == "Mark career skills")
+        assert not mark.disabled
+        req = self.start("M22", "eote", press=(mark.custom_id, panel.mid, panel.rows, []), room="im", guild=101)
+        await self.host.drain()
+        assert self.check(req).private and not req.row["writes"]
+
     async def arsenal(self):
         with launch.using(self.host.client.started["eote"]), closing(sqlite3.connect(self.host.paths["eote"])) as db:
             weapon, = db.execute("SELECT weapon_id FROM eote_weapons WHERE character_id=13").fetchone()
@@ -463,7 +474,7 @@ async def run(host):
                        ("M12", cases.fitted), ("M13", cases.refusals), ("M14", cases.suggestions),
                        ("M15", cases.old_commands), ("M16", cases.layout), ("M17", cases.foreign),
                        ("M18", cases.arsenal), ("M19", cases.encounter), ("M20", cases.patients),
-                       ("M21", cases.foreign_spend), ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M21", cases.foreign_spend), ("M22", cases.foreign_mark), ("M4", cases.identical), ("M5", cases.restart)):
         try:
             await test()
             print(case, "PASS")

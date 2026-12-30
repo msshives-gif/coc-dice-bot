@@ -141,11 +141,11 @@ def describe(row):
             else:
                 label += " · " + render("activation_" + item["activation"])
         tags.append(label)
+    extra = "".join(" · " + part for part in (", ".join(tags), escape_typed(row["note"])) if part)
     return render("fight_weapon", weapon=escape_typed(row["name"]), skill=book.skills[row["skill"]]["label"],
                   damage=("+" if row["adds"] else "") + str(row["damage"]), rating=row["rating"] or "-",
-                  band=book.bands[row["band"]]["label"], tags=", ".join(tags) or "—",
-                  note=escape_typed(row["note"])) + (render("gear_weapon", n=row["encumbrance"])
-                                                        if row.get("encumbrance") else "")
+                  band=book.bands[row["band"]]["label"], extra=extra) + (
+                      render("gear_weapon", n=row["encumbrance"]) if row.get("encumbrance") else "")
 
 
 def sections(tx, n, *, group=False):

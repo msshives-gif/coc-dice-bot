@@ -197,6 +197,25 @@ async def targets(g):
     quiet()
 
 
+async def changed_card(g):
+    player = await cast(g)
+    npc = await card(g)
+    weapon = await equip(g, player, SHOT)
+    posts = [await confirm(g, "attack", "hero", weapon=weapon, target=npc, distance="bank", feed=(1, 3))
+             for _ in range(3)]
+    await g.press(posts[0], "Apply hit", who=GM, feed=(13,))
+    for post, action in zip(posts[1:], ("Decline hit", "Apply hit")):
+        updated = await g.press(post, action, who=GM)
+        assert any(m["private"] and "press again" in (m.get("content") or "") for m in g.line["messages"])
+        assert scalar(g, "SELECT max(wounds) FROM eote_sheets") == 7
+        await g.press(updated, action, who=GM)
+        if action == "Decline hit":
+            assert "hit declined" in messages(g)
+    assert "twice the wound threshold" in messages(g)
+    assert all("twice the wound threshold" not in str(m) for m in g.line["messages"] if not m["private"])
+    assert scalar(g, "SELECT max(wounds) FROM eote_sheets") == 10
+
+
 async def stale(g):
     hit = await opening(g)
     b = scalar(g, "SELECT max(character_id) FROM characters")
@@ -287,4 +306,5 @@ def register(add):
     add("ranged", range_bands)
     add("rival", rival)
     add("stale", stale)
+    add("changed_card", changed_card)
     add("targets", targets)

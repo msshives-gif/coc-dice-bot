@@ -1,5 +1,7 @@
 """Words for combat screens. Installed terms stay in the content catalogue."""
 FIGHTS = {
+    "jr_redrawn": "The card, sheet or roll changed. This press did nothing. Check the updated result and press again.",
+    "fight_capped": "Wounds stop at twice the wound threshold. Only the remaining amount was applied.",
     "fight_filter": "List pending attacks and healing in the linked campaign.",
     "fight_filter_conflict": "Drop the roll number and code to list pending attacks and healing.",
     "fight_nothing": "No open attack or healing decisions for you here.",
@@ -53,7 +55,7 @@ FIGHTS = {
     "hint_qualities": "Comma separated. Put a space before a rank. See /help → Fights.",
     "hint_weapon_note": "Optional. Shown on attacks, with no automatic effect.",
     "fight_active": " (base cost {cost} advantage)",
-    "fight_weapon": "{weapon} · {skill} · damage {damage} · critical {rating} · reach {band} · {tags} {note}",
+    "fight_weapon": "{weapon} · {skill} · damage {damage} · critical {rating} · reach {band}{extra}",
     "fight_row": "{total} · {label} · severity {level} · {effect}",
     "fight_choose": "Choose a weapon on your finished live sheet, or as GM on a finished card here. Check sheet and weapon in /attack.",
     "fight_target": "Choose another finished, active cast sheet or card here. Pick a target from the suggestions or enter its number.",
