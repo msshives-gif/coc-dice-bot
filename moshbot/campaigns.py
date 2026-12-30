@@ -61,7 +61,12 @@ def pending(tx, campaign, character=None):
 
 
 def delete_refusal(tx, character):
-    from moshbot import ships
+    from moshbot import enemies, engagements, ships
+    if why := engagements.removal(tx, character):
+        return why
+    if row := enemies.card(tx, character):
+        if results.active(tx, row["campaign_id"]) and row["status"] == "active":
+            return Msg("enemy_keep")
     if row := ships.card(tx, character):
         if results.active(tx, row["campaign_id"]) and not ships.state(row):
             if not content().ships:
@@ -111,6 +116,10 @@ def deny(key, **params):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
+    if action.kind == "enemy" or action.kind == "start_test" and tx.execute(
+            "SELECT 1 FROM mosh_enemy_ships WHERE character_id=?", (action.character,)).fetchone():
+        from moshbot import enemies
+        return enemies.scope(tx, request)
     ship_change = action.kind == "ship" or (action.kind == "manifest" and action.character is not None)
     if ship_change or action.kind == "start_test" and tx.execute(
             "SELECT 1 FROM mosh_ships WHERE character_id=?", (action.character,)).fetchone():

@@ -1237,8 +1237,11 @@ both creation and combat data.
 
 Back up the database and private file together. Migration `109_mosh_ships.sql`
 adds ship cards, installed items and current berths. Migration
-`111_mosh_ship_repairs.sql` adds one table for numbered issues. Back up and
-rehearse on a copy first. Roll back code with its matching private file.
+`111_mosh_ship_repairs.sql` adds one table for numbered issues.
+`112_mosh_ship_combat.sql` adds enemy cards, engagements, sealed movements
+and pending hits. Rehearse on a copy first. After combat writes, stop before
+reverting even if the old build starts. Follow the [112 rollback checks](code/release.md)
+and keep the executable and private file together.
 An older bot will ignore open issues, so avoid playing across versions. Without the optional `ships` object, keep
 the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
 
@@ -1399,13 +1402,126 @@ require upkeep. Existing open effects remain attached to their ship.
   duration at confirmation. Allow about two weeks to approach a jump point.
   Pay approach fuel separately. Time dilation and travel estimates stay
   with the Warden. No clock advances automatically.
-- SBT pp. 28–31, 35 and 40–41. Handle combat, range, scanning, detection,
-  pursuit, fuel bids, fighters, boarding, weapon effects, ammunition and
-  Morale manually. Ship checks are public. Keep your own records of
+- SBT pp. 28–31, 35 and 40–41. Crew ship checks are public. Keep your own records of
   upgrades and installation, weapon and fuel prices, siphoning, tickets,
   resupply, distress calls, employer bills and bankruptcy. Resolve Machine
   Shop exceptions, Redundant Systems, Emergency Systems, fuel injectors and
   Medbay benefits at the table. Equipment names have no automatic effects.
+
+### Ship combat
+
+Install `ships.battle` in the private content file. Follow the shape of the
+invented example. Without it, run the fight with `/ship check` and
+`/ship damage` and track range and bids yourself.
+
+- `ranges` holds 2–25 entries from closest to farthest. Give each a unique
+  `name` of 1–24 lowercase English letters and an integer `evade` minimum
+  from 1 to 9999. Set `reach` to the last band ordinary weapons can reach.
+- Use integers for `failure` and `fumble` (own damage, 1–999), `critical`
+  (output multiplier, 2–99), `class_step` (exact Class difference for
+  advantage, 1–9) and `morale` (die size, 2–100). Use SBT pp. 32–35 for
+  the actual settings. Preserve band names while engagements are open.
+
+**Prepare and open** (SBT pp. 4–7, 32, 34–35). Wardens, including assistants,
+use `/ship enemy` with a listed model or all three typed scores. A typed card
+accepts Class, Hull, starting fuel, armed status and fixed or dice output.
+Missing numbers start at zero. Positive output implies armed unless overridden.
+Listed weapons decide armed status on a model. No crew, starting wear,
+maintenance, upgrade automation or PDF on enemy cards. Use `/ship list` for
+their private section and select a card to read its notes, numbers, tracker,
+engagement and movement history. The primary Warden holds the cards, including
+those created by assistants. Wardens can correct them with `/ship adjust`,
+apply manual hits with `/ship damage` and close them with `/ship retire`
+after ending combat. Keep the campaign number to read archived cards.
+
+Use `/ship engage ship:N move:open enemy:E band:<band>`. Our convention is
+one pairing per vessel, with the band stored until it changes. Play extra
+opponents with separate checks and manual damage. Opening tells those aboard
+and shows the enemy name and Class even at long range. This is our disclosure
+choice. The Warden describes what sensors actually reveal. Public dice and
+outcomes can give clues to hidden values, including weapons being offline.
+
+**Move** (SBT pp. 32, 34–35, 37). The Warden seals first with
+`/ship move ship:E course:pursue fuel:N` or chooses evade or maintain.
+Resealing replaces the choice privately. The latest seal at Confirm applies.
+A replacement during a crew preview is marked in the Warden's history.
+Changes to the enemy's available fuel or movement restrictions cancel the seal
+regardless of the order. Seal again before declaring. A player whose active sheet is aboard
+or a Warden uses the same command on the crew ship. Confirm spends both bids
+and reveals the courses. The evade minimum counts toward the bid. Pursuit can
+cost nothing. By our convention, navigation offline permits only maintaining.
+Leaks cost extra on a spend. Choose how overlapping leaks combine. If counting
+leaks changes advantage, the Warden chooses at reveal. Otherwise compare bids.
+
+- For opposing courses use the two Thrusters buttons or
+  `/ship check ship:N subject:thrusters`. A Warden rolls for the enemy.
+  The next check on each side settles the exchange. Higher burn gets
+  advantage, equal burns give neither side a sign. Checks in the exchange
+  are public. Use the command for extra signs or a crew helper.
+- Success beats failure, a critical success beats ordinary success, and
+  ordinary failure beats critical failure. Shift one band toward the winning
+  goal. Ordinary ties hold. For matching critical results or matching active
+  goals the Warden decides with `/ship engage ship:N move:range band:<band>`.
+  A range correction cancels unfinished movement. Spent fuel stays spent.
+  If navigation fails before a required roll, set the range by hand or end.
+  Wardens can resume unfinished movement on `/warden waiting`.
+- Maintain costs nothing and lets the other side achieve its goal without a
+  check. Our calls are to hold if both maintain and stop at either limit.
+  Decide escape and boarding at the table.
+
+**Attack** (SBT pp. 6–7, 35, 37 and PSG pp. 18–19, 21). Inside reach each
+side uses `/ship check ship:N subject:battle` on its own ship. The same
+people roll as for movement. A Class advantage applies to both check and
+output at the specified difference. For a wider gap assume the larger ship
+wins head-on unless the Warden decides otherwise. Add any sign manually.
+Like signs count once, opposite signs cancel. For manual effects decide which
+rolls are affected at the table (SBT pp. 28–29). Use `advantage` and
+`disadvantage` for the check, `output_advantage` and `output_disadvantage`
+for output. Set both sets separately when the effect applies to both. Our reading multiplies the rolled total on a critical success.
+For crew failures use the Stress offers and follow any Panic calls.
+Enemy checks take no helper or skill. Outside movement and attacks the
+Warden may conceal an enemy check with `secret:True`.
+
+Wait for both attacks before the Warden presses **Apply hit**. Each hit
+belongs to its target. Start with the roll you want. If several opposing hits
+match in that fight, choose the other roll explicitly. The preview names the
+pair. Apply the first alone to keep the other hit pending.
+Choose whether to combine before Hull or add the failure after Hull, even
+for a lone failure. Fragile ship readings are separate. Confirm resolves
+the tracker at the resulting total. A smaller incoming hit leaves Hull
+intact. Reaching Hull removes it and passes the remainder through.
+The destruction row stops ordinary action. Crew receipts are public.
+Enemy receipts stay private and the table sees that the hit was applied.
+Use **Void mistaken hit** on an attack or in the reading choices to cancel a pending hit.
+
+With no working weapons, Battle fails automatically and the opposing attack
+succeeds without check dice. The Warden chooses whether failure damage
+applies and handles any automatic failure Stress with `/warden adjust`.
+If neither ship can shoot, settle the conflict manually. Use `/ship damage`
+for output that a typed crew manifest does not specify.
+
+A listed model marked `needs_weapon` with only defensive equipment can
+make the check but inflicts no hit, including through an opponent's failure
+(SBT pp. 23, 29). Long weapon lists appear on the manifest.
+
+**Morale and ending** (SBT pp. 17, 33, 35, 37 and PSG pp. 17–19). After an
+enemy takes damage, the Warden uses `/ship check ship:E subject:morale`.
+Set `disadvantage:True` for patrol craft on routine police duty. A low result
+favors a hail. When a zero appears choose between counting it as zero
+(by analogy with the distress table) and as the highest face. The bot shows
+both outcomes, including the choice of die. A result strictly below the
+current total allows a ceasefire offer. This check stays private. Players decide
+whether to surrender. Use `/ship engage ship:N move:end`. Unrevealed orders
+stay private. Use the end post for outstanding hits and follow the crew
+report prompt below. Wardens can reopen hits from any fight in the campaign
+on `/warden waiting`. Apply or void them before retiring or deleting either
+vessel. Archiving freezes outstanding decisions and blocks those deletions
+permanently. Nothing advances a turn or counts rounds.
+
+**At the table** (SBT pp. 28–29, 32–33). Handle scanning, detection, hailing
+delays, transponders, distress, boarding craft, fighters, countermeasures,
+point defence, missiles, particle beams, long-range railgun shots, targeting
+sensors, jamming, signature changes and fuel injector bids manually.
 
 ### Wear and repairs
 

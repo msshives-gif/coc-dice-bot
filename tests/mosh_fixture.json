@@ -1835,6 +1835,20 @@
     ]
   },
   "ships": {
+    "battle": {
+      "ranges": [
+        {"name": "contact", "evade": 7},
+        {"name": "near", "evade": 6},
+        {"name": "firing", "evade": 5},
+        {"name": "detection", "evade": 4}
+      ],
+      "reach": "firing",
+      "failure": 3,
+      "fumble": 5,
+      "critical": 4,
+      "class_step": 2,
+      "morale": 8
+    },
     "upkeep": {
       "issues": {
         "die": 12,

@@ -18,7 +18,7 @@ from engine.text import limits
 from engine.text.i18n import render
 
 from apps.mosh_bot import combat, pdf
-from moshbot import contractors, ships, upkeep
+from moshbot import contractors, enemies, engagements, ships, upkeep
 from moshbot.content import content
 
 Number = combat.Number
@@ -41,9 +41,84 @@ def roster(tx, it, campaign=None):
 async def names(it, current: str):
     with get_conn(it.client.db_path) as tx:
         rows = roster(tx, it, getattr(it.namespace, "campaign", None))
-        if it.command.name == "damage":
-            rows = [r for r in rows if not ships.state(r) and ships.authority(tx, r, it.user.id) == "warden"]
-        return combat.choices(((ships.title(row, plain=True), row["character_id"]) for row in rows), current)
+        move = it.command.name
+        data = dict(vars(it.namespace))
+        data["operation"] = data.get("move")
+        if move not in ("list", "pdf"):
+            rows = [r for r in rows if not ships.blocked(tx, r, move, ships.authority(tx, r, it.user.id),
+                                                         data, data.get("subject"))]
+        if move == "move":
+            rows = [r for r in rows if course_allowed(tx, r, data)]
+        choices = [(ships.title(row, plain=True), row["character_id"]) for row in rows]
+        if move in (*enemies.MOVES, "list"):
+            for row in opponents(tx, it, data.get("campaign")):
+                if allowed(tx, row, move, data):
+                    choices.append((enemies.title(row), row["character_id"]))
+        return combat.choices(choices, current)
+
+
+def opponents(tx, it, campaign=None):
+    active = ships.membership(tx, it.channel_id, it.user.id)
+    cid = campaign or active
+    if cid and (active == cid or not results.active(tx, cid)):
+        return enemies.visible(tx, cid, it.user.id)
+    return []
+
+
+def course_allowed(tx, row, data):
+    burn = data.get("fuel")
+    if burn:
+        spend = engagements.cost(row, burn)
+        if "armed" not in row.keys():
+            leaks = len(upkeep.effects(upkeep.effective(tx, row), "fuel_leak"))
+            spend = max(spend, burn + leaks)
+        if spend > row["fuel"]:
+            return False
+    if not data.get("course"):
+        return True
+    fight = engagements.current(tx, row["character_id"])
+    if burn is not None:
+        return not engagements.validate(tx, row, data, fight)
+    return data["course"] == "maintain" or ships.effect(row["mdmg"]).get("code") != "navigation_offline"
+
+
+def allowed(tx, row, move, data):
+    if move == "list":
+        return True
+    if row["status"] != "active" or enemies.state(row) and move not in ("adjust", "retire"):
+        return False
+    fight = engagements.current(tx, row["character_id"])
+    if move == "move":
+        pending = engagements.movement(tx, fight)
+        return (fight and not engagements.closed(tx, fight) and (not pending or pending["status"] == "sealed")
+                and course_allowed(tx, row, data))
+    if move == "engage":
+        return not fight
+    if move == "retire":
+        return not engagements.removal(tx, row["character_id"]) and data.get("reason") in (None, *enemies.REASONS)
+    if move == "check":
+        return not (data.get("purpose") or data.get("helper") or data.get("skill")
+                    or data.get("helper_effects") is not None
+                    or engagements.check_block(tx, row, data.get("subject"), data, True))
+    return True
+
+
+@at_channel(0)
+async def opponents_for_open(it, current: str):
+    if getattr(it.namespace, "move", None) not in (None, "open"):
+        return []
+    with get_conn(it.client.db_path) as tx:
+        return combat.choices(((enemies.title(r), r["character_id"]) for r in opponents(tx, it)
+                               if allowed(tx, r, "engage", {})), current)
+
+
+@at_channel(0)
+async def bands(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        cid = ships.membership(tx, it.channel_id, it.user.id)
+        if not cid or not enemies.authority(tx, cid, it.user.id) or getattr(it.namespace, "move", None) == "end":
+            return []
+    return combat.choices(((b, b) for b in engagements.bands()), current) if enemies.settings() else []
 
 
 def workshop(tx, it):
@@ -81,12 +156,36 @@ async def issues(it, current: str):
                                for r in ship["issues"] if role == "warden" or r["kind"] == "minor"), current)
 
 
+@at_channel(0)
 async def models(it, current: str):
+    if it.command.name == "enemy":
+        with get_conn(it.client.db_path) as tx:
+            cid = ships.membership(tx, it.channel_id, it.user.id)
+            if not enemies.settings() or not cid or not enemies.authority(tx, cid, it.user.id):
+                return []
     return combat.choices(((p["name"], p["name"]) for p in (content().ships or {}).get("list", ())), current)
 
 
+@at_channel(0)
 async def fields(it, current: str):
-    return combat.choices(((k.replace("_", " "), k) for k in ships.FIELDS), current)
+    keys = ships.FIELDS
+    with get_conn(it.client.db_path) as tx:
+        if any(r["character_id"] == getattr(it.namespace, "ship", None) for r in opponents(tx, it)):
+            keys = enemies.FIELDS
+    return combat.choices(((k.replace("_", " "), k) for k in keys), current)
+
+
+@at_channel(0)
+async def reasons(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        n = getattr(it.namespace, "ship", None)
+        if any(r["character_id"] == n for r in opponents(tx, it)):
+            values = enemies.REASONS
+        elif any(r["character_id"] == n and ships.authority(tx, r, it.user.id) == "warden" for r in roster(tx, it)):
+            values = ships.REASONS
+        else:
+            return []
+    return combat.choices(((value, value) for value in values), current)
 
 
 def candidates(tx, it, helper=False):
@@ -147,9 +246,23 @@ async def change(it, ship, move, **data):
     with get_conn(it.client.db_path) as tx:
         cid = ships.membership(tx, it.channel_id, it.user.id)
         row = ships.card(tx, ship)
-        if not content().ships or not cid or ship and (not row or cid != row["campaign_id"]):
+        if move in ("enemy", "engage", "move") and not enemies.settings():
+            return await replies.private(it, render("battle_off"))
+        if (not cid and (move in ("enemy", "engage", "move") or ship and not row)
+                and not linked_channel(tx, it.channel_id) and lifecycle.ended_here(tx, it.channel_id)):
+            return await replies.private(it, render("camp_closed"))
+        if move in ("enemy", "engage") and not enemies.authority(tx, cid, it.user.id):
+            return await replies.private(it, render("battle_warden"))
+        other = not row and ship and next((r for r in opponents(tx, it) if r["character_id"] == ship), None)
+        if other and move not in enemies.MOVES:
+            return await replies.private(it, render("enemy_only"))
+        if not content().ships or not cid or ship and not other and (not row or cid != row["campaign_id"]):
+            if cid and ship and not row and enemies.settings():
+                return await replies.private(it, render("battle_unknown"))
             return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, row))
-    if move in ("fuel", "damage"):
+    if move == "enemy":
+        return await sheets.change(it, Change("enemy_new", None, (), "", dict(data, campaign=cid)), command=True)
+    if not other and move in ("fuel", "damage", "move"):
         from apps.mosh_bot import ship_choices
         if await ship_choices.offer(it, ship, cid, move, data):
             return
@@ -157,9 +270,14 @@ async def change(it, ship, move, **data):
         return await sheets.change(it, Change("ship_new", None, (), "", dict(data, campaign=cid)), command=True)
     if move == "check":
         key = data.pop("subject")
-        subject = Subject("ship", key, render("ship_check", stat=key.capitalize()), 0, {})
-        return await rolls.start(it, subject, data, character=ship, campaign=cid)
-    return await sheets.change(it, Change("ship", ship, (), "", dict(data, move=move)), command=True, campaign=cid)
+        subject = Subject("enemy" if other else "ship", key, render("ship_check", stat=key.capitalize()), 0, {})
+        result = await rolls.start(it, subject, data, character=ship, campaign=cid)
+        if key == "thrusters" and enemies.settings():
+            from apps.mosh_bot import battle
+            battle.refresh_movement(it, result)
+        return result
+    return await sheets.change(it, Change("enemy" if other else "ship", ship, (), "", dict(data, move=move)),
+                               command=True, campaign=cid)
 
 
 def button(view, n, cid, index, label, disabled=False):
@@ -170,6 +288,9 @@ def button(view, n, cid, index, label, disabled=False):
 
 
 async def press(it, custom):
+    if custom.startswith("ship:fight:"):
+        from apps.mosh_bot import battle
+        return await battle.press(it, custom)
     if same := re.fullmatch(r"ship:same:([1-9]\d{0,18}):([1-9]\d{0,8})", custom):
         if int(same[1]) < 2**63:
             return await change(it, int(same[1]), "issue", operation="strike", entry=int(same[2]), same=True)
@@ -188,7 +309,11 @@ async def listing(it, ship=None, campaign=None, index=None):
         if not campaign and not ship and not linked_channel(tx, it.channel_id):
             campaign = lifecycle.ended_here(tx, it.channel_id)
         rows = roster(tx, it, campaign)
-        if not rows:
+        cards = opponents(tx, it, campaign)
+        if ship and enemies.settings() and ships.membership(tx, it.channel_id, it.user.id) and not campaign and not any(
+                row["character_id"] == ship for row in [*rows, *cards]):
+            return await replies.private(it, render("battle_unknown"))
+        if not rows and not cards:
             if content().ships and (active := ships.membership(tx, it.channel_id, it.user.id)) and not ship and (
                     campaign is None or campaign == active):
                 return await replies.private(it, render("ship_none"))
@@ -196,12 +321,15 @@ async def listing(it, ship=None, campaign=None, index=None):
                 tx, it.channel_id, it.user.id, ships.card(tx, ship), campaign=campaign))
         if not ship:
             lines = [ships.summary(upkeep.effective(tx, row)) for row in rows]
+            if cards:
+                lines.extend([render("enemy_list"), *(enemies.title(r) for r in cards)])
         else:
-            row = next((r for r in rows if r["character_id"] == ship), None)
+            row = next((r for r in [*rows, *cards] if r["character_id"] == ship), None)
             if not row:
                 return await replies.private(it, ships.unavailable(tx, it.channel_id, it.user.id, ships.card(tx, ship)))
             cid = row["campaign_id"]
-            page = ships.page(tx, row, it.user.id, "private")
+            other = "armed" in row.keys()
+            page = (enemies if other else ships).page(tx, row, it.user.id, "private")
             history = page.sections[0]
             if index and history.rows:
                 pages = limits.pages(history.rows, limits.OPTIONS, measure=lambda entry: len(entry.line)+1, limit=1650)
@@ -214,7 +342,7 @@ async def listing(it, ship=None, campaign=None, index=None):
             else:
                 lines = [page.title, *page.lines, page.footer]
                 button(view, ship, cid, 1, history.title, not history.rows)
-                if (results.active(tx, cid) and ships.authority(tx, row, it.user.id) in ("warden", "crew")):
+                if (not other and results.active(tx, cid) and ships.authority(tx, row, it.user.id) in ("warden", "crew")):
                     move = "off" if row["transponder"] else "on"
                     label = render("ship_switch_off" if row["transponder"] else "ship_switch_on")
                     code = f"ship:{ship}:{cid}:{move}"
@@ -244,20 +372,49 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
                      battle=battle, systems=systems, hull=hull, crew=crew, jump=jump, fuel=fuel, cores=cores,
                      captain=captain, **{"class": level}, **({} if condition else {"condition": False}))
 
+    @announcer.command(name="enemy", description="Warden · prepare a private enemy card. Choose a model or enter all three stats.")
+    @app_commands.autocomplete(model=models)
+    @app_commands.rename(level="class")
+    @app_commands.describe(output="Typed ship · fixed output or dice. Without output, defaults to unarmed.")
+    async def enemy(self, interaction, name: str, model: str = None, thrusters: Score = None, battle: Score = None,
+                    systems: Score = None, hull: Rating = None, level: Rating = None, output: str = None,
+                    armed: bool = None, fuel: Stock = None, notes: str = ""):
+        await change(interaction, None, "enemy", name=name, model=model, thrusters=thrusters, battle=battle,
+                     systems=systems, hull=hull, output=output, armed=armed, fuel=fuel, notes=notes, **{"class": level})
+
+    @announcer.command(name="engage", description="Warden · open with an enemy and band, change range or end.")
+    @app_commands.autocomplete(ship=names, enemy=opponents_for_open, band=bands)
+    async def engage(self, interaction, ship: Number, move: Literal["open", "range", "end"],
+                     enemy: Number = None, band: str = None):
+        await change(interaction, ship, "engage", operation=move, enemy=enemy, band=band)
+
+    @announcer.command(name="move", description="Warden seals on the enemy card. Crew aboard or Warden declares on the crew ship.")
+    @app_commands.autocomplete(ship=names)
+    async def move(self, interaction, ship: Number, course: Literal["evade", "pursue", "maintain"], fuel: Stock):
+        await change(interaction, ship, "move", course=course, fuel=fuel)
+
     @announcer.command(name="list", description="Read ships or a manifest privately. Supply campaign for an archive.")
     @app_commands.autocomplete(ship=names)
     async def listing(self, interaction, ship: Number = None, campaign: Number = None):
         await listing(interaction, ship, campaign)
 
-    @announcer.command(name="check", description="Roll publicly. Choose signs for the ship and agree on any helper effects.")
+    @announcer.command(name="check", description="Crew checks are public. Warden · secret for other enemy checks. Morale is private.")
     @app_commands.autocomplete(ship=names, helper=helpers, skill=skills)
     @app_commands.describe(helper="Warden only · sheet aboard lending the skill.", skill="One learned skill.",
-                           helper_effects="Count helper conditions as well as ship-wide effects? Choose signs separately.")
-    async def check(self, interaction, ship: Number, subject: Literal["thrusters", "battle", "systems"],
+                           helper_effects="Count helper conditions as well as ship-wide effects? Choose signs separately.",
+                           advantage="Check only. For damage also set output_advantage.",
+                           disadvantage="Check only. Include patrol craft morale on routine police duty.",
+                           output_advantage="Battle damage only. Set separately if the check sign applies here too.",
+                           output_disadvantage="Battle damage only. Set separately if the check sign applies here too.")
+    async def check(self, interaction, ship: Number, subject: Literal["thrusters", "battle", "systems", "morale"],
                     skill: str = None, helper: Number = None, advantage: bool = False, disadvantage: bool = False,
-                    helper_effects: bool = None, purpose: Literal["maintenance", "after_battle"] = None):
+                    helper_effects: bool = None, purpose: Literal["maintenance", "after_battle"] = None,
+                    secret: bool = False, output_advantage: bool = False, output_disadvantage: bool = False):
         await change(interaction, ship, "check", subject=subject, skill=skill, helper=helper, advantage=advantage,
-                     disadvantage=disadvantage, helper_effects=helper_effects, **({"purpose": purpose} if purpose else {}))
+                     disadvantage=disadvantage, helper_effects=helper_effects, **({"secret": True} if secret else {}),
+                     **({"output_advantage": True} if output_advantage else {}),
+                     **({"output_disadvantage": True} if output_disadvantage else {}),
+                     **({"purpose": purpose} if purpose else {}))
 
     @announcer.command(name="crew", description="Board or leave. Omit the target for your own sheet.")
     @app_commands.autocomplete(ship=names, sheet=cast, card=hires)
@@ -307,8 +464,8 @@ class Ship(GroupCog, group_name="ship", group_description="Campaign ships, manif
         await change(interaction, ship, "repair", target=target.strip().casefold(), entry=entry, amount=amount)
 
     @announcer.command(name="retire", description="Warden · preview clearing the crew and keeping the ship as a record.")
-    @app_commands.autocomplete(ship=names)
-    async def retire(self, interaction, ship: Number, reason: Literal["sold", "lost", "abandoned", "other"]):
+    @app_commands.autocomplete(ship=names, reason=reasons)
+    async def retire(self, interaction, ship: Number, reason: str):
         await change(interaction, ship, "retire", reason=reason)
 
     @announcer.command(name="pdf", description="Download the manifest privately. Give the campaign for an archive.")

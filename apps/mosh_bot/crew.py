@@ -94,7 +94,10 @@ def question_view(path, tx, ask):
 def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
+        from apps.mosh_bot import battle
         retire_copies(tx, it, outcome.detail)
+        for event in outcome.events:
+            battle.retired_posts(tx, event, it)
         for event in outcome.events:
             source = tx.execute("SELECT json_extract(lines,'$[0].asked') FROM events "
                                 "WHERE event_id=? AND kind='crew'", (event,)).fetchone()
@@ -120,6 +123,8 @@ def called(it, outcome):
         for event in outcome.events:
             retire(tx, it, event)
             from apps.mosh_bot import ship_choices
+            if view := battle.event_view(tx, event, it):
+                return view
             if view := ship_choices.on_event(tx, event):
                 return view
             if view := contractors.on_event(tx, event, it):
@@ -222,6 +227,9 @@ def button(label, code, *, disabled=False):
 
 
 def controls(tx, test, viewer=None):
+    if test.history[0].record.get("battle"):
+        from apps.mosh_bot import battle
+        yield from battle.controls(tx, test, viewer)
     if test.history[0].record.get("repeats"):
         from apps.mosh_bot import ship_choices
         yield from ship_choices.on_roll(tx, test, viewer)
@@ -243,6 +251,9 @@ def controls(tx, test, viewer=None):
 
 def private_controls(tx, state, viewer, place, buttons):
     if place == "private" and state.test and state.test.visibility == "concealed":
+        if state.test.history[0].record.get("morale"):
+            buttons.clear()
+            return render("battle_private")
         return contractors.secret_controls(tx, state.test, viewer, buttons)
     if place == "private" and state.test and state.test.visibility == "public":
         buttons.extend(controls(tx, state.test, viewer))

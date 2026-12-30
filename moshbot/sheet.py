@@ -4,7 +4,7 @@ from engine.table.outcomes import refuse
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines, escape_typed
 
-from moshbot import accounts, campaigns, contractors, creation, crew, death, gear, horrors, ships
+from moshbot import accounts, campaigns, contractors, creation, crew, death, enemies, gear, horrors, ships
 from moshbot.content import content
 
 
@@ -16,6 +16,10 @@ COLUMNS = ("finished", "career", *COUNTERS, "notes")
 def sheet_storage():
     return (
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
+        c.Storage("mosh_enemy_ships", "character_id", tuple("campaign_id model class thrusters battle systems hull max_hull mdmg output armed needs_weapon fuel max_fuel notes status reason".split()), False, False),
+        c.Storage("mosh_engagements", "ship_id", tuple("open_event campaign_id enemy_id band range_event end_event".split()), False, False),
+        c.Storage("mosh_ship_movements", "open_event", tuple("seal_event enemy_course enemy_burn course burn reveal_event controls_event advantage inclusive crew_test enemy_test outcome_event status".split()), False, False),
+        c.Storage("mosh_ship_hits", "character_id", tuple("test_id open_event kind amount automatic applied_event reading status".split()), False, False),
         c.Storage("mosh_ships", "character_id", tuple("campaign_id model make source jump class thrusters battle battle_base systems hull max_hull mdmg output needs_weapon fuel max_fuel cores crew_capacity cryopods escape_pods hardpoints upgrade_slots others transponder captain cargo notes status retired_reason".split()), False, False),
         c.Storage("mosh_ship_items", "character_id", ("kind", "name", "bonus"), False, True),
         c.Storage("mosh_ship_repairs", "character_id", tuple("entry kind source face name effect effects status event_id worsened_by closed_by cost repeat_of".split()), False, False),
@@ -143,7 +147,7 @@ def edit_ops(key):
 
 
 def _card(tx, character):
-    return ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character)
+    return enemies.card(tx, character) or ships.card(tx, character) or contractors.card(tx, character) or horrors.card(tx, character)
 
 
 def made_campaign(tx, character):
@@ -221,6 +225,8 @@ def report_resources(tx, character, viewer):
 
 def sheet_view(tx, character, page, viewer, place):
     reading = getattr(viewer, "access", None) == c.VIEW
+    if card := enemies.card(tx, character):
+        return enemies.page(tx, card, viewer.user, place)
     if card := ships.card(tx, character):
         return ships.page(tx, card, viewer.user, place)
     if card := contractors.card(tx, character):

@@ -184,7 +184,8 @@ SHIPS = {
     "ship_report_manual": "After the fight, make a Systems check and resolve any issues by hand. Keep them in Notes.",
     "ship_dismiss_report": "Mistaken hit? Warden · /ship issue ship:{ship} move:dismiss_report after correcting it.",
     "ship_no_report": "There is no pending after-battle report.",
-    "ship_dismissed_report": "Dismiss the pending after-battle report as mistaken. No check or change to damage.",
+    "ship_dismissed_report": "After-battle report waived for all hits so far. No Systems check or issue rolled. Megadamage unchanged. "
+                             "To correct the hit use /ship adjust ship:{ship} field:mdmg amount:<change>.",
     "ship_set_by_hand": "Starting condition set by hand. No roll. This closes the starting roll option.",
     "ship_pending_report": "After-battle report due. Ask the Warden to resolve it when play permits.",
     "ship_inspect": "{purpose} · {verdict}",
@@ -199,6 +200,7 @@ SHIPS = {
     "ship_condition_note": "Ship #{ship} · issue #{entry} · {name}{note}",
     "ship_air_issues": "Warden · check which ship uses this supply. No extra oxygen deducted.",
     "ship_air_adjust": "For a low-air loss use /warden oxygen move:adjust amount:<negative change>.",
+    "ship_no_tracker": "No tracker effect. See open repairs below.",
     "ship_tracker": "Megadamage tracker only · {effect}",
     "ship_waive": "Waive the report for all hits so far without a Systems check or issue rolls. "
                   "Damage stays on record. To correct a mistaken hit use /ship adjust ship:{ship} field:mdmg amount:<change>.",
@@ -289,8 +291,7 @@ SHIPS = {
     "ship_pdf_base": "Effective figure on form. Keep the stored base on the manifest.",
     "ship_manual": "No clock. Pay travel fuel up front and again to change course. Choose starting stores. Count breathers "
                    "for oxygen. Track evacuation, fire and radiation, breach injuries and ejection by hand. Decide Stress "
-                   "on automatic Battle failures. For now handle combat, detection, bids, boarding, Morale and weapon effects "
-                   "by hand. Keep deck plans yourself. For temporary fixes keep MDMG and resolve "
+                   "on automatic Battle failures. Keep deck plans yourself. For temporary fixes keep MDMG and resolve "
                    "restored systems manually, including crew Stress on failure and Panic on critical failure. "
                    "Handle medical upgrades to Rest and other upgrades, equipment, "
                    "resupply, travel costs and times, distress, employer bills and bankruptcy by hand.",

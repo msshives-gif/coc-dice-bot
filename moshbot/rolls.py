@@ -11,7 +11,7 @@ from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, 
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
 
-from moshbot import accounts, attacks, cards, care, changes, contractors, crew, death, downtime, horrors, oxygen, rules, sheet, ships
+from moshbot import accounts, attacks, cards, care, changes, contractors, crew, death, downtime, enemies, horrors, oxygen, rules, sheet, ships
 from moshbot.content import content
 from moshbot.roll_display import duration_text, describe, chain_lines
 
@@ -37,6 +37,8 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
                  if text.casefold() in f"{name} {k}".casefold())
 
 def resolve_subject(call, text, character, number, purpose):
+    if enemies.card(call.tx, character):
+        return refuse("enemy_only")
     if why := ships.redirect(call.tx, character, call.actor, call.channel):
         return refuse(why.code, **why.params)
     if why := contractors.redirect(call.tx, character, call.actor, call.channel):
@@ -70,8 +72,9 @@ def unfinished(tx, character, channel):
 
 
 def start_test(call, subject, options, contest, replaces):
-    if subject.kind == "ship":
-        return ships.roll(call, subject, options)
+    if subject.kind in ("ship", "enemy"):
+        from moshbot import ship_checks
+        return ship_checks.roll(call, subject, options)
     if subject.kind == "contractor":
         return contractors.roll(call, subject, options)
     if subject.kind == "horror":
@@ -331,7 +334,7 @@ def report_reading(tx, test, result, viewer):
     # The full card shows these faces, even when it withholds the target.
     # Follow-up throws and damage have their own display rules.
     first = result.detail
-    if first["kind"] not in ("stat", "save", "rest", "panic", "ship", "contractor", "horror"):
+    if first.get("automatic_hit") or first["kind"] not in ("stat", "save", "rest", "panic", "ship", "contractor", "horror"):
         return None
     faces = tuple(first["faces"])
     if not all(type(n) is int for n in faces):
@@ -396,7 +399,7 @@ DRAWS = {"draw": 0, "draw_plus": 1, "draw_minus": -1}
 
 def offers_for(tx, position, viewer, place, now):
     test = position.test
-    if not test or test.visibility != "public" or test.history[0].record["kind"] in ("horror", "contractor", "ship") or not test.character or not tx.execute(
+    if not test or test.visibility != "public" or test.history[0].record["kind"] in ("horror", "contractor", "ship", "enemy") or not test.character or not tx.execute(
             "SELECT 1 FROM characters WHERE character_id=?", (test.character,)).fetchone():
         return ()
     if retired(tx, test):
@@ -520,8 +523,9 @@ def show_result(tx, position, viewer, place, size):
     if test.visibility == "sealed":
         return death.display(tx, test, size)
     first = test.history[0].record
-    if first["kind"] == "ship":
-        return ships.display(tx, test, position.result, size)
+    if first["kind"] in ("ship", "enemy"):
+        from moshbot import ship_checks
+        return ship_checks.display(tx, test, position.result, size, viewer, place)
     if first["kind"] == "contractor":
         return contractors.display(tx, test, position.result, size)
     if first["kind"] == "horror":

@@ -10,7 +10,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience, contracts
 from engine.text.i18n import Msg
 
-from moshbot import character_pdf, manifest, sheet_forms as pdf, ships
+from moshbot import character_pdf, enemies, manifest, sheet_forms as pdf, ships
 from moshbot.content import content
 from moshbot.pdf_values import parse, report
 
@@ -44,6 +44,8 @@ async def warden(cog, it, n, campaign):
 
 async def ship(it, n, campaign, listing):
     def load(tx):
+        if (enemy := enemies.card(tx, n)) and enemies.authority(tx, enemy["campaign_id"], it.user.id):
+            raise InvalidState(Msg("enemy_only"))
         row = next((r for r in listing(tx, it, campaign) if r["character_id"] == n), None)
         if not row:
             raise InvalidState(ships.unavailable(tx, it.channel_id, it.user.id, ships.card(tx, n), campaign=campaign))
@@ -60,6 +62,8 @@ def _target(it, n):
             raise InvalidState(Msg("pdf_warden"))
         if n is None:
             return cid, None
+        if (enemy := enemies.card(tx, n)) and enemy["campaign_id"] == cid:
+            raise InvalidState(Msg("enemy_only"))
         row = ships.card(tx, n)
         if not row or row["campaign_id"] != cid:
             raise InvalidState(Msg("ship_place"))

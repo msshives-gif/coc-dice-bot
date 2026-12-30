@@ -112,7 +112,7 @@ def issue(call, row, data):
         elif upkeep.started(call.tx, call.character):
             return refuse("ship_set_by_hand" if upkeep.marked(call.tx, call.character, "manual") else "ship_started")
         if operation != "start":
-            text = render("ship_set_by_hand" if operation == "manual" else "ship_dismissed_report")
+            text = render("ship_set_by_hand" if operation == "manual" else "ship_dismissed_report", ship=call.character)
             if not call.confirmed:
                 if operation == "dismiss_report":
                     text = render("ship_waive", ship=call.character)

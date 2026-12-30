@@ -90,6 +90,26 @@ async def check_views():
 
     await world.scenario(game.spec("mosh_contractors.confidence", False, False), private_only, confidence)
 
+    from cases.mosh_battle import BID, MARKER, SECRET_FUEL, fight
+    revealed = False
+
+    def battle_views(step):
+        nonlocal revealed
+        for message in step.get("messages", ()):
+            if message.get("private") and message.get("to") == WARDEN:
+                continue
+            assert step["input"].get("options", {}).get("subject") != "morale"
+            text = str(message)
+            assert MARKER not in text and str(SECRET_FUEL) not in text
+            if not message.get("private") and "Crew · evade" in text:
+                assert f"Enemy · pursue, bid {BID}" in text
+                revealed = True
+            if not revealed:
+                assert str(BID) not in text
+
+    await world.scenario(game.spec("mosh_battle.fight", False, False), battle_views, fight)
+    assert revealed
+
     from cases.mosh_ships import ALL, board, make, shares
     from cases.mosh_table import cast, enter, person
 

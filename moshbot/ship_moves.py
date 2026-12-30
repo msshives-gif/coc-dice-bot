@@ -210,7 +210,7 @@ def fuel(call, row, data):
     return text
 
 
-def hull(row, amount, extra=0, reading=None):
+def hull(row, amount, extra=0, reading=None, *, bypass=0):
     if reading == "before":
         amount += extra
     suit = dict(ap=row["hull"], dr=0, armour="Hull")
@@ -223,6 +223,9 @@ def hull(row, amount, extra=0, reading=None):
                       net=net, extra=extra, taken=net+extra)
     elif extra:
         text += "\n" + render("ship_fragile", extra=extra, reading=render("ship_choice_" + reading))
+    if bypass:
+        total += bypass
+        text += "\n" + render("battle_extra", amount=bypass)
     return suit["ap"], total, text + "\n" + render("ship_total", old=row["mdmg"], new=total)
 
 
@@ -239,7 +242,7 @@ def reminder(item):
 def damage(call, row, data):
     amount, dice = data["amount"], (data["dice"] or "").lower().strip()
     plus, minus = data["advantage"], data["disadvantage"]
-    if why := invalid_hit(data, dice):
+    if not data.get("hit_test") and (why := invalid_hit(data, dice)):
         return refuse(why)
     row = upkeep.effective(call.tx, row)
     extra = sum(e["amount"] for _, e in upkeep.effects(row, "fragile"))
@@ -250,6 +253,8 @@ def damage(call, row, data):
     if reason.startswith("↳ "):
         reason = render("ship_reason", reason=reason)
     lines = [reason] if reason else []
+    if data.get("note"):
+        lines.append(data["note"])
     if row["base"]["hull"] != row["hull"]:
         lines.append(render("ship_capped", base=row["base"]["hull"], now=row["hull"]))
     edge = int(plus) - int(minus)
@@ -276,7 +281,7 @@ def damage(call, row, data):
                     item = ships.effect(i)
                     lines.append(f"{i} · {reminder(item)}")
     if amount is not None:
-        left, total, note = hull(row, amount, extra, reading)
+        left, total, note = hull(row, amount, extra, reading, bypass=data.get("bypass", 0))
         if total > ships.FIELDS["mdmg"]:
             return refuse("ship_range", field="mdmg", maximum=ships.FIELDS["mdmg"])
         lines.append(note)
@@ -303,7 +308,7 @@ def damage(call, row, data):
     return Outcome("done", notify=notify)
 
 
-def consequences(call, row, item, lines, players, hires, owners):
+def effect_dice(call, item, lines):
     code = item.get("code")
     if "chance" in item:
         face = call.dice(1, 100)[0] % 100
@@ -313,6 +318,11 @@ def consequences(call, row, item, lines, players, hires, owners):
     if "dice" in item:
         pool = item["dice"]
         lines.append(throw(call, pool) + " " + pool["unit"])
+
+
+def consequences(call, row, item, lines, players, hires, owners):
+    effect_dice(call, item, lines)
+    code = item.get("code")
     if code == "life_support":
         count = ships.headcount(row, players, hires)
         if content().care and row["upper"] and count <= 999999:

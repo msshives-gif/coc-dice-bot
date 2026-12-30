@@ -271,11 +271,13 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                         lines.append(ask.snapshot["note"])
                 lines.extend(death.waiting(tx, cid))
                 lines.extend(death.waiting_to_roll(tx, cid))
+                from apps.mosh_bot import battle
                 lines.extend(ships.waiting(tx, cid))
+                combat_view = battle.waiting(tx, cid, lines)
                 lines.extend(contractors.waiting(tx, cid))
         except CharacterError as exc:
             return await replies.reply_error(interaction, exc, self.db_path)
-        return await replies.private(interaction, "\n".join(lines) or render("crew_none"))
+        return await replies.private(interaction, "\n".join(lines) or render("crew_none"), view=combat_view)
 
     @announcer.command(name="withdraw", description="Withdraw one unanswered check. See /warden waiting for its number.")
     @app_commands.describe(call="The call number in /warden waiting.", campaign=CAMPAIGN)

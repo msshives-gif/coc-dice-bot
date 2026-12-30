@@ -295,13 +295,13 @@ async def exercise():
             row = ships.card(g.db, ship)
             assert not any(n.reason == "pdf_supply" for n in manifest.values(g.db, row, g.uid(WARDEN))[2])
             await confirmed(g, "warden oxygen", WARDEN, move="set", amount=9876, people=3)
-            await confirmed(g, "ship retire", WARDEN, ship=ship, reason="Moved ashore")
+            await confirmed(g, "ship retire", WARDEN, ship=ship, reason="abandoned")
             await g.cmd("ship pdf", who=WARDEN, ship=ship)
             text = private(g)
-            assert "Moved ashore" in text and "9876" in text and "/ship list" in text, text
+            assert "abandoned" in text and "9876" in text and "/ship list" in text, text
             row = ships.card(g.db, ship)
             _, boxes, _ = manifest.values(g.db, row, g.uid(WARDEN))
-            assert "Moved ashore" not in str(boxes) and "9876" not in str(boxes)
+            assert "abandoned" not in str(boxes) and "9876" not in str(boxes)
 
             # Legacy editions pack several values together, including real zeros.
             character = data["sheet_forms"]["character"]

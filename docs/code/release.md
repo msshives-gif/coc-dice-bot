@@ -112,6 +112,38 @@ before changing versions. Restoring a backup loses subsequent changes.
 
 Check each upgraded database separately before going back across any migration.
 
+- **Mothership 112** — Stop the service and run these counts against a copy
+  before reverting to an earlier release. Include closed fights, settled hits
+  and archived campaigns. Deleting a card can leave combat history behind.
+
+  ```sql
+  SELECT count(*) FROM mosh_enemy_ships;
+  SELECT count(*) FROM mosh_engagements;
+  SELECT count(*) FROM mosh_ship_movements;
+  SELECT count(*) FROM mosh_ship_hits;
+  SELECT count(*) FROM characters WHERE variant='enemy';
+  SELECT count(*) FROM events WHERE kind IN
+    ('enemy','enemy_seal','ship_engage','ship_move','maneuver');
+  SELECT count(*) FROM tests WHERE subject='enemy';
+  SELECT count(*) FROM test_versions WHERE json_extract(record,'$.kind')='enemy'
+    OR json_type(record,'$.battle') IS NOT NULL
+    OR json_type(record,'$.outcome') IS NOT NULL AND json_extract(record,'$.kind')='ship';
+  SELECT count(*) FROM question_records WHERE status='open' AND (
+    (kind='confirm' AND (json_extract(snapshot,'$.terms.change.kind') IN ('enemy','enemy_new')
+      OR json_extract(snapshot,'$.terms.change.data.move') IN ('engage','move')
+      OR json_type(snapshot,'$.terms.change.data.hit_test') IS NOT NULL))
+    OR (kind='ship_reading' AND (json_type(snapshot,'$.impacts') IS NOT NULL
+      OR json_extract(snapshot,'$.move')='move')));
+  ```
+
+  **Stop on any nonzero count, failed query or other evidence of combat writes.**
+  A successful startup proves too little. Earlier readers can fail to open enemy
+  rolls and omit pending damage even on a readable crew roll. They cannot
+  complete sealed movements or settle hits. Repair forward or reconcile all
+  later writes against a compatible pre-use backup under the restoration
+  rules below. Never clear records to pass these checks. Only on an unused
+  upgrade with all checks clear, rehearse the previous executable and its
+  matching content together on a copy before returning both to service.
 - **019** — Run `SELECT count(*) FROM tests WHERE visibility='sealed'`. A nonzero
   count bars a pre-019 reader, even after opening the rolls. It can expose covered
   results to the roller. Stop and repair forward or restore a compatible backup.

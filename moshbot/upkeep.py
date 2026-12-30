@@ -267,14 +267,14 @@ def manifest(tx, ship, role):
     return lines
 
 
-def signs(ship, key, purpose, decision, plus, minus):
+def signs(ship, key, purpose, decision, plus, minus, *, label=True):
     if key in ship["changes"]:
         decision.append(change_line(ship, key))
     automatic = effects(ship, "all_rolls_sign")
     if purpose == "maintenance":
         automatic += effects(ship, "maintenance_sign")
     if automatic:
-        if plus or minus:
+        if label and (plus or minus):
             decision.append(render("ship_options", signs=" ".join(filter(None, ("[+]" if plus else "",
                                                                                  "[−]" if minus else "")))))
         for n, effect in automatic:

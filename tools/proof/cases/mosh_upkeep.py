@@ -318,7 +318,7 @@ async def corrections(g):
             assert "Muddy steps" in text and "Tiny benches" in text
             assert "three bells" not in text and "low-air loss" not in text
     await g.cmd("ship list", ship=ship)
-    assert "Megadamage tracker only" in private(g) and "Shade the lanterns" in private(g)
+    assert "No tracker effect" in private(g) and "Shade the lanterns" in private(g)
     await g.cmd("ship check", ship=ship, subject="systems", feed=[22])
     check = str(g.line["messages"])
     await hit(g, ship, 3)

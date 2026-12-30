@@ -5,13 +5,14 @@ import json
 import discord
 
 from engine.discord import announcer, decisions, decision_types as dt, replies, sheets
+from engine.errors import InvalidState
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import audience, results
 from engine.table.contracts import Change
-from engine.text.i18n import render
-from moshbot import ship_moves, ships, upkeep
+from engine.text.i18n import Msg, render
+from moshbot import enemies, ship_moves, ships, upkeep
 
 
 async def offer(it, n, cid, move, data):
@@ -20,9 +21,17 @@ async def offer(it, n, cid, move, data):
         row = ships.card(tx, n)
         role = ships.authority(tx, row, it.user.id) if row else None
         if not row or ships.membership(tx, it.channel_id, it.user.id) != cid or ships.state(row) or not (
-                role == "warden" or role == "crew" and move == "fuel"):
+                role == "warden" or role == "crew" and move in ("fuel", "move")):
             return False
-        readings = ship_moves.readings(upkeep.effective(tx, row), move, data)
+        if move == "move":
+            from moshbot import engagements
+            if (data.get("winner") or ships.blocked(tx, row, move, role, data)
+                    or engagements.validate(tx, row, data, engagements.current(tx, n))):
+                return False
+            readings = ship_moves.readings(upkeep.effective(tx, row), "fuel",
+                                           dict(operation="spend", amount=data["fuel"]))
+        else:
+            readings = ship_moves.readings(upkeep.effective(tx, row), move, data)
         if not readings:
             return False
         terms = dict(move=move, data=data, readings=readings, title=ships.title(row), revision=row["revision"])
@@ -34,6 +43,9 @@ async def offer(it, n, cid, move, data):
 
 def draw(ask, viewer, lang):
     data = ask.snapshot
+    if "impacts" in data:
+        from apps.mosh_bot import battle
+        return battle.draw(data)
     lines = [data["title"], render("ship_choose")]
     choices = []
     for key, text, disabled in data["readings"]:
@@ -48,10 +60,15 @@ async def complete(it, path, ask, lang, outcome, host):
     if not outcome:
         return await replies.private(it, render("action_cancelled"))
     terms = ask.snapshot
+    if outcome.result == "separate":
+        from apps.mosh_bot import battle
+        action = "end" if terms["data"]["end"] else "hit"
+        return await battle.impact(it, terms["data"]["hit_test"], action, partner=0)
     data = dict(terms["data"], move=terms["move"], reading=outcome.result, quoted=terms["revision"],
                 question=ask.key)
-    change = Change("ship", ask.character, (), "", data)
-    return await sheets.change(it, change, command=True, campaign=ask.campaign)
+    kind = terms.get("kind", "ship")
+    change = Change(kind, ask.character, (), "", data)
+    return await sheets.change(it, change, command=kind != "enemy", campaign=ask.campaign)
 
 
 def summary(tx, ask, lang):
@@ -62,9 +79,10 @@ def summary(tx, ask, lang):
                         (ask.user, ask.key)).fetchone()
     if follow and follow[0] == "withdrawn":
         return render("action_already_cancelled", lang)
+    event = "enemy" if ask.snapshot.get("kind") == "enemy" else "ship_" + ask.snapshot["move"]
     if follow and follow[0] == "answered" and tx.execute(
             "SELECT 1 FROM events WHERE request=? AND character_id=? AND kind=?",
-            (follow[1], ask.character, "ship_" + ask.snapshot["move"])).fetchone():
+            (follow[1], ask.character, event)).fetchone():
         return render("ship_saved", lang)
     return render("ship_chosen", lang)
 
@@ -76,10 +94,15 @@ def ended(ask, lang):
         return render("ship_chosen", lang)
 
 
+def validate(tx, ask, channel):
+    if "impacts" in ask.snapshot and not enemies.authority(tx, ask.campaign, ask.user):
+        raise InvalidState(Msg("refuse_gm"))
+
+
 def kind():
     return dt.Kind("ship_reading", audience.ACTOR, draw, lambda *_: None,
                    lambda call: dt.Outcome("", result=call.choice), lambda *_: None, complete=complete,
-                   summary=summary, ended=ended)
+                   summary=summary, ended=ended, validate=validate)
 
 
 def same(n, entry, disabled=False):
