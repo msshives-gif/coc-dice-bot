@@ -547,7 +547,12 @@ async def finish(it, *, at):
 
 
 async def press(it, *, at, key, control):
-    if control.fields:
+    if control.confirm:
+        await _update(it)
+        data = dict(step=at.step, detail=at.detail, control=key, choice="")
+        change = contracts.Change("step", at.character, (), "", data)
+        await sheets.change(it, change, revision=at.revision)
+    elif control.fields:
         if not _fresh(it, at):
             return await _stale(it, at)
         await it.response.send_modal(Inputs(it, at, control))

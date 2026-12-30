@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-from eotebot.content import read_file
+from eotebot.content import read_file, validate
 
 
 def test_bad_table():
@@ -31,10 +31,9 @@ def test_bad_table():
         ):
             data = json.loads(fixture)
             data[member][i][field] = value
-            path.write_text(json.dumps(data), encoding="utf-8")
-            with pytest.raises(SystemExit) as stopped:
-                read_file(path)
-            problem = str(stopped.value).replace(str(path), "")
+            with pytest.raises(ValueError) as stopped:
+                validate(data)
+            problem = str(stopped.value)
             assert f"{member}[{i}]" in problem
             assert "typo" not in problem and "MINTed" not in problem and "nowhere" not in problem
         path.write_text(fixture.replace('"key":', '"key": "extra", "key":', 1), encoding="utf-8")
@@ -46,9 +45,26 @@ def test_bad_table():
         assert "0xff" not in str(stopped.value).lower()
 
 
-def test_bad_trees(tmp_path):
+def test_bad_trees_and_creation():
     fixture = Path(__file__).with_name("eote_fixture.json").read_text(encoding="utf8")
-    path = tmp_path / "input.json"
+    for problem, change in (
+        ("incomplete", lambda b, d: d["obligation"]["types"][0].update(high=21)),
+        ("overlap", lambda b, d: d["motivation"]["categories"][0]["table"][0].update(high=37)),
+        ("missing characteristic", lambda b, d: d["species"][0]["scores"].pop("root")),
+        ("unknown talent", lambda b, d: d["species"][2].update(talents=["unknown_name"])),
+        ("needs", lambda b, d: b.pop("trees")),
+        ("needs", lambda b, d: b.pop("advancement")),
+        ("repeated outside", lambda b, d: d["species"][1]["skills"].append({"from": [], "count": 1})),
+        ("species[1].skills[0].count", lambda b, d: d["species"][1]["skills"][0].update(count=33)),
+    ):
+        book = json.loads(fixture)
+        change(book, book["creation"])
+        with pytest.raises(ValueError) as stopped:
+            validate(book)
+        error = str(stopped.value)
+        assert "root.creation" in error and problem in error
+        assert not any(word in error for word in ("21", "37", "33", "unknown_name", "Burr", "Reed"))
+
     for field, index, value, problem in (
         ("right", 1, [1, 0], "right[1]"),
         ("down", 0, [True, 1, 1, 1], "down[0][0]"),
@@ -60,15 +76,14 @@ def test_bad_trees(tmp_path):
         data = json.loads(fixture)
         spec = data["trees"]["specialisations"][0]
         if field == "advancement":
-            del data[field]
+            del data["creation"], data[field]
         elif index is None:
             spec[field] = value
         else:
             spec[field][index] = value
-        path.write_text(json.dumps(data), encoding="utf8")
-        with pytest.raises(SystemExit) as stopped:
-            read_file(path)
-        error = str(stopped.value).replace(str(path), "")
+        with pytest.raises(ValueError) as stopped:
+            validate(data)
+        error = str(stopped.value)
         assert "root.trees" in error and problem in error
         assert str(value) not in error and "private" not in error.lower() and "Spindle" not in error
 

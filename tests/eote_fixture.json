@@ -479,5 +479,53 @@
       "repeat": false,
       "condition": "manual"
     }
-  ]
+  ],
+  "creation": {
+    "picks": {"career": 3, "specialisation": 2},
+    "credits": {"start": 317, "pocket": {"dice": 2, "sides": 8}},
+    "species": [
+      {"key": "wisp", "label": "Wisp", "page": 17,
+       "scores": {"root": 1, "drift": 3, "glimmer": 2, "echo": 3, "mist": 1, "bloom": 2},
+       "wound": 7, "strain": 13, "xp": 64,
+       "skills": [{"from": ["kite_mending", "river_tuning"], "count": 1}], "talents": []},
+      {"key": "reed", "label": "Reed", "page": 18,
+       "scores": {"root": 3, "drift": 1, "glimmer": 1, "echo": 2, "mist": 3, "bloom": 2},
+       "wound": 14, "strain": 7, "xp": 83,
+       "skills": [{"from": [], "count": 2}], "talents": []},
+      {"key": "burr", "label": "Burr", "page": 19,
+       "scores": {"root": 2, "drift": 1, "glimmer": 3, "echo": 1, "mist": 1, "bloom": 2},
+       "wound": 9, "strain": 12, "xp": 71, "skills": [], "talents": ["moss"],
+       "picks": {"career": 6, "specialisation": 3}},
+      {"key": "plume", "label": "Plume", "page": 20,
+       "scores": {"root": 2, "drift": 3, "glimmer": 1, "echo": 3, "mist": 1, "bloom": 1},
+       "wound": 6, "strain": 15, "xp": 57,
+       "skills": [{"from": ["kite_mending"], "count": 1}], "talents": [],
+       "options": [{"key": "fringed", "label": "Fringed", "xp": 0},
+                   {"key": "tufted", "label": "Tufted", "xp": 13}]}
+    ],
+    "obligation": {
+      "types": [{"key": "fog", "label": "Fog", "low": 1, "high": 22},
+                {"key": "tide", "label": "Tide", "low": 23, "high": 44},
+                {"key": "ash", "label": "Ash", "low": 45, "high": 66},
+                {"key": "hail", "label": "Hail", "low": 67, "high": 88}],
+      "twice": {"low": 89, "high": 100},
+      "party": [{"players": 2, "value": 11}, {"players": 4, "value": 7}, {"players": 5, "value": 4}],
+      "extras": [{"key": "spark", "label": "Spark", "bonus": "xp", "amount": 8, "cost": 4},
+                 {"key": "nest", "label": "Nest", "bonus": "credits", "amount": 123, "cost": 3},
+                 {"key": "crest", "label": "Crest", "bonus": "xp", "amount": 14, "cost": 6}]
+    },
+    "motivation": {
+      "categories": [
+        {"key": "shore", "label": "Shore", "low": 1, "high": 4,
+         "table": [{"key": "shell", "label": "Shell", "low": 1, "high": 31},
+                   {"key": "sand", "label": "Sand", "low": 32, "high": 68},
+                   {"key": "foam", "label": "Foam", "low": 69, "high": 100}]},
+        {"key": "grove", "label": "Grove", "low": 5, "high": 8,
+         "table": [{"key": "oak", "label": "Oak", "low": 1, "high": 29},
+                   {"key": "elm", "label": "Elm", "low": 30, "high": 73},
+                   {"key": "yew", "label": "Yew", "low": 74, "high": 100}]}
+      ],
+      "both": {"low": 9, "high": 10}
+    }
+  }
 }

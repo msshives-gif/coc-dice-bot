@@ -272,6 +272,14 @@ class Cases:
         await self.host.drain()
         assert self.check(req).private and not req.row["writes"]
 
+    async def foreign_creation(self):
+        options = [dict(name="name", type=3, value="Leaf"), dict(name="guided", type=5, value=True)]
+        page = await self.request("M23", "eote", "sheet", options=options, guild=101)
+        roll = next(b for b in page.view.children if getattr(b, "label", None) == "Roll d100")
+        req = self.start("M23", "eote", press=(roll.custom_id, page.mid, page.rows, []), room="im", guild=101)
+        await self.host.drain()
+        assert self.check(req).private and not req.row["writes"]
+
     async def arsenal(self):
         with launch.using(self.host.client.started["eote"]), closing(sqlite3.connect(self.host.paths["eote"])) as db:
             weapon, = db.execute("SELECT weapon_id FROM eote_weapons WHERE character_id=13").fetchone()
@@ -474,7 +482,8 @@ async def run(host):
                        ("M12", cases.fitted), ("M13", cases.refusals), ("M14", cases.suggestions),
                        ("M15", cases.old_commands), ("M16", cases.layout), ("M17", cases.foreign),
                        ("M18", cases.arsenal), ("M19", cases.encounter), ("M20", cases.patients),
-                       ("M21", cases.foreign_spend), ("M22", cases.foreign_mark), ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M21", cases.foreign_spend), ("M22", cases.foreign_mark), ("M23", cases.foreign_creation),
+                       ("M4", cases.identical), ("M5", cases.restart)):
         try:
             await test()
             print(case, "PASS")

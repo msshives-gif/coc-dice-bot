@@ -1,4 +1,6 @@
 """Owner writes. Check the new values together before saving a form."""
+from dataclasses import replace
+
 from engine.table import pings
 from engine.table import signed
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
@@ -9,7 +11,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 
-from eotebot import cards, minions, sheet, sheet_rows, weapons
+from eotebot import cards, creation_changes, foundation, minions, sheet, sheet_rows, weapons
 from eotebot.content import content
 
 
@@ -23,7 +25,14 @@ def start_sheet(call, name, variant):
         if not content().combat:
             return refuse("fight_missing")
         cards.create(call)
-    if raw := (call.action.data.get("values") or {}).get("pdf"):
+    values = call.action.data.get("values") or {}
+    if values.get("guided"):
+        if values.get("pdf") or variant != "eote":
+            return refuse("build_usage")
+        if not content().creation:
+            return refuse("build_unavailable")
+        creation_changes.begin(call)
+    if raw := values.get("pdf"):
         from eotebot import character_pdf
         return character_pdf.draft(call, raw)
     call.journal.event("create", call.character, lines=(Line("name", None, name),))
@@ -35,6 +44,8 @@ def finish_sheet(call):
     row = sheet.sheet(tx, character)
     if refusal := finish_refusal(row["finished"], "sheet_ready"):
         return refusal
+    if foundation.draft(tx, character) is not None:
+        return refuse("build_blocked")
     if absent := sheet.missing(row, sheet.scores(tx, character)):
         return refuse("sheet_missing", fields=", ".join(absent))
     if not call.confirmed:
@@ -61,7 +72,8 @@ def copy_sheet(call, source, target):
             "INSERT INTO eote_skills(character_id,code,rank,career_skill) VALUES(?,?,?,?)",
             (target, key, skill["rank"], skill["career_skill"])).lastrowid
     call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
-    return sheet_done(target, rows={"eote_skills": rows, **{k: v for k, v in sheet_rows.copy(tx, source, target).items() if v}})
+    result = sheet_done(target, rows={"eote_skills": rows, **{k: v for k, v in sheet_rows.copy(tx, source, target).items() if v}})
+    return replace(result, detail=Msg("build_copied")) if foundation.draft(tx, source) is not None else result
 
 
 def forget_sheet(call, character):
@@ -184,6 +196,10 @@ def make_change(call, change):
         return adjust(call, change.data)
     if not character or call.authority != "owner" or change.target != character:
         return refuse("sheet_owner")
+    if change.kind == "step":
+        return creation_changes.make(call, change)
+    if foundation.draft(tx, character) is not None:
+        return refuse("build_blocked")
     from eotebot import rest
     if change.kind in rest.BUTTONS:
         return rest.change(call, change.kind)
@@ -228,6 +244,8 @@ def tell(tx, result, viewer, place):
     if (lines := direct_message(result, place)) is not None:
         return lines
     events = result.events if isinstance(result, Outcome) else result
+    if lines := tuple(creation_changes.receipts(tx, events, place)):
+        return lines
     if lines := tuple(signed.notices(tx, "cast_signature", events=events)):
         return lines
     return (Msg("sheet_saved"),) if place == "private" else ()
@@ -277,7 +295,11 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
     from engine.table import counts
     from engine.table.housekeeping import Policy
 
-    if apply or revisions:
+    if revisions:
+        before, after = revisions
+        tx.execute("UPDATE eote_creation SET revision=? WHERE character_id=? AND revision=?", (after, n, before))
+        return
+    if apply:
         return
     from functools import partial
     from engine.table.recovery import Item, NEVER

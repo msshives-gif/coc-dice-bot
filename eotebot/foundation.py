@@ -1,0 +1,198 @@
+"""One projection for the guided steps, confirmation and sheet write (core pp. 34–53, 92)."""
+from collections import Counter
+import json
+
+from engine.text.i18n import render
+from engine.text.post_text import escape_typed as escape
+from eotebot.content import content
+
+
+def draft(tx, n):
+    row = tx.execute("SELECT d.answers,d.version,d.revision,c.revision,d.stage FROM eote_creation d "
+                     "JOIN characters c USING(character_id) JOIN eote_sheets s USING(character_id) "
+                     "WHERE d.character_id=? AND s.finished=0", (n,)).fetchone()
+    if row is None:
+        return None
+    if row[2] != row[3] or row[4] != "steps" or row[1] != (content().creation or {}).get("digest"):
+        return {}  # No interpretation of obsolete answers, even on Review.
+    return json.loads(row[0])
+
+
+def find(rows, key):
+    return next((r for r in rows if r["key"] == key), None)
+
+
+def obligation():
+    return content().creation["obligation"]
+
+
+def costs(a):
+    totals = Counter()
+    for row in obligation()["extras"]:
+        if row["key"] in a.get("extras", ()):
+            totals[row["bonus"]] += row["amount"]
+            totals["cost"] += row["cost"]
+    return totals
+
+
+def labels(a):
+    if "own" in a:
+        return [a["own"]]
+    return [find(obligation()["types"], key)["label"] for key in a.get("types", ())]
+
+
+def odd(a):
+    value = a.get("value", 0)
+    return len(a.get("types", ())) == 2 and value > 1 and value % 2
+
+
+def obligation_total(a):
+    return a["value"] + costs(a)["cost"]
+
+
+def obligation_limit(a):
+    # The floor is per character, including extras, not per share (pp. 43, 311).
+    if "value" not in a:
+        return ""
+    total = obligation_total(a)
+    if total < 5:
+        if a["value"] == 1 and len(a["types"]) == 2:
+            return render("build_zero_split")
+        return render("build_minimum")
+    if total > 100:
+        return render("build_over")
+    return ""
+
+
+def debt(a):
+    types = labels(a)
+    value = a.get("value")
+    if not types:
+        return str(value or "")
+    if not value or obligation_total(a) < 5 or odd(a) and "larger" not in a:
+        return " · ".join([*types, str(value)] if value else types)
+    if len(types) == 1:
+        return f"{types[0]} {value}"
+    return ", ".join(f"{label} {value // 2 + int(odd(a) and a['larger'] == i)}"
+                     for i, label in enumerate(types))
+
+
+def obligation_line(a):
+    total = obligation_total(a)
+    if total < 5:
+        return render("build_proposed", types=", ".join(labels(a)), total=total,
+                      warning=obligation_limit(a))
+    return render("build_debt", split=debt(a), extra=total - a["value"], total=total)
+
+
+def notes(a):
+    lines = [obligation_line(a)]
+    if form := option(a):
+        lines.append(render("build_form_note", label=form["label"]))
+    return "\n".join(lines)
+
+
+def spending(a):
+    if obligation_total(a) > 100:
+        return render("build_over")
+    return render("advance_check")
+
+
+def species(a):
+    return find(content().creation["species"], a.get("species"))
+
+
+def career(a):
+    return content().trees["careers"].get(a.get("career"))
+
+
+def spec(a):
+    row = content().trees["specialisations"].get(a.get("spec"))
+    return row if row and row["career"] == a.get("career") else None
+
+
+def option(a):
+    return find(species(a).get("options", ()), a.get("option"))
+
+
+def talents(a):
+    return [content().trees["talents"][k]["label"] for k in species(a)["talents"]]
+
+
+def skill(key):
+    return content().skills[key]["label"]
+
+
+def names(keys):
+    return ", ".join(map(skill, keys))
+
+
+def flags(a):
+    return tuple(dict.fromkeys((*career(a)["skills"], *spec(a)["skills"])))
+
+
+def grants(a):
+    for i, grant in enumerate(species(a)["skills"]):
+        yield f"grant{i}", grant["from"], grant["count"]
+
+
+def allowances(a):
+    return species(a).get("picks", content().creation["picks"])
+
+
+def groups(a):
+    picks = allowances(a)
+    yield "basic", career(a)["skills"], picks["career"]
+    yield "bonus", spec(a)["skills"], picks["specialisation"]
+    for key, keys, count in grants(a):
+        if not keys:
+            yield key, [k for k in content().skills if k not in flags(a)], count
+
+
+def ranks(a):
+    result = Counter(a.get("basic", []) + a.get("bonus", []))
+    for key, keys, count in grants(a):
+        result.update(keys if len(keys) == count else a.get(key, []))
+    return result
+
+
+def funds(a):
+    extra = costs(a)
+    xp = species(a)["xp"] + (option(a) or {}).get("xp", 0) + extra["xp"]
+    return xp, content().creation["credits"]["start"] + extra["credits"]
+
+
+def scores(row):
+    return ", ".join(f"{label} {row['scores'][key]}" for key, label in content().characteristics.items())
+
+
+def bases(row):
+    return render("build_bases", wound=row["wound"], strain=row["strain"], xp=row["xp"])
+
+
+def totals(a):
+    xp, credits = funds(a)
+    extra = costs(a)
+    return render("build_totals", base=species(a)["xp"], option=(option(a) or {}).get("xp", 0),
+                  extra=extra["xp"], xp=xp, start=content().creation["credits"]["start"],
+                  bonus=extra["credits"], credits=credits)
+
+
+def identity(a):
+    label = species(a)["label"]
+    if form := option(a):
+        label += " · " + form["label"]
+    return " · ".join((label, career(a)["label"], spec(a)["label"]))
+
+
+def foundation(a):
+    trained = ranks(a)
+    marked = flags(a)
+    for line in (identity(a), scores(species(a)), bases(species(a)), totals(a), notes(a)):
+        yield escape(line)
+    yield spending(a)
+    for kind, codes in (("marked", marked), ("outside", [k for k in trained if k not in marked])):
+        if codes:
+            yield render("build_" + kind, skills=", ".join(f"{skill(k)} {trained[k]}" for k in codes))
+    if free := talents(a):
+        yield render("build_talents", talents=", ".join(free))

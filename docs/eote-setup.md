@@ -115,6 +115,25 @@ connect to the top by some route. Leave the start implicit. Prices come from
 including archived sheets. Missing keys stop startup. If a correction changes a
 box's talent, the sheet shows both names for the GM to settle.
 
+### Optional creation tables
+
+To offer guidance, install `creation` alongside `trees` and `advancement`. See the
+[invented example](../tests/eote_fixture.json) for the shape. Use the tree naming rules.
+Enter numbers, labels and references only. The loader checks every range for gaps and overlap.
+
+- `picks` gives career and specialisation counts. A species can override the pair.
+  `credits` gives the starting amount and the dice for money kept until play.
+- In `species`, give all six scores by key, both threshold bases, XP and the page.
+  A skill grant picks `count` different keys from `from`. An empty list means outside
+  skills. The count must fit after excluding each possible career and its first
+  tree together. Repeat a talent key once per free rank. Options add XP to the base.
+- In `obligation`, give the d100 bands for types and the separate two-type result.
+  Order party sizes from small to large. The last includes larger groups.
+  Each extra has a cost and a bonus in XP or credits.
+- In `motivation`, give the d10 categories and two-category band, plus a d100 table
+  per category. Write the top face as 100. Players handle these rolls and pocket money
+  themselves. Installing the tables does not automate those steps.
+
 ## Official sheets
 
 Export and import omit weapons, injuries, experience, credits, talents and gear.
@@ -236,9 +255,66 @@ already saved.” It does not end the encounter again or ping the cast twice.
   An inaccessible roll gets the same private reply as an unknown one.
   A saved result keeps the old labels and faces. Open `/help` for check inputs and manual steps.
 
+### Guided creation
+
+Use `/sheet name:Leaf guided:True` or **Guided creation** on the list. Without the
+tables, start with just a name. **Enter a finished sheet** also starts a typed draft.
+Only the owner can press. The working name, rolls and Apply summary appear in the
+channel. The screens and notes are private. Pick a name you can share.
+
+1. Think about your background. It changes no numbers (pp. 34–38). Add it in Notes later.
+2. On **Obligation**, pick the party size or use **Agreed value** with the GM.
+   Table 2-2 suggests amounts (p. 40). The form accepts 1–100 as a bot input
+   range. Roll d100, choose with permission or discuss
+   your own label with the GM (pp. 38–39). Our reading of the two-type result is to
+   reroll a repeated type or another split. For an odd start above 1 choose
+   which type gets the extra point. The channel sees every throw.
+3. Toggle bonuses under **Extra Obligation** or choose **None**. Each can be taken
+   once. Their combined cost cannot exceed the original amount (p. 40). Lowering
+   the amount keeps extras in selection order when they fit and names any dropped.
+   The minimum of 5 applies to the character's total including extras, not each
+   share (pp. 43, 311). Below 5 the bot records a proposal. A start of 1 would
+   leave a zero share on a split. Settle exceptions and the allocation of extras
+   with the GM and correct Notes. The GM handles group debts, the chart and the
+   session roll (pp. 40–41).
+4. Choose a species and any form or skill it offers. Check its scores, bases, XP,
+   free ranks and page. Handle other abilities, equipment, recovery and implant
+   exceptions by hand (pp. 43–53). For an unlisted species, continue typed.
+5. Choose a career, then a free specialisation within it. Pick different skills
+   within each group. Usually take four and two, or six and three where specified
+   (pp. 34–35, 46–47). Overlap can give rank 2. The cap includes species ranks
+   (p. 92). Our reading treats both sets of flagged skills as career skills before
+   picking any outside grants. A later tree can turn a ranked skill into a career
+   skill (p. 93). The preview names affected skills before Finish. Ranks stay.
+   Review outside grants with the GM and adjust in **Skills** if needed. To take your
+   free ranks from a purchased specialisation instead, agree with the GM and
+   correct **Skills** after Apply (p. 35).
+6. Use **Review** to revisit a choice. Changing career clears the tree and its
+   picks, career picks and outside grants. Keep the species' own short-list choice.
+   Changing just the tree clears bonus and outside picks. A new species replaces
+   the old form and species picks. Earlier career and bonus picks stay up to
+   the new allowances, in pick order. A new species rank displaces a bonus pick
+   if the combination would exceed rank 2. The reply names what was cleared.
+   Check **Apply** before **Confirm**. This saves the scores, skills and flags,
+   granted talents, starting XP and credits. Notes include Obligation and any
+   selected form. Check its equipment separately (p. 48).
+   The channel gets the species, career, tree and Obligation. A free talent counts
+   toward rank but opens no path. Removing it refunds nothing.
+
+Reopen the draft by number to resume. Before Apply, **Continue typed** discards the
+answers after confirmation. **Copy** leaves them on the original. A changed creation
+table or set of characteristic, skill or talent keys pauses the draft. Restore the
+matching installation or continue typed. After Apply, guidance ends. Use the sheet
+to make changes. Check the party total with the GM. If it goes above 100, pause XP
+spending until the total falls below 100 (p. 43). After XP decisions (pp. 92–93), add the
+matching characteristics to the two bases and enter both thresholds (p. 94).
+Check soak, defences and talent effects yourself. Record Motivation in Notes
+(pp. 94–97), shop and add personal details (pp. 97–98), agree the ship with your
+GM (p. 99), then **Finish**. Keep unspent XP for later.
+
 ### Advancement and gear
 
-In **Edit → Experience and credits**, enter starting experience from your species (pp. 43–53) and your balance. Start with 500 credits plus any agreed Obligation increase. Ask the GM before buying restricted goods. Keep the balance. After shopping, roll 1d100 and add the result to credits for play. You cannot use that roll for creation purchases (pp. 97–98).
+Apply sets the starting totals. For typed drafts use **Edit → Experience and credits** to enter starting experience from your species (pp. 43–53) and your balance. Start with 500 credits plus any agreed Obligation increase. Ask the GM before buying restricted goods. Keep the balance. After shopping, roll 1d100 and add the result to credits for play. You cannot use that roll for creation purchases (pp. 97–98).
 After a session a GM or assistant can preview `/cast award` with amount and public reason in a linked channel. Omit **sheet** for all active player sheets. Check every recipient before **Confirm**. Cards have no experience, credits or inventory.
 Take a skill at zero, set its career flag and select **Train**. In **Advancement**
 raise a characteristic before Finish. Enter your career and free first specialisation
@@ -502,8 +578,10 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 - Start anywhere across the top. Buy each position once. Follow drawn links in either
   direction through held boxes back to the top (pp. 93, 128, 300). A disconnected
   holding stays visible but opens nothing until reconnected.
-- Pay the row price for each ranked purchase. An unpaid rank opens no path and
-  gives no rank. Remove the entry and buy again. A corrected drawing that conflicts
+- Pay the row price for each ranked purchase. A species grant counts as a rank
+  without payment and opens no path. Keep it. An unpaid purchase marked as missing
+  a rank opens no path and gives no rank. Remove that entry and buy again.
+  A corrected drawing that conflicts
   with a saved position also blocks passage there until the GM settles the mismatch.
 - Reaching an unranked talent held elsewhere opens the way automatically at no cost
   (pp. 93, 128). No entry is needed on the second tree. A disconnected copy opens
@@ -683,7 +761,7 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 
 ## Manual steps and accepted limits
 
-Choose your species, starting totals, first tree and free creation ranks yourself (p. 35).
+For typed drafts, supply the species, starting totals, first tree and free ranks yourself (pp. 34–35).
 Use **Edit** for talent effects on ratings, thresholds, protection and pools. Track limited
 uses yourself. The Force tree (p. 277) and supplement trees use typed entry with links
 unchecked. Official PDF exchange omits talents.
@@ -698,7 +776,7 @@ talent costs before rolling. For a manual spend the GM can correct the pool with
 A GM correction preserves reservations. Withdraw them first if they exceed the new totals.
 
 Use final ratings, 1–6 for characteristics and 0–5 for ranks (pp. 15, 19, 30, 59, 92).
-Check creation limits and career benefits yourselves. Cybernetics can bring a characteristic
+Recheck creation limits and career benefits after typed edits. Cybernetics can bring a characteristic
 to 7 or a rank to 6 (p. 173). Some adversaries exceed ordinary ratings (p. 15). For either
 exception, build the complete pool by hand and enter it with `/test` using the pool option.
 Account manually for any soak difference from the linked rating (p. 31). The editor takes

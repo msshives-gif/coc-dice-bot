@@ -22,6 +22,7 @@ LIMIT = 999_999_999
 def sheet_storage():
     return (
         *sheet_rows.storage(),
+        c.Storage("eote_creation", "character_id", ("revision", "version", "answers", "stage"), False, False),
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
         c.Storage("eote_sheets", "character_id", STORED, True, False),
         c.Storage("eote_scores", "character_id", ("code", "score"), True, False),

@@ -476,7 +476,10 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
         return await _closed(it, path, read(path, ask.key) or ask, chosen.key, lang)
     done = said["done"]
     if done.after_commit:
-        done.after_commit(it)
+        try:
+            done.after_commit(it)
+        except Exception:
+            log.exception("After-commit callback failed for committed request %s", it.id)
     if kind.present:
         from engine.discord.decision_posts import present
         return await present(it, path, ask, view, kind, done, lang)

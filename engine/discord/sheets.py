@@ -401,6 +401,8 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
     def terms(context):
         current = Expect() if revision is None else Expect.sheet(
             character, contracts.screen_revision(context.sheet, token), token)
+        if change.kind == "step" and current != expect:
+            raise authority.Cancel(Outcome("refused", why="out_of_date"))
         # A section row may now identify a different item. Do not offer new terms for that position.
         if token and current != expect:
             if change.kind == "remove" and screen:

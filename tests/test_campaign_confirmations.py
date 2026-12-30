@@ -849,6 +849,7 @@ class CampaignConfirmations(KeeperAdjustBase):
             self.assertFalse(self.q("SELECT 1 FROM receipts"))
 
     def test_end_posts_once_after_commit_even_if_private_edit_times_out(self):
+        from engine.discord.campaign_screen import screen
         from engine.storage.campaigns import channels
         seen = []
 
@@ -862,7 +863,13 @@ class CampaignConfirmations(KeeperAdjustBase):
         it = self.pressed(KEEPER, bare(view.confirm_button.custom_id), private_message(view))
         it.response.edit_message = mock.AsyncMock(side_effect=TimeoutError)
         it.followup.send = observe
-        self.arun(view.confirm_button.callback(it))
+        failure = RuntimeError("cleanup failed")
+        cleanup = mock.Mock(side_effect=failure)
+        with mock.patch.object(type(screen()), "end_cleanup", return_value=cleanup), \
+                self.assertLogs(decisions.log, level="ERROR") as logged:
+            self.arun(view.confirm_button.callback(it))
+        cleanup.assert_called_once_with(it)
+        self.assertTrue(any(record.exc_info and record.exc_info[1] is failure for record in logged.records))
         self.assertTrue(it.response.calls[0][2]["ephemeral"])
         self.assertIn("ended", play.text_of(it.response.calls[0]).lower())
         self.assertNotIn("try again", play.text_of(it.response.calls[0]).lower())

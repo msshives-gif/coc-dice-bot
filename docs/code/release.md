@@ -340,6 +340,22 @@ Check each upgraded database separately before going back across any migration.
   check links or preserve box identity in copies. Pause writes and repair forward
   or restore a matching backup after reconciling subsequent play.
 
+- **EotE 105 adds guided drafts and a species grant flag.** Rehearse on a
+  stopped backup copy. Compare existing sheets and their children, check
+  foreign keys and restart twice. Existing talents default to zero for
+  `granted`. Before rollback settle open step confirmations and count
+  both kinds of record including archives.
+
+  ```sql
+  SELECT count(*) FROM eote_creation;
+  SELECT count(*) FROM eote_talents WHERE granted=1;
+  ```
+
+  Pair 104 with its content file without `creation`. It ignores saved
+  choices and the grant flag, can flag a free rank as unpaid and drops the
+  flag on Copy. Keep affected sheets out of play until upgrading again.
+  Preserve the newer files together and reconcile any intervening changes.
+
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

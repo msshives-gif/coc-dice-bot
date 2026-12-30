@@ -85,10 +85,12 @@ def sections(tx, row):
     rows, ranks = [], {}
     for number, item in sheet_rows.rows(tx, row["character_id"], "talents").items():
         key = item["name"].casefold()
-        ranks[key] = ranks.get(key, 0) + int(item["paid"] > 0)
+        ranks[key] = ranks.get(key, 0) + int(item["paid"] > 0 or item["granted"])
         name = escape_typed(item["name"])
         line = render("advance_row", name=name, tree=escape_typed(item["tree"]), tier=item["tier"],
                       rank=max(1, ranks[key]), paid=item["paid"])
+        if item["granted"]:
+            line += " · " + render("build_granted")
         rows.append(c.Row(number, name, line, brief=item["tree"]))
     title = render("advance_talents")
     yield c.Section("talents", title, tuple(rows), heading=title, intro=render("advance_links"),
@@ -356,6 +358,13 @@ def change(call, change):
         if current >= cap:
             return refuse("advance_cap", cap=cap)
         label = render("advance_step", name=label, old=current, new=current+1, cap=cap)
+    if kind in ("specialise", "mark") and added and not row["finished"]:
+        # A draft can also be a copy or have typed corrections. Check the actual
+        # ranks about to change status without assuming how they were acquired.
+        taken = sheet.skills(tx, n)
+        converted = [code for code in added if code in taken and taken[code]["rank"]]
+        if converted:
+            label += "\n" + render("build_conversion", skills=skill_names(converted))
     balance = row["experience"]
     if price > balance:
         return refuse("advance_short", need=price, have=balance)

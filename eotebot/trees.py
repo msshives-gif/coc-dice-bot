@@ -113,12 +113,17 @@ class Sheet:
         for n, item in sorted(entries.items()):
             code = self.codes[n] = item["code"] or lookup(self.talents, item["name"])
             spec = self.sources[n] = item["spec"] or lookup(self.specs, item["tree"])
-            if code and item["paid"] > 0:
+            if code and (item["paid"] > 0 or item.get("granted")):
                 self.ranks[code] += 1
+            if item.get("granted"):
+                self.sources[n] = None
+                continue
             if item["box"] and spec in self.drawings:
                 self.drawings[spec].held[item["box"]] = n
         for n, code in self.codes.items():
             item = entries[n]
+            if item.get("granted"):
+                continue
             if item["box"]:
                 self.boxes[n] = item["box"]
                 continue
@@ -140,7 +145,8 @@ class Sheet:
         return [b for b, code in drawing.codes.items() if code == self.codes[n] and b not in drawing.held]
 
     def free(self, code):
-        return not self.talents[code]["ranked"] and code in self.codes.values()
+        return not self.talents[code]["ranked"] and any(
+            other == code and not self.entries[n].get("granted") for n, other in self.codes.items())
 
     def price(self, code, row):
         return 0 if self.free(code) else self.prices["talents"][str(row)]
@@ -158,6 +164,8 @@ class Sheet:
         return tuple(dict.fromkeys((*basic, *bonus)))
 
     def flags(self, n):
+        if self.entries[n].get("granted"):
+            return
         key, code = self.sources[n], self.codes[n]
         drawing = self.drawings.get(key)
         if code and self.talents[code]["ranked"] and not self.entries[n]["paid"]:
@@ -283,6 +291,10 @@ class Sheet:
         rows = []
         for n, item in self.entries.items():
             label = escape_typed(item["name"])
+            if item.get("granted"):
+                line = " · ".join((label, self.rank(self.codes[n]), render("build_granted"), escape_typed(item["tree"])))
+                rows.append(c.Row(n, label, line, brief=item["tree"], greyed=("place",)))
+                continue
             parts = [label, render("tree_entry") if n in self.reasons else self.rank(self.codes[n]),
                      escape_typed(item["tree"]),
                      position(self.boxes[n]) if n in self.boxes else render("tree_row", tier=item["tier"]),

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from engine.table import contracts as c
+from engine.table.outcomes import refuse
 
 
 def _index(value, low=0, high=65535):
@@ -74,8 +75,12 @@ class Control:
     after: Target | None = None
     picker: str = ""  # registered host key, with a step return
     host: bool = False  # invoke the checked step_action adapter, not a navigation link
+    confirm: bool = False  # plain button using the sheet writer's restartable confirmation
 
     def __post_init__(self):
+        if self.confirm and (self.host or self.picker or self.after or self.to or self.fields
+                             or self.choices or self.detail is not None):
+            raise ValueError("A confirmed step requires a plain button")
         if self.picker and (self.host or self.after or self.to or self.fields or self.choices or self.detail is not None):
             raise ValueError("Control.picker names one standalone picker host")
         if self.host and (self.after or self.to or self.fields or self.choices or self.detail is not None):
@@ -199,3 +204,30 @@ def ordered(tx, character):
 def panel(tx, character, key, detail):
     """Review can supply its own final action. None uses sheet Finish only with step_finish."""
     return c._read("step_view", tx, character, key, detail)
+
+
+def checked(panel, change, invalid, *, bad_fields=None):
+    """Accept only a live writer action. Pass a panel rebuilt under the write lock."""
+    key = change.data.get("control")
+    control = next((a for a in panel.actions() if a.key == key and not a.disabled and not a.to
+                    and a.detail is None and not a.host and not a.picker), None)
+    if not control or change.data.get("choice", "") not in ([e.key for e in control.choices] or [""]):
+        return None, refuse(invalid)
+    fields = {e.key: e.value for e in change.fields}
+    if (len(fields) != len(change.fields) or fields.keys() != {f.key for f in control.fields} or any(
+            not isinstance(fields[f.key], str) or (f.required and not fields[f.key].strip())
+            or (not f.paragraph and not fields[f.key].isprintable())
+            or f.maximum is not None and len(fields[f.key]) > f.maximum for f in control.fields)):
+        return None, refuse(bad_fields or invalid)
+    return fields, None
+
+
+def roll_receipt(lines, heading, escape, *, private=False, hidden=""):
+    """Keep the public readings together, with optional private results or a notice."""
+    rolls = [escape(line["new"]) for line in lines if line["key"] == "creation_roll"]
+    pairs = [line["new"] for line in lines if line["key"] == "creation_pair"]
+    if private:
+        rolls.extend(map(escape, pairs))
+    elif pairs and hidden:
+        rolls.append(hidden)
+    return [heading, *rolls] if rolls else []

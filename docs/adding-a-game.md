@@ -189,6 +189,13 @@ including its header. Review registration changes as in section 6.
   `roll_screens`. The typed editor also requires copy, delete and Finish callbacks.
   A draft needs no guided steps. For optional guidance see `moshbot/game.py` and
   `moshbot/creation.py`. Supply ordered steps, panels and an owner-checked step writer.
+  Gate `step_start` and the slash option on the same installation data. Set
+  `sheet_starts`, `creation_steps` and `step_view`. Keep existing drafts reachable
+  when new starts are disabled. Rebuild the panel under the writer lock and pass
+  it to `engine/table/steps.py::checked`. Use `roll_receipt` with the game's heading
+  for public rolls. For a button that ends guidance, set `Control.confirm` and
+  return a need with the draft revision and content versions. The sheet confirmation
+  then survives a restart. Exercise Confirm and Cancel on both sides of a restart.
   Use `engine/discord/sheet_command.py` for typed entry and owner choices. Its `guided_sheet`
   adds guided starts with the game's variant and usage key. `selected_sheet` handles the one-sheet default and
   `owned_sheet` also checks ownership, silently for suggestions. Use

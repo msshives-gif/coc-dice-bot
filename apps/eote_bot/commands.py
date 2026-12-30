@@ -76,10 +76,9 @@ def register(bot):
     rolls.register_history(bot, render("cmd_history"), render("opt_number"),
                            pending=(render("fight_filter"), combat.pending))
 
-    @bot.tree.command(name="sheet", description=render("cmd_sheet"))
     @app_commands.autocomplete(sheet=sheets)
     @app_commands.describe(sheet=render("opt_sheet"), name=render("opt_name"))
-    async def sheet_command(interaction, sheet: Sheet = None, name: str = None):
+    async def typed(interaction, sheet: Sheet = None, name: str = None):
         if sheet is not None and name is not None and entry.owned(interaction, sheet):
             with get_conn(interaction.client.db_path) as tx:
                 card = cards.campaign(tx, sheet)
@@ -88,6 +87,15 @@ def register(bot):
                 from engine.discord import sheets as editor
                 return await editor.copy(interaction, sheet, name, limit=None)
         return await entry.typed_sheet(interaction, sheet, name, "eote")
+
+    @app_commands.autocomplete(sheet=sheets)
+    @app_commands.describe(sheet=render("opt_sheet"), name=render("opt_name"), guided=render("build_option"))
+    async def sheet_command(interaction, sheet: Sheet = None, name: str = None, guided: bool = False):
+        if not guided:
+            return await typed(interaction, sheet, name)
+        return await entry.guided_sheet(interaction, sheet, name, guided, "eote", usage="build_usage")
+
+    bot.tree.command(name="sheet", description=render("cmd_sheet"))(sheet_command if content().creation else typed)
 
     @bot.tree.command(name="test", description=render("cmd_test"))
     @app_commands.describe(subject=render("opt_subject"), sheet=render("opt_sheet"),

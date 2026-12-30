@@ -2,6 +2,7 @@
 
 from engine.text.neutral import FORM_MESSAGES, STANDALONE_WAITING, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
+from eotebot.catalogue_creation import CREATION
 from eotebot.catalogue_progress import PROGRESS
 
 from eotebot.catalogue_fights import FIGHTS
@@ -13,7 +14,7 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
-    **STANDALONE_WAITING, **TABLE_UTILITIES, **FIGHTS, **RECOVERY, **PROGRESS,
+    **STANDALONE_WAITING, **TABLE_UTILITIES, **FIGHTS, **RECOVERY, **PROGRESS, **CREATION,
     "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
     "give_hold": "Destiny reservation. {action}",
     **CAMPAIGNS,
@@ -225,7 +226,7 @@ ENGLISH = {
     "dest_op_release": "Reservation released on departure",
     "help_gm_start": "Run this campaign with /gm panel, /gm invite and /gm session. See GM tools and Destiny.\n" + NOTICE,
     "help_player_start": "Your character plays here. Use /test, /rolls and /destiny view. See Players for edits.\n" + NOTICE,
-    "help_draft": "Finish your draft in /sheet with Edit, Finish and Confirm before joining or rolling skills.\n" + NOTICE,
+    "help_draft": "Resume in /sheet. In guided creation use Apply or Continue typed, then Edit, Finish and Confirm before play.\n" + NOTICE,
     "help_players": "Players",
     "help_gm": "GM tools",
     "give_invite_action": "`/gm invite player:@player`",
@@ -264,7 +265,8 @@ ENGLISH = {
     "opt_difficulty": "Select the level set by the GM. Raising the level adds dice.",
     "opt_adjustments": "Counts and changes, e.g. 2 boost 1 upd. See /help for words and abbreviations.",
     "help_command": "Learn how to make a sheet and roll. See which steps need the table.",
-    "help_start": "Start with /sheet name. Enter final values via Edit. Under Skills, choose a skill and edit "
+    "help_start": "Start with /sheet name. Add guided:True where available for help through free ranks. "
+                  "Enter final values via Edit. Under Skills, choose a skill and edit "
                   "its rank and career flag. Review the draft and select Finish, then Confirm. Use /test for a "
                   "public roll and /rolls for history. Enter a public number or a secret code, even after Reveal. Join with /campaign join or start one with /campaign create.\n" + NOTICE,
     "help_checks": "Building a pool",
@@ -279,7 +281,8 @@ ENGLISH = {
                  "spends and applicable reservations.",
     "help_manual": "At the table",
     "help_table": "See Fights for attacks, injuries and GM cards. Agree eligibility, defence sources, other spends, "
-                  "conditions, talent effects, rerolls, Force use, Motivation and guided creation. "
+                  "conditions, talent effects, rerolls, Force use, Motivation and a ship. "
+                  "Guided creation posts rolls and an Apply summary with Obligation. "
                   "No history undo. See Advancement for purchases, gear and combat spends.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "
                   "Build the full pool by hand with /test pool and account for any difference in soak.",

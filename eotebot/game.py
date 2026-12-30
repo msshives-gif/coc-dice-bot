@@ -2,7 +2,15 @@
 from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
-GAME = Game(
+class Edge(Game):
+    def uses(self, screen):
+        if screen == "step_start":
+            from eotebot.content import content  # Read only after the installation is selected.
+            return super().uses(screen) and bool(content().creation)
+        return super().uses(screen)
+
+
+GAME = Edge(
     command_counterparts={"keeper": "gm", "warden": "gm",
                           "check": "test", "character": "sheet"},
     key="eote", title="Edge of the Empire", env_prefix="EOTE_", env_file="eote.settings",
@@ -20,7 +28,10 @@ GAME = Game(
     schema=Schema(("eotebot/schema", "engine/schema")),
     waiting_members=True,
     waiting_host="apps.eote_bot.combat:waiting_host",
-    operations=("sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help", "waiting"),
+    sheet_starts=("eote", None, "build_name", "build_start", "build_entry"),
+    creation_steps="eotebot.creation:creation_steps", step_view="eotebot.creation:step_view",
+    operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
+                "sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help", "waiting"),
     load_content="eotebot.content:load_content",
     commands=Commands(("engine.discord.campaign_commands:Campaign", "apps.eote_bot.campaigns:GM",
                        "apps.eote_bot.campaigns:Cast", "apps.eote_bot.campaigns:Destiny",

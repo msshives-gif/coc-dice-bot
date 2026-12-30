@@ -24,7 +24,8 @@ PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
-QUESTIONS = ("encounter/encounter//end/False/", "sheet/award//award/False/change:", "symbols/spend//symbols/False/",
+QUESTIONS = ("sheet/step//apply/False/change:", "sheet/step//typed/False/change:",
+             "encounter/encounter//end/False/", "sheet/award//award/False/change:", "symbols/spend//symbols/False/",
              "sheet/train//advance/False/change:skills",
              "sheet/remove//advance/False/change:skills",
              "sheet/box//advance/False/change:trees", "sheet/box//advance/False/change:advancement",
@@ -197,6 +198,16 @@ def prepare(g, instructions):
     from engine.config import settings
     from eotebot.content import load_content
     for op, in instructions:
+        if op == "guided_edit":
+            from types import SimpleNamespace
+            from engine.table import contracts as c
+            from engine.table.outcomes import refuse
+            from eotebot.changes import make_change
+            n, = g.db.execute("SELECT character_id FROM eote_creation").fetchone()
+            edit = c.Change("edit", n, (c.Edit("name", "set", "Lost"),), "", {"form": "details"})
+            call = SimpleNamespace(tx=g.db, character=n, authority="owner")
+            assert make_change(call, edit) == refuse("build_blocked")
+            continue
         if op == "bad_menu":
             # A stale menu advertises an unconnected box. Keep the real writer and graph.
             from eotebot.trees import Sheet
@@ -242,7 +253,14 @@ def prepare(g, instructions):
             finally:
                 g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
         elif op in ("single_dose", "without_items", "without_prices", "without_recovery", "rename", "restore",
-                    "no_menus", "reprice", "unusual", "without_trees", "correct_box", "tree_price"):
+                    "no_menus", "reprice", "unusual", "without_trees", "correct_box", "tree_price",
+                    "without_creation", "new_budget", "overlapping_skills"):
+            if op == "overlapping_skills":
+                data["trees"]["specialisations"][0]["skills"][1] = "river_tuning"
+            if op in ("without_prices", "without_trees", "without_creation"):
+                del data["creation"]
+            if op == "new_budget":
+                data["creation"]["credits"]["start"] += 1
             if op in ("without_prices", "without_trees"):
                 del data["trees"]
             if op == "correct_box":
@@ -281,7 +299,8 @@ SCHEMA = journal.SCHEMA | {
     "eote_injuries": ("injury", "injury_id character_id total code severity label effect test_id version"),
     "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
                     "strain_threshold strain soak_extra ranged melee notes members stims patches earned experience credits"),
-    "eote_talents": ("talent", "talent_id character_id name tree tier paid code spec box"),
+    "eote_creation": ("creation", "character_id revision version answers stage"),
+    "eote_talents": ("talent", "talent_id character_id name tree tier paid code spec box granted"),
     "eote_gear": ("gear", "gear_id character_id code name encumbrance quantity worn increase paid"),
     "eote_spends": ("spend", "test_id sequence side code label quantity ordinary special"),
     "eote_encounters": ("encounter", "encounter_id campaign_id place channel guild message status"),
@@ -351,7 +370,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -370,6 +389,8 @@ class Reader(journal.Reader):
         changes = super().read()
         # An entirely unplaced talent has the original fact shape. Keep every placed field.
         for path, value in changes.items():
+            if path.startswith("talent/") and value and value.get("granted") == 0:
+                changes[path] = value = {k: v for k, v in value.items() if k != "granted"}
             if path.startswith("talent/") and value and all(value[k] is None for k in ("code", "spec", "box")):
                 changes[path] = {k: v for k, v in value.items() if k not in ("code", "spec", "box")}
         return changes
@@ -387,7 +408,8 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights", "catalogue_recovery", "catalogue_progress")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights", "catalogue_recovery",
+                  "catalogue_progress", "catalogue_creation")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI

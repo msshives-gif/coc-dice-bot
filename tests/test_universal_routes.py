@@ -123,7 +123,9 @@ async def routes(c):
     assert "has no /test" in await send("test", 84, subject="x")
     with patch.dict(c.server_games, {"81": {"mosh", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
         assert "at most 60 characters" in await send("test", 85, subject="x" * 61)
-        assert "guided" in await send("sheet", 85, guided=False)
+        with observe(fourth, "sheet"):
+            ns, params = await send("sheet", 85, fourth, name="Leaf", guided=True)
+            assert ns == dict(name="Leaf", guided=True) and params["guided"] is True
     with patch.dict(c.server_games, {"81": {"im", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
         assert "has no /cast damage" in await send("cast damage", 85, sheet=1, amount=2)
         assert "has no /cast encounter" in await send("cast encounter", 82)
@@ -146,7 +148,7 @@ async def routes(c):
         ("coc", "help", "removed", 0), ("coc", "rolls", "number", 3), ("im", "rolls", "roll", 3),
         ("coc", "campaign join", "sheet", ""), ("mosh", "campaign join", "investigator", ""),
         ("coc", "campaign join", "character", "3"), ("im", "campaign join", "character", "3"),
-        ("eote", "sheet", "guided", False), ("mosh", "test", "no_spend", False),
+        ("eote", "sheet", "removed", False), ("mosh", "test", "no_spend", False),
         ("mosh", "attack", "target", 0), ("im", "campaign create", "game", "coc"),
     ):
         with patch.dict(c.server_games, {"81": {key}}):

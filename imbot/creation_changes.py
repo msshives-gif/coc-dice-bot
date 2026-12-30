@@ -8,6 +8,7 @@ import re
 from engine.table.journal import Line
 from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Outcome
+from engine.table.steps import checked, roll_receipt
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 from imbot import creation as flow, creation_content, gear_changes, gear_forms, payments
@@ -424,14 +425,9 @@ def make(call, change, apply_move):
         if key != "continue":
             return _refuse("build_manual")
     panel = flow.step_view(tx, n, step, detail)
-    control = next((a for a in panel.actions() if a.key == key and not a.disabled and a.detail is None), None)
-    if not control or choice not in ([e.key for e in control.choices] or [""]):
-        return _refuse("build_input")
-    fields = {e.key: e.value for e in change.fields}
-    if (len(fields) != len(change.fields) or fields.keys() != {f.key for f in control.fields} or any(
-            not isinstance(fields[f.key], str) or (f.required and not fields[f.key].strip()) or not fields[f.key].isprintable()
-            or len(fields[f.key]) > f.maximum for f in control.fields)):
-        return _refuse("build_input")
+    fields, issue = checked(panel, change, "build_input")
+    if issue:
+        return issue
     first = len(flow.dice(tx, n))
     row = flow.records(tx, n).get(step)
     if step in details.TITLES or step == "review" and key in ("continue", "finish"):
@@ -469,15 +465,12 @@ def make(call, change, apply_move):
 
 
 def tell(tx, n, changes, public):
-    rolls = [escape_markdown(line["new"]) for line in changes if line["key"] == "creation_roll"]
-    if public and any(line["key"] == "creation_pair" for line in changes):
-        rolls.append(render("corr_row_change"))
-    if not public:
-        rolls.extend(escape_markdown(line["new"]) for line in changes if line["key"] == "creation_pair")
-    if rolls:
-        row = tx.execute("SELECT name FROM characters WHERE character_id=?", (n,)).fetchone()
-        name = escape_markdown(row[0]) if row else "Character"
-        return [f"{name} · creation · /sheet #{n}", *rolls]
+    row = tx.execute("SELECT name FROM characters WHERE character_id=?", (n,)).fetchone()
+    name = escape_markdown(row[0]) if row else "Character"
+    lines = roll_receipt(changes, f"{name} · creation · /sheet #{n}", escape_markdown,
+                         private=not public, hidden=render("corr_row_change"))
+    if lines:
+        return lines
     if public:
         return []
     if any(line["key"] == "creation" and line["new"] in ("continue", "finish") for line in changes):

@@ -8,7 +8,7 @@ from engine.forms import mapped
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, read_json, reference, require
 
-from eotebot import combat_data, form_map, progress_data, tree_data
+from eotebot import combat_data, creation_data, form_map, progress_data, tree_data
 from eotebot.dice import ROLES, RULES, SYMBOLS, digest
 
 
@@ -34,6 +34,7 @@ class Content:
     gear: dict | None = None
     spending: dict | None = None
     trees: dict | None = None
+    creation: dict | None = None
 
 
 catalogue = InstalledContent("EOTE_CONTENT_FILE", "eote-content.json", "Missing dice and sheet data")
@@ -176,7 +177,8 @@ def recovery_table(row, skills, levels):
 
 
 def validate(data, *, source="", log=None):
-    checks.fields(data, (*FIELDS, "sheet_forms", "combat", "recovery", "trees", *progress_data.MEMBERS), "root", required=FIELDS, indexed=True)
+    checks.fields(data, (*FIELDS, "sheet_forms", "combat", "recovery", "trees", "creation", *progress_data.MEMBERS),
+                  "root", required=FIELDS, indexed=True)
     roles, kinds, labels = {}, {}, {}
     spellings = {}
     for path, key, row in rows(data, "dice", len(ROLES)):
@@ -215,10 +217,14 @@ def validate(data, *, source="", log=None):
         book = replace(book, combat=combat_data.validate(data["combat"], skills, difficulties, characteristics, soak))
     if "recovery" in data:
         book = replace(book, recovery=recovery_table(data["recovery"], skills, difficulties))
+    if "creation" in data:
+        creation_data.dependencies(data)
     if "advancement" in data:
         book = replace(book, advancement=progress_data.advancement(data["advancement"]))
     if "trees" in data:
         book = replace(book, trees=tree_data.validate(data["trees"], book))
+    if "creation" in data:
+        book = replace(book, creation=creation_data.validate(data["creation"], book))
     if "gear" in data:
         book = replace(book, gear=progress_data.gear(data["gear"], characteristics))
     if "spending" in data:
@@ -234,7 +240,9 @@ def validate(data, *, source="", log=None):
 def read_file(path, *, log=None):
     def known(where, key):
         if where == "root":
-            return key in FIELDS or key in ("sheet_forms", "combat", "recovery", "trees", *progress_data.MEMBERS)
+            return key in FIELDS or key in ("sheet_forms", "combat", "recovery", "trees", "creation", *progress_data.MEMBERS)
+        if where.startswith("root.creation"):
+            return creation_data.known(where, key)
         if where.startswith("root.trees"):
             return tree_data.known(where, key)
         if where.split(".")[1].split("[")[0] in progress_data.MEMBERS:
@@ -260,6 +268,7 @@ def read_file(path, *, log=None):
 
     try:
         return read_json(path, lambda data: validate(data, source=str(path), log=log), known=known,
+                         hidden=("root.creation.species[].scores",),
                          optional=("root.sheet_forms",) if log is not None else ())
     except SystemExit as error:
         # The shared loader wraps decoding errors, whose messages include input bytes.

@@ -1,5 +1,6 @@
 """Read private JSON. Preserve paths to repeated keys and optionally conceal sensitive field names."""
 import json
+import re
 
 
 class _Object(list):
@@ -9,8 +10,10 @@ class _Object(list):
 def _unpack(value, hidden, path="root", *, known=None, optional=()):
     if isinstance(value, _Object):
         result = {}
+        indexed = any(path == k or path.startswith(k + "[") or
+                      "[]" in k and re.sub(r"\[\d+\]", "[]", path) == k for k in hidden)
         for index, (key, child) in enumerate(value):
-            field = f"{path}[{index}]" if any(path == k or path.startswith(k + "[") for k in hidden) else f"{path}.{key}"
+            field = f"{path}[{index}]" if indexed else f"{path}.{key}"
             if known is not None and not known(path, key):
                 raise ValueError(f"{path}[{index}] — unknown field")
             try:

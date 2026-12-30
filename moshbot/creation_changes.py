@@ -5,6 +5,7 @@ from engine.table.changes import valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
+from engine.table.steps import checked, roll_receipt
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
 
@@ -106,13 +107,9 @@ def make(call, change, a, save):
         return refuse("build_invalid")
     # Rebuild the live options under the writer lock, including disabled skill buttons.
     panel = flow.view(a, step, change.data.get("detail", ""))
-    control = next((b for b in panel.actions() if b.key == key and not b.disabled and not b.to), None)
-    if not control or choice not in ([e.key for e in control.choices] or [""]):
-        return refuse("build_invalid")
-    fields = {f.key: f.value for f in change.fields}
-    if (len(fields) != len(change.fields) or fields.keys() != {f.key for f in control.fields}
-            or any(not isinstance(fields[f.key], str) or len(fields[f.key]) > f.maximum for f in control.fields)):
-        return refuse("sheet_invalid")
+    fields, issue = checked(panel, change, "build_invalid", bad_fields="sheet_invalid")
+    if issue:
+        return issue
     tx, n = call.tx, call.character
     if key == "manual":
         tx.execute("UPDATE mosh_drafts SET manual=1 WHERE character_id=?", (n,))
@@ -141,8 +138,5 @@ def receipts(tx, events):
         row = tx.execute("SELECT character_id,lines FROM events WHERE event_id=? AND kind='creation'", (event,)).fetchone()
         if row:
             lines = json.loads(row[1])
-            rolls = [escape_typed(line["new"]) for line in lines if line["key"] == "creation_roll"]
-            if rolls:
-                name = next((line["new"] for line in lines if line["key"] == "draft_name"), "")
-                yield render("build_public", sheet=row[0], name=escape_typed(name))
-                yield from rolls
+            name = next((line["new"] for line in lines if line["key"] == "draft_name"), "")
+            yield from roll_receipt(lines, render("build_public", sheet=row[0], name=escape_typed(name)), escape_typed)

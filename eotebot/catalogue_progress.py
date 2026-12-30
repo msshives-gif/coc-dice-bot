@@ -64,7 +64,7 @@ PROGRESS = {
     "tree_bonus_marked": "Added {name}. Its four bonus skills were already marked as career skills.",
     "tree_complete": "All known career skills are marked.",
     "tree_missing": "No recognised career or tree. Check Details first.",
-    "tree_repair": "Mark these career skills · {skills}. Add missing skills at zero. Enter free creation ranks yourself.",
+    "tree_repair": "Mark these career skills · {skills}. Add missing skills at zero. Check any free ranks separately.",
     "tree_rank_step": "Ranked · rank {before} → {after}",
     "tree_single": "Unranked · new",
     "tree_manual": "Typed tree. Check links and boxes yourself. Apply effects in Edit.",
@@ -74,7 +74,7 @@ PROGRESS = {
     "skill_remove": "Remove {name} at rank {rank}? No experience will be refunded.",
     "tree_lost": "These boxes give no reach until you restore their path.",
     "gear_drop": "Remove {name} (quantity {quantity})? No credits will be refunded.",
-    "tree_tips": "Buy specialisation marks bonus career skills. Mark career skills repairs older sheets. Enter creation ranks yourself. Open Talent trees, pick a tree and press Buy talent here. Use List view on a phone. Buy talent checks links on installed trees. Listed repeats cost another rank or are free if unranked. Use Place on tree for unmatched entries. Check typed trees yourself. Apply effects in Edit.",
+    "tree_tips": "Buy specialisation marks bonus career skills. Mark career skills repairs older sheets. Guided Apply sets free ranks. Enter them yourself on typed drafts. Open Talent trees, pick a tree and press Buy talent here. Use List view on a phone. Buy talent checks links on installed trees. Listed repeats cost another rank or are free if unranked. Use Place on tree for unmatched entries. Check typed trees yourself. Apply effects in Edit.",
     "tree_old_tips": "Buy more and mark career skills yourself. Buy talent by tree and row. Check links, ranks and effects yourself.",
     "advance_recheck": RECHECK,
     "advance_raised": "Characteristic raised. " + RECHECK,
@@ -125,7 +125,7 @@ PROGRESS = {
     "spend_text": "Give a short public description on one line.",
     "spend_cost": "Enter a positive count or an affordable cost. Use zero for an unused symbol.",
     "progress_title": "Advancement, gear and combat spends",
-    "progress_help": "Edit → Experience and credits for starting totals and agreed refunds. Get GM clearance for restricted gear. After shopping roll 1d100 and add that many credits. Keep them for play. GM · /cast award for one or all. /cast adjust changes available experience or credits. Cards have no funds or gear.\n"
+    "progress_help": "Guided Apply sets starting totals. For typed totals and agreed refunds use Edit → Experience and credits. Get GM clearance for restricted gear. After shopping roll 1d100 and add that many credits. Keep them for play. GM · /cast award for one or all. /cast adjust changes available experience or credits. Cards have no funds or gear.\n"
                      "Skills → Choose skill → Take at rank zero, set career and Train. Advancement → Raise characteristic before Finish. Recheck both thresholds and soak. List the free first specialisation in Details. Separate names with commas. {trees} Above 100 party Obligation stop purchases until below 100. Removal gives no refund.\n"
                      "With gear rules use Gear → Add item or Pick from list. Pay or add free. Edit worn armour, enter protection separately. Only listed loads count. Carrying bonuses stack. Pay each lost free move with Second manoeuvre. Weapon profile accepts load last. Without gear rules load is recorded only. Add penalties manually. Handle small items, lifting, rarity, sales, black markets and attachments yourselves.\n"
                      "With spending rules use the menus for 15 minutes after public attacks and public encounter skill checks with a sheet or card. Spend advantage includes triumph and shares with Buy critical. Spend threat includes despair and is GM only, even for cards. Agree delegation at the table. Only strain repeats and changes automatically. Check exceptions before Other agreed spend. Apply other effects and next-check dice yourselves. No turn tracker.\n"
