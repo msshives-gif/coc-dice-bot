@@ -1,4 +1,12 @@
 {
+  "recovery": {
+    "ready": "star_sewing", "unsure": "night_watching", "initiative": "ripple",
+    "compose": "dream_keeping", "focus": "star_sewing", "recover": "wave",
+    "cost": 3, "maximum": 4, "care": "root_binding", "repair": "bell_forging",
+    "rest": "lake_singing", "light": "wave", "heavy": "surge", "over": "tempest",
+    "injury": "severity", "self": 3, "droid": 2, "unequipped": 2,
+    "first": 6, "fall": 2, "uses": 3, "patch": 4, "limit": 2, "night": 2
+  },
   "dice": [
     {"key": "mint", "role": "boost", "label": "Mint", "sides": 6, "faces": [{"advantage": 1}, {"success": 1}, {}, {"advantage": 2}, {"success": 1}, {"success": 1, "advantage": 1}]},
     {"key": "sun", "role": "proficiency", "label": "Sun", "sides": 12, "faces": [{"triumph": 1}, {"success": 1}, {}, {"advantage": 1}, {"success": 2}, {"success": 1, "advantage": 1}, {"advantage": 2}, {"advantage": 1}, {"success": 1}, {"advantage": 1}, {"success": 1}, {"advantage": 1}]},

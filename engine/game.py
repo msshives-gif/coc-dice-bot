@@ -190,6 +190,8 @@ class Commands:
     step_host: str | None = None  # (interaction, frame, panel, language) -> add the host's own controls
     sheet_links: str | None = None  # (connection, interaction, viewer, page key, view) -> add navigation
     event_controls: str | None = None  # (interaction, outcome) -> controls on the final receipt
+    roll_preview: str | None = None  # (interaction, view, start terms, confirmation) -> extra choices on a roll preview
+    roll_saved: str | None = None  # async (interaction, outcome) -> refresh a related public post
     roll_controls: str | None = None  # (connection, position, viewer, place, buttons) -> related actions
     post_controls: str | None = None  # (connection, test) -> additional controls for its public post
     step_restore: str | None = None  # (interaction, channel, coded place) -> host admission and fresh screen
@@ -391,6 +393,8 @@ class Game:
             ("commands.step_host", commands.step_host),
             ("commands.sheet_links", commands.sheet_links),
             ("commands.event_controls", commands.event_controls),
+            ("commands.roll_preview", commands.roll_preview),
+            ("commands.roll_saved", commands.roll_saved),
             ("commands.roll_controls", commands.roll_controls),
             ("commands.post_controls", commands.post_controls),
             ("commands.step_restore", commands.step_restore),

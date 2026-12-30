@@ -1,4 +1,5 @@
 """Follow-ups append a reading or an adjustment to the original public check."""
+from dataclasses import replace
 import time
 
 from engine.storage.channel_links import linked_to_campaign
@@ -10,7 +11,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import NUMBER, Outcome, Post, Throw, Version, in_time
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
-from eotebot import cards, changes, checks, sheet, weapons
+from eotebot import cards, changes, checks, minions, sheet, weapons
 
 
 HIT = ("hit_apply", "hit_decline")
@@ -34,7 +35,7 @@ def parts(test):
     for entry in test.history[1:]:
         result = entry.record
         del open_parts[result["part"]]
-        if "roll" in result:
+        if "roll" in result or result.get("share_due"):
             open_parts[entry.version] = INJURY
     return open_parts
 
@@ -144,7 +145,7 @@ def offers(tx, state):
     found = tx.execute("SELECT revision FROM live_characters WHERE character_id=?", (target,)).fetchone()
     reads = (*state.reads, Version("sheet", target, found[0])) if found else state.reads
     current = opened(tx, test, state.now)
-    for part, keys in [(1, HIT), (0, BUY), *((e.version, INJURY) for e in test.history[1:] if "roll" in e.record)]:
+    for part, keys in [(1, HIT), (0, BUY), *((e.version, INJURY) for e in test.history[1:] if "roll" in e.record or e.record.get("share_due"))]:
         n = test.character if keys == BUY else target
         if not n:
             continue
@@ -165,6 +166,13 @@ def offers(tx, state):
                 yield pending.part(tx, reads, test.id, n, key, render(key), unavailable=why)
         else:
             original = test.history[part-1].record
+            if original.get("share_due"):
+                for action in ("apply", "decline"):
+                    first = action == "apply" and 1 in current
+                    offer = pending.part(tx, reads, test.id, n, f"inj_{action}_{part}_0",
+                                         render("group_" + action), unavailable=why or (Msg("group_first") if first else None))
+                    yield replace(offer, show_unavailable=True) if first and not why else offer
+                continue
             choices = adjusted(tx, shot, original) if not why else original["choices"]
             # Equal totals can occur on both dice. Keep the two sources distinguishable.
             other = [adjusted(tx, shot, test.history[p-1].record) for p, kind in current.items()
@@ -207,11 +215,18 @@ def damage(call, shot, entry):
     track = shot["track"]
     before = row[track]
     high = changes.wound_limit(row) if track == "wounds" else sheet.LIMIT
-    after = min(high, before + shot["loss"])
+    group = row["variant"] == "minion"
+    if group:
+        was = minions.standing(row)
+    loss = minions.loss(row) if entry["part"] != 1 else shot["loss"]
+    after = min(high, before + loss)
     if track == "strain" and before + shot["loss"] > high:
         return refuse("fight_overflow")
     row[track] = after
-    if track == "wounds" and before <= row["wound_threshold"] < after:
+    if group:
+        left = minions.standing(row)
+        entry.update(fallen=was - left, left=left)
+    elif track == "wounds" and before <= row["wound_threshold"] < after:
         injury(call, shot, entry)
     elif track == "wounds" and before > row["wound_threshold"]:
         entry["already_over"] = True
@@ -248,7 +263,10 @@ def answer(call, about, key):
             count = call.action.number
             if not count or not 1 <= count <= shot["triggers"]:
                 return refuse("fight_count", count=shot["triggers"])
-            injury(call, shot, action, count)
+            if shot["variant"] == "minion":
+                action.update(share_due=True, triggers=count)
+            else:
+                injury(call, shot, action, count)
     elif key in HIT:
         action["part"] = 1
         if key == "hit_apply":
@@ -259,7 +277,12 @@ def answer(call, about, key):
         _, decision, version, *choice = key.split("_")
         action["part"] = int(version)
         if decision == "apply":
-            line = save(call, test, action, int(choice[0]))
+            if shot["variant"] == "minion":
+                if 1 in parts(test):
+                    return refuse("group_first")
+                line = damage(call, shot, action)
+            else:
+                line = save(call, test, action, int(choice[0]))
     if "roll" in action:
         version = call.journal.reading(test.id, action, (), (), source="thrown")
     else:
@@ -288,19 +311,32 @@ def describe(tx, test, private, now):
         yield render("fight_unsettled")
     for entry in test.history[1:]:
         row = entry.record
+        if row.get("share_due"):
+            if entry.version in current:
+                yield render("group_first" if 1 in current else "group_critical")
+        if "fallen" in row:
+            yield render("group_hit_done" if row["part"] == 1 else "group_share_done")
+            if row["part"] != 1 and not row["fallen"] and row["left"]:
+                yield render("group_ruling")
+            yield render("group_fall", count=row["fallen"], left=row["left"])
+            if not row["left"]:
+                yield render("group_out")
         if "after" in row:
             if not hidden or private:
                 yield render("fight_applied", track=sheet.label(shot["track"]), n=row["after"] - row["before"])
                 yield render("fight_track", old=row["before"], new=row["after"])
                 yield from row["warnings"]
             else:
-                yield render("fight_card_applied", track=sheet.label(shot["track"]))
+                if "fallen" not in row:
+                    yield render("fight_card_applied", track=sheet.label(shot["track"]))
                 if row["warnings"]:
                     yield render("fight_check")
             if row.get("already_over"):
                 yield render("fight_over")
             if hidden and "roll" in row:
                 yield render("fight_rival_critical" if shot["variant"] == "rival" else "fight_nemesis_critical")
+        elif shot["variant"] == "minion" and row["key"].startswith("inj_decline"):
+            yield render("group_passed")
         elif row["key"] != "crit_buy":
             yield render("fight_decided", action=render("_".join(row["key"].split("_")[:2]) + "_done"))
         if accepted := row.get("accepted"):
@@ -334,14 +370,16 @@ def describe(tx, test, private, now):
 
 
 def delete_refusal(tx, n, now):
-    pending = blockers(tx, n, now)
-    if first := next(pending, None):
-        more = sum(1 for _ in pending)
-        return Msg("fight_more", first=first.refusal, count=more) if more else first.refusal
+    items = list(blockers(tx, n, now))
+    if items:
+        text = "\n".join(str(item.refusal) for item in items[:5])
+        return Msg("fight_more", first=text, count=len(items)-5) if len(items) > 5 else Msg("fight_list", entries=text)
 
 
 def blockers(tx, n, now):
     """A target must settle its part. A buyer can pass or let the ordinary window lapse."""
+    from eotebot import healing
+    yield from healing.blockers(tx, n)
     for test_id, in tx.execute("""
         SELECT t.test_id FROM tests t JOIN test_versions v USING(test_id)
         WHERE v.version=1 AND json_extract(v.record,'$.labels.attack.loss')>0

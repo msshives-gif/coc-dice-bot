@@ -9,7 +9,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
 from engine.text.i18n import render
-from apps.eote_bot import checks, pdf
+from apps.eote_bot import checks, encounters, pdf
 from apps.eote_bot.commands import Short
 from engine.discord.channels import at_channel
 from eotebot import campaigns as policy, cards, destiny, hits
@@ -27,13 +27,23 @@ class CampaignScreen(TableScreen):
 
     def unlink_terms(self, tx, campaign, place):
         decisions = hits.closing(tx, campaign, place)
-        return {"decisions": [[f"#{n}", mask] for n, mask in decisions.items()]} if decisions else {}
+        terms = {"decisions": [[f"#{n}", mask] for n, mask in decisions.items()]} if decisions else {}
+        from eotebot import encounters as fights, healing
+        if row := fights.current(tx, campaign, place):
+            terms["encounter"] = row["encounter_id"]
+        if patients := healing.closing(tx, campaign, place):
+            terms["patients"] = patients
+        return terms
 
     def end_terms(self, tx, campaign):
         return self.unlink_terms(tx, campaign, None)
 
     def end_warning(self, terms, lang):
         lines = [super().end_warning(terms, lang)]
+        if terms.get("encounter"):
+            lines.append(render("enc_closing"))
+        if patients := terms.get("patients"):
+            lines.append(render("care_closing", rolls=", ".join(patients)))
         if decisions := terms.get("decisions"):
             lines.append(render("fight_closing", numbers=", ".join(n for n, _ in decisions)))
         return "\n".join(filter(None, lines))
@@ -51,9 +61,15 @@ async def change(it, operation, *, character=None, **data):
     return await sheets.change(it, move, command=True, campaign=link[0])
 
 
-class Cast(CampaignCogBase, group_name="cast", group_description="Make signed GM changes to cast sheets."):
+class Cast(CampaignCogBase, group_name="cast", group_description="Open encounters, make cards and sign cast changes."):
+    @announcer.command(name="encounter", description="Open an encounter in this linked channel.")
+    async def encounter(self, interaction):
+        await encounters.open_card(interaction)
+
     @announcer.command(name="card", description=FIGHTS["fight_create"])
-    async def card(self, interaction, name: str, kind: Literal["rival", "nemesis"]):
+    async def card(self, interaction, name: str, kind: Literal["rival", "nemesis", "minion"]):
+        if kind == "minion" and not content().recovery:
+            return await replies.private(interaction, render("recovery_missing"))
         if not content().combat:
             return await replies.private(interaction, render("fight_missing"))
         return await sheets.start(interaction, name, kind, limit=None)

@@ -1,8 +1,8 @@
 """Words for combat screens. Installed terms stay in the content catalogue."""
 FIGHTS = {
-    "fight_filter": "List open attack decisions in the linked campaign.",
-    "fight_filter_conflict": "Drop the roll number and code to list pending attacks.",
-    "fight_nothing": "No open attacks for you here.",
+    "fight_filter": "List pending attacks and healing in the linked campaign.",
+    "fight_filter_conflict": "Drop the roll number and code to list pending attacks and healing.",
+    "fight_nothing": "No open attack or healing decisions for you here.",
     "fight_closing": "These attacks have open card decisions · {numbers}. Confirm to record those decisions as unsettled at the end. Attackers also lose any open critical purchase against those cards. Player targets keep their choices.",
     "fight_unlink": "Unlink <#{channel}> from {campaign}?",
     "fight_unsettled": "Card decisions left open were recorded as unsettled at the end.",
@@ -99,19 +99,20 @@ FIGHTS = {
     "fight_death": "The GM resolves death at the table.",
     "fight_effect": "Apply stores the injury. Resolve effects, extra rolls and durations at the table.",
     "fight_settle": "Apply or Decline on target #{sheet}",
-    "fight_more": "{first} Other open attacks blocking deletion · {count}.",
+    "fight_more": "{first}\nand {count} more.",
+    "fight_list": "{entries}",
     "fight_block": "Attack #{number}. {action} Open it with /rolls.",
     "fight_forfeit": "Lose the optional critical on attack #{number}.",
     "fight_help": "Fights",
     "fight_play": "In /sheet → Weapons → Add weapon enter a name, skill, then damage rating band separated by spaces. Prefix damage with + to add {stat} on a close hit. Use {band} for close reach. Separate qualities with commas and put a space before each required rank. Notes are public.\n"
-                  "Use /attack with the weapon number, target and ranged distance. Check defence, adjustments and Destiny, then Confirm. A GM creates a rival or nemesis with /cast card. Only the maker edits it. Any campaign GM can settle its hits. When a hit gets through, players can work out a card’s effective soak by subtracting the amount dealt from the public damage total. Confirming unlink or end closes listed card decisions, including the attacker’s open critical purchase against a card. Player targets keep their choices.\n"
+                  "Use /attack with the weapon number, target and ranged distance. Check defence, adjustments and Destiny, then Confirm. Suggestions omit your acting sheet. A GM creates a rival, nemesis or minion group with /cast card. Only the maker edits it. Any campaign GM can settle its hits. When a hit gets through, players can work out a card’s effective soak by subtracting the amount dealt from the public damage total. Confirming unlink or end closes listed card decisions, including the attacker’s open critical purchase against a card. Player targets keep their choices.\n"
                   "Use /rolls pending:true for your campaign attacks. Reopen by number in the original channel. The target owner or GM applies or declines each hit and injury. Decline hit skips only the track change. Pass critical gives up the purchase.\n"
                   "Buy critical within 15 minutes using one rating’s worth of advantage or one triumph per trigger. Extra triggers add 10 each. A wound threshold crossing rolls separately. For a single result, apply one injury and decline the other or pass before buying. Each reading assumes the displayed injury count. Apply recounts and adds 10 per prior injury. Remove healed injuries in /sheet.\n"
-                  "Already over threshold? Agree whether to roll a further injury by hand. Handle other spends, extra hits, initiative, minions, effects, death and healing at the table.",
+                  "Already over threshold? Agree whether to roll a further injury by hand. Handle other spends, extra hits, effects and death at the table. See Encounters and recovery for group rules and healing.",
     "fight_prepare": "Before rolling · put - in place of a missing numeric critical rating. Advantage cannot buy a critical then. On a penetrating hit a triumph can still buy one. Pass and settle exceptions by hand.\n"
                      "Unarmed Brawl · +0 5 {band}, Disorient 1 and Knockdown. Add a Brawl weapon’s bonus and qualities, keeping higher ranks. Choose its rating or 5. For soaked strain make a second row with {stun}. For a switchable stun setting use that quality on a second row with reach capped at {short}. Active Stun adds unsoaked strain by hand.\n"
                      "Check ammunition, reloads and preparation first. Use 1 dif for Auto-fire and 1 dif per point short for Cumbersome. Add boo per Accurate rank or set per Inaccurate rank. Enter base damage with Superior +1 or Inferior −1. Count automatic advantage or threat by hand. If that changes purchases, pass and resolve them at the table. Against Cortosis armour use a profile without Pierce or Breach.\n"
-                     "A voluntary second manoeuvre costs two strain. Use /sheet or ask for /cast adjust. Limit two manoeuvres per turn.",
+                     "Use Second manoeuvre on the encounter. Otherwise edit /sheet or ask for /cast adjust.",
     "fight_words": "Combat skills · {skills}\nDistance · {bands}\nQualities · {qualities}\nA number marks a required rank. Costs are base advantage costs. Check exceptions with the GM.",
     "fight_rank": " 1",
     "fight_cmd": "Preview a public attack using a sheet weapon.",

@@ -156,6 +156,22 @@ Check each upgraded database separately before going back across any migration.
   later writes against a compatible pre-upgrade backup. Never delete rows to clear this
   check. Roll back the executable and its matching content file together and rehearse
   startup on the copy before resuming play.
+- **EotE 102 is a hard stop.** Never run the pre-102 build (including
+  aad0349c) on a 102 database, even with zero counts. Its sheet copy inserts
+  13 values by position into what is now a 16-column table. Startup can succeed
+  while Copy fails. The executable and content go back together. Repair forward
+  or restore a matching pre-102 backup after accounting for changes since backup.
+  Count affected records on a copy. Never delete rows to clear the checks.
+
+  ```sql
+  SELECT count(*) FROM characters WHERE variant='minion';
+  SELECT count(*) FROM eote_encounters WHERE status<>'closed';
+  SELECT count(*) FROM eote_initiative WHERE withdrawn=0;
+  SELECT count(*) FROM eote_recovery WHERE test_id IS NULL AND lapsed=0;
+  SELECT count(*) FROM eote_treatments WHERE closed=0;
+  SELECT count(*) FROM eote_sheets WHERE stims<>0 OR patches<>0;
+  ```
+
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

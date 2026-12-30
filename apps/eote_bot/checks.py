@@ -45,7 +45,7 @@ def choices(it, current, *, secret=False):
 
     with get_conn(it.client.db_path) as tx:
         table = check_table(tx, it.channel_id, it.user.id)
-        others = cards.listed(tx, table["cid"]) if table.get("role") in ("gm", "assistant") else []
+        others = cards.listed(tx, table["cid"], acting=True) if table.get("role") in ("gm", "assistant") else []
         others = [(n, name) for n, name in others if n != getattr(it.namespace, "sheet", None)]
     data = content()
     subject = checks.skill_key(getattr(it.namespace, "subject", None))

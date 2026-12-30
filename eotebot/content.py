@@ -29,6 +29,7 @@ class Content:
     form_source: str = ""
     invalid_forms: tuple = ()
     combat: combat_data.Combat | None = None
+    recovery: dict | None = None
 
 
 catalogue = InstalledContent("EOTE_CONTENT_FILE", "eote-content.json", "Missing dice and sheet data")
@@ -144,8 +145,34 @@ def fear_levels(fear, skills, difficulties):
     return levels
 
 
+SKILLS = ("ready", "unsure", "compose", "focus", "care", "repair", "rest")
+LEVELS = ("initiative", "recover", "light", "heavy", "over")
+AMOUNTS = ("cost", "maximum", "self", "droid", "unequipped", "first", "fall", "uses", "patch", "limit", "night")
+RECOVERY = (*SKILLS, *LEVELS, *AMOUNTS, "injury")
+
+
+def recovery_table(row, skills, levels):
+    path = "root.recovery"
+    checks.fields(row, RECOVERY, path, required=RECOVERY, indexed=True)
+    for field in SKILLS:
+        reference(row[field], skills, path + "." + field, "unknown skill")
+    for group in (SKILLS[:2], SKILLS[2:4], SKILLS[4:]):
+        require(len({row[k] for k in group}) == len(group), path, "expected distinct skills within each task")
+    for field in LEVELS:
+        level = levels[reference(row[field], levels, path + "." + field, "unknown difficulty")]
+        require(not level["impossible"] and "fear" not in level, path, "expected ordinary difficulty")
+    require(row["injury"] == "severity", path + ".injury", "expected severity")
+    for field in AMOUNTS:
+        checks.integer(row[field], path + "." + field, 1, 20)
+    require(row["uses"] == (row["first"] - 1) // row["fall"] + 1, path, "inconsistent daily count")
+    require(row["maximum"] >= 2, path, "missing second manoeuvre")
+    weights = [levels[row[key]]["count"] for key in LEVELS[2:]]
+    require(weights[0] < weights[1] < weights[2], path, "expected increasing difficulty")
+    return dict(row, digest=digest([row, skills, levels]))
+
+
 def validate(data, *, source="", log=None):
-    checks.fields(data, (*FIELDS, "sheet_forms", "combat"), "root", required=FIELDS, indexed=True)
+    checks.fields(data, (*FIELDS, "sheet_forms", "combat", "recovery"), "root", required=FIELDS, indexed=True)
     roles, kinds, labels = {}, {}, {}
     spellings = {}
     for path, key, row in rows(data, "dice", len(ROLES)):
@@ -182,6 +209,8 @@ def validate(data, *, source="", log=None):
                    pairs, data["fear"], digest(data["dice"]), form_source=source)
     if "combat" in data:
         book = replace(book, combat=combat_data.validate(data["combat"], skills, difficulties, characteristics, soak))
+    if "recovery" in data:
+        book = replace(book, recovery=recovery_table(data["recovery"], skills, difficulties))
     if "sheet_forms" not in data:
         return book
     tables, invalid = mapped.load_maps(
@@ -193,7 +222,9 @@ def validate(data, *, source="", log=None):
 def read_file(path, *, log=None):
     def known(where, key):
         if where == "root":
-            return key in FIELDS or key in ("sheet_forms", "combat")
+            return key in FIELDS or key in ("sheet_forms", "combat", "recovery")
+        if where == "root.recovery":
+            return key in RECOVERY
         if where.startswith("root.combat"):
             return combat_data.known(where, key)
         if where == "root.sheet_forms":

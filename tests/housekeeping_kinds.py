@@ -54,16 +54,24 @@ def fight_offers():
     """Test offers live on a reading. They have no question_records row to find by AST."""
     from types import SimpleNamespace as NS
     from engine.table import recovery
-    from eotebot import hits
+    from eotebot import encounters, healing, hits
 
     shot = dict(variant="eote", target=2, card=False)
     test = NS(id=3, shown=4, character=1, roller="101",
               history=[NS(created_at=100, record={"labels": {"attack": shot}})])
+    test.history[0].record["labels"]["recovery"] = shot
+    for gm, who in ((None, "owner"), (5, "either")):
+        item = healing.settlement(test, gm)
+        assert item.until is recovery.NEVER and item.settler == who and not item.forfeit
+        assert "Apply" in item.control and "Decline" in item.control
+    offer = encounters.offer(2, 3, "post")
+    assert offer.forfeit and offer.settler == "owner" and offer.until is recovery.NEVER
     for part in (hits.HIT, hits.INJURY):
         item = hits.settlement(test, 2, {1: part, 0: hits.BUY}, ["202"], None)
         assert item.until is recovery.NEVER and item.settler == "owner" and not item.forfeit
         assert "Apply" in item.control and "Decline" in item.control
     shot["variant"] = "rival"
+    assert healing.settlement(test, 5).settler == "gm"
     assert hits.settlement(test, 2, {1: hits.HIT}, ["202"], 5).settler == "gm"
     for n in (1, 2):
         item = hits.settlement(test, n, {0: hits.BUY}, ["202"], 5)

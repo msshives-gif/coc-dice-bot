@@ -260,6 +260,28 @@ class Cases:
             answer = await self.request("M18", "eote", "attack", options=focus, kind=4)
             assert wanted in [o.value for o in answer.text]
 
+    async def encounter(self):
+        with launch.using(self.host.client.started["eote"]):
+            from engine.discord import controls
+            from apps.eote_bot.encounters import Card
+            card = Card(dict(encounter_id=1, status="open"))
+            controls.prepare(card)
+            custom = card.children[0].custom_id
+        press = (custom, next(self.ids["eote"]), [], [])
+        req = self.start("M19", "eote", press=press, room="im", guild=101)
+        await self.host.drain()
+        assert self.check(req).private and not req.row["writes"]
+
+    async def patients(self):
+        choices, _ = await self.merged("M20", "eote", "test", focus="target", target="", subject="root_binding")
+        assert [item.value for item in choices] == [11]  # Unlinked, own sheet only.
+        options = [dict(name="subject", type=3, value="root_binding"),
+                   dict(name="target", type=4, value="", focused=True)]
+        linked = await self.request("M20", "eote", "test", options=options, kind=4)
+        assert 12 in [item.value for item in linked.text]
+        other, _ = await self.merged("M20", "im", "test", focus="target", target="", refused=True)
+        assert not other
+
     async def suggestions(self):
         for option in ("against", "helper"):
             choices, _ = await self.merged("M14", "eote", "test", focus=option, **{option: ""})
@@ -431,7 +453,8 @@ async def run(host):
     for case, test in (("M7", cases.shared), ("M8", cases.concurrent), ("M11", cases.reads),
                        ("M12", cases.fitted), ("M13", cases.refusals), ("M14", cases.suggestions),
                        ("M15", cases.old_commands), ("M16", cases.layout), ("M17", cases.foreign),
-                       ("M18", cases.arsenal), ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M18", cases.arsenal), ("M19", cases.encounter), ("M20", cases.patients),
+                       ("M4", cases.identical), ("M5", cases.restart)):
         try:
             await test()
             print(case, "PASS")

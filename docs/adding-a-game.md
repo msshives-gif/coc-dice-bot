@@ -397,6 +397,10 @@ including its header. Review registration changes as in section 6.
   A follow-up through an ordinary offer can append a thrown reading on that same
   test. Do not reserve a second independent test inside its answer. Use an adjustment
   for a choice without dice. Keep the offer terms stable and recheck the owner.
+  A check started by a button also goes through `engine.discord.rolls.start`.
+  Use the optional `Commands.roll_preview` hook for controls that change the preview.
+  Requote through the same path and check all affected revisions under the lock.
+  Use `Commands.roll_saved` to refresh a related public screen after publication.
   For a pending part on a named record use `engine.table.pending.part`. Supply
   `named_campaign` only where the current GM can share that action. Check the
   campaign and record again when writing. For maker-owned records requiring a
@@ -460,6 +464,9 @@ one screen, end to end, offline before a connected test. Each later slice takes 
    - every game's recording played on the new code (`tools/proof/play.py --game <key>`), with
      differences only where an owner-approved ledger declares them (`--intended`, "Reviewing
      differences" in [tools/proof/README.md](../tools/proof/README.md));
+   - a changed fixture can stop playback at the header. Compare every shared
+     scenario against the old tape, identify each changed step and explain its
+     cause. Record the rejected header separately from a successful replay.
    - `tools/proof/renumber.py --game <key>` when the batch stores new facts (it and
      `tools/proof/record_all.py` play the first game unless given `--game`);
    - `tools/cross_version.py` both ways (the previous release then the new code, and back, as

@@ -165,12 +165,14 @@ def describe(row):
                   note=escape_typed(row["note"]))
 
 
-def sections(tx, n):
+def sections(tx, n, *, group=False):
     if content().combat:
         yield c.Section("weapons", render("fight_weapons"), tuple(
             c.Row(i, escape_typed(row["name"]), describe(row)) for i, row in rows(tx, n).items()),
             form="weapon", add=render("fight_add"), remove=render("fight_remove"),
             heading=render("fight_weapons"), intro=render("fight_editor"), empty=render("fight_empty"))
+    if group:
+        return
     saved = rows(tx, n, "injuries")
     if saved or content().combat:
         yield c.Section("injuries", render("fight_injuries"), tuple(

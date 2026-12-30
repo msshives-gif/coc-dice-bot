@@ -48,6 +48,13 @@ class Roster(FinishedRoster):
             closing = hits.closing(self.conn, campaign_id, kwargs.get("old") if kind != lifecycle.END_EVENT else None)
         else:
             closing = {}
+        if kind in (campaign_events.CHANNEL_UNLINK, lifecycle.END_EVENT):
+            from eotebot import encounters, healing
+            place = kwargs.get("old") if kind != lifecycle.END_EVENT else None
+            if row := encounters.current(self.conn, campaign_id, place):
+                self.conn.execute("UPDATE eote_encounters SET status='closed' WHERE encounter_id=?",
+                                  (row["encounter_id"],))
+            healing.close_cards(self.conn, campaign_id, place)
         event = super().log_event(campaign_id, actor_id, kind, *args, **kwargs)
         for number, mask in closing.items():
             history.note(self.conn, event, hits.closure_key(number), mask)
@@ -134,6 +141,9 @@ def verify_table(tx, request, options):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
+    if action.kind == "encounter":
+        from eotebot import encounters
+        return encounters.scope(tx, request)
     if action.kind.startswith("campaign."):
         return campaign_actions.membership_scope(tx, request)
     if scope := cards.scope(tx, request):

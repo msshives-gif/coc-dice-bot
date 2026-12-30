@@ -161,6 +161,10 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     elif result.why:
         prompt = reason(result.why, lang) + "\n" + prompt
     view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
+    if ask and ask.asker == "roll" and "start" in ask.terms and GAME.commands.roll_preview:
+        resolve(GAME.commands.roll_preview)(it, view, ask.terms["start"], result.confirmation)
+        for index, item in enumerate(view.children[2:]):
+            item.custom_id = f"rv{index}:" + view.button.encode()[2:]
     prompts.remember(it.client.db_path, view.button, view.asked, clock=clock,
                      parts=result.confirmation)
     if builds.current.get():

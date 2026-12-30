@@ -243,7 +243,11 @@ async def report_end(it, button, *, fallback=None):
 
 def _screen_pair(it):
     code = bare((getattr(it, "data", None) or {}).get("custom_id", ""))
-    return lambda other: code.startswith(("c:", "x:")) and other in ("c" + code[1:], "x" + code[1:])
+    def question(value):
+        prefix, _, rest = value.partition(":")
+        if prefix in ("c", "x") or (prefix.startswith("rv") and prefix[2:].isdigit()):
+            return rest
+    return lambda other: bool(question(code)) and question(code) == question(other)
 
 
 async def deliver(it, text, view=None, *, late=False, mine=None, host=None, standalone=True, cancelled=None,

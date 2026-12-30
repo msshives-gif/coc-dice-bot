@@ -11,7 +11,7 @@ from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed, split_message
 
-from eotebot import attacks, cards, checks, destiny, dice, fear, hits, sheet
+from eotebot import attacks, cards, checks, destiny, dice, encounters, fear, healing, hits, sheet
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -37,6 +37,11 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
     if not character:
         return ()
     trained = sheet.skills(tx, character)
+    row = sheet.sheet(tx, character)
+    if row["variant"] == "minion":
+        from eotebot import minions
+        for skill in trained.values():
+            skill["rank"] = max(0, minions.standing(row) - 1)
     return tuple(c.Suggestion(key, row["label"], trained[key]["rank"] if key in trained else 0)
                  for key, row in content().skills.items()
                  if text.casefold() in f'{row["label"]} {key}'.casefold())
@@ -70,7 +75,13 @@ def resolve_subject(call, text, character, number, purpose):
     scores = sheet.scores(call.tx, character)
     if stat not in scores:
         return refuse("sheet_missing", fields=data.characteristics[stat])
-    rank = sheet.skills(call.tx, character).get(key, {}).get("rank", 0)
+    rank = sheet.rank(call.tx, character, key)
+    if row["variant"] == "minion":
+        from eotebot import minions
+        if not content().recovery:
+            return refuse("recovery_missing")
+        if not minions.standing(row):
+            return refuse("group_out")
     label = f'{escape_typed(row["name"])} · {skill["label"]}'
     return Subject("skill", key, label, rank, dict(stat=data.characteristics[stat], score=scores[stat]))
 
@@ -89,6 +100,20 @@ def start_test(call, subject, options, contest, replaces):
         options.pop(key, None)  # verified under lock by event_scope
     secret = options.pop("concealed", False)
     victim = options.pop("target", None)
+    purpose = options.pop("purpose", None)
+    keys = ("encounter", "encounter_post", "treat", "bonus_injury", "bare", "care", "care_page")
+    recovery = {k: options.pop(k) for k in keys if k in options}
+    if victim and not secret and not options.get("weapon") and call.character and (
+            recovery.get("care") or healing.medical(subject.key)):
+        if not healing.medical(subject.key):
+            return refuse("recovery_missing")
+        if options.get("difficulty") is not None:
+            return refuse("care_level")
+        if contest or any(k in options for k in ("opposition", "opponent")):
+            return refuse("care_against")
+        purpose = "care"
+    if (purpose or recovery) and not content().recovery:
+        return refuse("recovery_missing")
     shot = {k: options.pop(k) for k in ("weapon", "distance") if k in options}
     if shot and (secret or contest or not call.character or "weapon" not in shot or
                  options.keys() - {"adjustments", "reason", "destiny"}):
@@ -144,8 +169,15 @@ def start_test(call, subject, options, contest, replaces):
         return refuse("roll_adjustments", limit=dice.LIMIT, choices=dice.adjustment_list())
     group = checks.prepare(call, subject, terms, values, contest, victim)
     attack = attacks.prepare(call, group, shot, values) if shot else None
+    plan_data = None
+    if purpose in ("initiative", "recover"):
+        plan_data = encounters.prepare(call, group, values, purpose, recovery["encounter"], recovery.get("encounter_post"))
+    elif purpose in ("care", "week"):
+        plan_data = healing.prepare(call, group, values, purpose, recovery)
     owner = None
     made = call.character and cards.campaign(call.tx, call.character)
+    if made and sheet.sheet(call.tx, call.character)["variant"] == "minion":
+        group.notes.append(render("group_roll", rank=subject.value))
     if secret and call.character and not made:
         roster = Roster(call.tx)
         owner = roster.player(call.campaign, call.character)
@@ -168,7 +200,7 @@ def start_test(call, subject, options, contest, replaces):
         return refuse("roll_parse", part=part, choices=dice.die_list(data.labels))
     check = bool(call.character) or dice.has_verdict(plan.slots, data.kinds)
     quote = destiny.quote(call, values["destiny"], difficulty and difficulty["impossible"],
-                          group.target, check, concealed=secret)
+                          group.target, check, concealed=secret, untargeted=plan_data is not None)
     if isinstance(quote, Outcome):
         # A refused re-quote still needs its actionable reason on the old Confirm.
         raise authority.Cancel(quote)
@@ -222,7 +254,11 @@ def start_test(call, subject, options, contest, replaces):
     if afraid:
         row = sheet.sheet(call.tx, call.character)
         cost = fear.resolve(record, values.get("stagger"), secret or bool(made), row)
+    if plan_data:
+        healing.resolve(call, record, plan_data, test)
     version = call.journal.reading(test, record, (), (), source="thrown")
+    if plan_data:
+        healing.finish(call, test, version, plan_data)
     if cost:
         fear.apply(call, test, version, row["strain"], cost)
     if contest in ("open", "named"):
@@ -238,6 +274,9 @@ def start_test(call, subject, options, contest, replaces):
         call.journal.event("secret_test", call.character, lines=(signed.notice(text),))
         return signed.delivered(call)
     request = None
+    if plan_data and plan_data.get("pending") and plan_data["variant"] in cards.KINDS:
+        if not audience.is_gm(call.tx, call.campaign, call.actor):
+            request = call.campaign
     if attack and attack.get("loss") and attack["variant"] in cards.KINDS:
         if not audience.is_gm(call.tx, call.campaign, call.actor):
             request = call.campaign
@@ -281,13 +320,19 @@ def describe(plan, data):
 def read_result(tx, record, now, sides):
     if sides[0] is not None:
         return checks.compare(record, sides)
-    if record.rules_version != VERSION or (record.version != 1 and not hits.attack(record)):
+    treatment = healing.reading(record)
+    if record.rules_version != VERSION or (record.version != 1 and not (hits.attack(record) or treatment)):
         raise results.UnknownVersion(record)
     entry = record.history[0]
     reading = pool.from_record(entry.record)
     pool.check_draws(reading, entry.throws)
     if record.version > 1:
-        hits.validate(record)
+        if treatment:
+            if (record.version != 2 or not treatment.get("pending") or record.history[1].kind != "adjust"
+                    or record.history[1].record.get("key") not in healing.KEYS or record.history[1].throws):
+                raise ValueError("Invalid treatment decision")
+        else:
+            hits.validate(record)
     check = record.character is not None or dice.has_verdict(reading.dice, reading.kinds)
     passed = reading.net["result"] > 0
     if (reading.rules_version != VERSION or reading.rules != dice.RULES or reading.fixed
@@ -361,7 +406,7 @@ def single(test, result, size, *, joined=False, private=False, tx=None, now=None
         if attack := labels.get("attack"):
             old = render("fight_pending", count=attack.get("triggers", 0))
             spending = "\n".join(line for line in spending.splitlines() if line != old)
-        tail = (spending, *hits.describe(tx, test, private, now), mention(test.roller))
+        tail = (spending, *hits.describe(tx, test, private, now), *healing.describe(tx, test, private), mention(test.roller))
         if test.visibility == "concealed":
             tail = (*tail, render("secret_final"))
         lines = (*body, summary, *tail)
@@ -376,8 +421,12 @@ def single(test, result, size, *, joined=False, private=False, tx=None, now=None
 def offers_for(tx, position, viewer, place, now):
     if not position.test and position.contest and position.contest.state == "open":
         return (Offer((), position.contest.until, position.reads, "answer", render("match_button"), "anyone"),)
+    if position.test and healing.reading(position.test):
+        return tuple(healing.offers(tx, position))
     return tuple(hits.offers(tx, position)) if position.test else ()
 
 
 def answer(call, about, key, typed):
+    if key in healing.KEYS:
+        return healing.answer(call, about, key)
     return hits.answer(call, about, key)

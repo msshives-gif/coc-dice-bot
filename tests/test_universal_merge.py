@@ -141,7 +141,9 @@ def real(client):
                 if name == "test" and "eote" in sources:
                     options = {item["name"]: item for item in layout.root["options"]}
                     assert options["adjustments"]["type"] == 3
-                    assert options["target"]["description"] == client.titles["eote"] + ": Enter the target's sheet number."
+                    description = options["target"]["description"]
+                    assert description.startswith(client.titles["eote"] + ": ") and len(description) <= 100
+                    assert options["target"]["autocomplete"]
                     if "mosh" in sources:
                         assert options["skill"]["description"] == client.titles["mosh"] + ": Choose a skill for this test."
                 if name == "rolls":

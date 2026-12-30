@@ -180,6 +180,8 @@ async def _run(it, operation, resume, about, *, new, confirm, place, terms, repl
         return
     if result.status in ("done", "replayed"):
         await _saved(it, result, new, confirm, place, about)
+        if new and result.status == "done" and GAME.commands.roll_saved:
+            await resolve(GAME.commands.roll_saved)(it, result)
     elif result.status == "cancelled":
         await confirmation.closed(it, result, replies.language(it.client.db_path, it))
     elif confirm is not None and result.status == "refused" and confirmation.already_dismissed(it, confirm, result):

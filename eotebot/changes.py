@@ -9,7 +9,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 
-from eotebot import cards, sheet, weapons
+from eotebot import cards, minions, sheet, weapons
 from eotebot.content import content
 
 
@@ -17,6 +17,8 @@ def start_sheet(call, name, variant):
     if not valid_name(name) or variant not in ("eote", *cards.KINDS):
         return refuse("sheet_bad_name")
     call.tx.execute("INSERT INTO eote_sheets(character_id) VALUES(?)", (call.character,))
+    if variant == "minion" and not content().recovery:
+        return refuse("recovery_missing")
     if variant in cards.KINDS:
         if not content().combat:
             return refuse("fight_missing")
@@ -48,8 +50,9 @@ def copy_sheet(call, source, target):
     name = copy_name(tx, target)
     if name is None:
         return refuse("sheet_bad_name")
-    columns = ",".join(sheet.COLUMNS)
-    tx.execute(f"INSERT INTO eote_sheets SELECT ?,{columns} FROM eote_sheets WHERE character_id=?", (target, source))
+    columns = ",".join(sheet.STORED)
+    tx.execute(f"INSERT INTO eote_sheets(character_id,{columns}) SELECT ?,{columns} "
+               "FROM eote_sheets WHERE character_id=?", (target, source))
     tx.execute("INSERT INTO eote_scores SELECT ?,code,score FROM eote_scores WHERE character_id=?", (target, source))
     tx.execute("INSERT INTO eote_cards SELECT ?,campaign_id FROM eote_cards WHERE character_id=?", (target, source))
     rows = {}
@@ -95,6 +98,14 @@ def edit(call, change):
     allowed = sheet.forms().get(form, ())
     row = sheet.sheet(tx, character)
     numbers = sheet.scores(tx, character)
+    if row["variant"] == "minion":
+        if not content().recovery:
+            return refuse("recovery_missing")
+        if form in ("tracks", "skill"):
+            return refuse("sheet_invalid")
+        if form == "minion":
+            allowed = sheet.GROUP
+            row["share"] = minions.share(row)
     if row["variant"] == "rival":
         if form == "tracks":
             return refuse("sheet_invalid")
@@ -132,6 +143,10 @@ def edit(call, change):
         if value != dest.get(column):
             lines.append(Line(key, dest.get(column), value, row=field.row))
             dest[column] = value
+    if form == "minion":
+        if not row["share"]:
+            return refuse("sheet_invalid")
+        row["wound_threshold"] = row["members"] * row["share"]
     if row["wounds"] > wound_limit(row):
         return refuse("sheet_wounds", high=wound_limit(row))
     if lines:
@@ -142,6 +157,8 @@ def edit(call, change):
             save_scores(tx, character, numbers)
         else:
             save_details(tx, character, row)
+            if form == "minion":
+                tx.execute("UPDATE eote_sheets SET members=? WHERE character_id=?", (row["members"], character))
         revise(tx, character)
         call.journal.event("edit", character, lines=tuple(lines))
     return sheet_done(character)
@@ -156,6 +173,9 @@ def make_change(call, change):
         return adjust(call, change.data)
     if not character or call.authority != "owner" or change.target != character:
         return refuse("sheet_owner")
+    from eotebot import rest
+    if change.kind in rest.BUTTONS:
+        return rest.change(call, change.kind)
     if change.kind == "edit":
         return edit(call, change)
     if change.kind == "remove" and change.data.get("section") in weapons.TABLES:
@@ -246,7 +266,8 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
     from eotebot import hits
 
     holds = counts.current(tx, campaign).holds if campaign else ()
-    return Policy(blockers=tuple(hits.blockers(tx, n, now)) + tuple(
+    from eotebot import encounters
+    return Policy(blockers=tuple(hits.blockers(tx, n, now)) + tuple(encounters.offers(tx, n)) + tuple(
         Item("destiny", campaign, NEVER, "owner" if h.actor == old else "gm",
              "/destiny withdraw" + (f" sheet:{n}" if h.character else ""), "give_hold",
              f"Destiny reservation by <@{h.actor}> (released)", partial(release_hold, h, now),

@@ -146,7 +146,7 @@ class Quote:
             counts.apply(call, "check", " · ".join(self.lines), self.before, self.after)
 
 
-def quote(call, spend, impossible, victim, check, *, concealed):
+def quote(call, spend, impossible, victim, check, *, concealed, untargeted=False):
     """A GM rolling for a player can oppose that sheet, never pay with its owner's point."""
     tx, cid, actor = call.tx, call.campaign, call.actor
     if not cid:
@@ -174,7 +174,8 @@ def quote(call, spend, impossible, victim, check, *, concealed):
     if holds and gm and pc and spend:
         return refuse("dest_limit")
     if holds and not pc and setting(tx, cid).responders == "target":
-        if not victim and not concealed:
+        # A patient and a place in the order never make a player the opponent.
+        if not victim and not concealed and not untargeted:
             return refuse("dest_victim")
         player = Roster(tx).player(cid, victim) if victim else None
         holds = [h for h in holds if h.actor == player]

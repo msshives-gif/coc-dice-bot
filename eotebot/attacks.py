@@ -68,6 +68,10 @@ def prepare(call, group, options, values):
         row = sheet.sheet(tx, target)
         if not row["finished"]:
             checks.deny("fight_target")
+        if row["variant"] == "minion":
+            from eotebot import minions
+            if not minions.standing(row):
+                group.notes.append(render("group_down"))
         if player:
             group.users.append(player)
             group.revisions["target_seat"] = roster.membership_revision(cid, player)
@@ -99,18 +103,22 @@ def resolve(record, attack):
             pierce, breach = tags.get("pierce", 0), tags.get("breach", 0)
             soak = max(0, attack["base"] + attack["extra"] - pierce - 10 * breach)
             loss = max(0, raw - soak)
-            track = "strain" if tags.get("stun_damage") and attack["variant"] != "rival" else "wounds"
+            track = "strain" if tags.get("stun_damage") and attack["variant"] not in ("rival", "minion") else "wounds"
             attack.update(loss=loss, track=track, soak=soak)
             if attack["variant"] == "eote":
                 lines.append(render("fight_soak", base=attack["base"], extra=attack["extra"],
                                     pierce=pierce, breach=breach, soak=soak))
-            lines.append(render("fight_loss", track=sheet.label(track), loss=loss))
+            if attack["variant"] == "minion":
+                lines.append(render("group_hit" if loss else "group_soaked"))
+            else:
+                lines.append(render("fight_loss", track=sheet.label(track), loss=loss))
             if tags.get("stun_damage") and attack["variant"] == "rival":
                 lines.append(render("fight_convert"))
             if loss:
                 rating = attack["weapon"]["rating"]
                 attack["triggers"] = (max(0, net["effects"]) // rating if rating else 0) + net.get("triumph", 0)
-                attack["table"] = content().combat.injuries
+                if attack["variant"] != "minion":
+                    attack["table"] = content().combat.injuries
         else:
             lines.append(render("fight_untargeted"))
     else:

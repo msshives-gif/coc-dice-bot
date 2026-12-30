@@ -29,8 +29,16 @@ def lookup(text, rows, label):
 
 def skill_key(text):
     key = lookup(text, content().skills, lambda row: row["label"])
-    if not key and content().combat and isinstance(text, str):
-        return next((k for k, row in content().combat.skills.items() if row["short"] == text.strip().casefold()), None)
+    if not key and isinstance(text, str):
+        data = content()
+        short = text.strip().casefold()
+        if data.combat:
+            key = next((k for k, row in data.combat.skills.items() if row["short"] == short), None)
+        if not key and data.recovery:
+            for field in ("ready", "unsure", "compose", "focus", "care", "repair", "rest"):
+                name = data.recovery[field]
+                if dice.short_name(data.skills[name]["label"]) == short:
+                    return name
     return key
 
 
@@ -102,6 +110,10 @@ def member(call, number, role):
         if call.actor not in owners:
             deny("help_owner")
     row = sheet.sheet(call.tx, number)
+    if row["variant"] == "minion":
+        from eotebot import minions
+        if not minions.standing(row):
+            deny("group_out")
     if not row["finished"]:
         deny("help_draft_sheet")
     if role == "rival" and row["owner"] == call.actor:
@@ -111,7 +123,7 @@ def member(call, number, role):
 
 def ratings(tx, number, key):
     stat = content().skills[key]["characteristic"]
-    return sheet.scores(tx, number)[stat], sheet.skills(tx, number).get(key, {}).get("rank", 0)
+    return sheet.scores(tx, number)[stat], sheet.rank(tx, number, key)
 
 
 def assisted(subject, score, rank, choice):

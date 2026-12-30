@@ -21,7 +21,9 @@ async def card(g, kind="rival"):
     assert page.has("Edit"), messages(g)
     page = await edit(g, page, "Characteristics 1–3", "3", "2", "1", who=GM)
     page = await edit(g, page, "Characteristics 4–6", "4", "5", "6", who=GM)
-    if kind == "rival":
+    if kind == "minion":
+        page = await edit(g, page, "Group and wounds", "4", "4", "0", who=GM)
+    elif kind == "rival":
         page = await edit(g, page, "Wounds", "5", "0", who=GM)
     else:
         page = await edit(g, page, "Wounds and strain", "5", "0", "4", "0", who=GM)
@@ -179,7 +181,7 @@ async def targets(g):
     await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(1, 1, 1, 3))
     notified(g, GM)
     page = await g.cmd("sheet", who=GM, sheet=npc)
-    assert page.get("Delete")[2].disabled and "Other open attacks" in messages(g)
+    assert page.get("Delete")[2].disabled and messages(g).count("Attack #") >= 2
     await g.press(post, "Decline hit", who=GM)
     quiet()
     await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(3, 3, 3, 1))

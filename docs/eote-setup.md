@@ -109,6 +109,24 @@ intervals from 1, a null final upper end, severity, kind and a brief effect in y
 words. Use null severity only for a terminal result with no recovery difficulty.
 Keep the skills, bands and qualities referenced by saved weapons installed.
 
+The optional **recovery** object enables encounters, group cards, treatment and rest.
+Use the same stable keys as the skill and difficulty tables. Order does not matter.
+Supply the complete object if you use it. The descriptions below cover every field.
+
+| Fields | Source and meaning |
+| --- | --- |
+| `ready`, `unsure`, `initiative` | Two initiative skill keys and a difficulty key (pp. 198–199). Use the second skill for an unclear start. |
+| `compose`, `focus`, `recover` | Two skills and the level for end-of-fight recovery (pp. 199, 220). |
+| `cost`, `maximum` | Voluntary strain cost and manoeuvre ceiling per turn (p. 200). |
+| `care`, `repair`, `rest` | Different skill keys for medical work, droid repair and weekly rest (pp. 219–220). |
+| `light`, `heavy`, `over`, `injury` | Three ordinary difficulty keys in increasing order and the literal marker `severity` (p. 220). |
+| `self`, `droid`, `unequipped` | Increases for treating yourself, repairing yourself and missing tools (pp. 176–177, 219–220). |
+| `first`, `fall`, `uses` | Initial healing, decrease per dose and number of useful doses. The next dose must yield nothing (pp. 177, 220). |
+| `patch`, `limit`, `night` | Healing per patch, patches per day and wounds healed per night (pp. 219–220). |
+
+Use positive integers up to 20 for the amounts. Keep the combat tables for weapons
+and injury severities. Without recovery, existing ordinary checks still work.
+
 ## Official sheets
 
 Weapons and injuries stay in the bot. Export and import omit both sections.
@@ -192,7 +210,9 @@ the saved file with `share` even with the link off.
 | Event | Who gets an alert |
 | --- | --- |
 | Public attack | The targeted player. |
-| Player hit on a card awaiting Apply or Decline | The primary GM, once. Misses, fully soaked hits and attacks by GMs give no such alert. |
+| Player hit on a card awaiting Apply or Decline | The primary GM, once. Misses, fully soaked hits and attacks by a GM or assistant give no such alert. |
+| End encounter or withdraw initiative | Seated players receive the initial recovery invitation. Restoring a post sends no second alert. Withdrawal alerts the affected player. Redrawing the order sends no alert. |
+| Treatment | The named player patient receives the roll. Only GMs can target cards for treatment. A GM settling a player’s treatment alerts that player. |
 | GM follow-up on an attack | One notice to the player for a GM marking damage, saving an injury or rolling a new injury against their sheet. A single action gives one notice even if it does both. Cards and self-actions stay silent. |
 | Cast adjustment | The owner whose wounds or strain someone else changes. A session or Destiny pool update alone alerts nobody. |
 | Destiny reservation | A GM reservation alerts the named player. A player reservation alerts only the primary GM. Withdrawal is silent. Spending a reserved point alerts its holder on publication. |
@@ -327,6 +347,29 @@ If a sheet or a seat changes, review the new preview or run the command again.
    GM can use `/gm end` to archive the campaign. Hidden rolls stay hidden. Members at closing
    can read the final pool with `/destiny view campaign` and the number.
 
+### Encounters
+
+In a linked channel a GM opens `/cast encounter`. Run it again in any
+linked channel to find the current post. **Restore here** moves the controls to a
+fresh post, preserving slots and claims. Use it after a missing or failed post.
+During recovery **Open next encounter** gives up all remaining claims.
+Press **Roll initiative** for your seated character. A GM selects a finished card and publishes its name and pool on Confirm.
+Choose a skill, enter adjustments as on `/test`, choose whether to use Destiny and
+check the preview before **Confirm**. Use **Withdraw initiative** as GM to allow
+a replacement. A late arrival can roll immediately. Fill the displayed player and
+NPC slots yourselves each round. Nobody has to pass control to the next player.
+
+Slots are historical even after departure. Withdraw any you want to discard
+before ending. Use **Second manoeuvre** to pay immediately. Each new press can cost again. Check your turn limit, other extra moves
+and injury effects yourself. Outside an encounter edit the sheet or use `/cast adjust`.
+**End encounter** closes the card and posts **Recover strain** for each seated player.
+Check pending hits first. Roll once per sheet with either offered skill. Confirm clears one strain per remaining
+success, stopping at zero. Sleep, Archive or opening the next encounter ends an unused
+offer. Ending the campaign or unlinking that place closes the encounter and offers
+without starting another recovery. Old controls can still look active after unlink or
+`/gm end`, but refuse presses. For a nemesis agree whether to use an ordinary
+check, then edit strain on the card.
+
 ### Fighting
 
 1. Open **Weapons** on your sheet. Choose **Add weapon** or select a row to edit or remove.
@@ -336,13 +379,14 @@ If a sheet or a seat changes, review the new preview or run the command again.
    attacks. Separate qualities with commas and put a space before a required rank.
    The note appears on the public post. Find full words and abbreviations in **Fights**
    in `/help`. A key also works.
-2. A GM can create a rival or nemesis with `/cast card` in a linked channel. The maker
+2. A GM can create a rival, nemesis or minion group with `/cast card` in a linked channel. The maker
    edits, finishes, copies and deletes it like a sheet. Cards stay with the campaign,
    outside the character limit and the cast. Its GMs can roll them on `/test`,
    `/gm test` and `/attack`, and choose them in **against**. Share only names,
    weapons and notes suitable for public use. Players see the name and number of
    every finished card in the **target** suggestions of `/attack`, so finish a card
-   when its name may be known. When a hit gets through, players can
+   when its name may be known. GMs see the kind and surviving group size. Your acting sheet
+   is omitted. On an individual card, players can
    work out a card’s effective soak by subtracting the amount dealt from the public
    damage total.
 3. Choose a weapon by autocomplete in `/attack`. Pick the actual distance for a ranged
@@ -353,7 +397,7 @@ If a sheet or a seat changes, review the new preview or run the command again.
    defence, soak, damage and criticals at the table.
 4. The target player or a GM here can **Apply hit** or **Decline hit**. A card needs a
    campaign GM. Use `/rolls` for fresh controls after another decision or edit. The
-   original damage stands. Public card results show the hit and amount dealt. Check
+   original damage stands. Public group results show losses and survivors. Individual cards show damage dealt. Check
    soak privately in `/rolls` and the tracks on the card. Settle pending hits and
    injuries before moving or deleting either record. Use `/rolls pending:true` in a
    linked channel for open attacks involving you. GMs see the whole campaign. Use
@@ -370,9 +414,39 @@ If a sheet or a seat changes, review the new preview or run the command again.
    The die is fixed. The preview assumes the current injury count. Apply checks
    that count again and records the count and final row. After a change, reopen
    the attack and check the new total before accepting.
-   The GM resolves the stated effects and any death. After healing, the owner or
-   card maker selects the row in **Injuries** and removes it. For a correction ask
-   that person to remove the row. Archiving gives up your optional purchase.
+   The GM resolves the stated effects and any death. Treatment can remove an injury.
+   For a manual correction the owner or card maker can remove it in **Injuries**. Archiving gives up your optional purchase.
+
+### Groups and recovery
+
+On a minion card edit **Group and wounds**. Enter the size, one member's threshold
+and the total wounds so far. Use one profile and list only group skills. The bot
+derives their ranks from survivors. Roll one check or attack for the entire group.
+A GM decides the hit before applying a purchased critical. No injury die is rolled.
+Defeated groups cannot act or oppose. Confirm attacks on the fallen only if intentional.
+The GM decides who died and who dropped out. Edit group wounds for healing.
+
+For medical help use `/test` with Medicine, or Mechanics for droids. Select your own
+sheet or a card you can roll and set **target** to the patient. Without a target you
+get an ordinary check. Concealed `/gm test` stays ordinary even with a target.
+Only a campaign GM can treat a card. The public pool can suggest its health band.
+Treat seated patients (even yourself) in a channel linked to their campaign.
+Drop **difficulty** and **against**. Choose **Treat** for
+tracks or one stored injury. Select **No proper equipment** if needed. Check the
+pool and Confirm. A success applies to your own sheet immediately. For another
+patient the owner or an eligible campaign GM chooses **Apply healing** or **Decline
+healing** on the post. A card needs a GM. Settle that offer before treating the
+same patient again, even for self-care or after a fight. Use `/rolls pending:true`
+in a linked channel to find the original room and roll number. After an edit reopen the original number
+in `/rolls`. The roll caps healing at the damage present then. Apply caps it again
+at current damage. A check with no benefit counts but needs no decision. Decline if the selected injury is already gone. Settle pending care before Archive or a move. Campaign end
+and unlink close pending care for cards there.
+
+On **Recovery** the owner or card maker can preview and confirm **Stimpack** for
+living patients or **Repair patch** for droids. Check supplies and timing yourself.
+**A day has passed** clears both counts only. **Rest a night** also heals wounds and
+clears strain. **Rest a week** always skips the roll. For **Week with check** select
+an injury, then optionally choose a second in the preview for a triumph. A terminal result has no recovery level. Resolve its effects at the table.
 
 ### Before confirming a hit
 
@@ -397,10 +471,54 @@ If a sheet or a seat changes, review the new preview or run the command again.
   or threat respectively in cancellation by hand. If that changes the allowed
   purchases, pass and settle them manually. For Cortosis armour use an alternate
   row without Pierce or Breach. These exceptions need your input (pp. 154–158).
-- A voluntary second manoeuvre costs two strain. Mark that on the sheet or ask
-  the GM for `/cast adjust`. Stay within two manoeuvres per turn (p. 200).
+- Stay within two manoeuvres per turn. Check the cost on the encounter receipt (p. 200).
 
 ## How we read the rules
+
+- **Initiative** (pp. 198–199). Choose Cool for preparation and Vigilance for
+  surprise or doubt. Compare remaining successes first, then remaining advantage.
+  Failure and threat contribute zero to their respective counts. A player beats
+  an NPC on equal counts. Equal slots on the same side share a rank marked =.
+  A group makes one check using its current group rank. Use alternative starts
+  from pp. 322–323 manually. The bot tracks neither turns nor rounds.
+  Ranking spends no symbols. Handle Cool triumph strain relief (p. 108) and
+  Vigilance details and first-round manoeuvre effects (p. 119) at the table.
+- **Groups** (pp. 389–390 and FAQ). Multiply headcount by one threshold. Keep wounds
+  cumulative. Equality leaves the member standing. Each survivor beyond the first
+  adds a rank to a listed skill. Count strain as wounds, including stun. A rival
+  can pay for a move in wounds, a minion cannot volunteer. Apply a critical as
+  one current share. From zero that leaves all standing. If direct defeat takes
+  precedence, including for a lone minion, decline and edit wounds manually. Editing size keeps the entered wounds and
+  recalculates survivors. Crossing the combined limit adds no critical.
+- **Recovery** (pp. 199, 219–221). The invitation addresses players. Agree separately
+  about nemeses. A week includes seven nights. Optionally roll Resilience against the chosen
+  severity. Success removes the injury, failure adds one wound of healing. A triumph
+  removes a selected second injury on success. Without a second choice, remove
+  one manually in **Injuries**. On failure, agree whether triumph needs success
+  or works independently. In the latter case remove another injury manually.
+  Stims lose potency with use, patches have a fixed amount and both have daily limits.
+  Neither cures an injury. Apply the daily reset when enough game time passes.
+- **Treatment** (pp. 113, 176–177, 219–220). At or below half threshold use the first
+  level. Above half through equality use the middle one. Beyond threshold use the
+  highest. An injury uses its own severity instead. Add the appropriate self and
+  equipment increases. On success clear wounds by net successes and strain by net
+  advantage, or remove the selected injury alone. The post deducts advantage
+  allocated for strain. For elective relief or combining wound and injury care
+  agree the symbols on p. 113 and correct the tracks manually. Add the advanced
+  kit boost yourself and track its scene supply and depletion (p. 177). If there are no wounds, confirm
+  to allow strain alone or cancel to require a wound. Check eligibility for droids
+  and tools yourself. A dark point can oppose the player doing the work or improve
+  a GM card's check. A patient is never an opponent. Target-only reservations
+  wait for an opposing check (pp. 27–28).
+- **Timing** (pp. 113, 219–220). One attempt per patient in an open encounter
+  includes failed checks and injury care. If weekly injury care is separate, use
+  ordinary `/test` without target and edit manually. Agree whether the weekly
+  limit is per healer or per injury. The private preview shows local attempts
+  including the healer’s own. Check other rooms yourself. Even without an
+  encounter the preview identifies earlier local care. Cancel if still treating this as
+  the same encounter, or confirm for a separate interval. Check the previous injury
+  attempt against a week in the fiction. The post date helps locate it, and does
+  not measure game time.
 
 - Use the skill on the weapon. Close attacks use a fixed difficulty. At range, use the
   actual band up to the weapon's reach. At contact the ranged skill determines the
@@ -521,10 +639,10 @@ If a sheet or a seat changes, review the new preview or run the command again.
 ## Manual steps and accepted limits
 
 The roller spends advantage and triumph. The GM normally spends threat and despair.
-Use an ordinary check for initiative (pp. 198–199) and arrange slots at the table.
-Handle minion groups, extra hits, talent and quality activations, strain recovery,
-next-check dice, rerolls and other spends yourselves. Apply conditions and durations,
-environmental damage, Medicine, rest, stimpacks and recovery by severity at the table.
+Assign slots and track rounds yourselves. Handle extra hits, quality and talent
+activations, advantage or threat traded for strain, next-check dice, rerolls and
+other spends at the table. Track conditions, environmental damage, group healing
+and time in bacta or oil baths (rates on p. 220).
 For manual wound changes, roll any consequent critical separately. Track Obligation,
 Motivation, experience and talents, purchases, encumbrance, attachments, vehicles and
 Force use yourselves. Enter final creation values and weapon profiles from your own

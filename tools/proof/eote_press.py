@@ -39,3 +39,34 @@ def fight(path, channel, cid):
         offers = results.offers_for(db, about, Viewer("7"), "channel", int(time.time()), channel)
         return {o.key: controls.stamped(roll_posts.code(OfferButton.shown(about, o), "channel")) for o in offers}
 
+
+def recovery(path, channel, cid):
+    from apps.eote_bot.encounters import Card
+    from eotebot import encounters
+
+    with closing(sqlite3.connect(path)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("INSERT INTO characters(character_id,owner,name,variant) VALUES (14,'7','Cloud','minion')")
+        db.execute("INSERT INTO eote_sheets(character_id,finished,wound_threshold) VALUES (14,1,5)")
+        db.executemany("INSERT INTO eote_scores VALUES (14, ?, 3)", [(code,) for code in content().characteristics])
+        db.execute("INSERT INTO eote_cards VALUES (14,?)", (cid,))
+        db.execute("UPDATE eote_sheets SET strain=3 WHERE character_id=12")
+        options = dict(check_table(db, channel, "7"), care=True, target=12)
+
+    def start(request, button=None):
+        req = Request(request, "7", channel, Action("start_test", 13), in_place=True)
+        return actions.start_test(path, req, "root_binding", options, confirm=button,
+                                  dice=lambda n, sides: [4] * n if sides == 8 else [3] * n)
+
+    preview = start("805")
+    number, = start("806", Button.shown(preview.confirmation)).tests
+    about = About("test", number)
+    opened = encounters.submit(path, "807", "7", channel, "81", cid, "open")
+    with closing(sqlite3.connect(path)) as db:
+        db.row_factory = sqlite3.Row
+        offers = results.offers_for(db, about, Viewer("8"), "channel", int(time.time()), channel)
+        buttons = {o.key: controls.stamped(roll_posts.code(OfferButton.shown(about, o), "channel")) for o in offers}
+        view = Card(encounters.get(db, opened.detail), empty=True)
+        controls.prepare(view)
+        buttons.update({b.label: b.custom_id for b in view.children if not b.disabled})
+    return buttons

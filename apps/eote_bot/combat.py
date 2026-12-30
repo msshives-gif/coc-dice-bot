@@ -4,9 +4,10 @@ from discord import app_commands
 from engine.discord import replies, rolls, sheet_command as entry
 from engine.discord.channels import at_channel
 from engine.storage.connection import get_conn
+from engine.table import audience
 from engine.text.i18n import render
 from engine.text.post_text import split_message
-from eotebot import cards, hits, weapons
+from eotebot import cards, healing, hits, weapons
 from eotebot.campaigns import Roster, check_table
 from eotebot.content import content
 from eotebot.dice import short_name
@@ -42,13 +43,14 @@ def play():
 async def pending(it, conflict):
     if conflict:
         return await replies.private(it, render("fight_filter_conflict"))
-    if not content().combat:
+    if not content().combat and not content().recovery:
         return await replies.private(it, render("fight_missing"))
     with get_conn(it.client.db_path) as tx:
         table = check_table(tx, it.channel_id, it.user.id)
         if not table.get("role"):
             return await replies.private(it, render("dest_member"))
-        text = "\n".join(hits.waiting(tx, table["cid"], it.user.id))
+        text = "\n".join((*hits.waiting(tx, table["cid"], it.user.id),
+                          *healing.pending_list(tx, table["cid"], it.user.id)))
     for part in split_message(text or render("fight_nothing")):
         await replies.private(it, part)
 
@@ -97,7 +99,7 @@ async def targets(it, current: str):
         roster = Roster(tx)
         own = getattr(it.namespace, "sheet", None) or table["sheet"]
         rows = [(p.character_id, roster.sheet_name(p.character_id)) for p in roster.active_participants(cid)]
-        rows.extend(cards.listed(tx, cid, names_only=True))
+        rows.extend(cards.listed(tx, cid, names_only=table["role"] not in audience.gm_roles()))
         return entry.sheet_choices(((n, name) for n, name in rows if str(n) != str(own)), str(current or ""))
 
 

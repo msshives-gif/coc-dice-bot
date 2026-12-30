@@ -4,6 +4,7 @@ from engine.text.neutral import FORM_MESSAGES, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
 
 from eotebot.catalogue_fights import FIGHTS
+from eotebot.catalogue_recovery import RECOVERY
 
 NOTICE = ("Unofficial Star Wars fan tool. No affiliation with or endorsement from "
           "Fantasy Flight Games, Edge Studio or Lucasfilm.")
@@ -11,7 +12,7 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
-    **TABLE_UTILITIES, **FIGHTS,
+    **TABLE_UTILITIES, **FIGHTS, **RECOVERY,
     "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
     "give_hold": "Destiny reservation. {action}",
     **CAMPAIGNS,
@@ -269,7 +270,7 @@ ENGLISH = {
                  "spends and applicable reservations.",
     "help_manual": "At the table",
     "help_table": "See Fights for attacks, injuries and GM cards. Agree eligibility, defence sources, other spends, "
-                  "conditions, talents, rerolls, Force use, recovery, gear, Motivation and guided creation. "
+                  "conditions, talents, rerolls, Force use, gear, Motivation and guided creation. "
                   "No history undo. Creation limits, career costs and "
                   "advancement are manual.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "

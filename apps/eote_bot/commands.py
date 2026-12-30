@@ -1,7 +1,7 @@
 """Discord supplies slash options. Shared screens handle edits, questions and history."""
 from discord import app_commands
 
-from apps.eote_bot import checks, combat
+from apps.eote_bot import checks, combat, recovery
 from engine.discord import replies, roll_options, rolls, sheet_command as entry
 from engine.discord.help import Help, Page, Topic, campaign_start
 from engine.storage.connection import get_conn
@@ -36,7 +36,8 @@ def guide():
                  Topic("utilities", "utility_title", (Page("numbered_help"),)),
                  Topic("fights", "fight_help", (Page("fight_play", params=combat.play),
                                                  Page("fight_prepare", params=combat.play),
-                                                 Page("fight_words", params=combat.words)))))
+                                                 Page("fight_words", params=combat.words))),
+                 Topic("recovery", "care_help", (Page("care_guide", params=recovery.words),))))
 
 
 async def subjects(it, current: str):
@@ -62,6 +63,8 @@ async def sheets(it, current: str):
 
 
 def register(bot):
+    from engine.discord import sections
+    sections.link("weekly", recovery.weekly)
     combat.register(bot)
     rolls.register_history(bot, render("cmd_history"), render("opt_number"),
                            pending=(render("fight_filter"), combat.pending))
@@ -84,10 +87,17 @@ def register(bot):
                            against=render("opt_against"), helper=render("opt_helper"),
                            **{item.key: item.label for item in rolls.options()})
     @app_commands.autocomplete(sheet=combat.actors, subject=subjects, against=checks.against_choices, helper=checks.helpers)
-    @app_commands.autocomplete(difficulty=checks.levels)
+    @app_commands.autocomplete(difficulty=checks.levels, target=recovery.patients)
+    @app_commands.describe(target=render("care_target"))
     async def test(interaction, subject: Short, sheet: Sheet = None, difficulty: str = None,
                    adjustments: str = None, reason: Short = None, pool: str = None, destiny: bool = False, target: Sheet = None,
                    against: str = None, helper: Sheet = None):
+        from eotebot import checks as subjects_rules, healing
+        patient = target and pool is None and healing.medical(subjects_rules.skill_key(subject))
+        if patient and difficulty is not None:
+            return await replies.private(interaction, render("care_level"))
+        if patient and against is not None:
+            return await replies.private(interaction, render("care_against"))
         selected = await checks.selection(interaction, against, difficulty, pool, target, helper)
         if selected is None:
             return
@@ -106,6 +116,8 @@ def register(bot):
             options["destiny"] = True
         if target:
             options["target"] = target
+            if patient:
+                options["care"] = True
         with get_conn(interaction.client.db_path) as tx:
             table = check_table(tx, interaction.channel_id, interaction.user.id)
         options.update(table, **terms)

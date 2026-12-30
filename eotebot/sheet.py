@@ -4,7 +4,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines, escape_typed
 
-from eotebot import weapons
+from eotebot import minions, weapons
 from eotebot.content import content
 
 
@@ -12,6 +12,8 @@ TEXT = dict(name=70, species=50, career=50, specialisations=100, notes=300)
 TRACKS = ("wound_threshold", "wounds", "strain_threshold", "strain")
 PROTECTION = ("soak_extra", "ranged", "melee")
 COLUMNS = ("finished", "species", "career", "specialisations", *TRACKS, *PROTECTION, "notes")
+STORED = (*COLUMNS, "members", "stims", "patches")
+GROUP = ("members", "share", "wounds")
 SKILL = ("rank", "career_skill")
 LIMIT = 999_999_999
 
@@ -20,7 +22,7 @@ def sheet_storage():
     return (
         *weapons.storage(),
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
-        c.Storage("eote_sheets", "character_id", COLUMNS, True, False),
+        c.Storage("eote_sheets", "character_id", STORED, True, False),
         c.Storage("eote_scores", "character_id", ("code", "score"), True, False),
         c.Storage("eote_skills", "character_id", ("code", *SKILL), True, True),
     )
@@ -40,6 +42,13 @@ def skills(tx, character):
         "SELECT * FROM eote_skills WHERE character_id=? ORDER BY skill_id", (character,))}
 
 
+def rank(tx, n, key):
+    if key not in (trained := skills(tx, n)):
+        return 0
+    row = sheet(tx, n)
+    return max(0, minions.standing(row) - 1) if row["variant"] == "minion" else trained[key]["rank"]
+
+
 def forms():
     stats = tuple("score:" + key for key in content().characteristics)
     return {"details": tuple(TEXT), "first": stats[:3], "second": stats[3:], "tracks": TRACKS,
@@ -47,11 +56,16 @@ def forms():
 
 
 def value_list():
-    return tuple(c.Definition(key, "text", many=True) for key in weapons.FIELDS) + tuple(c.Definition(key, "text" if key in TEXT else "stat" if key.startswith("score:") else "counter",
+    return (c.Definition("members", "counter"), c.Definition("share", "counter")) + tuple(
+        c.Definition(key, "text", many=True) for key in weapons.FIELDS) + tuple(c.Definition(key, "text" if key in TEXT else "stat" if key.startswith("score:") else "counter",
                               many=key in SKILL) for group in forms().values() for key in group)
 
 
 def bounds(key):
+    if key == "members":
+        return c.Bounds(1, 99)
+    if key == "share":
+        return c.Bounds(1, LIMIT // 99)
     if key.startswith("score:"):
         return c.Bounds(1, 6)
     if key in ("melee", "ranged"):
@@ -79,6 +93,8 @@ def field(key):
 
 def sheet_forms():
     extra = (weapons.form(), c.Form("rival", "always", tuple(map(field, TRACKS[:2])))) if content().combat else ()
+    if content().recovery:
+        extra += (c.Form("minion", "always", tuple(map(field, GROUP))),)
     return extra + tuple(c.Form(key, "section" if key == "skill" else "always", tuple(map(field, group)))
                  for key, group in forms().items())
 
@@ -105,6 +121,10 @@ def read_values(tx, character, keys, viewer, place, purpose):
         key = definition.key
         if key in weapons.FIELDS or (keys is not None and key not in keys):
             continue
+        if key in ("members", "share"):
+            if row["variant"] != "minion":
+                continue
+            row["share"] = minions.share(row)
         ops = {}
         if purpose == "edit":
             ops = {"set": bounds(key)} if key not in TEXT else {"set": c.Bounds(), "clear": c.Bounds()}
@@ -121,7 +141,7 @@ def missing(row, numbers):
     required = ["wound_threshold"]
     if row.get("variant", "eote") == "eote":
         required[:0] = ["species", "career"]
-    if row.get("variant") != "rival":
+    if row.get("variant") not in ("rival", "minion"):
         required.append("strain_threshold")
     return [label(k) for k in required if not row[k]] + [
         name for k, name in content().characteristics.items() if k not in numbers]
@@ -129,7 +149,9 @@ def missing(row, numbers):
 
 def creation_state(tx, character):
     row = sheet(tx, character)
-    choices = tuple("rival" if row["variant"] == "rival" and k == "tracks" else k for k in forms()) + ("weapon",)
+    variant = row["variant"]
+    tracks = variant if variant in ("rival", "minion") else "tracks"
+    choices = tuple(tracks if k == "tracks" else k for k in forms()) + ("weapon",)
     if row["finished"]:
         return c.Creation(("entry",), None, forms=choices)
     absent = missing(row, scores(tx, character))
@@ -142,6 +164,11 @@ def creation_state(tx, character):
 
 def warnings(row, tracks=("wound", "strain"), *, injury_rolled=False):
     # Core pp. 215–216. The conflicting recovery wording concerns wounds.
+    if row.get("variant") == "minion":
+        yield minions.count(row)
+        if not minions.standing(row):
+            yield render("group_out")
+        return
     for key in tracks:
         if row.get("variant") == "rival":
             if key == "strain":
@@ -165,7 +192,7 @@ def skill_line(skill):
 
 def visible(tx, character, viewer, place, row):
     for item in read_values(tx, character, None, viewer, place, "show").items:
-        if row["variant"] == "rival" and item.key.startswith("strain"):
+        if row["variant"] in ("rival", "minion") and item.key.startswith("strain"):
             continue
         if item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
             continue
@@ -209,18 +236,23 @@ def sheet_view(tx, character, page, viewer, place):
         lines.append(render("sheet_soak", name=data.characteristics[data.soak], base=base,
                             extra=row["soak_extra"], total=base + row["soak_extra"]))
     lines.extend(warnings(row))
+    group = row["variant"] == "minion"
+    if group:
+        lines.append(render("group_rank", rank=max(0, minions.standing(row) - 1)))
     skills_title = render("sheet_skills")
     section = c.Section("skills", skills_title, tuple(
-        c.Row(skill["skill_id"], data.skills[key]["label"], skill_line(skill))
-        for key, skill in trained.items()), form="skill", heading=skills_title, pick="skills",
-        pick_label=render("sheet_choose"), intro=render("sheet_how"), empty=render("sheet_empty"),
+        c.Row(skill["skill_id"], data.skills[key]["label"], data.skills[key]["label"] if group else skill_line(skill))
+        for key, skill in trained.items()), form=None if group else "skill", heading=skills_title, pick="skills",
+        pick_label=render("sheet_choose"), intro=render("group_skill" if group else "sheet_how"), empty=render("sheet_empty"),
         remove=render("sheet_remove"), full=render("sheet_full") if len(trained) == len(data.skills) else "")
     lines.append(render("sheet_count", n=len(trained)))
     state = render("sheet_ready" if row["finished"] else "sheet_draft")
     title = f'#{character} · {escape_typed(row["name"])} · {state}'
     if row["variant"] != "eote":
         title += " · " + render("fight_" + row["variant"])
-    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section, *weapons.sections(tx, character), *signed.log(
+    from eotebot import rest
+    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section, *weapons.sections(tx, character, group=group),
+                       *rest.sections(tx, row), *signed.log(
         tx, character, "cast_signature", "log", "cast_log")))
 
 

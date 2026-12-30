@@ -4,7 +4,7 @@ from engine.table import audience, authority, contracts as c, results
 from engine.table.outcomes import refuse
 from engine.text.i18n import render
 
-KINDS = ("rival", "nemesis")
+KINDS = ("rival", "nemesis", "minion")
 
 
 def campaign(tx, n):
@@ -28,13 +28,14 @@ def named_campaign(tx, n, test=None, contest=None, key=""):
     origin = campaign(tx, n)
     if key == "start_test":
         return origin
-    if not test or contest or not key.startswith(("hit_", "inj_", "crit_")):
+    if not test or contest or not key.startswith(("hit_", "inj_", "crit_", "heal_")):
         return None
     row = tx.execute("""
-        SELECT t.campaign_id, t.channel, t.character_id, json_extract(v.record,'$.labels.attack.target')
+        SELECT t.campaign_id, t.channel, t.character_id, CASE WHEN ? THEN json_extract(v.record,'$.labels.recovery.target')
+               ELSE json_extract(v.record,'$.labels.attack.target') END
         FROM tests t JOIN test_versions v USING(test_id)
         WHERE t.test_id=? AND v.version=1 AND t.visibility='public'
-    """, (test,)).fetchone()
+    """, (key.startswith("heal_"), test)).fetchone()
     if not row:
         return None
     cid, channel, actor, target = row
@@ -65,28 +66,43 @@ def scope(tx, request):
         if cid != origin or not linked_to_campaign(tx, request.channel, cid):
             raise authority.Cancel(refuse("fight_gm"))
         events = (c.EventPermit("secret_test", n),) if a.data["options"].get("concealed") else ()
-        return c.EventScope("anyone", events, may=audience.GM, versions=(c.TestPermit(),), record_campaign=True)
+        return c.EventScope("anyone", events, optional=(c.EventPermit("recovery", n),),
+                            may=audience.GM, versions=(c.TestPermit(),), record_campaign=True)
     if not (a.test and a.offer and request.in_place and cid and audience.is_gm(tx, cid, user)):
         return
     if named_campaign(tx, n, a.test, a.contest, a.offer) != cid:
         return
     version, = tx.execute("SELECT max(version) FROM test_versions WHERE test_id=?", (a.test,)).fetchone()
     events = ()
-    if a.offer == "hit_apply":
+    if a.offer == "heal_apply":
+        events = (c.EventPermit("recovery", n),)
+    elif a.offer == "hit_apply":
         events = (c.EventPermit("hit", n),)
     elif a.offer.startswith("inj_apply"):
         events = (c.EventPermit("injury", n),)
     return c.EventScope("anyone", events, may=audience.GM, versions=(c.TestPermit(a.test, version + 1),))
 
 
-def listed(tx, cid, *, names_only=False):
-    return [(n, name if names_only else f"{name} · {render('fight_' + kind)}") for n, name, kind in tx.execute(
-        "SELECT character_id,name,variant FROM live_characters JOIN eote_cards USING(character_id) "
-        "JOIN eote_sheets USING(character_id) WHERE campaign_id=? AND finished=1 ORDER BY character_id", (cid,))]
+def listed(tx, cid, *, names_only=False, acting=False):
+    from eotebot import minions
+    items = []
+    for row in tx.execute(
+            "SELECT character_id,name,variant,members,wounds,wound_threshold FROM live_characters "
+            "JOIN eote_cards USING(character_id) JOIN eote_sheets USING(character_id) "
+            "WHERE campaign_id=? AND finished=1 ORDER BY character_id", (cid,)):
+        if acting and row["variant"] == "minion" and not minions.standing(row):
+            continue
+        name = row["name"]
+        if not names_only:
+            name += " · " + render("fight_" + row["variant"])
+            if row["variant"] == "minion":
+                name += " · " + minions.count(row)
+        items.append((row["character_id"], name))
+    return items
 
 
 def actors(tx, table, user):
     yield from tx.execute("SELECT character_id,name FROM live_characters JOIN eote_sheets USING(character_id) "
                           "WHERE owner=? AND variant='eote' AND finished=1 ORDER BY character_id", (str(user),))
     if table.get("role") in audience.gm_roles():
-        yield from listed(tx, table["cid"])
+        yield from listed(tx, table["cid"], acting=True)

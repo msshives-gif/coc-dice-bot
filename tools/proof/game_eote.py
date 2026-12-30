@@ -23,12 +23,15 @@ PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
-QUESTIONS = ("sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
+QUESTIONS = (*(f"sheet/{k}//recovery/False/change:recovery" for k in ("stim", "patch", "day", "night", "week")),
+             "sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
              "roll/start_test//pool/False/channel", "roll/start_test//counts/False/channel",
              "roll/start_test//pool/True/invitation channel", "roll/start_test//counts/True/invitation channel",
              "roll/start_test//pool/True/invitation private", "roll/start_test//counts/True/invitation private",
              "sheet/counts//counts/False/change:", "sheet/gm//cast/False/change:")
 GREYED_PAIRS = (
+    (("engine.discord.sheets.show,key=rows,section=recovery", "Week with check"),
+     ("apps.eote_bot.recovery.weekly,section=recovery", "Week with check")),
     (("engine.discord.sheets.show,key=rows,section=weapons", "Remove weapon"),
      ("engine.discord.sheets.change,section=weapons", "Remove weapon")),
     (("engine.discord.sheets.show,key=rows,section=injuries", "Remove healed injury"),
@@ -54,8 +57,15 @@ class Mixin(adapter.Mixin):
         from engine.table import results
         from engine.discord.controls import bare
         custom = bare(item.custom_id) if getattr(item, "custom_id", None) else ""
+        if custom.startswith("ec:"):
+            return "third" if custom.endswith((":end", ":withdraw")) else "hero"
         if msg and not msg.flags.ephemeral and custom.startswith("jr:c:"):
             button, _ = roll_posts.decode(custom)
+            if button.about.kind == "test" and button.key.startswith("heal_"):
+                test = results.recorded_test(self.db, button.about.id)
+                n = test.history[0].record["labels"]["recovery"]["target"]
+                people, _ = results.holder(self.db, n)
+                return next((name for name, ids in self.players.items() if str(ids[0]) in people), "!" + msg.poster)
             if button.about.kind == "test" and button.key.startswith(("hit_", "inj_", "crit_")):
                 test = results.recorded_test(self.db, button.about.id)
                 target = test.history[0].record["labels"]["attack"]["target"]
@@ -142,12 +152,14 @@ def prepare(g, instructions):
                 raise AssertionError("Invalid skill was accepted")
             finally:
                 g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
-        elif op in ("rename", "restore"):
+        elif op in ("without_recovery", "rename", "restore"):
+            if op == "without_recovery":
+                del data["recovery"]
             if op == "rename":
                 die = next(row for row in data["dice"] if row["key"] == "mint")
                 die["label"] = "Sprig"
                 die["faces"][0] = {"failure": 2}
-            g.r.CONTENT.write_text(json.dumps(data) if op == "rename" else g.r.fixture, encoding="utf-8")
+            g.r.CONTENT.write_text(json.dumps(data) if op != "restore" else g.r.fixture, encoding="utf-8")
             load_content(g.db, settings, None)
         else:
             raise ValueError(op)
@@ -158,23 +170,29 @@ SCHEMA = journal.SCHEMA | {
     "eote_weapons": ("weapon", "weapon_id character_id name skill damage adds rating band qualities note"),
     "eote_injuries": ("injury", "injury_id character_id total code severity label effect test_id version"),
     "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
-                    "strain_threshold strain soak_extra ranged melee notes"),
+                    "strain_threshold strain soak_extra ranged melee notes members stims patches"),
+    "eote_encounters": ("encounter", "encounter_id campaign_id place channel guild message status"),
+    "eote_initiative": ("initiative", "test_id encounter_id character_id name npc successes advantage withdrawn"),
+    "eote_recovery": ("recovery", "encounter_id character_id test_id lapsed"),
+    "eote_treatments": ("treatment", "test_id character_id encounter_id injury_id place closed"),
     "eote_scores": ("score", "character_id code score"),
     "eote_skills": ("skill", "skill_id character_id code rank career_skill"),
 }
-LINKS = journal.LINKS | {"skill_id": "skill", "weapon_id": "weapon", "injury_id": "injury"}
+LINKS = journal.LINKS | {"skill_id": "skill", "weapon_id": "weapon", "injury_id": "injury", "encounter_id": "encounter"}
 KNOWN = (("bug_reports", "report_id", "report"),
          ("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("question_records", "question_id", "question"), ("contests", "contest_id", "contest"),
          ("eote_skills", "skill_id", "skill"), ("eote_weapons", "weapon_id", "weapon"),
-         ("eote_injuries", "injury_id", "injury"))
+         ("eote_injuries", "injury_id", "injury"), ("eote_encounters", "encounter_id", "encounter"))
 
 
 class Handles(journal.Handles):
     KNOWN = KNOWN
     NUMBER = re.compile(r"(#|report-|code:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"eote_skills": "skill", "eote_weapons": "weapon", "eote_injuries": "injury"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"weapon_id": "weapon", "character_id": "sheet", "weapon": "weapon", "target_seat": "event",
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"test_id": "roll", "injury_id": "injury", "encounter_id": "encounter",
+                                             "treat": "injury", "bonus_injury": "injury", "encounter": "encounter",
+                                             "weapon_id": "weapon", "character_id": "sheet", "weapon": "weapon", "target_seat": "event",
                                              "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet", "sheet": "sheet",
                                              "copy": "roll",
@@ -189,7 +207,16 @@ class Handles(journal.Handles):
                 value = dict(value, component=dict(field, value=self.get("sheet", field["value"])))
         return super().text(value)
 
+    def field(self, table, column, value, raw, messages, links, interactions=None):
+        if table == "events" and raw["kind"] == "sheet.forfeit" and column == "lines":
+            line, = json.loads(value)
+            if line["key"] == "strain":
+                return [dict(line, old=self.get("encounter", line["old"]))]
+        return super().field(table, column, value, raw, messages, links, interactions)
+
     def nested(self, obj, key="", table=""):
+        if isinstance(obj, dict) and obj.get("key") in ("open", "end", "withdraw") and obj.get("new") in self.numbers.get("encounter", {}):
+            obj = dict(obj, new=self.get("encounter", obj["new"]))
         if isinstance(obj, dict) and obj.get("row"):
             if obj.get("key") in ("weapon_name", "weapon_skill", "profile", "qualities", "weapon_note"):
                 obj = dict(obj, row=self.get("weapon", obj["row"]))
@@ -204,7 +231,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -228,7 +255,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights", "catalogue_recovery")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
@@ -236,6 +263,7 @@ class Inventory(scan.Inventory):
     CALLS = ("event",)
 
     def game_finish(self):
+        self.add("event", "history.sheet.forfeit", "engine/table/housekeeping.py")
         # This writer translates the parser exception into a field-specific refusal.
         _, location = self.classes["engine.table.changes", "InvalidEdit"]
         self.add("refusal", "changes.InvalidEdit", location)

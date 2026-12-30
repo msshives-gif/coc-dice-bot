@@ -79,13 +79,27 @@ def seed(bot):
     _, view = sheets.draw(message(bot, user=8, channel=85), 12)
     buttons.update({b.label: b.custom_id for b in view.children if b.label in ("Weapons", "Injuries")})
     assert set(buttons) == {"Weapons", "Injuries", "hit_apply", "hit_decline", "crit_buy", "crit_pass"}
+    if (tree / "eotebot/encounters.py").exists():
+        from tools.proof.eote_press import recovery
+        more = recovery(DB, "85", cid)
+        it = message(bot, user=8, channel=85)
+        hint, rows = sheets.draw(it, 12, "rows", place=sheets.Place("", "recovery"))
+        detail, edit = sheets.draw(message(bot, user=7, channel=85), 14, "edit")
+        assert rows and edit, (hint, detail)
+        for page in (view, rows, edit):
+            more.update({b.label: b.custom_id for b in page.children if getattr(b, "label", None) in
+                         ("Recovery", "Rest a night", "Rest a week", "Group and wounds")})
+        assert {"Recovery", "Rest a night", "Rest a week", "Group and wounds", "Roll initiative",
+                "Second manoeuvre", "End encounter", "heal_apply", "heal_decline"} == set(more), sorted(more)
+        buttons.update(more)
     return buttons
 
 
 async def rollback(bot, buttons):
     before = query("SELECT test_id,version FROM test_versions")
     for key, address in buttons.items():
-        press = await click(bot, address, user=7 if key.startswith("crit_") else 8, channel=85)
+        gm = key.startswith("crit_") or key in ("End encounter", "Group and wounds")
+        press = await click(bot, address, user=7 if gm else 8, channel=85)
         data = reply(press)
         assert data["ephemeral"] and data["body"], key
         assert query("SELECT test_id,version FROM test_versions") == before
@@ -115,6 +129,9 @@ async def check():
             custom, buttons = json.loads(transfer.read_text(encoding="utf8"))
             if buttons and not (tree / "eotebot/attacks.py").exists():
                 await rollback(bot, buttons)
+            elif "Recovery" in buttons and not (tree / "eotebot/encounters.py").exists():
+                previous = {"Weapons", "Injuries", "hit_apply", "hit_decline", "crit_buy", "crit_pass"}
+                await rollback(bot, {k: v for k, v in buttons.items() if k not in previous})
             faces = iter([1])
             dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
             first = await click(bot, custom)
