@@ -204,11 +204,65 @@ async def requests(g):
     await g.cmd("gm channel", who=GM)
 
 
-async def assistant_review(g):
+async def held_by_assistant(g):
     n = await cast(g)
     await confirm(g, "destiny set", light=2, dark=2, reason="Drift")
     await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
     await confirm(g, "destiny reserve", "peer", sheet=n)
+    return n
+
+
+async def assistant_press(g, choice, fresh):
+    """The assistant cannot answer the GM's prompt, and only the first Confirm releases the hold."""
+    n = await held_by_assistant(g)
+    peer = str(g.uid("peer"))
+    hold = f"<@{peer}>’s dark hold against Pip (#{n})"
+    ask = await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=False)
+    assert hold in messages(g) and "will be released" in messages(g)
+
+    def check(status, reply, *, announce=False):
+        removed = status == "answered"
+        role, = g.db.execute("SELECT role,status FROM campaign_people WHERE user_id=?", (peer,))
+        assert tuple(role) == ("assistant", "removed" if removed else "active")
+        holds = json.loads(scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1"))
+        assert holds == ([] if removed else [dict(name="dark", actor=peer, character=n)]), holds
+        assert state(g) == dict(light=2, dark=2)
+        assert scalar(g, "SELECT count(*) FROM campaign_counts WHERE operation='release'") == int(removed)
+        assert scalar(g, "SELECT count(*) FROM events WHERE kind='assistant_remove'") == int(removed)
+        decision, = g.db.execute("SELECT status,answer,answered_by FROM question_records WHERE kind='campaign.assistant'")
+        assert tuple(decision) == ((status, None, None) if status == "open" else
+                                   (status, choice.lower(), str(g.uid(GM))))
+        replies = [m["content"] for m in g.line["messages"] if m["private"] and m.get("content")]
+        public = [m for m in g.line["messages"] if not m["private"] and m["kind"] != "defer"]
+        assert len(replies) == 1 and reply in replies[0], messages(g)
+        if announce:
+            notified(g, "peer")
+            assert len(public) == 1 and public[0]["content"] == replies[0], messages(g)
+            assert replies[0].count(hold + " was released.") == 1
+        else:
+            assert not public and "was released" not in replies[0], messages(g)
+
+    if fresh:
+        await g.restart(ask, choice, who=GM)
+    else:
+        await g.press(ask, choice, who="peer")
+        check("open", "Only the person who opened this can use it.")
+        await g.press(ask, choice, who=GM)
+    if choice == "Confirm":
+        check("answered", "is no longer an assistant GM", announce=True)
+        status, repeated = "answered", "This was already saved."
+    else:
+        check("withdrawn", "Cancelled.")
+        status, repeated = "withdrawn", "This was already cancelled."
+    if not fresh:
+        await g.press(ask, choice, who=GM)
+        check(status, repeated)
+        await g.restart(ask, choice, who=GM)
+        check(status, repeated)
+
+
+async def assistant_review(g):
+    n = await held_by_assistant(g)
     ask = await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=False)
     await confirm(g, "destiny withdraw", "peer", sheet=n)
     assert not any(m.get("mentions", {}).get("users") for m in g.line["messages"])
@@ -221,10 +275,7 @@ async def assistant_review(g):
 
 
 async def release(g, action="leave"):
-    n = await cast(g)
-    await confirm(g, "destiny set", light=2, dark=2, reason="Drift")
-    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
-    await confirm(g, "destiny reserve", "peer", sheet=n)
+    n = await held_by_assistant(g)
     holder = f"<@{g.uid('peer')}>’s dark hold against Pip (#{n})"
     if action == "leave":
         ask = await g.cmd("campaign leave", who="peer")
@@ -281,6 +332,9 @@ async def refusals(g):
 
 
 def register(add):
+    for choice in ("Confirm", "Cancel"):
+        add("assistant." + choice.lower(), assistant_press, choice, False)
+        add("assistant." + choice.lower() + ".fresh", assistant_press, choice, True)
     for action in ("remove", "end"):
         add("release." + action, release, action)
     for case in (balances, secret, concurrent, archive, requests, release, refusals, assistants, assistant_review, standing,

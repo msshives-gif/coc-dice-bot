@@ -150,11 +150,25 @@ async def distress(g):
     from cases.mosh_economy import accept, begin
     ship = await begin(g, True)
     await board(g, ship, "peer")
-    await accept(g, "distress", 2, 3, ship=ship, who="hero")
+    calls = await accept(g, "distress", 2, 3, ship=ship, who="hero")
     n = scalar(g, "SELECT min(character_id) FROM mosh_ship_crew")
-    await confirmed(g, "campaign leave")
-    text = changed(g, "Open my required check")["content"]
+    button = "Open my required check"
+
+    async def opens(press, post, who, sheet):
+        opened = await press(post, button, who=who)
+        reply, = g.line["messages"]
+        assert reply["private"] and f"Required · #{sheet} · Glee" in reply["content"], reply
+        assert opened.has("Glee required") and not g.line["dice"]
+
+    for press in (g.press, g.press, g.restart):
+        await opens(press, calls, "hero", n)
+    redrawn = await confirmed(g, "campaign leave")
+    text = changed(g, button)["content"]
     assert f"/warden adjust sheet:{n} " not in text and f"/warden adjust sheet:{n+1} " in text, text
+    await g.restart(redrawn, button)
+    reply, = g.line["messages"]
+    assert reply["private"] and reply["content"] == "No called checks waiting.", reply
+    await opens(g.press, redrawn, "peer", n+1)
     await confirmed(g, "warden end", WARDEN)
     text = changed(g)["content"]
     assert "campaign has ended" in text and "/warden adjust" not in text and "<@" + str(g.uid("peer")) not in text
