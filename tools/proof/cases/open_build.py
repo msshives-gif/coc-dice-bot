@@ -262,7 +262,9 @@ async def elsewhere(g, route, fail=False):
     card = (await g.press(await g.press(await g.edit(r.HERO), "build_open_button"), 0)).get("bio_button")[1]
     g.ch = r.rs.LOUNGE
     if route == "command":
-        await g.cmd("character archive", r.HERO)
+        prompt = await g.cmd("character archive", r.HERO)
+        assert "Shared draft" in str(g.line["messages"])
+        await g.press(prompt, "~Confirm")
     else:
         if route == "list":
             group = await g.option(await g.cmd("character list", True), 1, 1)

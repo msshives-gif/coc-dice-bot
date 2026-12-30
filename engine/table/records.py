@@ -476,6 +476,7 @@ class Outcome:
     # Post-commit presentation only, never returned on a duplicate delivery.
     detail: object = None
     announcements: tuple[Post, ...] = ()
+    retired_posts: tuple[object, ...] = ()
     notify: tuple[str, ...] = ()  # First public receipt or roll only. Never saved in the request receipt.
 
 

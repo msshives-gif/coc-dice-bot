@@ -1,7 +1,8 @@
 """Read both sides of unresolved attacks with the same reader as Apply."""
+from dataclasses import replace
 from functools import partial
 
-from engine.table import audience, results, shown_ids
+from engine.table import audience, housekeeping, results, shown_ids
 from engine.table.records import About, Viewer
 from engine.table.recovery import Item, NEVER
 from engine.text.i18n import Msg, render
@@ -83,7 +84,8 @@ def pending_attack(tx, n, owner, now, archiving, reviews, notes, unfinished):
             side, label = ("back", "return hit") if back else ("target", "incoming hit")
             role = "either" if offer.may == audience.NAMED_OR_GM else "owner"
             yield Item("attack_" + side, test, NEVER, role, offer.label, "give_attack",
-                       f"{label} #{number}", details=dict(number=number, sheet=offer.sheet))
+                       f"{label} #{number}", manual=offer.key.startswith("manual"),
+                       details=dict(number=number, sheet=offer.sheet))
         if not actionable and not any(done.values()):
             # A miss has no damage decision. Either reading can still change the result.
             yield Item("attack_window", test, state.last_roll_or_choice_at + PROFILE["R24"],
@@ -118,6 +120,80 @@ def cancel_task(tx, task, event):
                              "AND campaign_id IS NULL RETURNING total,needed", (task,)).fetchone()
     tx.execute("UPDATE im_attempts SET event_id=?,running=?,goal=?,outcome='cancelled' "
                "WHERE task_id=? AND event_id IS NULL", (event, total, goal, task))
+
+
+def _end_roll(n, item, tx, actor, why, call):
+    housekeeping.forfeit(tx, n, actor, item, why)
+
+
+def retire(n, tx, item, deleting):
+    if item.kind in ("attack_back", "attack_target"):
+        if item.details["sheet"] != n:
+            return housekeeping.Closure(f"other:{item.kind}:{item.record}:{item.manual}",
+                                        Msg("retire_other_hit", **item.details), stays=True)
+        if item.manual:
+            item = replace(item, kind=item.kind + "_manual")
+            label = Msg("retire_manual", **item.details)
+        else:
+            label = Msg("retire_" + item.kind, **item.details)
+        return housekeeping.retire_reading(tx, n, item, label)
+    if deleting and item.kind in ("unanswered", "attack_window"):
+        return housekeeping.Closure(f"{item.kind}:{item.record}",
+                                    Msg("retire_" + item.kind, number=item.details["number"]), stays=True)
+    if item.kind == "fate":
+        test = results.recorded_test(tx, item.record)
+        if deleting or not attack_records.of_test(tx, item.record):
+            label = Msg("archive_fate", number=test.shown)
+            return housekeeping.retire_reading(tx, n, item, label, public=test.visibility == "public",
+                                               finish=partial(_end_roll, n, item))
+
+
+def _cancel(task, tx, actor, why, call):
+    extended.cancel_lead(call, task)
+
+
+def led_tasks(tx, n):
+    for row in tx.execute("SELECT * FROM im_tasks WHERE character_id=? AND campaign_id IS NOT NULL "
+                          "AND state='open' ORDER BY task_id", (n,)):
+        task = extended.Task(*row)
+        rolls, waiting = [], []
+        for test, _ in extended.pending_rolls(tx, task):
+            roll = results.recorded_test(tx, test)
+            waiting.append((test, roll.version))
+            if roll.visibility == "public":
+                rolls.append(render("retire_attempt", actor=roll.roller, number=roll.shown))
+            else:
+                rolls.append(render("retire_hidden_attempt"))
+        values = dict(task=task.id, name=display_name(task.name, markdown=True))
+        notice = Msg("retire_cancelled", **values, rolls=", ".join(rolls) if rolls else Msg("ext_none"))
+        yield housekeeping.Closure(f"task:{task.id}:{waiting}", Msg("retire_task", **values),
+                                   task.campaign, task.channel, partial(_cancel, task), notice,
+                                   refresh=(task, tuple(test for test, _ in waiting)))
+
+
+def retirement_work(tx, n, owner, now, deleting):
+    from imbot import corruption_changes
+
+    if deleting:
+        yield from led_tasks(tx, n)
+    yield from corruption_changes.retirement(tx, n)
+    for attack in attacks(tx, n):
+        if not attack.decided:
+            continue
+        for number in (attack.first, attack.second):
+            if not number:
+                continue
+            test = results.recorded_test(tx, number)
+            if test.character != n or attack_records.fumbles(tx, number, n):
+                continue
+            offers = results.offers_for(tx, About("test", number), Viewer(owner, n), "private", now, test.channel)
+            if any(offer.key == "fumble" and not offer.unavailable for offer in offers):
+                item = Item("fumble", number, NEVER, "owner", render("offer_fumble"),
+                            "give_fumble", f"Fumble #{test.shown}")
+                closure = housekeeping.retire_reading(tx, n, item, Msg("retire_fumble", number=test.shown))
+                # The defending card's answer can have no table of its own.
+                first = results.recorded_test(tx, attack.first)
+                yield replace(closure, campaign=closure.campaign or first.campaign)
 
 
 def check(tx, n, owner, campaign, now, *, archiving=False):
@@ -166,5 +242,6 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
                           (n,)).fetchone()
     if waiting:
         notes.append(Msg("give_influence"))
-    return Policy(notes=tuple(notes), personal=("talent_request",), releases=waiting,
+    return Policy(retire=partial(retire, n), retirement_work=retirement_work,
+                  notes=tuple(notes), personal=("talent_request",), releases=waiting,
                   blockers=tuple(blocks), reviews=reviews, unfinished=tuple(unfinished))

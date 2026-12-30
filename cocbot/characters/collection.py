@@ -293,7 +293,7 @@ class Collection:
         if reason := archive_reason(self.conn, inv):
             raise InvalidState(reason)
 
-    def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *, notices=None) -> Investigator:
+    def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *, notices=None, posts=None, lang="en", review=False) -> Investigator:
         with self.write_attempt(actor_id, investigator_id, expect_rev, include_archived=True) as (inv, tx):
             if inv.is_archived:
                 tx.discard()
@@ -303,10 +303,17 @@ class Collection:
             from engine.table import housekeeping
 
             actor = str(actor_id)
-            work = housekeeping.inspect(self.conn, inv.id, actor, int(time.time()))
+            work = housekeeping.retirement(self.conn, inv.id, actor, int(time.time()))
             if work.blocks:
                 raise InvalidState(work.blocks[0])
-            housekeeping.settle_archive(self.conn, inv.id, actor, work)
+            if review and (work.shared or work.requests):
+                tx.discard()
+                return inv
+            announcements = housekeeping.settle_archive(self.conn, inv.id, actor, work, lang=lang)
+            if posts is not None:
+                posts.extend(announcements)
+            if notices is not None:
+                notices.extend(Msg("editor_withdrawn", campaign=name) for _, name, _ in work.requests)
             if notices is not None and (notice := work.notice()):
                 notices.append(notice)
             # trigger trg_investigators_archive_clears_active removes active slots
@@ -329,12 +336,21 @@ class Collection:
             self._write(inv, {"status": status, "status_before_archive": None, "archived_at": None})
         return self.get(actor_id, inv.id)
 
-    def delete(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> None:
+    def delete(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None, *, posts=None, lang="en") -> None:
         """Permanent deletion. Only archived investigators can be deleted."""
         with self.writing(actor_id, investigator_id, expect_rev, include_archived=True) as inv:
             if not inv.is_archived:
                 raise InvalidState("Archive the investigator first; only archived investigators can be deleted.")
             self._ensure_not_in_campaign(inv)
+            import time
+            from engine.table import housekeeping
+            actor = str(actor_id)
+            work = housekeeping.retirement(self.conn, inv.id, actor, int(time.time()), deleting=True)
+            if work.blocks:
+                raise InvalidState(work.blocks[0])
+            announcements = housekeeping.settle_archive(self.conn, inv.id, actor, work, deleting=True, lang=lang)
+            if posts is not None:
+                posts.extend(announcements)
             repo.delete(self.conn, inv.id, actor_id)
             drop_unused(self.conn)            # specializations only this investigator used
 

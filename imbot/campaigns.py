@@ -12,7 +12,7 @@ from engine.table.records import Rules
 from engine.table.roster import CampaignRoster
 from engine.text import refusals
 from engine.text.i18n import Msg, render
-from imbot import attack_records, cast, combatants, extended, superiority, talent_requests
+from imbot import attack_records, cast, combatants, extended, influence, superiority, talent_requests
 from imbot.subjects import finished_sheets, rules_in_force
 
 
@@ -32,6 +32,7 @@ class Roster(CampaignRoster):
     membership_changes_sheet = False
 
     def _before_leave(self, campaign_id, character_id, actor_id):
+        influence.cancel(self.conn, campaign_id, character_id, actor_id)
         talent_requests.cancel(self.conn, campaign_id, character_id, actor_id)
 
     def _first_settings(self):

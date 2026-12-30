@@ -68,7 +68,8 @@ class Attempts:
         if names[0] != key[0]:
             raise ValueError(f"{scenario} step {row['step']}: attempted {names[0]}, shown as {key[0]}")
         # The person a control is for; '!x' is anyone but x (an invitation on x's public post).
-        own = row["actor"] != person[1:] if person.startswith("!") else row["actor"] == person
+        invitation = isinstance(person, str) and person.startswith("!")
+        own = row["actor"] != person[1:] if invitation else row["actor"] == person
         if not own:
             ways = ["someone else"]
         elif mode == "dead":   # after a restart: on a copy its person pressed before, or on one nobody pressed
@@ -198,9 +199,11 @@ def report(index, paths, out, require_four_ways=False):
                         raise ValueError(f"{scenario} step {row['step']}: unclassified {label}")
                     hits[label][how][scenario].append(row["step"])
     print(f"{len(scenarios)} scenarios, {count} steps")
-    if "question" in index:
-        for name in attempts.questions(set(index["question"]), require_four_ways):
-            hits["question:" + name]["attempted"]["every way"].append(0)   # reached: attempted all five ways
+    # Where the inventory also tracks stored question rows, keep those distinct from button identities.
+    category = "confirmation" if "confirmation" in index else "question"
+    if category in index:
+        for name in attempts.questions(set(index[category]), require_four_ways):
+            hits[category + ":" + name]["attempted"]["every way"].append(0)   # reached: attempted all five ways
     if attempts.offers or attempts.ways or require_four_ways or greyed_pairs:
         attempts.report(require_four_ways, greyed_pairs)
     for label, attempts in sorted(missing.items()):

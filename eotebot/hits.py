@@ -88,6 +88,8 @@ def opened(tx, test, now):
     current = parts(test)
     if not current or recovery.forfeited(tx, test.id) or abandoned(tx, test):
         return {}
+    if test.character and recovery.abandoned(tx, test.character, "fight_buy", test.id):
+        current.pop(0, None)
     if not test.character or not in_time(now, test.history[0].created_at + checks.WINDOW) or (
             0 in current and not spending.triggers(tx, test)[0]):
         current.pop(0, None)
@@ -319,6 +321,10 @@ def describe(tx, test, private, now):
     if hidden and private and "soak" in shot:
         yield render("fight_private", base=shot["base"], extra=shot["extra"], soak=shot["soak"])
     current = opened(tx, test, now) if shot.get("loss") else {}
+    for kind, why in tx.execute("SELECT json_extract(lines,'$[0].key'),json_extract(lines,'$[0].new') "
+                                "FROM events WHERE kind='sheet.retired' AND ref=?", (test.id,)):
+        if kind in ("fight", "fight_buy"):
+            yield render(f"retired_{kind}_{why}")
     yield from instructions(tx, test, current)
     if shot.get("loss") and card_parts(test, parts(test)) and closed_mask(tx, test):
         yield render("fight_unsettled")
@@ -386,6 +392,10 @@ def describe(tx, test, private, now):
 
 
 def delete_refusal(tx, n, now):
+    # Keep settlement instructions for seated characters who cannot delete.
+    from engine.table.housekeeping import seats
+    if not seats(tx, n):
+        return
     items = list(blockers(tx, n, now))
     if items:
         text = "\n".join(str(item.refusal) for item in items[:5])

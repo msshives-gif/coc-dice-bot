@@ -251,11 +251,15 @@ class Actions(screens.Screens):
         """A game whose posts are sent and edited through the channel gives a located channel those (Mixin)."""
         return channel
 
+    def tracks_actions(self, view):
+        """Even tapes without general callback coverage identify the shared confirmation buttons."""
+        return self.recording and (self.game.ACTIONS or isinstance(getattr(view, "asks", None), dict))
+
     def offered(self, view, msg, post, edition, modal):
         """Each control as it is shown, when the game names what its controls do: its address, its identity (the one
         action_of gives its attempts), its caption, and the person it is for. Coverage counts the five ways from
         these, so shown, attempted and the ways share one identity. A disabled control is recorded as greyed."""
-        if not (self.recording and self.game.ACTIONS):
+        if not self.tracks_actions(view):
             return
         if modal:
             controls = [(None, view, view.title, self.line["actor"])]        # a form is for the person it opened to
@@ -512,7 +516,7 @@ class Actions(screens.Screens):
             address = self.input_address(address)
             view, msg, item = self.locate(address, normalize)
             self.last_target = self.identify(item, {"press": "pressed", "submit": "submitted", "dead": "retried"}[mode])
-            if self.recording and self.game.ACTIONS:
+            if self.tracks_actions(view):
                 self.hits.add(("attempted", "action:" + action_of(view, item, self.db)))
             if mode == "submit":
                 for _, field in screens.children(view):

@@ -111,12 +111,20 @@ def closings(tx, attack: Attack) -> dict:
         out[part] = out[part] or (event, kind, lines)
     for part, sheet in (("target", attack.target), ("back", attack.attacker)):
         if sheet and not out[part]:
-            event = recovery.abandoned(tx, sheet, "attack_" + part, attack.first)
-            if not event:
-                other = attack.attacker if part == "target" else attack.target
-                event = other and recovery.abandoned(tx, other, "attack_" + part, attack.first)
+            kind = "attack_" + part
+            event = recovery.abandoned(tx, sheet, kind, attack.first)
+            manual = recovery.abandoned(tx, sheet, kind + "_manual", attack.first)
+            own = event or manual
+            other = attack.attacker if part == "target" else attack.target
+            # Only a host transfer used to settle both sides together.
+            event = own or (other and recovery.abandoned(tx, other, kind, attack.first))
             if event:
-                out[part] = (event[0], "attack_abandoned", [])
+                retired = recovery.retirement_reason(tx, event)
+                if not retired:
+                    out[part] = (event[0], "attack_abandoned", [])
+                elif own:
+                    prefix = "attack_manual_" if manual else "attack_"
+                    out[part] = (event[0], prefix + retired, [])
     return out
 
 

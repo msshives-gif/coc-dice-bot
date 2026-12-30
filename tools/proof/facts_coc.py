@@ -423,6 +423,16 @@ class Reader:
         for row in self.db.execute("SELECT * FROM events ORDER BY event_id"):
             (number, request, action, kind, hero, actor, authority, reason, lines, follows, reads, reverts,
              pays, test, version, stamp, campaign, silent, ref, origin, given) = row
+            if campaign is None and kind == "sheet.retired":
+                line, = json.loads(lines)
+                if (authority != "owner" or not actor or line["new"] != "deleted"
+                        or not ref or ref != line["old"]):
+                    raise ValueError("Invalid deleted roll disposition")
+                key = "retired/" + self.ids.get("history", number)
+                fact = [self.ids.get("hero", hero), actor, line["key"], self.ids.get("roll", ref), line["new"]]
+                if self.rows.get(key) != fact:
+                    changes[key] = self.rows[key] = fact
+                continue
             if campaign is None and kind == "sheet.forfeit":
                 line, = json.loads(lines)
                 group = "run" if line["key"] == "run" else "roll"

@@ -202,6 +202,10 @@ async def _again(it, button, asked):
     try:
         terms = asked.terms
         do, character = terms["do"], terms["character"]
+        if do == "archive":
+            from engine.discord import transfer
+            return await transfer.toggle(it, character=character, key=do, revision=terms["revision"],
+                                         confirm=button, asked=asked)
         if do in ("finish", "delete"):
             page = terms["page"]
         elif do == "change":

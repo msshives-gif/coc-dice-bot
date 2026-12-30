@@ -283,7 +283,8 @@ async def follower(it, button, place):
         if offer is None:
             from engine.table import recovery
             if recovery.forfeited(tx, button.about.id) and tx.execute(
-                    "SELECT 1 FROM tests WHERE test_id=? AND roller=?", (button.about.id, str(it.user.id))).fetchone():
+                    "SELECT 1 FROM tests JOIN characters USING(character_id) WHERE test_id=? AND roller=?",
+                    (button.about.id, str(it.user.id))).fetchone():
                 await replies.private(it, render("archive_ended", replies.language(it.client.db_path, it)))
                 return False
             if results.previous_holder(tx, button.about.id, it.user.id):

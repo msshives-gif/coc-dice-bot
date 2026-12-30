@@ -4,9 +4,9 @@ import json
 
 from engine.table import shown_ids
 from engine.errors import InvalidState
-from engine.storage import campaigns
+from engine.storage import campaigns, history
 from engine.storage.channel_links import linked_channel
-from engine.storage.one_tx import one_tx
+from engine.storage.one_tx import history_request, one_tx
 from engine.table import audience, results
 from engine.table.records import About
 from engine.text.i18n import Msg, render
@@ -22,6 +22,41 @@ def require(ok, key):
 
 def rate():
     return (content().patrons or {}).get("test_sl_per_point")
+
+
+def departing(tx, campaign, character=None):
+    """Use only a public roll's displayed number, even for a GM's preview."""
+    for number, attempt, name, visibility, shown in tx.execute("""
+        SELECT i.test_id,i.attempt,c.name,t.visibility,coalesce(t.shown_id,t.test_id)
+        FROM im_influence_requests i JOIN tests t USING(test_id)
+        JOIN characters c ON c.character_id=i.character_id
+        WHERE i.campaign_id=? AND i.status='waiting' AND (? IS NULL OR i.character_id=?)
+        ORDER BY i.test_id
+    """, (campaign, character, character)):
+        if results.closed(tx, number):
+            continue
+        label = render("infl_depart_roll", number=shown) if visibility == "public" else render("infl_depart_hidden")
+        yield number, attempt, escape_markdown(name), label
+
+
+def warnings(tx, campaign, character=None):
+    return [render("infl_depart_warning", name=name, request=label)
+            for _, _, name, label in departing(tx, campaign, character)]
+
+
+def cancel(tx, campaign, character, actor):
+    for number, attempt, name, label in list(departing(tx, campaign, character)):
+        tx.execute("UPDATE im_influence_requests SET status='released' "
+                   "WHERE test_id=? AND attempt=? AND status='waiting'", (number, attempt))
+        text = render("infl_depart_closed", name=name, request=label)
+        history.append_change(tx, campaign, character, actor, "influence_cancel", "cancel", None, text, None)
+
+
+def cancellations(tx, campaign, character=None):
+    return [text for text, in tx.execute("""
+        SELECT json_extract(lines,'$[0].new') FROM events WHERE kind='influence_cancel'
+        AND campaign_id=? AND request=? AND (? IS NULL OR character_id=?) ORDER BY event_id
+    """, (campaign, history_request(tx), character, character))]
 
 
 def eligible(tx, test):
@@ -65,7 +100,8 @@ COLUMNS = "test_id,attempt,version,campaign_id,character_id,asker,status,reason"
 
 def request(tx, row):
     ask = Request(*row)
-    if ask.status == "waiting" and results.closed(tx, ask.number):
+    # A discarded attempt releases storage even while the roller is still seated.
+    if ask.status in ("waiting", "released") and results.closed(tx, ask.number):
         return replace(ask, status="closed")
     return ask
 

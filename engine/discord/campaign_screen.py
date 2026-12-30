@@ -194,7 +194,7 @@ class Screen:
     def leave_line(self, tx, character, campaign, lang):
         return ""
 
-    def leave_cleanup(self, tx, campaign, character):
+    def leave_cleanup(self, call, character):
         """Capture public controls to retire after this character leaves or is removed."""
         return None
 
@@ -205,6 +205,13 @@ class Screen:
     def end_cleanup(self, tx, campaign):
         """Capture any public controls to retire after the archive commits."""
         return None
+
+    def closed_receipt(self, tx, campaign, character, lang):
+        """Private follow-up to removal, or to campaign end for all characters."""
+        return ()
+
+    def end_summary(self, tx, campaign, lang, terms):
+        return self.end_lines(tx, campaign, lang)
 
     def end_lines(self, tx, campaign, lang):
         return ()

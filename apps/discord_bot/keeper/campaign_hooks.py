@@ -6,8 +6,10 @@ import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
 from apps.discord_bot.campaigns.rejoin import announce_join
+from apps.discord_bot.keeper import party_status
 from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.posts.questions import old_key as _old_key, owns_decision as _owns
+from cocbot.handover import consequences, consequence_lines, seat_choices
 from cocbot.campaigns.carried import end_lines, leave_line
 from cocbot.campaigns.roster import public_join_notes
 from cocbot.rolls.improvement import ticks as held_ticks
@@ -59,24 +61,35 @@ class CampaignScreen(Screen):
     announce_join = staticmethod(announce_join)
     informational_warning = True
 
-    def confirmation_warning(self, tx, campaign, kind, target):
-        from cocbot.handover import seat_choices
+    def _warning(self, tx, campaign, kind, target, *, include_held=True):
         from engine.table.roster import roster
         if kind == "end" or not (seat := roster(tx).seat(campaign, target)):
             return {}
         choices = list(seat_choices(tx, campaign, seat.character_id, target, int(time.time()),
                                     public_only=kind == "remove"))
-        if not choices:
+        held = consequences(tx, campaign, seat.character_id) if include_held else []
+        if not choices and not held:
             return {}
         names = {lang: sep.join(localize(m, lang) for m in choices)
                  for lang, sep in (("en", ", "), ("zh", "、"))}
-        return {lang: render("seat_controls", lang, choices=names) for lang in ("en", "zh", "both")}
+        return {lang: "\n".join(filter(None, [render("seat_controls", lang, choices=names) if choices else "",
+                                             *consequence_lines(held, lang)]))
+                for lang in ("en", "zh", "both")}
+
+    def confirmation_warning(self, tx, campaign, kind, target):
+        return self._warning(tx, campaign, kind, target)
 
     def leave_receipt(self, tx, campaign, actor, lang):
-        return self.confirmation_warning(tx, campaign, "leave", actor).get(lang)
+        # The post's held line is also appended to the private receipt.
+        return self._warning(tx, campaign, "leave", actor, include_held=False).get(lang)
 
+    leave_cleanup = staticmethod(party_status.leave_cleanup)
     leave_line = staticmethod(leave_line)
     end_lines = staticmethod(end_lines)
+
+    def end_summary(self, tx, campaign, lang, terms):
+        return [*end_lines(tx, campaign, lang),
+                *consequence_lines(terms.get("consequences", ()), lang, end=True)]
     words = {
         "created_channel": "camp_created_channel",
         "created": "camp_created",
@@ -205,8 +218,15 @@ class CampaignScreen(Screen):
     def terms(self, tx, target, participants):
         return {"ticks": [name for _, iid, name in participants if target is None and held_ticks(tx, iid)]}
 
+    def end_terms(self, tx, campaign):
+        held = consequences(tx, campaign)
+        return {"consequences": held} if held else {}
+
     def end_warning(self, terms, lang):
-        return render("cs_k_end_ticks", lang, who=format_names(terms["ticks"])) if terms["ticks"] else ""
+        lines = consequence_lines(terms.get("consequences", ()), lang, end=True)
+        if terms["ticks"]:
+            lines.insert(0, render("cs_k_end_ticks", lang, who=format_names(terms["ticks"])))
+        return "\n".join(lines)
 
     def changes(self, old, now, renamed, lang):
         prior = {renamed.get(name, name) for name in old["ticks"]}

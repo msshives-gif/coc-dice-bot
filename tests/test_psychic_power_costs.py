@@ -324,13 +324,18 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
 
     def test_deleted_hero_keeps_the_unpaid_cost_in_roll_detail(self):
         from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp import psychic
         self.put(mp=2)
         view = self.check("Divination", 30)
         play.feed(6)
         self.press(view.psychic_button)
         with self.conn() as c, c:
             CampaignService(c).leave(ALICE, self.cid)
-            self.assertRaisesRegex(InvalidState, "psychic cost", InvestigatorService(c).archive, ALICE, self.ada_id)
+            archived = InvestigatorService(c).archive(ALICE, self.ada_id)
+            self.assertTrue(archived.is_archived)
+            held = psychic.stored(c, view.roll_id)
+            self.assertTrue(held.pending)
+            self.assertEqual((held.cost, held.spent), (6, 0))
             repo_investigators.delete(c, self.ada_id, ALICE)  # Simulate a deletion by a pre-022 release.
         i = play.it(ALICE)
         self.arun(self.bot.tree.get_command("rolls").callback(i, view.roll_id))

@@ -223,20 +223,20 @@ def roll_of_loss(conn: sqlite3.Connection, campaign_id: int, investigator_id: in
     return int(found[0]) if found else None
 
 
-def failed_reminder(conn: sqlite3.Connection, keeper_id: object, roll) -> Optional[Tuple[str, bool]]:
+def failed_reminder(conn: sqlite3.Connection, keeper_id: object, roll, *, held=False) -> Optional[Tuple[str, bool]]:
     """A failed roll's row on the Keeper's waiting list (cocbot.campaigns.waiting): (kind, whether /rolls can reopen
     it now). A failed push is the Keeper's consequence; a failed SAN roll asks for an involuntary action. Once the loss
     entered for it was reverted, the row says so (and that the roll still failed) while the loss can be entered again,
     now or once a pending bout decision for it is answered; it is gone (None) when it cannot."""
     if roll.attempt == "pushed":
         return "push_failed", False
-    enter = can_enter(conn, keeper_id, roll.id)
+    enter = can_enter(conn, keeper_id, roll.id, held=held)
     rec = chain_loss(conn, roll.id)
     if rec is not None and not is_standing(conn, rec):
         if enter:
             return "loss.reverted", True
         pending = pending_bout(conn, roll.id)
-        later = pending is not None and can_enter(conn, keeper_id, roll.id, decision=pending)
+        later = pending is not None and can_enter(conn, keeper_id, roll.id, decision=pending, held=held)
         return ("loss.reverted", False) if later else None
     return "involuntary", enter
 
@@ -286,7 +286,7 @@ def can_offer(conn: sqlite3.Connection, roll) -> bool:
     return reduction(conn, rec.roll_id) is None
 
 
-def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decision=None) -> None:
+def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decision=None, held=False) -> None:
     """Every refusal of a press, in order; AlreadyApplied when the loss is stored."""
     if not is_sanity_roll(roll):
         raise NotFound(Msg("roll_not_found"))
@@ -316,6 +316,8 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decis
             if continued_bout(svc.conn, roll.id):
                 raise InvalidState(Msg("fx13z_bout_still_closed", name=roll.investigator_name or "?"))
             raise InvalidState(expired_message(svc.conn, roll))
+    if held:
+        return
     p = svc.participant(roll.campaign_id, roll.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=roll.investigator_name or "?"))
@@ -348,9 +350,14 @@ def check_press(conn: sqlite3.Connection, keeper_id: object, roll_id: int, now: 
     return roll
 
 
-def can_enter(conn, keeper_id, roll_id: int, *, decision=None) -> bool:
+def can_enter(conn, keeper_id, roll_id: int, *, decision=None, held=False) -> bool:
     """Use the actual button's gate for both the Console and recovered controls."""
     try:
+        if held:
+            # Read the outstanding consequence without authorising a press while away.
+            _gate(CampaignService(conn), keeper_id, _roll(conn, roll_id), _now(), decision=decision, held=True)
+            pending = pending_bout(conn, roll_id)
+            return not pending or pending == decision
         check_press(conn, keeper_id, roll_id, decision=decision)
     except (AlreadyApplied, CharacterError):
         return False

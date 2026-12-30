@@ -20,7 +20,12 @@ SPECIAL = {("build", "character_id"): "hero", ("buildPress", "character_id"): "h
            ("runRoll", "row_id"): "runRoll", ("soak", "use_id"): "soak",
            ("understanding", "use_id"): "understanding"}
 PREFIX = {"hero": "h", "campaign": "c", "history": "e", "roll": "r", "decision": "q", "damage": "d"}
+# Only these lists use a trailing parenthesized number for a shown roll.
+HELD = re.compile(r"(?:Held until [^\n]+ returns|以下事项保留至 [^\n]+ 归队|These consequences will not be applied|"
+                  r"以下后果不会结算|resolve them by hand\.|请守秘人手动结算。)(?:\n- [^\n]+)+")
+HELD_NUMBER = re.compile(r"([（(]#)(\d+)(?=[)）](?:\n|$))")
 TEXT = [
+    ("hero", r"(?:Shared draft|共享草稿) #"),
     ("roll", r"(?:Dodge succeeds|Dodge fails|End of fight|闪避成功|闪避失败|战斗结束) · #(?=\d+ )"),
     ("decision", r"(?:Question|问题|confirmation|检定确认|确认问题|attack choice|攻击选择) #"),
     ("run", r"(?:Talent run|持续天赋) #"),
@@ -103,6 +108,10 @@ class Handles:
                 value = re.sub(r"(#|/rolls code:)([a-f0-9]{6})(?![a-f0-9])",
                                lambda m: m[1] + "⟨" + codes[m[2]] + "⟩" if m[2] in codes and not m[2].isdecimal()
                                else m[0], value)
+            if "\n- " in value:
+                def held(match):
+                    return HELD_NUMBER.sub(lambda m: m[1] + "⟨" + self.visible("roll", m[2]) + "⟩", match[0])
+                value = HELD.sub(held, value)
             for group, pattern in PATTERNS:
                 value = pattern.sub(lambda m: m[1] + "⟨" + self.visible(group, m[2]) + "⟩", value)
         return value
@@ -187,6 +196,11 @@ class Handles:
                     raise ValueError("confirmation for a different card")
                 terms["listing"]["entry"] = terms["character"]
             return obj
+        if kind == "campaign.end":
+            for entry in obj.get("terms", {}).get("consequences", ()):
+                questions, hero, name, subject, shown, roll = entry
+                entry[:] = [[self.get("decision", q) for q in questions], self.get("hero", hero), name, subject,
+                            self.visible("roll", str(shown)) if shown is not None else None, self.get("roll", roll)]
         if kind == "creation.arrange":
             # Only the campaign is a database reference. Channel and guild are Discord IDs.
             link = obj["link"]

@@ -17,7 +17,19 @@ GAME = Game(
     named_campaign="imbot.campaigns:named_campaign",
     made_campaign="imbot.combatants:made_campaign",
     event_scope="imbot.campaigns:event_scope",
-    schema=Schema(("imbot/schema", "engine/schema")), first_install=False,
+    schema=Schema(
+        sheet_table="im_sheets",
+        sheet_data=(
+            "im_afflictions", "im_armour", "im_characteristics", "im_combatants", "im_conditions",
+            "im_creation", "im_critical_wounds", "im_gear", "im_skills", "im_specialisations",
+            "im_standing", "im_standing_seed", "im_talents", "im_weapons", "im_xp_log",
+        ),
+        sheet_work={
+            "im_tasks": "imbot.handover.led_tasks",
+            "im_corruption": "imbot.handover.retirement_work",
+            "question_records": "engine.table.housekeeping.inspect",
+        },
+        folders=("imbot/schema", "engine/schema")), first_install=False,
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
                 "sheet_screens", "sheet_storage", "roll_screens", "pick_screens", "decisions", "help"),
     load_content="imbot.content:load_content",

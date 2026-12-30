@@ -9,11 +9,11 @@ from functools import partial
 import discord
 
 from engine.config import GAME, settings
-from engine.discord import controls, decisions, notifications, post_views, replies, sheet_navigation, sheets, tasks
+from engine.discord import controls, interactions, decisions, notifications, post_views, replies, sheet_navigation, sheets, tasks
 from engine.discord.decision_types import Choice, Drawn, Kind, read_in
 from engine.storage.connection import get_conn
-from engine.table import actions, audience, housekeeping, transfer
-from engine.table.records import Action, Request
+from engine.table import action_preview, authority, actions, audience, housekeeping, transfer
+from engine.table.records import Action, Expect, Request
 from engine.text import limits, preferences
 from engine.text.i18n import LANGS, Msg, localize, render
 
@@ -76,17 +76,37 @@ async def retired(it, character, answer, *, path=None):
         await grey(it, path, row[0], replies.language(path, it))
 
 
-async def toggle(it, *, character, key, revision):
+async def toggle(it, *, character, key, revision, confirm=None, asked=None):
     path = it.client.db_path
     lang = replies.language(path, it)
-    req = Request(str(it.id), str(it.user.id), str(it.channel_id),
-                  Action("sheet." + key, character, data=dict(revision=revision)))
-    result = actions.run(path, req, housekeeping.toggle)
+    if confirm and not await interactions.confirmation.prompt_answers(it, confirm):
+        return
+    action = Action("archive" if key == "archive" else "sheet.restore", character, data=dict(revision=revision))
+    req = Request(str(it.id), str(it.user.id), str(it.channel_id), action)
+
+    def review(call):
+        outcome = housekeeping.toggle(call, reviewing=True, lang=lang)
+        if outcome.status == "refused":
+            raise authority.Cancel(outcome)
+        return outcome
+
+    def preview(context):
+        return action_preview.preview_input(context, review, Expect())
+
+    result = actions.run(path, req, partial(housekeeping.toggle, lang=lang), confirm=confirm, preview=preview)
+    if result.status == "needs":
+        terms = dict(do=key, character=character, revision=revision, listing=dict(category="live"))
+        resume = partial(toggle, character=character, key=key, revision=revision)
+        return await interactions.ask_confirmation(it, result, lang, resume, confirm=confirm,
+                                                   ask=sheets._ask(it, terms, danger=True, asked=asked))
+    if result.status in ("replayed", "cancelled"):
+        return await interactions.confirmation.closed(it, result, lang)
     if result.status != "done":
         return await replies.private(it, localize(result.why, lang) if hasattr(result.why, "code")
                                      else render("give_changed", lang))
     if key == "archive":
         await retired(it, character, "archived")
+        await interactions.announcements(it, result)
     text, view = sheets.draw(it, key="list", listing=dict(category="archived" if key == "archive" else "live"))
     return await replies.screen(it, localize(result.detail, lang) + "\n" + text, view)
 

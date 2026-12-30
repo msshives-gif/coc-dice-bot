@@ -123,6 +123,8 @@ RECOVERY = {
     "care_result": "Recovery rolled · wounds {wounds} · strain {strain} · injuries removed on acceptance {injuries}.",
     "care_due": "Patient owner or eligible GM · Apply healing or Decline. Use /rolls to refresh a stale button.",
     "care_settle": "Apply healing or Decline healing on /rolls",
+    "care_archived": "Treatment closed because the patient’s sheet was archived.",
+    "care_deleted": "Treatment closed because the patient’s sheet was deleted.",
     "care_closed": "Healing closed. Review the saved roll with /rolls.",
     "care_closing": "Open healing on cards will close · {rolls}.",
     "care_gone": "That injury is gone. The patient’s side can decline on /rolls.",

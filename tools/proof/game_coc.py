@@ -28,9 +28,14 @@ CASE_PREFIX = ""
 UI = ("apps.discord_bot.", "engine.discord.")              # where controls are built
 PACKAGES = ("engine.", "cocbot.", "apps.discord_bot.")     # whose exceptions count as refusals
 HANDLES = {"roll": "roll", "campaign": "campaign", "investigator": "hero"}
-ACTIONS = False      # the tape names no press's callback (the reference predates it)
+ACTIONS = False      # only shared confirmation buttons have callback coverage
 FOUR_WAYS = False    # the casebook makes no claim that every control is pressed four ways
-QUESTIONS = ()       # its confirmations are not on the shared one yet (docs/code/restart.md, "Confirmations")
+QUESTIONS = (
+    "editor/editor//archive/False/archive", "sheet/delete//delete/False/delete:",
+    "editor/editor//finish/False/finish", "editor/editor//roll/False/roll",
+    *(f"section_remove/remove//remove/False/change:{section}"
+      for section in ("weapons", "gear", "possessions", "talents")),
+)
 # Recovery still reads these stored kinds even when no current screen asks them.
 OLD_ROLL_QUESTIONS = ("tick", "push")
 OLD_EDITOR_QUESTIONS = ("sheet.finish", "sheet.roll")
@@ -148,6 +153,10 @@ def classes(r):
 
 def inventory(root, tree, r):
     inv = inventory_coc.build(root, tree, r)
+    # "question" already records the stored kinds and their status transitions (facts_coc).
+    for name in QUESTIONS:
+        inv.add("confirmation", name, "tools/proof/game_coc.py")
+        inv.items["confirmation"][name]["uses"] = 1
     for kind in (*OLD_ROLL_QUESTIONS, *OLD_EDITOR_QUESTIONS):
         if kind not in inv.items["question"]:  # keep the live writer's source where one remains
             inv.add("question", kind, "tools/proof/game_coc.py")

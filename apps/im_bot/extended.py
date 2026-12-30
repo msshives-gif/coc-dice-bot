@@ -84,12 +84,12 @@ def _check_archived(tx, channel):
         raise LookupError("Channel relinked")
 
 
-async def redraw(it, event, *, opening=False, archived=False):
+async def redraw(it, event, *, opening=False, archived=False, retired=None):
     path = it.client.db_path
     with get_conn(path) as tx:
-        task, numbers = extended.update(tx, event)
+        task, numbers = retired or extended.update(tx, event)
         private = extended.private_counts(tx, event) if (
-            task and task.campaign and audience.is_gm(tx, task.campaign, str(it.user.id))) else ()
+            not retired and task and task.campaign and audience.is_gm(tx, task.campaign, str(it.user.id))) else ()
         private = extended.references(tx, private)
     if not task:
         return
@@ -104,12 +104,15 @@ async def redraw(it, event, *, opening=False, archived=False):
         elif task.post:
             async with delivery.edit_lock(path, task.channel, task.post):
                 with get_conn(path) as tx:
-                    if archived:
+                    if retired:
+                        if extended.here(tx, task.channel) != task.campaign:
+                            raise LookupError("Channel relinked")
+                    elif archived:
                         _check_archived(tx, task.channel)
                     else:
                         sheet_receipts.guard_link(tx, it.channel_id)
                     text = extended.latest(tx, task)
-                if archived and task.channel != str(it.channel_id):
+                if (archived or retired) and task.channel != str(it.channel_id):
                     message = it.client.get_partial_messageable(int(task.channel)).get_partial_message(int(task.post))
                 else:
                     message = roll_address.public_message(it, task.channel, task.post)

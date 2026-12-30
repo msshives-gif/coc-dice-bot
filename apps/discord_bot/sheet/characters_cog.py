@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import List, Optional
 
 from engine.discord import open_build as sharing
-from engine.discord import announcer, replies, sheet_open, sheets
+from engine.discord import announcer, replies, sheet_editor, sheet_open, sheets
+from cocbot.sheet.sections import TOKEN
 from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
@@ -361,10 +362,13 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             with service(self.ctx(interaction)) as svc:
                 notices = []
-                inv = svc.archive(interaction.user.id, svc.find(interaction.user.id, investigator).id, notices=notices)
+                inv = svc.archive(interaction.user.id, svc.find(interaction.user.id, investigator).id,
+                                  notices=notices, review=True)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
+        if not inv.is_archived:
+            return await sheet_editor.write(interaction, character=inv.id, key="archive", revision=inv.rev, token=TOKEN)
         from engine.discord import transfer
         await transfer.retired(interaction, inv.id, "archived", path=self.db_path)
         text = f"🗄️ **{inv.name}** archived. Restore with `/character restore`."

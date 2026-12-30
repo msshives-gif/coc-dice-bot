@@ -157,6 +157,9 @@ class Schema:
     functions: tuple[str, ...] = ()  # installers called with (connection, path)
     before_open: str | None = None  # startup check before creating a database or its folder
     apply_with: Mapping[int, int] = field(default_factory=dict)  # defer a version to its partner's step
+    sheet_table: str = ""
+    sheet_data: tuple[str, ...] = ()
+    sheet_work: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

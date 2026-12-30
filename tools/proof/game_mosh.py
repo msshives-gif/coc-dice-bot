@@ -23,7 +23,51 @@ HANDLES = {"source": "sheet", "item": "ship_item", "enemy": "sheet", "ship": "sh
 LEGACY = {"required": lambda custom, view: custom.rsplit(":", 1)[0]}
 ACTIONS = True
 FOUR_WAYS = False
-QUESTIONS = ("sheet/delete//delete/False/delete:",)
+# Shared confirmations as shown, including the revision and choice encoded by gear controls.
+QUESTIONS = (
+    "roll/start_test//enemy/False/channel",
+    "sheet/archive//archive/False/archive:",
+    "sheet/care//combat/False/change:",
+    "sheet/contractor//contractor/False/change:",
+    "sheet/crew//cast/False/change:",
+    "sheet/damage//combat/False/change:",
+    "sheet/delete//delete/False/delete:",
+    "sheet/dock//dock/False/change:",
+    "sheet/doff//combat/False/change:armour",
+    "sheet/edit//combat/False/change:",
+    "sheet/enemy//enemy/False/change:",
+    "sheet/enemy_new//enemy_new/False/change:",
+    "sheet/gm//cast/False/change:",
+    "sheet/gm//combat/False/change:",
+    "sheet/gm//dock/False/change:",
+    "sheet/gm//session/False/change:",
+    "sheet/hire//hire/False/change:",
+    "sheet/horror//combat/False/change:",
+    "sheet/manifest//manifest/False/change:",
+    "sheet/manifest//ship/False/change:",
+    "sheet/review11_effect_plus//combat/False/change:armour",
+    "sheet/review11_r9b37ea511e//combat/False/change:armour",
+    "sheet/review12_effect_minus//combat/False/change:armour",
+    "sheet/review13_effect//combat/False/change:armour",
+    "sheet/review7_effect//combat/False/change:armour",
+    "sheet/review7_effect_plus//combat/False/change:armour",
+    "sheet/review7_keep_1//combat/False/change:armour",
+    "sheet/review7_keep_4//combat/False/change:armour",
+    "sheet/review8_effect//combat/False/change:armour",
+    "sheet/review8_keep_5//combat/False/change:armour",
+    "sheet/review8_keep_6//combat/False/change:armour",
+    "sheet/review8_rfbeddf82c2//combat/False/change:armour",
+    "sheet/review9_effect//combat/False/change:armour",
+    "sheet/review9_effect_plus//combat/False/change:armour",
+    "sheet/review9_rfbeddf82c2//combat/False/change:armour",
+    "sheet/round1_//combat/False/change:armour",
+    "sheet/round2_eb3ac7247c9e4ea6//combat/False/change:armour",
+    "sheet/round3_//combat/False/change:armour",
+    "sheet/round4_//combat/False/change:armour",
+    "sheet/ship//ship/False/change:",
+    "sheet/ship_new//ship_new/False/change:",
+    "sheet/vitals//combat/False/change:",
+)
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
@@ -219,7 +263,7 @@ class Handles(journal.Handles):
         if key == "passengers" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start_test|enemy_new|enemy|manifest|ship_new|ship|hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start_test|enemy_new|enemy|manifest|ship_new|ship|hire|contractor|vitals|dock|archive|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
@@ -281,6 +325,9 @@ class Inventory(scan.Inventory):
 def inventory(root, tree, r):
     inv = adapter.build_inventory(root, tree, r, Inventory, facts, missing="Missing text definition")
     inv.finish()
+    for name in QUESTIONS:
+        inv.add("question", name, "tools/proof/game_mosh.py")
+        inv.items["question"][name]["uses"] = 1
     return inv
 
 

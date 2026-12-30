@@ -15,16 +15,17 @@ from imbot.wound_text import sheet_name
 APPLY_REASON = "corruption_apply"
 
 
-def _write(call, track, text, row=None, *, public=None, causes=(), reason=""):
+def _write(call, track, text, row=None, *, public=None, causes=(), reason="", closing_campaign=None):
     track.save(call.tx, call.character)
-    payments.revise(call.tx, call.character)
+    if call.action.kind not in ("archive", "delete"):
+        payments.revise(call.tx, call.character)
     body = "\n".join(text)
     public = public or render("corr_updated")
     if call.authority == "owner":
         name = sheet_name(call.tx, call.character)
         body = render("corr_owner", name=name, change=body)
         public = render("corr_owner", name=name, change=public)
-    call.journal.event("corruption", call.character, causes=causes, reason=reason,
+    call.journal.event("corruption", call.character, causes=causes, reason=reason, closing_campaign=closing_campaign,
                        lines=(Line("corruption", None, body, public, row),))
     return Outcome("done", redraw=(f"sheet:{call.character}",) + ((f"row:{row}",) if row else ()))
 
@@ -484,6 +485,38 @@ def settled(tx, sheet, choice, test):
             first = row[0].partition("\n")[0]
             if prefix in first and first.endswith(suffix):
                 return "corr_applied"
+
+
+def retirement(tx, character):
+    from functools import partial
+    from engine.table.housekeeping import Closure
+    from engine.text.i18n import Msg
+
+    if not corruption.busy(tx, character):
+        return
+    track = corruption.read(tx, character)
+    stage = track.pending.get("stage")
+    test = results.recorded_test(tx, track.test) if track.test else None
+    if stage not in (None, "exposure") or (test and closed(tx, test.id)):
+        yield Msg("retire_corr_first", decision=corruption.decision(track.pending, track.shown))
+        return
+    row = tx.execute("SELECT event_id,campaign_id FROM events WHERE kind='corruption' AND character_id=? "
+                     "ORDER BY event_id DESC LIMIT 1", (character,)).fetchone()
+    campaign = (test and test.campaign) or (row and row[1])
+    key = (row and row[0], stage, track.test, test and test.version)
+    yield Closure(f"corruption:{key}", Msg("retire_corruption"), campaign,
+                  finish=partial(_cancel_retired, track, test, campaign))
+
+
+def _cancel_retired(track, test, campaign, tx, actor, why, call):
+    text, causes = [], ()
+    if test:
+        causes = (Version("test", test.id, test.version),)
+        track.test = None
+        _resolve(call, track, "discard", text, None)
+    if track.pending:
+        _resolve(call, track, "cancel", text, None)
+    _write(call, track, text, causes=causes, reason=why, closing_campaign=campaign)
 
 
 def make(call, data):

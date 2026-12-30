@@ -181,7 +181,9 @@ async def targets(g):
     await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(1, 1, 1, 3))
     notified(g, GM)
     page = await g.cmd("sheet", who=GM, sheet=npc)
-    assert page.get("Delete")[2].disabled and messages(g).count("Attack #") >= 2
+    deletion = await g.press(page, "Delete", who=GM)
+    assert messages(g).count("hit and injury choices") >= 2
+    await g.press(deletion, "Cancel", who=GM)
     await g.press(post, "Decline hit", who=GM)
     quiet()
     await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(3, 3, 3, 1))
@@ -239,7 +241,7 @@ async def pending(g):
     assert hit.has("Apply hit")
     await confirm(g, "campaign leave", "hero")
     await g.press(await listed(g, n), "Archive")
-    assert "Apply or Decline" in messages(g), messages(g)
+    assert "hit and injury choices" in messages(g), messages(g)
     problems, _ = transfer.host_move(g.bot.db_path, g.db, n, str(g.uid("peer")))
     assert any(isinstance(p, recovery.Item) and p.kind == "fight" and p.until is recovery.NEVER for p in problems)
     assert not scalar(g, "SELECT count(*) FROM archived_characters")

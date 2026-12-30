@@ -73,7 +73,7 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
 def cost_line(p, lang: str, *, posted=False) -> str:
     """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
     if p.con == ABANDONED:
-        return render("fx18g_unpaid", lang, cost=p.cost)
+        return render("ps_cost_deleted", lang, cost=p.cost)
     if p.con == CLOSED:
         return render("fxca_cost_closed", lang, cost=p.cost, name=p.investigator_name)
     if p.con == PENDING:
@@ -227,6 +227,10 @@ def projection(path, user, channel, number, lang, *, controls, line, show_luck):
                     return None, f"#{roll.shown} · {closed}", None
                 if pending_bout(conn, number) or can_enter(conn, user, number):
                     return None, render("sanity_elsewhere", lang, id=roll.shown), None
+                payment = stored(conn, roll.id)
+                if payment and payment.con == ABANDONED:
+                    title = render("rolls_detail_title", lang, id=roll.shown, subject=render("ps_detail_field", lang))
+                    return None, title + "\n" + cost_line(payment, lang), None
                 return None, render("roll_keeper_idle", lang, id=roll.shown, roller=f"<@{roll.user_id}>"), None
         with get_conn(path) as conn:
             roll = RollService(conn)._get(number)

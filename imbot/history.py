@@ -391,6 +391,11 @@ def show_result(tx, position, viewer, place, size):
                     lines.append(render("secret_final"))
             full = size == "full" and place == "private" and viewer.user == test.roller
             lines.extend(_side(tx, test, side, full, viewer, place))
+            if "attack" in test.history[0].record or "answer" in test.history[0].record:
+                from engine.table import recovery
+                event = recovery.abandoned(tx, test.character, "fumble", test.id)
+                if why := recovery.retirement_reason(tx, event):
+                    lines.append(render("attack_fumble_" + why))
             if test.visibility != "concealed" and combatants.may_see_numbers(tx, test.character, viewer, place):
                 private = effects.readable(tx, test.character, test.campaign, viewer, place)
                 if private:

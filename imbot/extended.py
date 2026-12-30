@@ -161,6 +161,18 @@ def roll_line(tx, test, version, final):
     row = tx.execute("SELECT task_id,event_id,contribution,running,goal,outcome FROM im_attempts WHERE test_id=?",
                      (test,)).fetchone()
     if not row:
+        # A lead deletion cascades through the attempt table. Its signed
+        # cancellation still identifies each discarded test by version.
+        closed = tx.execute("""
+            SELECT json_extract(e.lines,'$[0].row'), e.reason
+            FROM event_causes c JOIN events e USING(event_id)
+            WHERE c.kind='test' AND c.record_id=? AND c.version=?
+              AND e.kind='extended' AND e.campaign_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM characters WHERE character_id=e.character_id)
+              AND e.authority='owner'
+        """, (test, version)).fetchone()
+        if closed:
+            return render("retire_discarded", task=closed[0], name=escape_markdown(closed[1]))
         return
     number, event, delta, total, goal, outcome = row
     task = read(tx, number)
@@ -274,6 +286,12 @@ def _discard(call, task):
     return tuple((n, label, v, None) for n, label, v, _ in waiting(call.tx, task, call.now))
 
 
+def cancel_lead(call, task):
+    cancelled = task._replace(state="cancelled")
+    pending = _discard(call, cancelled)
+    return _save(call, cancelled, state(cancelled), pending, closing_campaign=task.campaign)
+
+
 def archive(call, tasks):
     closing = [(task._replace(state="closed"), _discard(call, task)) for task in tasks]
     shown = shown_ids.shown_many(call.tx, (n for _, pending in closing for n, *_ in pending))
@@ -354,18 +372,26 @@ def change(call, data):
     return Outcome("done")
 
 
-def _save(call, task, action, pending, *, shown=None):
+def _save(call, task, action, pending, *, shown=None, closing_campaign=None):
     tx = call.tx
     if task.state != "open" and pending and all(delta is None for *_, delta in pending):
-        action += "\n" + render("ext_discarded", rolls=references(tx, (n for n, *_ in pending), shown=shown))
+        if closing_campaign:
+            rolls = ", ".join(references(tx, [n]) if results.recorded_test(tx, n).visibility == "public"
+                              else render("retire_hidden_attempt") for n, *_ in pending)
+        else:
+            rolls = references(tx, (n for n, *_ in pending), shown=shown)
+        action += "\n" + render("ext_discarded", rolls=rolls)
     tx.execute("UPDATE im_tasks SET total=?,needed=?,attempts=?,maximum=?,state=? WHERE task_id=?",
                (task.total, task.needed, task.attempts, task.maximum, task.state, task.id))
-    by = cast.stamp(call.actor, call.now) if task.campaign else render("ext_by", actor=call.actor, when=call.now)
+    by = (cast.stamp(call.actor, call.now) if task.campaign and not closing_campaign
+          else render("ext_by", actor=call.actor, when=call.now))
     signed = render("ext_signed", action=action, by=by)
     # One event freezes every participating reading, including on a previous release.
-    event = call.journal.event("extended", task.character, reason=task.name,
+    event = call.journal.event("extended", task.character, reason=task.name, closing_campaign=closing_campaign,
                                lines=(Line("extended", None, card(tx, task, signed), row=task.id),),
                                causes=tuple(Version("test", n, v) for n, _, v, _ in pending if v))
+    tx.executemany("UPDATE im_influence_requests SET status='released' WHERE test_id=? AND status='waiting'",
+                   ((n,) for n, _, _, delta in pending if delta is None))
     tx.executemany("UPDATE im_attempts SET event_id=?,contribution=?,running=?,goal=?,outcome=? WHERE test_id=?",
                    ((event, d, task.total, task.needed, task.state, n) for n, _, _, d in pending))
     return event

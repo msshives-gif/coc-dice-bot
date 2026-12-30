@@ -392,6 +392,11 @@ async def roll_window(g):
 
 
 def register(add, *, complete=False):
+    for action in ("Archive", "Delete"):
+        for answer in ("Confirm", "Cancel"):
+            for fresh in (False, True):
+                case = f"warning.{action.lower()}.{answer.lower()}" + (".fresh" if fresh else "")
+                add(case, warning, action, answer, fresh)
     add("archive", archive)
     add("lifecycle", lifecycle)
     add("move", move)
@@ -458,3 +463,80 @@ async def controls(g, key):
     fresh = await reach()
     await g.restart()
     await g.dead(fresh, button, owner, True, value=value, components=True)
+
+
+async def warning(g, action, answer, fresh):
+    """Try an owner's warning with another player, twice, and on both sides of a restart."""
+    if g.game.NAME == "coc":
+        from cases.pending_answers import membership, rolls
+        if action == "Archive":
+            await membership(g, "join")
+        else:
+            await rolls(g, "psychic")
+            await g.leave()
+            await g.press(await g.cmd("character archive", g.name["hero"]), "~Confirm")
+        page = await g.cmd("character " + action.lower(), g.name["hero"])
+    else:
+        if g.game.NAME == "mosh":
+            from cases.mosh_table import enter
+            await enter(g)
+        elif g.game.NAME == "eote":
+            from cases.eote_table import enter
+            await enter(g)
+        await g.cmd("campaign create", name="Quay", who="third")
+        await g.cmd("campaign join", sheet=str(sheet(g)))
+        page = await g.press(await card(g, sheet(g)), action)
+    n = sheet(g)
+    cost = g.game.NAME == "coc" and action == "Delete"
+    warning = "unpaid CON cost" if cost else "Request to join " + ("Masks" if g.game.NAME == "coc" else "Quay")
+    assert any(warning in (m.get("content") or "") for m in private_replies(g)), g.line["messages"]
+    q, = g.db.execute("SELECT max(question_id) FROM question_records WHERE kind='confirm'").fetchone()
+
+    def check(status, reply, *, first=False):
+        messages = [m for m in g.line["messages"] if m["kind"] != "defer"]
+        assert any(m["private"] and reply in (m.get("content") or "") for m in messages), messages
+        notices = [m for m in messages if not m["private"]]
+        assert len(notices) == int(first and status == "answered"), notices
+        if notices:
+            text = notices[0]["content"]
+            assert notices[0]["mentions"] == {"parse": []}
+            if cost:
+                assert "unpaid CON cost" in text and "Keeper, resolve them by hand" in text, text
+            else:
+                assert "withdrew the request" in text and action.lower() + "d" in text, text
+
+        assert g.db.execute("SELECT status FROM question_records WHERE question_id=?", (q,)).fetchone()[0] == status
+        saved = status == "answered"
+        deleted = saved and action == "Delete"
+        assert bool(g.db.execute("SELECT 1 FROM characters WHERE character_id=?", (n,)).fetchone()) != deleted
+        if not deleted:
+            if g.game.NAME == "coc":
+                phase, = g.db.execute("SELECT status FROM investigators WHERE investigator_id=?", (n,)).fetchone()
+                archived = phase == "archived"
+            else:
+                archived = bool(g.db.execute("SELECT 1 FROM archived_characters WHERE character_id=?", (n,)).fetchone())
+            assert archived == (cost or saved)
+        if cost:
+            state, = g.db.execute("SELECT json_extract(psychic_cost_json,'$.con') FROM coc_psychic_costs").fetchone()
+            assert state == ("abandoned" if saved else "pending")
+        else:
+            count, = g.db.execute("SELECT count(*) FROM campaign_people WHERE status='requested'").fetchone()
+            assert count == int(not saved)
+
+    key = button(g, answer)
+    if answer == "Cancel":
+        status, receipt, repeated = "withdrawn", "Cancelled.", "This was already cancelled."
+    else:
+        receipt = action.lower() + "d." if g.game.NAME == "coc" else action + "d "
+        status, repeated = "answered", "This was already saved."
+    if not fresh:
+        original = page.get(key)
+        await g.click(original, key, "peer")
+        check("open", "Only the person who opened this can use it.")
+        await g.click(original, key, "hero")
+        check(status, receipt, first=True)
+        await g.click(original, key, "hero")
+        check(status, repeated)
+    await g.restart()
+    await g.dead(page, key, "hero", True, components=True)
+    check(status, receipt if fresh else repeated, first=fresh)

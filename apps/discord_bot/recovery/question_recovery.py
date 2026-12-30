@@ -37,7 +37,6 @@ from cocbot.campaigns.standing import may_roll_damage
 from cocbot import combat
 from engine.errors import CharacterError
 from engine.text import refusals
-from cocbot.campaigns.party import Row, Readout
 from cocbot.campaigns.roster import Condition
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
@@ -137,9 +136,13 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, render("fxcc_new_form", lang)
             if linked and linked["kind"] == "party":
                 group = store.party_group(conn, linked)
+                from engine.table import results
+                if not results.active(conn, linked["campaign_id"]) or any(r["answer"] == "campaign.end" for r in group):
+                    return None, render("fxcc_ended", lang)
                 if any(r["channel_id"] is None for r in group):
                     return None, render("fxcc_party", lang)
-                if any(r["channel_id"] != str(channel) or r["status"] not in ("open", "answered") for r in group):
+                if any(r["channel_id"] != str(channel) or (r["status"] not in ("open", "answered")
+                                                          and r["answer"] != "party.left") for r in group):
                     return None, render("screen_party_closed", lang)
                 keys = [r["question_id"] for r in group if r["status"] == "open" and
                         store.allowed(conn, r, user, channel)][:1]
@@ -166,6 +169,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             if custom and q["kind"] == "personal.heal":
                 if closed := personal_heal_closed(conn, q["roll_id"], archived=q["answer"] == "archived"):
                     return None, render(closed, lang)
+            if custom and q["kind"] in ("join", "console") and q["answer"] in ("archived", "deleted"):
+                return None, render("join_" + q["answer"], lang)
             if custom and q["status"] in ("open", "stale") and store.request_already_approved(conn, q):
                 return None, Receipt(render("un_request_approved", lang))
             if q["kind"] == "loss" or (q["kind"] == "bout" and "loss" in (q["snapshot"]["data"] or {})):
@@ -428,17 +433,8 @@ def rebuild(conn, db_path, q, lang):
             callback = parent._con
         return resume(db_path, q, lang, callback)
     if kind == "party":
-        from apps.discord_bot.keeper.party_prompts import PromptView, AwardPromptView
-        ro = Readout(**dict(data["readout"], rows=tuple(Row(**r) for r in data["readout"]["rows"])))
-        saved = {r["user_id"]: r for r in store.party_group(conn, q)}
-        rows = [r for r in ro.rows if r.user_id in saved and
-                r.investigator_id == saved[r.user_id]["investigator_id"]]
-        if len(rows) != len(saved):
-            return None
-        if data["award"]:
-            return AwardPromptView(None, db_path, ro, data["keeper"], rows, data["award"], [], [], lang, saved=saved)
-        return PromptView(None, db_path, ro, data["keeper"], rows, data["difficulty"], data["bp"], data["loss"],
-                          False, [], [], lang, data["creature"], saved=saved)
+        from apps.discord_bot.keeper.party_status import restore
+        return restore(conn, db_path, q, lang)
     if kind == "join.offer":
         from apps.discord_bot.campaigns.join_views import JoinOfferView
         camp = CampaignService(conn).campaign(data["campaign"])

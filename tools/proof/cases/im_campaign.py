@@ -162,14 +162,12 @@ async def roster(g):
 
 
 async def missing(g):
-    """A player can delete a pending sheet. A GM can still dismiss the request."""
+    """Deleting a pending sheet withdraws the request from the GM panel."""
     await panel(g)
     prompt = await g.press(await g.cmd("sheet", sheet=g.number("Amber")), "Delete")
     await g.press(prompt, "Confirm")
-    opened = await g.cmd("gm panel", player=player(g), who=GM)
-    assert g.shows("missing")
-    denied = await g.press(opened, "Deny", who=GM)
-    await g.press(denied, "Confirm", who=GM)
+    await g.cmd("gm panel", player=player(g), who=GM)
+    assert g.shows("no pending request")
     assert not g.has("campaign_people", status="requested")
 
 

@@ -18,7 +18,7 @@ from engine.text import limits
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import action_preview, audience, authority, contracts, receipts
+from engine.table import action_preview, audience, authority, contracts, housekeeping, receipts
 from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import display_name
@@ -349,13 +349,25 @@ def _delete(call, *, it):
         lang = get_language(call.tx, call.actor, getattr(it, "locale", None))
         if not sheet_list.allows_delete(call.tx, _viewing(call.tx, it, None, lang), call.character):
             return Outcome("refused", why="unavailable")
+    if launch.current().delete_refusal and (why := contracts._read("delete_refusal", call.tx, call.character)):
+        raise authority.Cancel(Outcome("refused", why))
+    work = None
+    if launch.current().housekeeping:
+        work = housekeeping.retirement(call.tx, call.character, call.actor, call.now, deleting=True)
+        if work.blocks:
+            raise authority.Cancel(Outcome("refused", work.blocks[0]))
     if call.confirmed is None:
-        if launch.current().delete_refusal and (why := contracts._read("delete_refusal", call.tx, call.character)):
-            raise authority.Cancel(Outcome("refused", why))  # preserve the reason during confirmation preview
         name, = _owned(call.tx, Viewer(call.actor, call.character))
         prompt = Msg("sheets_delete_ask", name=display_name(name, markdown=True), id=call.character)
-        return Outcome("needs", need=Need(("delete",), prompt, {"name": name}))
-    return contracts.forget_sheet(call)
+        shown = {"name": name}
+        if work:
+            prompt = work.terms(prompt, shown, deleting=True)
+        return Outcome("needs", need=Need(("delete",), prompt, shown))
+    posts = housekeeping.settle_archive(call.tx, call.character, call.actor, work,
+                                        deleting=True, call=call) if work else ()
+    result = contracts.forget_sheet(call)
+    refresh = tuple(c.refresh for c in work.shared if c.refresh) if work else ()
+    return replace(result, announcements=posts + result.announcements, retired_posts=refresh)
 
 
 async def delete(it, character, *, confirm=None, index=None, asked=None, listing=None):
@@ -366,6 +378,10 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
         if launch.current().housekeeping:
             from engine.discord import transfer
             await transfer.retired(interaction, character, "deleted")
+            if result.retired_posts:
+                from engine.discord.campaign_screen import screen
+                for post in result.retired_posts:
+                    await screen().refresh_retired(interaction, post)
 
     def terms(context):
         return action_preview.preview_input(context, write, Expect())

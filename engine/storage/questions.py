@@ -218,11 +218,11 @@ def join_prompt(raw):
     return isinstance(data, dict) and ("deny" in data or "user" in data)
 
 
-def cancel_join(tx, cid, user, character):
+def cancel_join(tx, cid, user, character, *, reason="replaced"):
     """The first denial has a deny marker but no request event."""
     close_matching(tx, "stale", """
         SELECT question_id FROM question_records WHERE status='open'
         AND campaign_id=:cid AND character_id=:n AND (
             (kind='join' AND CAST(json_extract(snapshot,'$.data.user') AS TEXT)=:user)
             OR (kind='console' AND CAST(json_extract(snapshot,'$.data.deny') AS TEXT)=:user))
-        """, dict(cid=cid, n=character, user=str(user)), answer="replaced")
+        """, dict(cid=cid, n=character, user=str(user)), answer=reason)

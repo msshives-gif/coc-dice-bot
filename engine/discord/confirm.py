@@ -186,6 +186,8 @@ async def prompt_answers(it, button) -> bool:
 
 def settled(status, reason, lang):
     """Both storage models report the same settlements."""
+    if status == "stale" and reason in ("archived", "deleted"):
+        return render("retire_confirm_" + reason, lang)
     if reason == "editor_changed":
         key = "screen_stale"
     elif reason == "remove_changed" and status in ("stale", "refused"):

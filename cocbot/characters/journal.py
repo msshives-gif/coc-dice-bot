@@ -4,7 +4,8 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
 from engine.storage import builds
 from engine.storage import requests
-from engine.table import actions
+from engine.table import actions, authority, housekeeping
+from engine.text.preferences import get_language
 from engine.table.contracts import EventScope
 from engine.table.records import Action, Need, Outcome, Request, Say
 from engine.text.i18n import Msg
@@ -19,9 +20,15 @@ def delete_sheet(call):
         return Outcome("refused", why=Msg("delete_live"))
     if call.confirmed is None:
         prompt = Msg("delete_confirm", name=escape_markdown(inv.name), id=inv.id)
-        return Outcome("needs", need=Need(("delete",), prompt, {"name": inv.name, "rev": inv.rev}))
-    svc.delete(call.actor, inv.id, expect_rev=inv.rev)
-    return Outcome("done", say=(Say(Msg("delete_done"), "private"),))
+        work = housekeeping.retirement(call.tx, inv.id, call.actor, call.now, deleting=True)
+        if work.blocks:
+            raise authority.Cancel(Outcome("refused", work.blocks[0]))
+        shown = {"name": inv.name, "rev": inv.rev}
+        prompt = work.terms(prompt, shown, deleting=True)
+        return Outcome("needs", need=Need(("delete",), prompt, shown))
+    posts = []
+    svc.delete(call.actor, inv.id, expect_rev=inv.rev, posts=posts, lang=get_language(call.tx, call.actor))
+    return Outcome("done", announcements=tuple(posts), say=(Say(Msg("delete_done"), "private"),))
 
 
 def tell(tx, result, viewer, place):

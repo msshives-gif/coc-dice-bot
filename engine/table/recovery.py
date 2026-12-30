@@ -27,6 +27,7 @@ class Item:
     description: str = ""
     finish: Callable | None = None
     details: dict = field(default_factory=dict, kw_only=True)
+    manual: bool = field(default=False, kw_only=True)
     settler_id: str | None = field(default=None, kw_only=True)
     # Label for a permanent owner-only choice, when available.
     forfeit: Msg | None = field(default=None, kw_only=True)
@@ -64,7 +65,7 @@ class Item:
 def forfeited(tx, test):
     """An archive permanently ended the owner's optional controls on this reading."""
     return tx.execute("SELECT 1 FROM events WHERE kind='sheet.forfeit' AND ref=? AND campaign_id IS NULL "
-                      "AND json_extract(lines,'$[0].new')='archived'",
+                      "AND json_extract(lines,'$[0].new') IN ('archived','deleted')",
                       (test,)).fetchone() is not None
 
 
@@ -78,8 +79,20 @@ def abandoned(tx, character, kind, record):
         UNION ALL
         SELECT event_id FROM events WHERE character_id=? AND kind='sheet.forfeit' AND ref=?
           AND json_extract(lines,'$[0].key')=? AND json_extract(lines,'$[0].new')='give'
+        UNION ALL
+        SELECT event_id FROM events WHERE character_id=? AND kind='sheet.retired' AND ref=?
+          AND json_extract(lines,'$[0].key')=?
         LIMIT 1
-    """, (character, kind, record, character, record, kind)).fetchone()
+    """, (character, kind, record, character, record, kind, character, record, kind)).fetchone()
+
+
+def retirement_reason(tx, event):
+    """Distinguish an owner retirement from a host abandonment of the same reading."""
+    if event:
+        row = tx.execute("SELECT json_extract(lines,'$[0].new') FROM events "
+                         "WHERE event_id=? AND kind='sheet.retired'", event).fetchone()
+        if row:
+            return row[0]
 
 
 def end_build(tx, character, event):

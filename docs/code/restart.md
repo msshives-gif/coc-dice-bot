@@ -70,7 +70,7 @@ limits are ages read from the database.
 | Luck, Push, the skill tick, an opposed roll's answer and Luck, Reduce with Luck, after-roll talents | 30 minutes from the roll | `cocbot/rolls/rules.py::LUCK_WINDOW_SECONDS` (also `cocbot/rolls/opposed.py::OPPOSED_WINDOW_SECONDS`, `cocbot/rolls/improvement.py::TICK_WINDOW_SECONDS`, `cocbot/campaigns/sanity_loss.py::WINDOW_SECONDS`) |
 | The damage post's view (Armour, Apply) | 30 minutes | `apps/discord_bot/play/combat/combat_views.py::DAMAGE_WINDOW` |
 | Damage in the Console's waiting list | From the original question, 2 hours if untouched or 24 hours if partly applied | `cocbot/campaigns/waiting.py::_damage_waiting` |
-| Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/waiting.py::_roll_reminders` |
+| Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/waiting.py::roll_reminders` |
 | Weapon pick, empty-weapon Reload, shotgun targets and Add | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
 | Private panels and their forms by default | 15 minutes | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | Rearrange and its questions | 30 minutes of inactivity. Each press updates its own message with a fresh token. | `apps/discord_bot/creation/arrange_views.py::PREVIEW_TIMEOUT` |

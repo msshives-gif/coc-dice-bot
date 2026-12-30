@@ -37,7 +37,7 @@ from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from engine.table.console_text import mention
 from engine.text.post_text import split_message
-from engine.table import audience
+from engine.table import audience, results
 from engine.text import refusals
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,11 @@ SELECT_MAX = 25                 # Discord: options in one select menu
 
 async def _still_here(db_path, interaction, ro, lang) -> bool:
     with get_conn(db_path) as conn:
+        active = results.active(conn, ro.campaign_id)
         here = CampaignService(conn).campaign_for_channel(getattr(interaction, "channel_id", None))
+    if not active:
+        await replies.private(interaction, render("fxcc_ended", lang))
+        return False
     if here is not None and here.id == ro.campaign_id:
         return True
     await replies.private(interaction, render("fx17c_party_moved", lang, campaign=ro.campaign_name))
@@ -106,6 +110,7 @@ class PromptView(QuestionView):
                                              style=discord.ButtonStyle.primary)
         self.roll_button.callback = self._roll  # type: ignore[assignment]
         self.add_item(self.roll_button)
+        self.departed = {}
         self.questions = {}
         if type(self) is PromptView and loss:
             self.prepare(channel, saved)
@@ -141,8 +146,7 @@ class PromptView(QuestionView):
         first.tag()
 
     def on_held(self):
-        if type(self) is PromptView:
-            party_status.posted(self)
+        party_status.posted(self)
 
     def _sync_answers(self, saved=None):
         """Another copy of the prompt may have recorded rolls since this one was shown."""
@@ -152,6 +156,8 @@ class PromptView(QuestionView):
             with get_conn(self.db_path) as conn:
                 saved = {uid: store.get(conn, offer.question_id) for uid, offer in self.questions.items()}
         for uid, q in saved.items():
+            if q["answer"] == "party.left":
+                self.departed[uid] = self.prompted[uid]
             if q["status"] == "answered":
                 data = q["snapshot"]["data"]
                 self.rolled[uid] = data.get("result", 0)
@@ -196,13 +202,9 @@ class PromptView(QuestionView):
         with get_conn(self.db_path) as conn:
             shown = shown_ids.shown_many(conn, (n for n in self.rolled.values() if n))
         done = [f"**{self.prompted[u].name}** (#{shown[r]})" for u, r in self.rolled.items() if r]
-        waiting = [f"**{row.name}**" for u, row in self.prompted.items() if self.rolled.get(u) is None]
         if done:
             lines.append(render("b15r_rolled", lang, list=", ".join(done)))
-        if waiting and done:
-            lines.append(render("b15r_waiting", lang, list=", ".join(waiting)))
-        if not waiting:
-            lines.append(render("b15r_all_rolled", lang))
+        party_status.progress(self, lines, done, "b15r_all_rolled")
         return "\n".join(lines)          # never cut; posted and redrawn in parts (_redraw)
 
     def _refusal(self, uid: str, lang: Optional[str] = None) -> Optional[str]:
@@ -223,7 +225,7 @@ class PromptView(QuestionView):
             ctx = svc.context(uid, self._channel) if here is not None and here.id == self.ro.campaign_id else None
             if ctx is None or ctx.participant.investigator_id != row.investigator_id:
                 return render("b15r_not_playing", lang, name=row.name)
-        return None
+        return render("screen_party_closed", lang) if uid in self.departed else None
 
     def _sync_slots(self):
         """A private answer may have been handled by recovery or another copy of the post."""
@@ -301,7 +303,8 @@ class PromptView(QuestionView):
                              getattr(interaction, "guild_id", None))
         except (CharacterError, CheckTargetError):
             return render("b16p1_group_unread", lang)
-        among = [r for r in ro.rows if self.among is None or r.investigator_id in self.among]
+        among = [r for r in ro.rows if r.user_id not in self.departed
+                 and (self.among is None or r.investigator_id in self.among)]
         named = next(iter(self.prompted.values()))
         now = ro.lowest(among)
         if now is None:
@@ -386,10 +389,10 @@ class PromptView(QuestionView):
         that player's one roll for the prompt."""
         lang = replies.language(self.db_path, interaction)
         self._sync_answers()
-        waiting = [u for u in self.prompted if u not in self.rolled]
+        waiting = [u for u in party_status.seated(self) if u not in self.rolled]
         if not waiting:
-            if type(self) is PromptView:
-                text = "\n".join(party_status.receipt(self, u, lang) for u in self.prompted)
+            if type(self) is PromptView and self.rolled:
+                text = "\n".join(party_status.receipt(self, u, lang) for u in self.rolled)
                 return await replies.private(interaction, text, allowed_mentions=discord.AllowedMentions.none())
             await replies.private(interaction, f"⚠️ {render('b15j_k_none_left', lang)}")
             return
@@ -416,7 +419,7 @@ class PromptView(QuestionView):
             ctx = svc.context(uid, self._channel) if here is not None and here.id == self.ro.campaign_id else None
         if ctx is None or ctx.participant.investigator_id != row.investigator_id:
             return render("b15r_not_playing", lang, name=row.name)
-        return None
+        return render("screen_party_closed", lang) if uid in self.departed else None
 
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
@@ -463,6 +466,10 @@ class PromptView(QuestionView):
             try:
                 self.guard_destination()
                 await self._parts(post, send)
+                original = getattr(self, "original_post", None)
+                if (original and original[1] and original[1] != str(getattr(target, "id", ""))
+                        and len(party_status.seated(self)) < len(self.prompted)):
+                    await party_status._refresh(interaction, self.db_path, *original)
                 return True
             except sheet_receipts.DestinationChanged:
                 req = requests.current.get()
@@ -478,7 +485,7 @@ class PromptView(QuestionView):
         with send (the pressing interaction's follow-up), so no line is dropped."""
         self._sync_answers()
         self._sync_slots()
-        everyone = all(self.rolled.get(u) is not None for u in self.prompted)
+        everyone = all(self.rolled.get(u) is not None for u in party_status.seated(self))
         if everyone:
             party_status.completed(self)
         target = getattr(interaction, "message", None) or self.message
@@ -568,11 +575,7 @@ class AwardPromptView(PromptView):
         if self.cannot:
             lines.append(render("b15r_not_prompted_cannot", lang, people=_names(self.cannot, lang)))
         lines += [self.results[u] for u in self.prompted if u in self.results]
-        waiting = [f"**{row.name}**" for u, row in self.prompted.items() if self.rolled.get(u) is None]
-        if waiting and self.results:
-            lines.append(render("b15r_waiting", lang, list=", ".join(waiting)))
-        if not waiting:
-            lines.append(render("b16n_all_awarded", lang))
+        party_status.progress(self, lines, self.results, "b16n_all_awarded")
         return "\n".join(lines)
 
     def _done(self, uid: str, lang: str) -> Optional[str]:

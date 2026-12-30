@@ -381,6 +381,11 @@ def retired(tx, test):
     return kind and recovery.abandoned(tx, test.character, kind[0], test.id)
 
 
+def retirement_reason(tx, event):
+    row = tx.execute("SELECT kind FROM events WHERE event_id=?", event).fetchone()
+    return "roll_retired" if row[0] == "sheet.retired" else "roll_abandoned"
+
+
 def outstanding(tx, test):
     return any(required(test)) and not retired(tx, test)
 
@@ -447,8 +452,8 @@ def answer(call, about, key, typed):
     test = results.position(call.tx, about, call.now).test
     if not test or call.character != test.character or not call.character or call.actor != test.roller:
         return Outcome("refused", "not_yours")
-    if retired(call.tx, test):
-        return refuse("roll_abandoned")
+    if event := retired(call.tx, test):
+        return refuse(retirement_reason(call.tx, event))
     panic, loss, choices, waiting = required(test)
     row, numbers = sheet.sheet(call.tx, call.character), sheet.scores(call.tx, call.character)
     if (note := sheet.repair(row, numbers)) and key != "undo":
@@ -558,8 +563,8 @@ def show_result(tx, position, viewer, place, size):
             lines.append(render("secret_final"))
         lines.extend(crew.offer_lines(tx, test, viewer if place == "private" else None))
     panic, loss, choices, waiting = required(test)
-    if retired(tx, test):
-        lines.append(render("roll_abandoned"))
+    if event := retired(tx, test):
+        lines.append(render(retirement_reason(tx, event)))
         panic, loss, choices = False, 0, ()
     elif test.history[-1].record.get("drawing"):
         lines.append(render("draw_required", n=test.history[-1].record["pending"]))

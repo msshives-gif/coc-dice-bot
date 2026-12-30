@@ -297,8 +297,15 @@ class Journal:
     @_operation
     def event(self, kind: str, character_id: int | None, *, reason: str = "", lines: tuple[Line, ...] = (),
               follows: int | None = None, causes: tuple[Version, ...] = (), reads: tuple[Version, ...] = (),
-              reverts: int | None = None, pays: Pays | None = None) -> int:
+              reverts: int | None = None, pays: Pays | None = None,
+              closing_campaign: int | None = None) -> int:
         req = self.request
+        campaign = req.campaign if req.in_place or (self.scope and self.scope.record_campaign) else None
+        if closing_campaign is not None:
+            # Sheet retirement can settle work at several former tables in one action.
+            if req.action.kind not in ("delete", "archive") or character_id != req.action.character or self.scope:
+                raise UnauthorizedRecord("Expected the owner retiring this sheet")
+            campaign = closing_campaign
         self._authorize(character_id, kind)
         allowed = {character_id, req.action.character, *self.touches}  # the event's record, the action's, the touched
         if any(line.character is not None and line.character not in allowed for line in lines):
@@ -337,7 +344,7 @@ class Journal:
         """, (req.request, first, kind, character_id, req.actor, authority, reason,
               json.dumps(lines, default=_stored), follows, json.dumps(reads, default=asdict), reverts,
               json.dumps(metadata) if pays else None, test, version, self.now,
-              req.campaign if req.in_place or (self.scope and self.scope.record_campaign) else None)).lastrowid
+              campaign)).lastrowid
         if reverts is not None:
             history.reverse(self.tx, number, reverts)
         self.tx.executemany("INSERT INTO event_causes(event_id, kind, record_id, version) VALUES (?, ?, ?, ?)",

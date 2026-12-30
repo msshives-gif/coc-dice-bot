@@ -250,7 +250,7 @@ def _payments(conn, campaign_id, investigator_id):
                                        None, None, None, None, str(payment.left))
 
 
-def _roll_reminders(conn, campaign_id, investigator_id, keeper):
+def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
     """These reminders live on the roll itself, without a separate question."""
     from cocbot.campaigns.sanity_loss import WINDOW_SECONDS, can_enter, failed_reminder
     from cocbot.rolls.opposed import can_answer
@@ -266,7 +266,7 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
         "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id, WINDOW_SECONDS))
     for row in rows:
         roll = rolls._get(row[0])
-        if roll is None:
+        if not roll or (held and (roll.subject_key != "SAN" or roll.opposed_of)):
             continue
         access = roll_access(conn, campaign_id, roll.id, roll.user_id, keeper, roll.visibility)
         if access is None:
@@ -277,11 +277,11 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
                 continue
             kind, reopen = "opposed", True
         elif outcome(roll).passed:
-            if roll.subject_key != "SAN" or not can_enter(conn, keeper, roll.id):
+            if roll.subject_key != "SAN" or not can_enter(conn, keeper, roll.id, held=held):
                 continue
             kind, reopen = "loss", True
         else:
-            failed = failed_reminder(conn, keeper, roll)
+            failed = failed_reminder(conn, keeper, roll, held=held)
             if failed is None:
                 continue        # its loss was reverted and can no longer be entered again
             kind, reopen = failed
@@ -295,7 +295,7 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
                 link = linked_channel(conn, dest, parent)
                 if link and link[0] == int(campaign_id):
                     guild, channel, message = link[2], dest, post
-        yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
+        yield roll, WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
                               guild, channel, message, roll.id, can_reopen=reopen, concealed=concealed,
                               other_roller=concealed and roll.user_id != str(keeper))
 
@@ -303,13 +303,14 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
 def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[WaitingQuestion]:
     """Private Console items in posting order. Never rebuild a view here."""
     from cocbot.campaigns.sanity_loss import can_enter
+    from cocbot.handover import CONSEQUENCES
     if not audience.is_gm(conn, campaign_id, keeper):
         return []
     rows = conn.execute(
         "SELECT q.*, src.visibility, src.roller, src.campaign_id AS roll_campaign, "
         "coalesce(i.name,json_extract(v.record,'$.investigator_name')) AS name, "
         "json_extract(v.record,'$.guild_id') AS guild_id, t.test_id AS stored_roll, "
-        "coalesce(q.investigator_id,t.character_id) AS subject_id "
+        "coalesce(q.investigator_id,src.character_id) AS subject_id "
         "FROM questions q LEFT JOIN tests src ON src.test_id=q.roll_id "
         # Only the original channel can supply a local roll shortcut and the historical subject fallback.
         "LEFT JOIN tests t ON t.test_id=src.test_id AND t.local_channel=0 AND t.channel=q.channel_id "
@@ -323,7 +324,8 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
         "AND (? IS NULL OR coalesce(q.investigator_id,t.character_id)=?) "
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
-    items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
+    items = [item for roll, item in roll_reminders(conn, campaign_id, investigator_id, keeper)
+             if item.kind not in CONSEQUENCES or not standing.refusal(conn, campaign_id, roll.investigator_id)]
     losses = {item.roll_id for item in items if item.kind in ("loss", "involuntary", "loss.reverted") and item.can_reopen}
     payments = dict(_payments(conn, campaign_id, investigator_id))
     links = {}
@@ -348,7 +350,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
             check_subject(conn, q)
         except InvalidState:
             continue
-        if (_player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent", "damage.ring")
+        if (q["kind"] in CONSEQUENCES or _player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent", "damage.ring")
                 or q["kind"].startswith("psychic")) and standing.refusal(conn, campaign_id, q["subject_id"]):
             continue
         snapshot = json.loads(q["snapshot"])

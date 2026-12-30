@@ -25,7 +25,18 @@ GAME = Edge(
     campaign_gm_role="gm", gm_roles=("gm", "assistant"), campaign_assistant_role="assistant",
     campaign_roster="eotebot.campaigns:Roster", campaign_answering="engine.table.campaign_actions:answering",
     event_scope="eotebot.campaigns:event_scope", delete_refusal="eotebot.campaigns:delete_refusal",
-    schema=Schema(("eotebot/schema", "engine/schema")),
+    schema=Schema(
+        sheet_table="eote_sheets",
+        sheet_data=(
+            "eote_cards", "eote_creation", "eote_gear", "eote_injuries", "eote_scores", "eote_skills", "eote_talents",
+            "eote_weapons",
+        ),
+        sheet_work={
+            "eote_recovery": "eotebot.encounters.offers",
+            "eote_treatments": "eotebot.healing.blockers",
+            "question_records": "engine.table.housekeeping.inspect",
+        },
+        folders=("eotebot/schema", "engine/schema")),
     waiting_members=True,
     waiting_host="apps.eote_bot.combat:waiting_host",
     sheet_starts=("eote", None, "build_name", "build_start", "build_entry"),

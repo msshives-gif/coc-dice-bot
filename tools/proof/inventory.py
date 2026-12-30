@@ -247,6 +247,10 @@ class Inventory:
                     if kw.arg == "refusals":
                         self.refusal_keys.update(ast.literal_eval(kw.value))
             fn = target.split(".")[-1] or name(n.func)
+            if path == "engine/table/housekeeping.py" and target == "engine.storage.history.append":
+                for kind in literals(n.args[5]):
+                    self.add("event", "history." + kind, f"{path}:{n.lineno}")
+                continue
             if not ui and fn not in self.CALLS:
                 continue
             ancestry = []

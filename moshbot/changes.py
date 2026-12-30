@@ -292,6 +292,13 @@ def tell(tx, result, viewer, place):
     return (Msg("sheet_saved"),) if place == "private" else ()
 
 
+def retire(n, tx, item, deleting):
+    from engine.table.housekeeping import retire_reading
+    if item.kind in ("panic", "overflow", "choice", "draw", "relief"):
+        label = Msg("retire_" + item.kind, number=item.details["number"])
+        return retire_reading(tx, n, item, label)
+
+
 def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
     """Move the hiring player's rights while preserving third-party controllers and signed history."""
     from engine.table.housekeeping import Policy
@@ -338,5 +345,6 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
             for kind, label, control in obligations(results.recorded_test(tx, test)):
                 blocks.append(recovery.Item(kind, test, recovery.NEVER, "owner", control, "give_panic",
                                             f"{label} #{number}", details=dict(number=number, channel=channel)))
-    return Policy(notes=tuple(notes), follows=("crew_check",), personal=("ship_reading",), blockers=tuple(blocks),
-                  seal=death.seal_item, reviews=dict(review_contractor_payer=len(payers), review_wage_quotes=len(quotes)))
+    return Policy(retire=lambda db, item, deleting: retire(n, db, item, deleting),
+                  notes=tuple(notes), follows=("crew_check",), personal=("ship_reading",), blockers=tuple(blocks),
+                  retirement_work=death.retirement_work, seal=death.seal_item, reviews=dict(review_contractor_payer=len(payers), review_wage_quotes=len(quotes)))

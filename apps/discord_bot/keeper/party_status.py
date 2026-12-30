@@ -5,11 +5,17 @@ import asyncio
 from dataclasses import replace
 from functools import partial
 import time
+from types import SimpleNamespace
+
+import discord
 from weakref import WeakValueDictionary
 
 from cocbot.campaigns import questions
 from cocbot.campaigns.service import CampaignService
+from cocbot.campaigns.party import Readout, Row
+from engine.discord import delivery, roll_address, sheet_receipts, tasks
 from engine.discord.controls import bare
+from engine.text.preferences import get_language
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.connection import get_conn
 from engine.table import audience, shown_ids
@@ -124,10 +130,121 @@ def _waiting(path, saved, tx, campaign, character, viewer, lang):
         view._sync_slots()
         done = [row.name for uid, row in view.prompted.items() if view.rolled.get(uid)]
         for uid, row in view.prompted.items():
-            if view.rolled.get(uid) or character and row.investigator_id != character:
+            if uid in view.departed or view.rolled.get(uid) or character and row.investigator_id != character:
                 continue
             seat = svc.seat(campaign, uid)
             if seat and seat.character_id == row.investigator_id:
                 yield _progress(Waiting("party", "wl_party", asked_at=view.asked_at, name=row.name,
                                         subject=row.label or view.ro.label, player_roll=True, guild=link[2],
                                         channel=channel, public_post=str(post)), done)
+
+
+def seated(view):
+    with get_conn(view.db_path) as tx:
+        svc = CampaignService(tx)
+        return [uid for uid, row in view.prompted.items()
+                if uid not in view.departed and (seat := svc.seat(view.ro.campaign_id, uid))
+                and seat.character_id == row.investigator_id]
+
+
+def progress(view, lines, done, complete):
+    active = seated(view)
+    left = [f"**{r.name}**" for uid, r in (view.departed | view.prompted).items() if uid not in active]
+    waiting = [f"**{view.prompted[u].name}**" for u in active if view.rolled.get(u) is None]
+    if left:
+        lines.append(render("party_left", view.lang, list=", ".join(left)))
+    if waiting and (done or left):
+        lines.append(render("b15r_waiting", view.lang, list=", ".join(waiting)))
+    if not waiting:
+        lines.append(render(complete, view.lang))
+
+
+def restore(conn, path, q, lang):
+    from apps.discord_bot.keeper.party_prompts import PromptView, AwardPromptView
+    data = q["snapshot"]["data"]
+    ro = Readout(**dict(data["readout"], rows=tuple(Row(**r) for r in data["readout"]["rows"])))
+    saved = {r["user_id"]: r for r in questions.party_group(conn, q)}
+    rows = [r for r in ro.rows if r.user_id in saved and r.investigator_id == saved[r.user_id]["investigator_id"]]
+    if len(rows) != len(saved):
+        return None
+    if data["award"]:
+        view = AwardPromptView(None, path, ro, data["keeper"], rows, data["award"], [], [], lang, saved=saved)
+    else:
+        view = PromptView(None, path, ro, data["keeper"], rows, data["difficulty"], data["bp"], data["loss"],
+                          False, [], [], lang, data["creature"], saved=saved)
+    view.original_post = (q["channel_id"], q["message_id"], q["question_id"])
+    return view
+
+
+def leave_cleanup(call, character):
+    from engine.storage.questions import finish
+
+    tx, campaign, actor, path = call.tx, call.ask.campaign, call.presser, call.path
+    posts = {}
+    for key, in tx.execute("SELECT question_id FROM questions WHERE campaign_id=? AND investigator_id=? "
+                           "AND kind='party' AND status IN ('open','answered')", (campaign, character)).fetchall():
+        group = questions.party_group(tx, questions.get(tx, key))
+        for row in group:
+            if row["status"] == "open" and row["channel_id"] and row["message_id"]:
+                posts[row["channel_id"], row["message_id"]] = row["question_id"]
+                break
+        # Keep the address (including the first member's ID) for the rest of the group.
+        finish(tx, key, "stale", str(actor), "party.left")
+
+    if not posts and not _posts:
+        return None
+
+    def redraw(it):
+        for (db, channel, post), view in list(_posts.items()):
+            if db != str(path) or view.ro.campaign_id != campaign or view.is_finished():
+                continue
+            for uid, row in view.prompted.items():
+                if row.investigator_id == character:
+                    view.departed[uid] = row
+                    posts.setdefault((channel, str(post)), None)
+        for (channel, message), key in posts.items():
+            tasks.schedule(_refresh(it, path, channel, message, key))
+
+    return redraw
+
+
+async def _refresh(it, path, channel, message, key):
+    async with delivery.edit_lock(path, channel, message):
+        with get_conn(path) as tx:
+            view = _posts.get((str(path), str(channel), int(message)))
+            q = questions.get(tx, key) if key else None
+            if q:
+                if q["message_id"] != message or (q["status"] not in ("open", "answered")
+                                                  and q["answer"] != "party.left"):
+                    return
+                parent = q["snapshot"].get("thread", {}).get(channel)
+                campaign = q["campaign_id"]
+            elif view:
+                campaign, parent = view.ro.campaign_id, view.parent_channel
+            else:
+                return
+            link = linked_channel(tx, channel, parent)
+            if not link or link[0] != campaign:
+                return
+            if not view:
+                lang = get_language(tx, q["snapshot"]["data"]["keeper"])
+                view = restore(tx, path, q, lang)
+                if not view:
+                    return
+                view._channel = channel
+        if view.group:
+            view._regroup(it, view.lang)
+        try:
+            target = view.message
+            if target is None:
+                if str(it.channel_id) == channel:
+                    target = roll_address.public_message(it, channel, message)
+                else:
+                    target = it.client.get_partial_messageable(int(channel)).get_partial_message(int(message))
+            async def overflow(text, *, allowed_mentions, wait):
+                destination = it.channel if str(it.channel_id) == channel else it.client.get_partial_messageable(int(channel))
+                return await destination.send(text, allowed_mentions=allowed_mentions)
+
+            await view._parts(SimpleNamespace(message=target), overflow)
+        except (discord.HTTPException, LookupError, OSError, sheet_receipts.DestinationChanged):
+            return  # The post was removed or its channel reassigned.

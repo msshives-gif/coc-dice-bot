@@ -187,6 +187,7 @@ def schema(db, declared):
 # The normal disjoint ranges cover journal games. Keep the refusal contexts
 # explicit as well for short IDs and fixtures outside those ranges.
 HOUSEKEEPING = (
+    ("event", r"injury event #"),
     ("question", r"(?:question|confirmation|attack choice) #"),
     ("contest", r"finish contest #"),
     ("roll", r"(?:Attack|Fate or roll choice on|Fate and roll choices on|Required follow-up on|Sealed roll) #"),
@@ -308,6 +309,14 @@ class Handles:
     def field(self, table, column, value, raw, messages, links, interactions=None):
         if value is None:
             return None
+        if table == "events" and raw["kind"] == "sheet.retired" and column in ("ref", "lines"):
+            # An unfinished save belongs to the injury event. A sealed result and
+            # other roll decisions refer to the test itself. Check both addresses.
+            line, = json.loads(raw["lines"])
+            group = "event" if line["key"] == "death" else "roll"
+            if column == "ref":
+                return self.get(group, value)
+            return [dict(line, old=self.get(group, line["old"]))]
         if table == "events" and raw["kind"] == "sheet.forfeit":
             if column == "ref":
                 return self.get("roll", value)

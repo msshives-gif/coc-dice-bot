@@ -372,7 +372,9 @@ class CampaignScreen(NumberedSheetScreen):
     require_request_sheet = True
     words = campaign_words(CAMPAIGNS)
     end_cleanup = staticmethod(end_cleanup)
-    leave_cleanup = staticmethod(end_cleanup)
+
+    def leave_cleanup(self, call, character):
+        return end_cleanup(call.tx, call.ask.campaign, character)
 
     def notes(self, svc, campaign, character, lang):
         return Notes(offers=(character.id,) if campaigns.player(svc.conn, campaign, character.id) else ())

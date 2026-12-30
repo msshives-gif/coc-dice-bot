@@ -51,7 +51,18 @@ GAME = Game(
     help="apps.discord_bot.coc_commands:help_page",
     reports=Reports(last="cocbot.bug_reports:last", save="cocbot.bug_reports:save",
                     snapshot="cocbot.bug_reports:snapshot"),
-    schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
+    schema=Schema(
+        sheet_table="coc_sheets",
+        sheet_data=(
+            "campaign_conditions", "carried_marks", "investigator_occupation_picks",
+            "investigator_quick_values", "investigator_skill_points", "investigator_skills",
+            "investigator_talents", "investigator_ticks", "investigator_weapons", "pulp_events",
+            "understanding_uses", "zero_hit_answers",
+        ),
+        sheet_work={
+            "question_records": "cocbot.handover.bound_work",
+        },
+        folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
                   before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103, 15: 104, 16: 105}),
     operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "action_groups",
                 "sheet_view", "sheet_edit", "sheet_list", "confirm", "picker", "decisions", "waiting", "history",

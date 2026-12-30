@@ -78,6 +78,9 @@ GM would expect it to, the post or page names the manual step in plain words ("s
 ..."), never skipping it silently. The game's setup guide lists each such step and the accepted
 limits (the second game's: "Attacks at the table" in [docs/im-setup.md](im-setup.md)).
 
+For Archive and Delete, warn the owner by naming what will close, close it through its own path,
+tell the people affected, and refuse only where no clean close exists.
+
 ## 3. Decisions to get from the owner before building
 
 Rows marked **standing** are the owner's decisions for every game; rows marked **default** are what

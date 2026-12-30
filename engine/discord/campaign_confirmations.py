@@ -248,7 +248,7 @@ def _leave(call):
     camp = svc.campaign(cid)
     p = svc.seat(cid, presser)
     name = svc._owned(presser, p.character_id, None).name if p else None
-    cleanup = screen().leave_cleanup(tx, cid, p.character_id) if p else None
+    cleanup = screen().leave_cleanup(call, p.character_id) if p else None
     private = screen().leave_receipt(tx, cid, presser, lang)
     svc.leave(presser, cid)
     gm = gm_mention(tx, cid)
@@ -263,7 +263,9 @@ def _leave(call):
         reply += "\n" + private
     if carries:
         post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
-    if carries and getattr(screen(), "multipart_departures", False):
+    # Keep short departures on one message. The sender splits longer lists of work.
+    if (carries and getattr(screen(), "multipart_departures", False)
+            or (carries or private) and max(len(post), len(reply)) > limits.MESSAGE):
         return decision_types.Outcome(reply, (Post(post, cid),), stored="leave", after_commit=cleanup)
     public = Post(limits.fit(post, limits.MESSAGE), campaign=cid)
     return decision_types.Outcome(limits.fit(reply, limits.MESSAGE), (public,), stored="leave", after_commit=cleanup)
@@ -277,7 +279,7 @@ def _remove(call):
     camp = svc.campaign(cid)
     p = svc.seat(cid, target)
     character = svc._character(p.character_id) if p else None
-    cleanup = screen().leave_cleanup(tx, cid, p.character_id) if p else None
+    cleanup = screen().leave_cleanup(call, p.character_id) if p else None
     svc.remove_player(call.presser, cid, target, reason=data.get("reason"))
     state = call.ask.snapshot["terms"]["members"][0]["state"]
     if state in ("invited", "requested"):
@@ -292,8 +294,10 @@ def _remove(call):
         notice = Post(f"{post}\n{carries}", cid, notify=pings.recipients(call.presser, waiting=(target,)))
         return decision_types.Outcome(f"{reply}\n{carries}", (notice,), stored="remove", after_commit=cleanup)
     if carries:
-        post = limits.fit(f"{post}\n{carries}", limits.MESSAGE)
+        post = f"{post}\n{carries}"
     reply = text("removed", lang, user=mention(target), campaign=camp.name)
+    if character and (lines := screen().closed_receipt(tx, cid, character.id, lang)):
+        reply = "\n".join([reply, *lines])
     return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=pings.recipients(call.presser, waiting=(target,))),),
                                   stored="remove", after_commit=cleanup)
 
@@ -345,12 +349,14 @@ def _end(call):
     closed = closing(tx, cid)                                 # said in the end post
     cleanup = screen().end_cleanup(tx, cid)
     done, freed, _ = end_campaign(tx, presser, cid)
-    carries = screen().end_lines(tx, cid, lang)
+    carries = screen().end_summary(tx, cid, lang, call.ask.snapshot["terms"])
     post = text("post_ended", lang, gm=mention(presser), campaign=done.name, n=len(freed))
     post += "\n" + text("post_closed", lang, closed=closed)
     if carries:
         post = "\n".join([post, *carries])
     reply = text("ended", lang, campaign=done.name, n=len(freed), id=done.id)
+    if lines := screen().closed_receipt(tx, cid, None, lang):
+        reply = "\n".join([reply, *lines])
     if not targets and "end_quiet" in screen().words:
         return decision_types.Outcome(reply + "\n" + text("end_quiet", lang), stored="end", after_commit=cleanup)
     return decision_types.Outcome(reply, (Post(post, cid, tuple(targets), prior_links),),

@@ -51,8 +51,9 @@ async def pending(g):
     await g.press(post, "Decline hit", who="peer")
     await confirm(g, "campaign leave", "hero")
     page = await g.cmd("sheet", sheet=scalar(g, "SELECT min(character_id) FROM characters"))
-    assert page.get("Delete")[2].disabled
-    assert "Pass critical" in messages(g), messages(g)
+    deletion = await g.press(page, "Delete")
+    assert "optional critical" in messages(g), messages(g)
+    await g.press(deletion, "Cancel")
     fresh = await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
     await g.press(fresh, "Pass critical")
     page = await g.cmd("sheet", sheet=scalar(g, "SELECT min(character_id) FROM characters"))
@@ -83,8 +84,9 @@ async def unlink(g):
     post = await card_hit(g)
     npc = scalar(g, "SELECT character_id FROM eote_cards")
     page = await g.cmd("sheet", who=GM, sheet=npc)
-    assert page.get("Delete")[2].disabled
-    assert "Apply or Decline" in messages(g), messages(g)
+    deletion = await g.press(page, "Delete", who=GM)
+    assert "hit and injury choices" in messages(g), messages(g)
+    await g.press(deletion, "Cancel", who=GM)
     check = await g.cmd("gm channel", who=GM, link=False)
     assert "unsettled" in messages(g), messages(g)
     await g.restart(check, "Confirm", who=GM)
@@ -117,9 +119,11 @@ async def delete_race(g):
     page = await g.cmd("sheet", who=GM, sheet=npc)
     deleting = await g.press(page, "Delete", who=GM)
     await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(1, 1, 1, 3))
-    await g.press(deleting, "Confirm", who=GM)
+    updated = await g.press(deleting, "Confirm", who=GM)
     assert scalar(g, "SELECT count(*) FROM eote_cards") == 1, messages(g)
-    assert "Apply or Decline" in messages(g), messages(g)
+    assert "hit and injury choices" in messages(g), messages(g)
+    await g.press(updated, "Confirm", who=GM)
+    assert scalar(g, "SELECT count(*) FROM eote_cards") == 0
 
 
 async def gm_purchase(g):
@@ -184,8 +188,40 @@ async def adjustments(g):
     assert post.has("Buy critical (1–1)"), messages(g)
 
 
+async def injury_race(g):
+    n = await cast(g)
+    npc = await card(g)
+    weapon = await equip(g, n)
+    post = await confirm(g, "attack", "hero", weapon=weapon, target=npc, feed=(4, 4, 1, 3))
+    page = await g.cmd("sheet", who=GM, sheet=npc)
+    first = await g.press(page, "Delete", who=GM)
+    assert "unapplied hit" in messages(g) and "unapplied injury" not in messages(g)
+    await g.fill(await g.press(post, "Buy critical (1–1)"), "1", feed=(13,))
+    again = await g.restart(first, "Confirm", who=GM)
+    assert scalar(g, "SELECT count(*) FROM eote_cards") == 1 and "unapplied injury" in messages(g), messages(g)
+    await g.press(again, "Confirm", who=GM)
+    assert scalar(g, "SELECT count(*) FROM eote_cards") == 0
+
+
+async def shooter(g):
+    n = await cast(g)
+    npc = await card(g)
+    weapon = await equip(g, npc, who=GM)
+    await confirm(g, "attack", weapon=weapon, target=n, feed=(4, 4, 1, 3))
+    page = await g.cmd("sheet", who=GM, sheet=npc)
+    deleting = await g.press(page, "Delete", who=GM)
+    assert "stays with the target" in messages(g)
+    await g.press(deleting, "Confirm", who=GM)
+    fresh = await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
+    await g.press(fresh, "Apply hit", feed=(13,))
+    assert scalar(g, "SELECT max(wounds) FROM eote_sheets") > 0, messages(g)
+
+
 def register(add):
     from cases.eote_controls import attempt, then
+
+    add("injury-race", injury_race)
+    add("shooter", shooter)
 
     for fresh in (True, False):
         for caption in ("Confirm", "Cancel"):

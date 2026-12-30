@@ -202,7 +202,7 @@ async def deleted_request(g):
         await g.cmd("campaign join", name)
         notified(g, g.r.K)
         if name == "Hazel":
-            await g.cmd("character archive", name)
+            await g.press(await g.cmd("character archive", name), "~Confirm")
             await g.press(await g.cmd("character delete", name), 0)
     await g.cmd("campaign join", "Birch")
     assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])

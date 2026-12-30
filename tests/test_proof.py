@@ -638,6 +638,10 @@ class ProofTests(unittest.TestCase):
         one_copy = ways([press(1, "peer", "m1", public, show=[shown("m1", public, "Go", "hero"),
                                                               shown("m2", private, "Go", "hero")])])
         self.assertEqual(sorted(set(one_copy.shown) - set(one_copy.ways)), [(private, "Go")])
+        # The crowded-table scenario identifies extra players by their numeric Discord IDs.
+        numeric = ways([press(1, 92, "m1", private, show=[shown("m1", private, "Go", 91)]),
+                        press(2, 91, "m1", private)])
+        self.assertEqual(set(numeric.ways[private, "Go"]), {"someone else", "its person"})
         invite = ways([press(1, "hero", "m1", "answer", show=[shown("m1", "answer", "Go", "!hero")]),
                        press(2, "peer", "m1", "answer")])
         self.assertEqual(set(invite.ways["answer", "Go"]), {"someone else", "its person"})

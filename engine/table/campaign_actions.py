@@ -78,6 +78,8 @@ def _closed(tx, row):
         return InvalidState(Msg("action_already_cancelled"))
     if row and row["answer"] == "campaign.end":
         return InvalidState(refusals.message("campaign_question_closed"))
+    if row and row["answer"] in ("archived", "deleted"):
+        return InvalidState(Msg("join_" + row["answer"]))
     if row and row["status"] == "stale":
         return InvalidState(refusals.message("campaign_request_replaced"))
     return InvalidState(refusals.message("used"))

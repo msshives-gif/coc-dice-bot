@@ -290,6 +290,36 @@ def release_hold(hold, now, tx, campaign, event):
     counts.append(tx, campaign, "host", now, "release", hold.actor, before, before.release(hold))
 
 
+def retire(n, now, tx, item, deleting):
+    from dataclasses import replace
+    from functools import partial
+    from engine.table import housekeeping, results
+    from eotebot import healing, hits
+
+    number = item.details.get("number")
+    if item.kind == "healing":
+        return housekeeping.retire_reading(tx, n, item, Msg("retire_healing", number=number),
+                                           finish=partial(healing.close_retired, n, item))
+    if item.kind != "fight":
+        return
+    test = results.recorded_test(tx, item.record)
+    parts = hits.opened(tx, test, now)
+    if hits.attack(test)["target"] != n:
+        # The target owns damage and injuries. Only the purchase belongs to the shooter.
+        if 0 in parts:
+            purchase = replace(item, kind="fight_buy")
+            return housekeeping.retire_reading(tx, n, purchase, Msg("retire_buyer", number=number),
+                                               parts=tuple(parts))
+        return housekeeping.Closure(f"other:{test.id}:{test.version}:{tuple(parts)}",
+                                    Msg("retire_target", number=number), stays=True)
+    names = [Msg("retire_part_hit" if p == 1 else "retire_part_injury", part=p)
+             for p in parts if p]
+    if 0 in parts:
+        names.append(Msg("retire_part_buy"))
+    label = Msg("retire_fight", number=number, choices=tuple(names))
+    return housekeeping.retire_reading(tx, n, item, label, parts=tuple(parts))
+
+
 def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
     """Pool signers stay with their past actions. A held point needs its original spender."""
     from engine.table import counts
@@ -308,10 +338,10 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
 
     holds = counts.current(tx, campaign).holds if campaign else ()
     from eotebot import encounters
-    return Policy(blockers=tuple(hits.blockers(tx, n, now)) + tuple(encounters.offers(tx, n)) + tuple(
+    return Policy(retire=partial(retire, n, now),
+                  blockers=tuple(hits.blockers(tx, n, now)) + tuple(encounters.offers(tx, n)) + tuple(
         Item("destiny", campaign, NEVER, "owner" if h.actor == old else "gm",
              "/destiny withdraw" + (f" sheet:{n}" if h.character else ""), "give_hold",
              f"Destiny reservation by <@{h.actor}> (released)", partial(release_hold, h, now),
              settler_id=h.actor if h.character else None)
-        for h in holds if h.character == n or h.actor == old),
-        retained=("campaign.assistant",))
+        for h in holds if h.character == n or h.actor == old))

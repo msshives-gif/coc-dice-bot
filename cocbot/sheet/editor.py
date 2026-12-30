@@ -21,6 +21,7 @@ from cocbot.sheet.sections import key_loss_reminded, TOKEN
 from cocbot.ui.editor import creation_finished_text, finish_copy_line, follow_lines, rolled_text
 from engine.storage import builds
 from engine.errors import CharacterError, StaleScreen
+from engine.table import housekeeping, authority
 from engine.table.contracts import EditorSave
 from engine.table.records import Need, Outcome, Say
 from engine.text import limits
@@ -357,12 +358,18 @@ def decide(call, change):
         if key == "roll":
             shown.update(inv.characteristics)
             lines.append(" · ".join(f"{stat} {v if v is not None else '—'}" for stat, v in inv.characteristics.items()))
+        if key == "archive":
+            work = housekeeping.retirement(call.tx, inv.id, call.actor, call.now)
+            if work.blocks:
+                raise authority.Cancel(Outcome("refused", work.blocks[0]))
+            prompt = work.terms(prompt, shown)
         lines.append(localize(prompt, lang))
         # The runner recomputes this Need inside Confirm before it allows the writer to run.
         body = "\n".join(lines)
-        if key != "finish":
+        if key not in ("finish", "archive"):
             body = limits.fit(body, limits.MESSAGE - 160)
         return Outcome("needs", need=Need((key,), body, shown))
+    posts = []
     tags = ("editor", f"edit:{inv.id}")
     if key == "roll":
         inv = svc.roll_characteristics(call.actor, inv.id, expect_rev=rev)
@@ -375,12 +382,12 @@ def decide(call, change):
     elif key in ("archive", "restore"):
         notices = []
         if key == "archive":
-            svc.archive(call.actor, inv.id, expect_rev=rev, notices=notices)
+            svc.archive(call.actor, inv.id, expect_rev=rev, notices=notices, posts=posts, lang=lang)
         else:
             svc.restore(call.actor, inv.id, expect_rev=rev)
         message = Msg("editor_archived" if key == "archive" else "editor_restored", name=inv.name)
-        if notices:
-            message = Msg("archive_result", message=message, notice=notices[0])
+        for notice in notices:
+            message = Msg("archive_result", message=message, notice=notice)
     else:
         raise ValueError(key)
-    return Outcome("done", redraw=tags, say=(Say(message, "private"),))
+    return Outcome("done", redraw=tags, announcements=tuple(posts), say=(Say(message, "private"),))

@@ -265,7 +265,9 @@ def describe(tx, test, private):
         if "receipt" in answer and (private or plan["variant"] == "eote"):
             yield answer["receipt"]
     elif plan.get("pending"):
-        yield render("care_closed")
+        event = recovery.abandoned(tx, plan["target"], "healing", test.id)
+        why = recovery.retirement_reason(tx, event)
+        yield render("care_" + why if why else "care_closed")
     elif plan.get("receipt") and (private or plan.get("variant", "eote") == "eote"):
         yield plan["receipt"]
 
@@ -301,7 +303,7 @@ def answer(call, about, key):
         after = rest.healed(row, plan["heal"], plan["relief"])
         action["receipt"] = rest.receipt(row, after)
     version = call.journal.adjust(test.id, action, (), ())
-    call.tx.execute("UPDATE eote_treatments SET closed=1 WHERE test_id=?", (test.id,))
+    close_treatment(call.tx, test.id)
     if apply_now:
         apply(call, test.id, version, plan, row)
     who = pings.recipients(call.actor, tx=call.tx, changed=(n,))
@@ -316,6 +318,16 @@ def closing(tx, cid, place):
         "SELECT coalesce(t.shown_id,t.test_id) FROM eote_treatments h JOIN tests t USING(test_id) "
         "JOIN eote_cards c ON c.character_id=h.character_id WHERE c.campaign_id=? AND h.closed=0 "
         "AND (? IS NULL OR h.place=?) ORDER BY h.test_id", (cid, place, place))]
+
+
+def close_treatment(tx, number):
+    tx.execute("UPDATE eote_treatments SET closed=1 WHERE test_id=?", (number,))
+
+
+def close_retired(n, item, tx, actor, why, call):
+    from engine.table.housekeeping import retire_item
+    close_treatment(tx, item.record)
+    retire_item(n, item, tx, actor, why, call)
 
 
 def close_cards(tx, cid, place):

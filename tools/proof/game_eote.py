@@ -35,7 +35,7 @@ QUESTIONS = ("sheet/step//apply/False/change:", "sheet/step//typed/False/change:
              *(f"sheet/{kind}//gear/False/change:gear" for kind in ("pay", "take")),
              *(f"sheet/{kind}//advance/False/change:advancement" for kind in ("talent", "specialise", "raise_stat")),
              *(f"sheet/{k}//recovery/False/change:recovery" for k in ("stim", "patch", "day", "night", "week")),
-             "sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
+             "sheet/archive//archive/False/archive:", "sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
              "roll/start_test//pool/False/channel", "roll/start_test//counts/False/channel",
              "roll/start_test//pool/True/invitation channel", "roll/start_test//counts/True/invitation channel",
              "roll/start_test//pool/True/invitation private", "roll/start_test//counts/True/invitation private",
@@ -370,7 +370,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:archive|step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -417,7 +417,6 @@ class Inventory(scan.Inventory):
     CALLS = ("event",)
 
     def game_finish(self):
-        self.add("event", "history.sheet.forfeit", "engine/table/housekeeping.py")
         # This writer translates the parser exception into a field-specific refusal.
         _, location = self.classes["engine.table.changes", "InvalidEdit"]
         self.add("refusal", "changes.InvalidEdit", location)

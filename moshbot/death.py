@@ -22,10 +22,46 @@ def offer(call, event):
                     (event, call.character, call.campaign, call.channel))
 
 
+def retired(tx, row):
+    return ("event_id" in row.keys() and
+            recovery.abandoned(tx, row["character_id"], "death", row["event_id"]))
+
+
+def retirement_work(tx, n, owner, now, deleting):
+    from functools import partial
+    from engine.table.housekeeping import Closure, retire_item
+    from engine.text.i18n import Msg
+
+    for row in tx.execute(READ + "WHERE d.character_id=? ORDER BY d.event_id", (n,)):
+        moves = pending(tx, row)
+        if not moves:
+            continue
+        event = row["event_id"]
+        origin, = tx.execute("SELECT campaign_id FROM events WHERE event_id=?", (event,)).fetchone()
+        if moves == ("check",):
+            # Keep the seal's original reference for all existing release checks.
+            test = row["test_id"]
+            item = recovery.Item("sealed", test, recovery.NEVER, "owner", "/vitals", "give_sealed",
+                                 f"covered reading from injury {event}")
+            yield Closure(f"sealed:{event}:{test}:{moves}", Msg("retire_sealed", event=event),
+                          row["campaign_id"], row["channel"] if row["campaign_id"] else None,
+                          partial(retire_item, n, item), readings=(("sealed", test),))
+            continue
+        item = recovery.Item("death", event, recovery.NEVER, "owner", "/vitals", "give_sealed",
+                             f"Death Save from injury {event}")
+        if moves == ("seal",):
+            label = Msg("retire_due", event=event)
+        else:
+            labels = tuple(Msg("retire_" + move) for move in moves if move in ("duration", "loss"))
+            label = Msg("retire_revealed", event=event, choices=labels)
+        yield Closure(f"death:{event}:{row['test_id']}:{moves}", label, row["campaign_id"] or origin,
+                      row["channel"] if row["campaign_id"] or origin else None, partial(retire_item, n, item))
+
+
 def carried(tx, n):
     """Old releases left an unrolled call attached to an inactive seat. Include those as well."""
     rows = tx.execute(READ + "WHERE d.character_id=? AND d.test_id IS NULL ORDER BY d.event_id", (n,))
-    return next((row for row in rows if departure(tx, row)), None)
+    return next((row for row in rows if not retired(tx, row) and departure(tx, row)), None)
 
 
 def departure(tx, row):
@@ -49,6 +85,8 @@ def seal_item(tx, character, campaign, test, shown):
 
 
 def eligible(tx, row, channel, user, *, check=False):
+    if retired(tx, row):
+        return False
     cid = row["campaign_id"]
     if row["test_id"] and row["channel"] != str(channel):
         return False
@@ -65,11 +103,12 @@ def eligible(tx, row, channel, user, *, check=False):
 
 def unrolled(tx, campaign):
     # Follow the current seat for an unrolled campaign injury. Solo calls stay separate.
-    return tx.execute(READ + """
+    rows = tx.execute(READ + """
         JOIN campaign_cast a ON a.character_id=d.character_id AND a.status='active'
         JOIN events e ON e.event_id=d.event_id
         WHERE a.campaign_id=? AND d.test_id IS NULL AND e.campaign_id IS NOT NULL
         ORDER BY d.event_id""", (campaign,)).fetchall()
+    return [row for row in rows if not retired(tx, row)]
 
 
 def rolled_here(tx, campaign):
@@ -84,12 +123,13 @@ def rolled_here(tx, campaign):
 
 def released(tx, campaign):
     """Only sheets released by this end, including calls carried in from another table."""
-    return [n for n, in tx.execute("""
-        SELECT DISTINCT d.character_id FROM mosh_deaths d JOIN events e USING(event_id)
+    return sorted({n for n, event in tx.execute("""
+        SELECT d.character_id,d.event_id FROM mosh_deaths d JOIN events e USING(event_id)
         JOIN events r ON r.character_id=d.character_id AND r.kind=?
         JOIN events x ON x.campaign_id=r.campaign_id AND x.request=r.request AND x.kind=?
         WHERE r.campaign_id=? AND e.campaign_id IS NOT NULL AND d.test_id IS NULL
-        ORDER BY d.character_id""", (campaign_events.REMOVE, campaign_events.CAMPAIGN_ENDED, campaign))]
+        ORDER BY d.character_id""", (campaign_events.REMOVE, campaign_events.CAMPAIGN_ENDED, campaign))
+                   if not recovery.abandoned(tx, n, "death", event)})
 
 
 def waiting_to_roll(tx, campaign):
@@ -235,6 +275,8 @@ def revealed_effect(tx, row):
 
 
 def pending(tx, row):
+    if retired(tx, row):
+        return ()
     if not row["test_id"]:
         return ("seal",)
     if recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"]):
@@ -252,12 +294,13 @@ def pending(tx, row):
 
 def existing_save(tx, n, campaign, later=False):
     rows = tx.execute("""
-            SELECT test_id,channel FROM mosh_deaths d WHERE character_id=? AND campaign_id IS ?
+            SELECT test_id,channel,event_id FROM mosh_deaths d WHERE character_id=? AND campaign_id IS ?
             AND (test_id IS NOT NULL OR ?)
             AND NOT EXISTS (SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=d.test_id
                             AND side=0 AND part=0 AND private=0)
             ORDER BY test_id IS NULL, event_id""", (n, campaign, later))
-    return next((r for r in rows if not r[0] or not recovery.abandoned(tx, n, "sealed", r[0])), None)
+    return next((r for r in rows if not recovery.abandoned(tx, n, "death", r[2])
+                 and (not r[0] or not recovery.abandoned(tx, n, "sealed", r[0]))), None)
 
 
 def change(call, data):

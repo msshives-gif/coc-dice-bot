@@ -79,6 +79,15 @@ async def five(g, reach, key, value=None, owner="hero"):
     chosen = value(fresh) if value else None
     await g.restart()
     await g.dead(fresh, key, owner, True, value=chosen)
+    if key in ("~Confirm", "~Cancel"):
+        # Also retry the first, already answered removal after the restart.
+        before, = g.db.execute("SELECT count(*) FROM events").fetchone()
+        await g.dead(posts, key, owner, True, components=True)
+        receipt = "already saved" if key == "~Confirm" else "already cancelled"
+        messages = [m for m in g.line["messages"] if m["kind"] != "defer"]
+        assert messages and all(m["private"] for m in messages), messages
+        assert any(receipt in (m.get("content") or "") for m in messages), messages
+        assert g.db.execute("SELECT count(*) FROM events").fetchone()[0] == before
 
 
 async def five_forms(g, reach, key, words, owner="hero"):

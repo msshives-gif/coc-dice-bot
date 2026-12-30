@@ -27,7 +27,7 @@ def _ask(it, terms, *, danger=False, asked=None, attach_report=False):
     section = data.get("section") if isinstance(data, dict) else None
     name = "section_remove" if terms.get("token") and (terms.get("change") or {}).get("kind") == "remove" else "sheet"
     return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}",
-               attach_overflow="campaign" in terms)
+               attach_overflow="campaign" in terms or terms["do"] in ("delete", "archive"))
 
 
 def register_change(bot, kind):

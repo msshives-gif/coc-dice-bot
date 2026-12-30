@@ -405,6 +405,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                                                     private=public is False))
             raise InvalidState(Msg(closed_on_return(tx, q)))
         if q and q["status"] == "stale" and allowed(tx, q, actor, channel):
+            if q["kind"] in ("join", "console") and q["answer"] in ("archived", "deleted"):
+                raise InvalidState(Msg("join_" + q["answer"]))
             if q["answer"] == "rejoin":
                 raise InvalidState(Msg("rejoin_closed"))
             if q["kind"] == "rejoin" and q["answer"] == "expired":

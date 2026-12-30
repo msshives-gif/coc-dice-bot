@@ -323,7 +323,7 @@ def _local(m: Msg, lang: str) -> str:
     return localize(m, lang)
 
 
-def leave_line(conn, investigator_id: int, campaign_id: int, lang: str) -> Optional[str]:
+def _marks_line(conn, investigator_id: int, campaign_id: int, lang: str) -> Optional[str]:
     """The leave, remove or end post's line for one investigator: the marks it carries out of this campaign."""
     marks = held(conn, investigator_id, campaign_id)
     if not marks:
@@ -331,11 +331,19 @@ def leave_line(conn, investigator_id: int, campaign_id: int, lang: str) -> Optio
     return render("b14m_leave_carries", lang, name=_name_of(conn, investigator_id), marks=names(marks, lang))
 
 
+def leave_line(conn, investigator_id, campaign_id, lang):
+    from cocbot.handover import consequences, consequence_lines
+    held = consequences(conn, campaign_id, investigator_id)
+    lines = [_marks_line(conn, investigator_id, campaign_id, lang), *consequence_lines(held, lang)]
+    return "\n".join(filter(None, lines)) or None
+
+
 def end_lines(conn, campaign_id: int, lang: str) -> List[str]:
     """The end post's lines: each released investigator that carries marks out of the campaign."""
     ids = [int(r[0]) for r in conn.execute("SELECT DISTINCT investigator_id FROM carried_marks WHERE from_campaign_id=? "
                                            "ORDER BY investigator_id", (int(campaign_id),))]
-    return [x for x in (leave_line(conn, i, campaign_id, lang) for i in ids) if x]
+    lines = [x for x in (_marks_line(conn, i, campaign_id, lang) for i in ids) if x]
+    return lines
 
 
 def sheet_line(conn, investigator_id: int, lang: str) -> Optional[Tuple[str, str]]:

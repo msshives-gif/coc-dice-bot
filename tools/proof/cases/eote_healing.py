@@ -137,8 +137,9 @@ async def moving(g):
     offer = await confirm(g, "test", subject="root_binding", sheet=npc, target=n, feed=[1]*3 + [3]*12)
     await end(g, post)
     await confirm(g, "campaign leave", "hero")
-    await g.press(await listed(g, n), "Archive")
-    assert "Apply" in messages(g), messages(g)
+    prompt = await g.press(await listed(g, n), "Archive")
+    assert "no treatment applied" in messages(g), messages(g)
+    await g.press(prompt, "Cancel")
     problems, _ = transfer.host_move(g.bot.db_path, g.db, n, str(g.uid("peer")))
     assert {p.kind for p in problems if isinstance(p, recovery.Item)} >= {"healing", "strain"}, problems
     await g.press(offer, "Decline healing")
@@ -170,8 +171,10 @@ async def cards(g):
         assert post.has("Apply healing"), messages(g)
         if decision:
             await g.press(post, decision, who=GM)
-    await g.cmd("sheet", sheet=npc, who=GM)
-    assert messages(g).count("Healing #") == 1, messages(g)
+    page = await g.cmd("sheet", sheet=npc, who=GM)
+    deletion = await g.press(page, "Delete", who=GM)
+    assert messages(g).count("no treatment applied") == 1, messages(g)
+    await g.press(deletion, "Cancel", who=GM)
     await g.cmd("test", sheet=npc, subject="root_binding", target=npc, who=GM)
     assert "/rolls pending:true" in messages(g), messages(g)
     await g.cmd("rolls", pending=True, who=GM)
@@ -298,6 +301,15 @@ async def blockers(g, npc):
     for _ in range(7):
         await confirm(g, "attack", who, sheet=actor, weapon=weapon, target=patient, feed=[4, 4, 1] + [3]*12)
     page = await g.cmd("sheet", sheet=patient, who=owner)
+    if npc:
+        prompt = await g.press(page, "Delete", who=owner)
+        assert messages(g).count("hit and injury choices") == 7 and "no treatment applied" in messages(g)
+        await g.press(prompt, "Confirm", who=owner)
+        assert scalar(g, "SELECT count(*) FROM events WHERE kind='sheet.retired'") == 8
+        assert scalar(g, "SELECT count(*) FROM eote_treatments WHERE closed=0") == 0
+        await g.cmd("rolls", who=GM, roll=scalar(g, "SELECT test_id FROM eote_treatments"))
+        assert "Treatment closed because" in messages(g), messages(g)
+        return
     assert page.get("Delete")[2].disabled
     assert messages(g).count("Attack #") == 4
     assert "and 3 more" in messages(g) and "Healing #" in messages(g), messages(g)

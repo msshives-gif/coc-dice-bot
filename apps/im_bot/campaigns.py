@@ -29,7 +29,7 @@ from engine.text.post_text import escape_markdown
 from apps.im_bot import corruption, extended, influence, patrons, pdf, standing
 from apps.im_bot.combatants import Profile
 from imbot.catalogue_standing import STANDING
-from imbot import cast, combatants, superiority, talent_requests, xp_sheet
+from imbot import cast, combatants, influence as influence_requests, superiority, talent_requests, xp_sheet
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
 from imbot.rolls import COUNT_LIMIT, MODIFIER_LIMIT, SL_LIMIT
@@ -433,19 +433,33 @@ def _matching(names, current):
 
 
 class CampaignScreen(NumberedSheetScreen):
+    async def refresh_retired(self, interaction, post):
+        from apps.im_bot.extended import redraw
+        await redraw(interaction, None, retired=post)
+
     warn_secrets = True
     report_ended_channels = True
     standalone_posts = True
     require_request_sheet = True
     words = campaign_words(CAMPAIGNS)
 
-    def leave_line(self, tx, character, campaign, lang):
-        return "\n".join(talent_requests.cancellations(tx, campaign, character))
+    def confirmation_warning(self, tx, campaign, kind, target):
+        if kind in ("leave", "remove") and (seat := roster(tx).seat(campaign, target)):
+            return "\n".join(influence_requests.warnings(tx, campaign, seat.character_id))
+        return ""
 
-    end_terms = staticmethod(extended.end_terms)
+    def leave_line(self, tx, character, campaign, lang):
+        return "\n".join(talent_requests.cancellations(tx, campaign, character)
+                         + influence_requests.cancellations(tx, campaign, character))
+
+    def end_terms(self, tx, campaign):
+        terms = extended.end_terms(tx, campaign)
+        if lines := influence_requests.warnings(tx, campaign):
+            terms["influence"] = lines
+        return terms
 
     def end_warning(self, terms, lang):
-        lines = []
+        lines = list(terms.get("influence", ()))
         if count := terms.get("unrevealed"):
             lines.append(render("camp_end_secrets", n=count))
         if tasks := terms.get("tasks"):
@@ -454,8 +468,11 @@ class CampaignScreen(NumberedSheetScreen):
                 lines.append(render("ext_will_discard", rolls=waiting))
         return "\n".join(lines)
 
+    def closed_receipt(self, tx, campaign, character, lang):
+        return influence_requests.cancellations(tx, campaign, character)
+
     def end_lines(self, tx, campaign, lang):
-        return talent_requests.cancellations(tx, campaign)
+        return talent_requests.cancellations(tx, campaign) + influence_requests.cancellations(tx, campaign)
 
     def info(self, svc, campaign, gm, role, lang):
         players = [f"{mention(p.user_id)} · {escape_markdown(svc.sheet_name(p.character_id))}"

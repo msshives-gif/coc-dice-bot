@@ -1,12 +1,14 @@
 """Player-bound work that cannot be inherited with an investigator."""
 from dataclasses import replace
+from functools import partial
 from datetime import datetime, timezone
 
 from engine.table import recovery, results
 from engine.table.recovery import Item, NEVER
-from engine.table.housekeeping import Policy
+from engine.table.housekeeping import Closure, Policy, forfeit, retire_reading
 from engine.table.records import About, Viewer
-from engine.text.i18n import Msg, utc_epoch
+from engine.text.i18n import Msg, render, utc_epoch
+from engine.text.post_text import escape_markdown
 from cocbot import combat, combat_damage
 from cocbot.campaigns import standing
 from cocbot.campaigns.questions import PARTIAL_DAMAGE_HOURS, PLAYER_ROLLS
@@ -44,6 +46,115 @@ def _roll_choice(kind, roll):
     return Msg("archive_" + kind, number=roll.shown)
 
 
+CONSEQUENCES = {
+    "apply.injury": "wl_apply_injury", "injury": "wl_injury", "damage.resist": "wl_damage_resist",
+    "wound": "wl_wound", "typed.resist": "wl_typed_resist", "preview": "held_preview",
+    "psychic.hit": "held_psychic_hit", "table.hit": "wl_table_hit", "loss": "wl_loss",
+    "reduce": "held_reduce", "table": "held_table", "table.mark": "held_mark",
+    "belief": "held_belief", "belief.first": "wl_belief_first", "belief.luck": "held_belief_luck",
+    "psychic": "held_con", "involuntary": "wl_involuntary", "loss.reverted": "wl_loss_reverted",
+    "involuntary.loss": "wl_involuntary_loss",
+}
+
+
+def consequences(tx, campaign, n=None):
+    """Group copies of a question with its underlying roll reminder, before filtering away seats."""
+    from cocbot.campaigns.waiting import roll_reminders
+
+    entries = {}
+
+    def add(key, iid, name, kind, roll, shown):
+        identity = (iid, roll or -key, kind)
+        if identity not in entries:
+            entries[identity] = [[], iid, name, kind, shown, roll]
+        if key:
+            entries[identity][0].append(key)
+
+    rows = tx.execute("""
+        SELECT q.question_id,q.kind,q.roll_id,i.character_id,i.name,t.visibility,coalesce(t.shown_id,t.test_id)
+        FROM questions q LEFT JOIN tests t ON t.test_id=q.roll_id
+        JOIN characters i ON i.character_id=coalesce(q.investigator_id,t.character_id)
+        WHERE coalesce(q.campaign_id,t.campaign_id) IS ? AND (? IS NULL OR i.character_id=?)
+        AND q.status='open' ORDER BY q.question_id
+    """, (campaign, n, n))
+    for key, kind, roll, iid, name, visibility, shown in rows:
+        # A standalone form with neither a campaign nor a roll has no return
+        # to wait for. Its own personal/independent policy still applies.
+        if kind not in CONSEQUENCES or (not campaign and not roll):
+            continue
+        if kind in ("psychic", "psychic.hit"):
+            payment = psychic.stored(tx, roll) if roll else None
+            if not payment or not payment.pending:
+                continue
+        add(key, iid, name, kind, roll, shown if not roll or visibility == "public" else None)
+    for rid, iid, name, visibility, shown in tx.execute("""
+        SELECT t.test_id,i.character_id,i.name,t.visibility,coalesce(t.shown_id,t.test_id)
+        FROM tests t JOIN characters i USING(character_id) JOIN coc_roll_details d ON d.roll_id=t.test_id
+        WHERE t.campaign_id IS ? AND (? IS NULL OR t.character_id=?)
+        AND json_extract(d.psychic_cost_json,'$.con')=? ORDER BY t.test_id
+    """, (campaign, n, n, psychic.PENDING)):
+        if (payment := psychic.stored(tx, rid)) and payment.pending:
+            add(None, iid, name, "psychic", rid, shown if visibility == "public" else None)
+    if campaign:
+        keeper, = tx.execute("SELECT created_by FROM campaigns WHERE campaign_id=?", (campaign,)).fetchone()
+        for roll, reminder in roll_reminders(tx, campaign, n, keeper, held=True):
+            iid, rid = roll.investigator_id, roll.id
+            if reminder.kind not in CONSEQUENCES or not iid:
+                continue
+            kind = reminder.kind
+            prior = entries.pop((iid, rid, "loss"), None)
+            if kind == "involuntary" and (prior or reminder.can_reopen):
+                kind = "involuntary.loss"
+            add(None, iid, roll.investigator_name, kind, rid, None if reminder.concealed else roll.shown)
+            if prior:
+                entries[iid, rid, kind][0].extend(prior[0])
+    return list(entries.values())
+
+
+def _label(entry):
+    _, _, _, kind, shown, roll = entry
+    if roll and shown is None:
+        return Msg("held_private")
+    label = Msg(CONSEQUENCES[kind])
+    return Msg("held_roll", what=label, number=shown) if shown is not None else label
+
+
+def consequence_lines(entries, lang, *, end=False):
+    groups = {}
+    for entry in entries:
+        groups.setdefault(tuple(entry[1:3]), []).append(_label(entry))
+    return [render("held_end" if end else "held_return", lang, name=escape_markdown(name), choices=tuple(labels))
+            for (_, name), labels in groups.items()]
+
+
+def _delete_held(n, entries, tx, actor, why, call):
+    from engine.table.housekeeping import record_retirement
+    for keys, _, _, kind, _, roll in entries:
+        if kind == "psychic":
+            payment = psychic.stored(tx, roll)
+            psychic._replace(tx, replace(payment, con=psychic.ABANDONED))
+        if not keys:
+            record_retirement(tx, n, actor, kind, roll, why)
+
+
+def bound_work(tx, n, owner, now, deleting):
+    tables = tx.execute("""
+        SELECT coalesce(q.campaign_id,t.campaign_id) FROM question_records q LEFT JOIN tests t USING(test_id)
+        WHERE coalesce(q.character_id,t.character_id)=? AND q.status='open'
+        UNION SELECT campaign_id FROM tests WHERE character_id=?
+    """, (n, n))
+    for cid, in tables:
+        entries = consequences(tx, cid, n)
+        if not entries:
+            continue
+        params = dict(name=escape_markdown(entries[0][2]), choices=tuple(map(_label, entries)))
+        keys = tuple(q for entry in entries for q in entry[0])
+        readings = tuple(("psychic", roll) for _, _, _, kind, _, roll in entries if kind == "psychic")
+        yield Closure(f"held:{cid}:{entries}", Msg("held_delete" if deleting else "held_return", **params),
+                      cid, finish=partial(_delete_held, n, entries), stays=not deleting, questions=keys,
+                      readings=readings, announcement=Msg("held_deleted", **params))
+
+
 def seat_choices(tx, campaign, n, owner, now, *, public_only):
     """Archive's optional roll choices while this seat is still occupied."""
     svc = RollService(tx)
@@ -67,7 +178,7 @@ def seat_choices(tx, campaign, n, owner, now, *, public_only):
 def archive_choices(tx, n, owner, now, items):
     for item in items:
         if item.kind == "psychic":
-            # A campaign payment cannot be completed after leaving its cast.
+            # Leaving does not reset the original payment window.
             roll = RollService(tx)._get(item.record)
             if standing.refusal(tx, standing.roll_campaign(roll), n) or not psychic.offer(tx, roll, check_time=False):
                 yield replace(item, settler="wait", control="expiry")
@@ -173,6 +284,18 @@ def imported_contest_until(created):
     return int(utc_epoch(created)) + OPPOSED_WINDOW_SECONDS
 
 
+def _forfeit(n, item, tx, actor, why, call):
+    forfeit(tx, n, actor, item, why)
+
+
+def retire(n, tx, item, deleting):
+    if item.kind not in ("push", "luck", "tick", "cost", "talent", "damage"):
+        return
+    roll = RollService(tx)._get(item.record)
+    label = _roll_choice(item.kind, roll)
+    return retire_reading(tx, n, item, label, public=not roll.private, finish=partial(_forfeit, n, item))
+
+
 def check(tx, n, owner, campaign, now, *, archiving=False):
     # Keep independent rulings, including campaign checks a Keeper can
     # roll for the investigator. Optional menus close even if their author
@@ -183,7 +306,8 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
         items = archive_choices(tx, n, owner, now, items)
     else:
         hits = [f"#{r.shown}" for r in older_hits(tx, n, owner, now)]
-    return Policy(collection_checked=True, archive_ends_build=True, question=question,
+    return Policy(retirement_work=bound_work, retire=partial(retire, n), collection_checked=True,
+                  archive_ends_build=True, question=question,
                   reviews=dict(review_old_damage=len(hits)),
                   notes=(Msg("give_old_damage", rolls=", ".join(hits)),) if hits else (),
                   imported_contest_until=imported_contest_until,
@@ -217,7 +341,7 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
         advance_screen(tx, n, None)
         return
     inv = get(tx, n)
-    if inv.is_archived:
+    if inv.is_archived and new is not None:
         return Policy("give_archived")
     if new and at_capacity(tx, new):
         return Policy("give_full")
