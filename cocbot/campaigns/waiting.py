@@ -48,14 +48,15 @@ def _player_roll(kind):
 
 def _development_due(conn, q, data):
     from cocbot.campaigns import self_help  # Defer play imports in this module to keep the package order.
-    from cocbot.rolls.improvement import ticks
+    from cocbot.rolls.improvement import deferred_ticks, ticks
     cid, iid = q["campaign_id"], q["investigator_id"]
     phase = self_help.phase_event(conn, cid)
     if q["kind"] == "self_help":
         return phase and data.get("phase") in (None, phase) and not self_help.used(conn, cid, iid, phase)
-    # Any open improvement button rolls the current ticks, even a previous phase's copy.
-    if ticks(conn, iid):
-        return True
+    # An old button uses today's marks, but a mark held for next phase owes no roll yet.
+    marks = ticks(conn, iid)
+    if marks:
+        return len(marks) > len(deferred_ticks(conn, cid, iid, phase))
     return not conn.execute(
         "SELECT 1 FROM questions q JOIN campaign_events e ON e.event_id=? "
         "WHERE q.campaign_id=? AND q.investigator_id=? AND q.kind='develop' "

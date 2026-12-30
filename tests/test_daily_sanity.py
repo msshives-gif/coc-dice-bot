@@ -76,6 +76,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["loss"])
 
     def test_development_copies_share_one_place_in_the_phase(self):
+        from unittest.mock import patch
         from apps.discord_bot.posts.questions import posted
         from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.rolls.improvement import set_tick, ticks
@@ -109,6 +110,22 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.press(second.buttons[self.ada_id], ALICE)
         self.assertFalse(ticks(self.reader, self.ada_id))
         self.assertFalse(due())
+
+        # A hand mark after a gain survives another copy, without buying a second roll.
+        self.assertEqual(self.inv(self.ada_id).skills["listen"], 24)
+        set_tick(self.reader, ALICE, self.ada_id, "Listen", True)
+        again = self.keeper_cmd("development", self.it(KEEPER, TABLE))[2]["view"]
+        self.assertFalse(due())
+        play.feed()
+        self.press(again.buttons[self.ada_id], ALICE)
+        self.assertEqual(self.inv(self.ada_id).skills["listen"], 24)
+        self.assertEqual(ticks(self.reader, self.ada_id), {"listen": None})
+        with patch("cocbot.campaigns.sanity_used.PHASE_WINDOW_SECONDS", 0):
+            fresh = self.keeper_cmd("development", self.it(KEEPER, TABLE))[2]["view"]
+        play.feed(90, 4)
+        self.press(fresh.buttons[self.ada_id], KEEPER)
+        self.assertEqual(self.inv(self.ada_id).skills["listen"], 28)
+        self.assertFalse(ticks(self.reader, self.ada_id))
 
     def test_returning_player_can_use_an_earlier_phases_improvement_offer(self):
         from unittest.mock import patch

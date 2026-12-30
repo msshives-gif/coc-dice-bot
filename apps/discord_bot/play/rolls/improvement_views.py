@@ -226,9 +226,17 @@ def opposed_tick_view(db_path: str, out, lang: str) -> Optional[OpposedTickView]
 
 
 # --- the development phase ---------------------------------------------------------------------------------------
+def _deferred_line(conn, name, keys, lang):
+    skills = {code: sep.join(skill_names.skill_name(conn, key, code) for key in keys)
+              for code, sep in (("en", ", "), ("zh", "、")) if lang in (code, "both")}
+    return render("b3_dev_deferred", lang, name=name, skills=skills)
+
+
 def development_text(conn, dev: imp.Development, lang: str) -> str:
     inv = dev.investigator
     if not dev.gains and not dev.skipped:
+        if dev.deferred:
+            return _deferred_line(conn, inv.name, dev.deferred, lang)
         return render("b3_dev_none", lang, name=inv.name)
     lines = [render("b3_dev_title", lang, name=inv.name)]
     for g in dev.gains:
@@ -251,7 +259,9 @@ def development_text(conn, dev: imp.Development, lang: str) -> str:
         if gained != dev.san_rolled:
             lines.append(render("b3_dev_san_max", lang, old=dev.san_before, new=dev.san_after, gained=gained,
                                 rolled=dev.san_rolled, max=dev.san_max))
-    lines.append(render("b3_dev_cleared", lang))
+    if dev.deferred:
+        lines.append(_deferred_line(conn, inv.name, dev.deferred, lang))
+    lines.append(render("b3_dev_others_cleared" if dev.deferred else "b3_dev_cleared", lang))
     return "\n".join(lines)
 
 
@@ -498,6 +508,7 @@ async def keeper_development(interaction, ctx, camp, confirmed=None) -> None:
     from engine.text.i18n import Msg
     from apps.discord_bot.play.sanity.game_day_views import confirm_advance, post_recovery, recovery_offers
     warn = False
+    deferred = {}
     try:
         with get_conn(ctx.db_path) as db, one_tx(db) as conn:
             svc = CampaignService(conn)
@@ -519,6 +530,11 @@ async def keeper_development(interaction, ctx, camp, confirmed=None) -> None:
                 warn = items and (not confirmed or not set(items) <= set(confirmed[1]))
                 if not warn:
                     used = development_phase(conn, interaction.user.id, camp.id, [i for i, _ in people])
+                    if not used[0]:
+                        for iid, name in people:
+                            keys = imp.deferred_ticks(conn, camp.id, iid, phase)
+                            if keys:
+                                deferred[iid] = _deferred_line(conn, name, keys, ctx.lang)
                     offers = recovery_offers(conn, ctx, camp.id, INDEFINITE)
         if warn:
             return await confirm_advance(interaction, ctx, "phase_pending_ticks", items,
@@ -540,13 +556,16 @@ async def keeper_development(interaction, ctx, camp, confirmed=None) -> None:
                               + render("sw_k_dev_more", ctx.lang), used, ctx.lang)
         else:
             text = render("b3_dev_more", ctx.lang, campaign=camp.name)
+        for iid in view.buttons:
+            if iid in deferred:
+                text += "\n" + deferred[iid]
         await replies.send_parts(None, None, text, view, ping_it=interaction,
                                  notify=fresh_recipients(view), allowed_mentions=none)
     await post_recovery(interaction, offers)
     if used is not None and not used[0]:
         # the command run again in the same phase (its buttons live in memory only) offers
         # self-help again to each participant who has not taken or skipped it; the skill rolls are not offered twice
-        # here (each participant's button above rolls only the ticks still standing)
+        # here (each participant's button above checks the phase again at the press)
         for inv_id, name in people:
             helper = self_help_view(ctx.db_path, camp.id, inv_id, ctx.lang)
             if helper is None:

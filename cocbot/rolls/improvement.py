@@ -6,7 +6,7 @@
   house rule judges each side's own roll. The tick is taken back if that roll stops earning it (withdraw_unearned).
 * The development phase rolls 1D100 for each ticked skill (its value, or its base when it has none): over it, or over
   95, adds 1D10 up to SKILL_MAX, then clears the tick. A skill that reaches 90 this way gives 2D6 Sanity, up to the maximum (KRB p. 94). In a campaign the
-  gains and the Sanity go to its history (the Sanity as a ``resource`` change, as the campaign's writers log it).
+  phase records each attempt in history, even when the skill stays unchanged.
 """
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ from cocbot.db import repo_investigators as repo
 from engine.text.i18n import Msg, age_seconds, localize
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _utcnow
-from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.specializations import (needs_name, own_language_twins, own_twin_msg, drop_unused, OWN_LANGUAGE,
                                     is_own_language_name)
@@ -415,6 +414,16 @@ def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, s
 
 
 # --- the development phase ---------------------------------------------------------------------------------------
+def deferred_ticks(conn, campaign_id, investigator_id, phase) -> Tuple[str, ...]:
+    """Marks already rolled since this campaign's phase event, regardless of the mark's source."""
+    if phase is None:
+        return ()
+    return tuple(row[0] for row in conn.execute(
+        "SELECT skill_key FROM investigator_ticks WHERE investigator_id=? AND skill_key IN ("
+        "SELECT field FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND kind=? AND event_id>?) "
+        "ORDER BY skill_key", (investigator_id, campaign_id, investigator_id, ek.DEVELOPMENT_SKILL, phase)))
+
+
 @dataclass(frozen=True)
 class Gain:
     skill: str
@@ -428,13 +437,14 @@ class Gain:
 @dataclass(frozen=True)
 class Development:
     investigator: Investigator          # as read before the phase
-    gains: Tuple[Gain, ...]             # empty: nothing was ticked
+    gains: Tuple[Gain, ...]             # one entry per roll, including unchanged values
     san_before: Optional[int] = None
     san_after: Optional[int] = None
     campaign_id: Optional[int] = None
     skipped: Tuple[Tuple[str, Msg], ...] = ()       # skill and reason at the press, cleared without rolling
     san_max: Optional[int] = None
     san_held: bool = False              # the 2D6 was not written (Permanently insane holds)
+    deferred: Tuple[str, ...] = ()      # marks retained for the next phase
 
     @property
     def san_rolled(self) -> int:
@@ -443,7 +453,7 @@ class Development:
 
 def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rng, *,
             campaign_id: Optional[int] = None, channel_id: object = None) -> Development:
-    """Roll every ticked skill of one investigator, write the gains, clear its ticks and give the Sanity; one
+    """Roll eligible marks, write the gains, clear the processed ticks and give the Sanity in one
     transaction. Outside a campaign only the owner, and not while it plays in one (its campaign's phase does it); in a
     campaign only in a channel linked to it (``channel_id``: where the press was made), by its player or one of the
     campaign's Keepers, while it is an active participant there."""
@@ -452,6 +462,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
         if inv is None or inv.is_archived:
             raise NotFound(Msg("b3_dev_not_found"))
         svc = None
+        phase = None
         if campaign_id is None:
             if inv.owner_user_id != str(actor_id):
                 raise NotFound(Msg("b3_dev_not_found"))
@@ -459,6 +470,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             if where is not None:
                 raise InvalidState(Msg("b3_dev_in_campaign", name=inv.name, campaign=where))
         else:
+            from cocbot.campaigns.self_help import phase_event
             from cocbot.campaigns.service import CampaignService
             svc = CampaignService(conn)
             here = svc.campaign_for_channel(channel_id)
@@ -470,12 +482,15 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                 raise InvalidState(Msg("not_in_campaign"))
             if inv.owner_user_id != str(actor_id) and not audience.is_gm(svc.conn, campaign_id, actor_id):
                 raise InvalidState(Msg("b3_dev_not_yours", name=inv.name))
+            phase = phase_event(conn, campaign_id)
         if inv.status != STATUS_READY:
             raise InvalidState(Msg("b3_not_finished", name=inv.name))
         marks = ticked(conn, inv.id)
-        sources = ticks(conn, inv.id)
+        deferred = deferred_ticks(conn, campaign_id, inv.id, phase)
+        for key in deferred:
+            del marks[key]
         if not marks:
-            return Development(inv, (), campaign_id=campaign_id)
+            return Development(inv, (), campaign_id=campaign_id, deferred=deferred)
         touch(conn, inv.id)
         sources = ticks(conn, inv.id)
         gains, skipped = [], []
@@ -493,12 +508,14 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                 san = int(rng.randint(1, 6)) + int(rng.randint(1, 6))
             if new > value:                     # a skill at its base gets its first value here: base + the gain
                 repo.set_skill(conn, inv.id, key, new)
-                log_sheet_change(conn, inv.id, inv.status, actor_id, ek.DEVELOPMENT_SKILL, key, value, new,
-                                 campaign_id=campaign_id)
+            # The attempt spends this phase's roll even when the skill did not increase (KRB p. 94).
+            if svc is not None and (phase is not None or new > value):
+                svc.log_event(campaign_id, actor_id, ek.DEVELOPMENT_SKILL, inv.id, key, value, new)
             if sources[key] is not None:
                 conn.execute("INSERT OR IGNORE INTO developed_rolls (roll_id) VALUES (?)", (sources[key],))
             gains.append(Gain(key, d, value, new, die, san))
-        conn.execute("DELETE FROM investigator_ticks WHERE investigator_id=?", (inv.id,))
+        conn.executemany("DELETE FROM investigator_ticks WHERE investigator_id=? AND skill_key=?",
+                         ((inv.id, key) for key in marks))
         if campaign_id is None:
             # Solo development has no campaign event. Retire alternative sources
             # for the restricted marks just rolled, including failed improvements.
@@ -525,9 +542,9 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
                     svc._set_value(campaign_id, inv.id, "san", after, actor_id, source=ev)
                 else:
                     repo.update(conn, inv.id, {"san_current": after})
-    return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum, held)
+    return Development(inv, tuple(gains), before, after, campaign_id, tuple(skipped), maximum, held, deferred)
 
 
-__all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "before_phase", "develop", "earns", "holding_refusal", "is_ticked", "offer",
+__all__ = ["Development", "Gain", "TICK_WINDOW_SECONDS", "before_phase", "deferred_ticks", "develop", "earns", "holding_refusal", "is_ticked", "offer",
            "opposed_earns", "qualifies", "set_tick", "tick_keys", "unheld", "shows_ticked", "tick_from_roll", "ticked", "ticks",
            "withdraw_unearned"]
