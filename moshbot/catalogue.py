@@ -2,6 +2,7 @@
 
 from engine.text.neutral import TABLE_UTILITIES
 from moshbot.catalogue_pdf import PDF
+from moshbot.catalogue_economy import ECONOMY
 from moshbot.catalogue_battle import BATTLE
 from moshbot.catalogue_ships import SHIPS
 from moshbot.catalogue_contractors import CONTRACTORS
@@ -22,7 +23,7 @@ ENGLISH = {
     "give_rejoin": "the campaign join controls to return, then {control}",
     "give_berth": "The ship berth stays with the character.",
     **PDF,
-    **SHIPS, **BATTLE,
+    **SHIPS, **BATTLE, **ECONOMY,
     **CONTRACTORS,
     **CAMPAIGNS,
     **COMBAT,

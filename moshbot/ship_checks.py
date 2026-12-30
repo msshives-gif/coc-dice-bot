@@ -13,10 +13,12 @@ from moshbot.ships import STATS, aboard, authority, card, hire_list, names, pass
 
 
 def roll(call, subject, options):
-    from moshbot import repairs, sheet
+    from moshbot import bankruptcy, economy, repairs, resupply, sheet
     enemy = subject.kind == "enemy"
     key = subject.key
     row = enemies.card(call.tx, call.character) if enemy else upkeep.effective(call.tx, card(call.tx, call.character))
+    if not enemy and key == "bankruptcy":
+        return bankruptcy.roll(call, row, options)
     if enemy and key == "morale":
         return morale(call, row, options)
     if key not in STATS:
@@ -49,6 +51,9 @@ def roll(call, subject, options):
         reminders.extend(escape(note) for code, note in effects if code != "private")
     purpose = options.get("purpose")
     fight, move = engagements.contest(call.tx, call.character, key)
+    if options.get("supply_choice") and (not fight or fight["open_event"] != options["open_event"]
+                                         or not resupply.question(call.tx, fight)):
+        return refuse("eco_stale")
     side = "enemy" if enemy else "crew"
     automatic = superior = False
     plus, minus = options["advantage"], options["disadvantage"]
@@ -57,6 +62,16 @@ def roll(call, subject, options):
         if key == "battle":
             target_ship = card(call.tx, fight["ship_id"]) if enemy else enemies.card(call.tx, fight["enemy_id"])
             automatic = engagements.unarmed(call.tx, target_ship)
+            if enemy and resupply.question(call.tx, fight):
+                choice = options.get("supply_choice")
+                if choice not in ("automatic", "ordinary") or target_ship["revision"] != options["target_revision"]:
+                    return refuse("eco_stale")
+                automatic = choice == "automatic"
+                line = render("eco_" + choice)
+                if not call.confirmed:
+                    return enemies.preview(call, row, line, fight=fight["open_event"], target=target_ship["revision"])
+                if not automatic:
+                    decision.append(line)
             superior = row["class"] - target_ship["class"] == enemies.settings()["class_step"]
         else:
             bid = move["advantage"] == side
@@ -66,6 +81,11 @@ def roll(call, subject, options):
         decision.append(render("battle_input", signs=ship_hits.marks(plus, minus)))
     if not enemy:
         minus = upkeep.signs(row, key, purpose, decision, plus, minus, label=not fight)
+    if key == "battle" and not enemy and resupply.state(call.tx, call.character) == "short":
+        if not fight and (plus or minus) and not upkeep.effects(row, "all_rolls_sign"):
+            decision.append(render("battle_input", signs=ship_hits.marks(plus, minus)))
+        decision.append(render("eco_short"))
+        minus = True
     plus = plus or superior or bid
     decision.append(render("roll_cancelled") if plus and minus else "[+]" if plus else "[−]" if minus
                     else render("ship_plain"))
@@ -77,11 +97,18 @@ def roll(call, subject, options):
                    decision=decision, helper_effects=personal,
                    passengers=[[n, name] for n, name in players.items()], hires=names(hires, str),
                    others=0 if enemy else row["others"])
+    if key == "battle" and not enemy and resupply.state(call.tx, call.character) == "short":
+        reading["short"] = True
+    if options.get("supply_choice"):
+        reading["supply_choice"] = options["supply_choice"]
+        reading["open_event"] = fight["open_event"]
     waiting = ()
     if fight:
         if key == "thrusters":
             engagements.settle(call, test, fight, move, side, reading)
         else:
+            if not enemy and economy.installed():
+                reading["open_event"] = fight["open_event"]
             waiting = ship_hits.attack(call, test, fight, row, target_ship, reading, superior, options)
     # Earlier records stored formatted labels. Mark raw text only where the distinction matters.
     if any(escape(name) != name for name in (*players.values(), *hires.values())):
@@ -144,7 +171,7 @@ def display(tx, test, result, size, viewer, place):
             return Display(test.label, 0, tuple(rows[1:]), (), "")
         return Display(test.label, 0x753E61, (escape(saved["name"]), *rows), (), Footer(number=test.shown))
     if saved.get("automatic_hit"):
-        details = [render("battle_auto")]
+        details = [render("eco_automatic") if saved.get("supply_choice") else render("battle_auto")]
         if private and size != "line":
             details.append(render("horror_target", name=escape(saved["name"]), target=saved["target"]))
         post = Display(test.label, 0x753E61, tuple(details), (), Footer(number=test.shown))
@@ -153,12 +180,27 @@ def display(tx, test, result, size, viewer, place):
     if size == "line":
         return post
     combat = ship_hits.lines(tx, test, saved)
+    if (saved.get("short") or saved.get("supply_choice")) and results.active(tx, test.campaign):
+        from moshbot import resupply
+        if enemy:
+            origin = tx.execute("SELECT ship_id FROM mosh_engagements WHERE open_event=?",
+                                (saved["open_event"],)).fetchone() if "open_event" in saved else None
+            vessel = card(tx, origin[0]) if origin else None
+        else:
+            vessel = card(tx, test.character)
+        if vessel and not state(vessel) and resupply.state(tx, vessel["character_id"]) != "ready":
+            combat.append(resupply.route(tx, vessel))
+        if saved.get("mutual") and vessel and not state(vessel):
+            combat.append(render("eco_own_damage", ship=vessel["character_id"]))
     if enemy:
         heading = "battle_status" if combat else "ship_signs"
         return replace(post, sections=upkeep.sections(saved["decision"] + combat, heading))
     inspection = saved.get("inspection", [])
     row = card(tx, test.character)
     active = row and results.active(tx, test.campaign) and content().ships and not state(row)
+    if saved.get("bankruptcy") and row:
+        from moshbot import bankruptcy
+        inspection = bankruptcy.hints(tx, test, row)
     modifiers = [escape_mentions(line) for line in saved.get("decision", ())]
     reminders = saved["reminders"]
     if active:
@@ -196,7 +238,8 @@ def display(tx, test, result, size, viewer, place):
         else:
             chunks = [render("ship_off" if results.active(tx, test.campaign) else "ship_end")]
     pages = limits.pages(chunks, len(chunks), measure=lambda line: len(line)+1, limit=limits.FIELD_VALUE)
-    sections = upkeep.sections(combat, "battle_status") + upkeep.sections(inspection, "ship_repairs")
+    title = "eco_bankruptcy" if saved.get("bankruptcy") else "ship_repairs"
+    sections = upkeep.sections(combat, "battle_status") + upkeep.sections(inspection, title)
     sections += upkeep.sections(modifiers, "ship_signs")
     users = saved.get("summon")
     if users:

@@ -19,7 +19,7 @@ ID_START = 70000
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"enemy": "sheet", "ship": "sheet", "helper": "sheet", "card": "sheet", "attack": "armament", "patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"source": "sheet", "item": "ship_item", "enemy": "sheet", "ship": "sheet", "helper": "sheet", "card": "sheet", "attack": "armament", "patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
 LEGACY = {"required": lambda custom, view: custom.rsplit(":", 1)[0]}
 ACTIONS = True
 FOUR_WAYS = False
@@ -67,11 +67,13 @@ def open_tree(root, install):
 
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
-absent = partial(adapter.absent, adapter.TABLES | {"weapon": ("mosh_weapons", "weapon_id"), "campaign": ("campaign_records", "campaign_id"),
+absent = partial(adapter.absent, adapter.TABLES | {"ship_item": ("mosh_ship_items", "item_id"), "weapon": ("mosh_weapons", "weapon_id"), "campaign": ("campaign_records", "campaign_id"),
                                                  "condition": ("mosh_conditions", "condition_id")}, problem="Use a small number for an absent record")
 
 
 def suggestion(ids, option, choice):
+    if option == "item" and str(choice.value).isdecimal():
+        return dict(label=ids.text(choice.name), value=ids.get("ship_item", choice.value))
     value = ids.get(HANDLES[option], choice.value) if option in ("enemy", "ship", "helper", "sheet", "campaign", "weapon", "condition", "card", "attack") else choice.value
     return dict(label=ids.text(choice.name), value=value)
 
@@ -91,7 +93,7 @@ def prepare(g, instructions):
                     target.unlink(missing_ok=True)
         elif op == "invalid_content":
             check_invalid(g.r)
-        elif op in ("battle_loadouts", "without_battle", "without_upkeep", "without_ships", "old_content", "restore_content", "death_table"):
+        elif op in ("battle_loadouts", "without_economy", "without_battle", "without_upkeep", "without_ships", "old_content", "restore_content", "death_table"):
             from moshbot.content import catalogue, read_file, validate
             if op == "death_table":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
@@ -104,7 +106,7 @@ def prepare(g, instructions):
                     if profile["name"] == "Bell Barge":
                         profile.update(hardpoints=99, weapons=[dict(name=f"{i:02d}"+"Z"*58, bonus=0) for i in range(99)])
                 catalogue.install(validate(data))
-            elif op in ("without_upkeep", "without_battle"):
+            elif op in ("without_economy", "without_upkeep", "without_battle"):
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 data["ships"].pop(op.removeprefix("without_"))
                 catalogue.install(validate(data))
@@ -150,6 +152,8 @@ SCHEMA = journal.SCHEMA | {
     "mosh_ship_hits": ("ship_hit", "test_id open_event character_id kind amount automatic applied_event reading status"),
     "mosh_ships": ("ship","character_id campaign_id model make source jump class thrusters battle battle_base systems hull max_hull mdmg output needs_weapon fuel max_fuel cores crew_capacity cryopods escape_pods hardpoints upgrade_slots others transponder captain cargo notes status retired_reason"),
     "mosh_ship_items": ("ship_item","item_id character_id kind name bonus"),
+    "mosh_ship_terms": ("terms", "character_id employer bankruptcy debt resupply"),
+    "mosh_ship_fittings": ("fitting", "item_id name changes price event_id reading"),
     "mosh_ship_repairs": ("repair", "character_id entry kind source face name effect effects status event_id worsened_by closed_by cost repeat_of"),
     "mosh_ship_crew": ("aboard","character_id ship_id event_id"),
     "mosh_contractors": ("contractors","character_id campaign_id hirer occupation face salary combat instinct loyalty wounds max_wounds armour ap dr controller beneficiary notes owed status"),
@@ -188,7 +192,7 @@ class Handles(journal.Handles):
     KNOWN = KNOWN
     NUMBER = re.compile(r"(#|report-|code:|ship:|card:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"enemy": "sheet", "seal_event": "event", "open_event": "event", "hit_test": "roll", "partner": "roll", "helper": "sheet", "hirer": "sheet", "attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"profit_test": "roll", "enemy": "sheet", "seal_event": "event", "open_event": "event", "hit_test": "roll", "partner": "roll", "helper": "sheet", "hirer": "sheet", "attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",
                                              "cid": "campaign", "request_event": "event", "seat": "event",
                                              "remove": "condition", "patient": "sheet", "care_event": "event", "condition": "condition"}
@@ -202,7 +206,11 @@ class Handles(journal.Handles):
         return fact
 
     def nested(self, obj, key="", table=""):
-        if isinstance(obj, dict) and obj.get("key") == "contract" and obj.get("old"):
+        if isinstance(obj, dict) and obj.get("operation") == "siphon" and obj.get("source"):
+            obj = dict(obj, source=self.get("sheet", obj["source"]))
+        if isinstance(obj, dict) and obj.get("operation") == "remove" and str(obj.get("item")).isdecimal():
+            obj = dict(obj, item=self.get("ship_item", obj["item"]))
+        if isinstance(obj, dict) and obj.get("key") in ("ship", "contract") and obj.get("old"):
             obj = dict(obj, old=self.get("roll", obj["old"]))
         if isinstance(obj, dict) and obj.get("key") == "ship" and obj.get("row"):
             obj = dict(obj, row=self.get("sheet", obj["row"]))
@@ -211,7 +219,7 @@ class Handles(journal.Handles):
         if key == "passengers" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:enemy_new|enemy|manifest|ship_new|ship|hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start_test|enemy_new|enemy|manifest|ship_new|ship|hire|contractor|vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
@@ -241,7 +249,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime", "catalogue_contractors", "catalogue_battle", "catalogue_ships", "catalogue_pdf")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime", "catalogue_contractors", "catalogue_economy", "catalogue_battle", "catalogue_ships", "catalogue_pdf")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
@@ -257,7 +265,7 @@ class Inventory(scan.Inventory):
         if fn == "event" and target.endswith(".journal.event"):
             dynamic = {
                 ("moshbot/ships.py", "'ship_' + kind"): tuple("ship_" + k for k in (
-                    "crew", "set", "damage", "fuel", "adjust", "retire", "import", "inspection", "issue", "repair", "engage", "move")),
+                    "crew", "set", "damage", "fuel", "adjust", "retire", "import", "inspection", "issue", "repair", "engage", "move", "fit", "distress", "outcome")),
                 ("moshbot/contractors.py", "'contract_' + kind"): tuple("contract_" + k for k in (
                     "weapon", "gear", "kit", "control", "adjust", "damage", "dismiss", "job", "extreme", "rename")),
                 ("moshbot/warden.py", "op"): ("adjust", "condition", "crew", "call", "withdraw"),

@@ -3,6 +3,7 @@ import re
 
 from engine.storage.content import entries, fields, integer, require, unique
 
+OUTPUT = re.compile(r"[0-9]{1,3}|(?:[1-9]|10)d(?:[2-9]|[1-9][0-9]|100)")
 KEYS = {
     "root.ships.battle": "ranges reach failure fumble critical class_step morale",
     "root.ships.battle.ranges[]": "name evade",

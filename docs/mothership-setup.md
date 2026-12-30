@@ -1239,7 +1239,8 @@ Back up the database and private file together. Migration `109_mosh_ships.sql`
 adds ship cards, installed items and current berths. Migration
 `111_mosh_ship_repairs.sql` adds one table for numbered issues.
 `112_mosh_ship_combat.sql` adds enemy cards, engagements, sealed movements
-and pending hits. Rehearse on a copy first. After combat writes, stop before
+and pending hits. `113_mosh_ship_economy.sql` adds ship terms and recorded
+fitting changes. Rehearse on a copy first. After combat writes, stop before
 reverting even if the old build starts. Follow the [112 rollback checks](code/release.md)
 and keep the executable and private file together.
 An older bot will ignore open issues, so avoid playing across versions. Without the optional `ships` object, keep
@@ -1271,6 +1272,48 @@ the ship in Notes. Follow the invented example in `tests/mosh_fixture.json`.
   `ships.rules.explosion`. Keep these bindings consistent across installs.
   Install care for the shared oxygen roll. Pending rolls keep their recorded
   results. Live restrictions follow the installed tracker.
+
+### Optional economy data
+
+Install `ships.economy` with the other private tables. Use the invented
+example in `tests/mosh_fixture.json` for structure only. Without this part,
+use Notes for equipment and work out bills, supplies, distress and company
+finances at the table. Existing travel, repairs and combat still work.
+A Warden seeing an inactive economy warning on a manifest should restore
+the matching content before using the stored terms and fittings.
+
+- SBT pp. 2, 30 and 40. `prices` holds `core` and a `fuel` map keyed by
+  Class digits 1–9. Omit unlisted grades. Money is whole credits from
+  zero through 999,999,999,999. Under `payers` supply `company`, `military`,
+  `owner_operator` and `freelancer`. Each maps `refuel`, `cores`, `repairs`,
+  `upgrades` and `weapons` to `covered`, `approved` or `crew`.
+- SBT p. 12. Optional `rest_model` pairs the exact listed profile `name`
+  with `extra` (1–99), a manual Stress reduction on successful Rest.
+- SBT pp. 5, 28–30. Give every entry in `fittings` a unique `name`,
+  optional `aliases` for existing equipment, `kind` (weapon, minor or major),
+  Class I `price` (null for negotiation), `time` and `port`. Keep names
+  and labels to 40 characters each. Weapons require `bonus` (0–99) and
+  may give a Class I `resupply` rate and `defensive` flag. Match names
+  without regard to case. Write original `reminder` text (120 characters)
+  with a `topic` of battle, movement, travel, repair, rest or none (manifest
+  only). Use single lines without mentions.
+- An upgrade may have one `effect` object. Use `code` and the matching
+  parameters. For `score` give `field` (thrusters or systems) and `amount`.
+  For `max_fuel` and `upgrade_slots` give `amount`, for `max_hull` a
+  `value`, for `hardpoint` a price `factor`, for `jump` a `rating`.
+  For `output_step` give `steps` as pairs of output strings, old then new.
+  For `capacity` give `field` (crew_capacity or cryopods) and `per` Class.
+  The codes `class_step`, `rest_sign` and `ignore_hit` need no parameters.
+- SBT p. 41. `bankruptcy` has `start` (pool with `add`), `failure` (pool
+  with a credit `multiplier`) and two lists, `critical` and `success`.
+  Each lists four distinct outcomes by `name` and `code`. Supply `upgrade`
+  and `repair` with minor or major `kind`, a pool or fixed `count` for
+  repair, a pool for `raise`, and either a `pay` pool with `multiplier`
+  or a `salary` pool. Pools use `dice` (1–10) and `sides` (2–100).
+- SBT p. 33. `distress` needs a `die` (2–100) and ordered `rows` with
+  inclusive `low`, `high` and an original `name`. Cover zero through
+  die size minus one. Give responding rows a pool and `unit`. A row
+  may name an installed `save`, optional `sign` of minus and a `loss` pool.
 
 ### Optional upkeep data
 
@@ -1347,8 +1390,8 @@ require upkeep. Existing open effects remain attached to their ship.
    cancel a mistaken call. Use `/rolls` in the original channel to reopen the
    post. No ship Undo. Correct accepted Stress through `/warden adjust`.
 5. Wardens preview one hit with `/ship damage`. Confirm rolls any dice.
-   Use `/ship fuel` for spend, add and jump. Record cores with signed
-   adjustments. Correct ship numbers with `/ship adjust`. This records a
+   Use `/ship fuel` to spend, add or siphon fuel, buy cores or jump.
+   Correct core counts with signed adjustments. Correct ship numbers with `/ship adjust`. This records a
    new entry without rolling effects or undoing calls. Keep deck details in Notes.
    Use `/ship repair` for work. Use cargo for the freight list. For temporary
    restoration keep the total unchanged (SBT p. 37). Resolve affected
@@ -1402,11 +1445,8 @@ require upkeep. Existing open effects remain attached to their ship.
   duration at confirmation. Allow about two weeks to approach a jump point.
   Pay approach fuel separately. Time dilation and travel estimates stay
   with the Warden. No clock advances automatically.
-- SBT pp. 28–31, 35 and 40–41. Crew ship checks are public. Keep your own records of
-  upgrades and installation, weapon and fuel prices, siphoning, tickets,
-  resupply, distress calls, employer bills and bankruptcy. Resolve Machine
-  Shop exceptions, Redundant Systems, Emergency Systems, fuel injectors and
-  Medbay benefits at the table. Equipment names have no automatic effects.
+- Crew ship checks are public. See [Ship economy](#ship-economy) for
+  equipment, bills, distress and Bankruptcy.
 
 ### Ship combat
 
@@ -1446,7 +1486,8 @@ outcomes can give clues to hidden values, including weapons being offline.
 Resealing replaces the choice privately. The latest seal at Confirm applies.
 A replacement during a crew preview is marked in the Warden's history.
 Changes to the enemy's available fuel or movement restrictions cancel the seal
-regardless of the order. Seal again before declaring. A player whose active sheet is aboard
+regardless of the order. The crew can tell it was cancelled and sees the next seal notice.
+Only the order and burn stay hidden. Seal again before declaring. A player whose active sheet is aboard
 or a Warden uses the same command on the crew ship. Confirm spends both bids
 and reveals the courses. The evade minimum counts toward the bid. Pursuit can
 cost nothing. By our convention, navigation offline permits only maintaining.
@@ -1502,7 +1543,12 @@ for output that a typed crew manifest does not specify.
 
 A listed model marked `needs_weapon` with only defensive equipment can
 make the check but inflicts no hit, including through an opponent's failure
-(SBT pp. 23, 29). Long weapon lists appear on the manifest.
+(SBT pp. 23, 29). With economy installed, a recognised offensive weapon
+counts even after import. A custom fitted weapon also counts. For older
+unidentified equipment use the original model flag. Without economy only
+the original flag decides defensive status. Long lists appear on the
+manifest. Wardens can arm a bare model with a spare hardpoint using
+`/ship fit ship:N move:install item:<weapon>`.
 
 **Morale and ending** (SBT pp. 17, 33, 35, 37 and PSG pp. 17–19). After an
 enemy takes damage, the Warden uses `/ship check ship:E subject:morale`.
@@ -1513,13 +1559,15 @@ both outcomes, including the choice of die. A result strictly below the
 current total allows a ceasefire offer. This check stays private. Players decide
 whether to surrender. Use `/ship engage ship:N move:end`. Unrevealed orders
 stay private. Use the end post for outstanding hits and follow the crew
-report prompt below. Wardens can reopen hits from any fight in the campaign
+report prompt below. A report while a hit waits cannot cover later
+Megadamage. Applying the hit names the crew aboard. Calls for individual
+Saves notify the affected players. Wardens can reopen hits from any fight in the campaign
 on `/warden waiting`. Apply or void them before retiring or deleting either
 vessel. Archiving freezes outstanding decisions and blocks those deletions
 permanently. Nothing advances a turn or counts rounds.
 
 **At the table** (SBT pp. 28–29, 32–33). Handle scanning, detection, hailing
-delays, transponders, distress, boarding craft, fighters, countermeasures,
+delays, transponders, boarding craft, fighters, countermeasures,
 point defence, missiles, particle beams, long-range railgun shots, targeting
 sensors, jamming, signature changes and fuel injector bids manually.
 
@@ -1570,6 +1618,133 @@ sensors, jamming, signature changes and fuel injector bids manually.
   effective maximum. Restoring a tracker row never replays its hit.
   Retired or destroyed ships cannot take work. Use `/ship adjust` only
   to correct a stored value.
+
+### Ship economy
+
+**Bills and fuel** (SBT pp. 2, 30–31, 38, 40). A Warden sets
+`/ship set ship:N employer:company` or chooses military, owner_operator,
+freelancer or none. Check the payer on each bill. Approval and payment
+are manual. Use `/credits change` for your own sheet or have the Warden
+use `/warden pay`. Our convention charges ammunition to the weapons
+category. The bot never assumes how a crew splits a cost.
+
+Crew aboard or a Warden can use `/ship fuel ship:N move:add amount:K`
+or `move:cores`. The quote assumes purchase in port. Agree on missing
+prices. With `move:siphon`, K leaves the source. Use `source_class`
+for an unrecorded vessel and deduct its fuel manually. A Warden can
+instead enter `source` to update both tanks together, including a
+wreck still on the books. The enemy tank stays private. A lower adjacent
+Class gives half, a higher adjacent Class double. Our conventions use
+equal exchange within a Class and require whole pairs when halving.
+More distant grades cannot mix. No leak surcharge applies on filling.
+
+**Fitting and removal** (SBT pp. 4–6, 28–29). A Warden uses
+`/ship fit ship:N move:install item:<name>`. Check the port and allow
+the indicated time yourself. A weapon uses a hardpoint and adds its
+bonus to total Battle. We count one slot per upgrade. Price scales by
+Class. Each recorded hardpoint increase still fitted counts toward the
+next price step. Include earlier unrecorded mounts by entering a total
+`price`. Supply a total for Class 0, variable prices and custom work.
+Give custom items a `kind` and custom weapons a `bonus`. Use `price:0`
+for work paid elsewhere.
+
+Our reading never lowers a maximum or drive rating at installation.
+For crew or cryopod capacity choose between the Class figure as a new
+total and adding that much when these differ. Enter `increase:K` to add a
+smaller amount within the allowance. Check the preview before paying for
+a zero gain. We do not recalculate earlier
+work on a Class change. Choose whether current Hull also gains the
+increase or needs repairs. Choose whether another copy adds its effect
+or occupies a slot in name only. The receipt records the reading.
+For output outside the listed steps, use `/ship set ship:N output:2d6`
+with the agreed expression (0–999 or 1–10 dice with 2–100 sides).
+
+Use `/ship fit ship:N move:remove item:<entry>` for removal or loss.
+Select the entry from suggestions. The stored difference is reversed.
+Clear conflicting loads, current amounts or later output steps first.
+For jump, maximum Hull and either capacity, remove later fittings on that
+field first. Check and undo corrections to the raised figure before removing
+the fitting, then reapply any corrections still needed. Our ruling floors
+current Hull at zero if damage has already used the added Hull.
+A model or import without recorded changes loses the name only. Correct
+figures with `/ship adjust`. Replacing weapons or upgrades by import
+drops the fitting records for that group. Check the form totals.
+
+Our convention treats a berth as being aboard for medical Rest advantage.
+A matching preinstalled name counts. Separately, for a listed model with
+its own Rest benefit (SBT p. 12), the result reminds the Warden to apply
+extra relief by hand on success, respecting Minimum Stress. At a hit the Warden can spend a
+matching safeguard, including against fixed damage. Ignore one hit,
+replace the fitting and leave the tracker and report status unchanged.
+For a pair, apply separately to ignore just one. Conditional equipment
+appears as reminders. Track shop supplies, emergency power, scanning,
+concealment, laboratory use, hangars, cosmetics, stasis and weapon
+specials manually. Agree on injector bids, targeting and travel modifiers
+before rolling or spending. No time is counted.
+
+**Weapon supplies** (SBT pp. 2, 30, 34–35, PSG p. 19). We count a crew
+Battle check within a pairing as firing, including automatic success.
+On ending, resupply is owed. Crew aboard or a Warden uses
+`/ship fit ship:N move:resupply` in port. We price each mounted weapon
+separately. Enter one `price` for the unpriced portion or the entire cost
+for a typed ship with no weapon list. For fights opened before supply
+tracking, check the end post. If the bot cannot attribute firing, the
+Warden moves ready to owed with the signed correction below when needed.
+Our reading counts
+the next fight even without firing. It opens short with disadvantage
+on Battle checks alone. This applies while short even outside a managed
+fight and never changes output dice. Like other signs, equal signs do not stack and
+opposite signs cancel. The following fight opens empty, so Battle fails
+automatically. The Warden chooses whether the opponent automatically
+succeeds as against disabled weapons or rolls normally. Review extra
+damage at Apply. Resolve automatic failure Stress manually. The Warden
+handles enemy supplies and records outside fights with
+`/ship adjust ship:N field:resupply amount:1`. Signed steps follow
+ready, owed, short, empty.
+
+**Owner operations** (SBT p. 41, WOM pp. 39, 48, 50–51, PSG pp. 18–19).
+Selecting owner_operator first rolls the starting Save at Confirm.
+Changing employer hides it and preserves it. The table calls for the
+yearly or quarterly roll. We allow crew aboard or a Warden to use
+`/ship check ship:N subject:bankruptcy`. Use the usual Save rules,
+including doubles, the high failure band and optional signs. With a penalty
+to all rolls (SBT p. 39), decide whether this is ship business subject to
+that penalty or a separate company roll. The post records your choice.
+Neither reading changes the dice for debt or awards.
+
+On success, open **Choose outcome** on the roll. One confirmed choice
+settles it for everyone. Our ruling caps a raise at 99 and shows any lost
+points. Retirement forfeits open choices. Check the counts before signing.
+Redeem an upgrade with `/ship fit ship:N move:install item:<name> price:0`.
+Track the number of repairs left and use
+`/ship repair` with `covered:True` for awarded major work as Warden.
+Our reading treats these as vouchers. For crew bonuses choose one roll
+shared by all or a roll per eligible player sheet aboard. Use the printed
+Warden pay commands once. Agree salary rates and handle other people
+manually. The roster at confirmation determines the listed recipients.
+
+Failure increases the ship debt. Critical failure leaves the amount to
+the Warden. Use `/ship adjust ship:N field:debt amount:-K` for a repayment,
+positive amounts for new debt, and field bankruptcy for Save corrections.
+The example includes everyone in Stress while the general Save rule
+points to the roller. Accept individually as agreed. Our reading assigns
+no automatic Panic to a company. Decide personal consequences manually.
+Each player uses `/credits debtors amount:1` if a new lender counts
+personally toward Minimum Stress. Agree terms, interest and instalments
+at the table. No loans or salaries run on a schedule.
+
+**Distress** (SBT p. 33). Crew aboard or a Warden uses
+`/ship distress ship:N` even after destruction, before retirement.
+Confirm rolls the response using zero as the first face. We call each
+eligible player sheet aboard when required. Answer on the post or in
+`/campaign required`. Any distress disadvantage joins the other signs.
+The Warden rolls losses manually and uses `/warden adjust` for each
+affected Stat and Save. Resolve people without sheets by hand.
+
+Keep trade and cargo income, crew shares, tickets, shuttles, towing,
+small craft and hangar operations at the table. The freighter estimate
+does not assign a recipient. Handle customs, contraband and salvage as
+Warden rulings (SBT pp. 2, 14, 17, 19, 29–30).
 
 ### How open effects work
 

@@ -1,5 +1,5 @@
 """Installed manifests and tracker (SBT 4–7, 10–26, 31, 35)."""
-from moshbot import battle_content, upkeep_content
+from moshbot import battle_content, economy_content, upkeep_content
 from engine.storage.content import entries, fields, integer, member, reference, require, text, unique
 
 CODES = ("fuel_leak", "weapons_offline", "navigation_offline", "hull_breach", "life_support", "destroyed")
@@ -8,8 +8,8 @@ LIMITS = dict(jump=9, hull=9, thrusters=99, battle=99, battle_base=99, systems=9
               upgrades=99, cost=999999999999, page=999)
 LIMITS["class"] = 9
 KEYS = {
-    **upkeep_content.KEYS, **battle_content.KEYS,
-    "root.ships": "list megadamage rules upkeep battle",
+    **upkeep_content.KEYS, **battle_content.KEYS, **economy_content.KEYS,
+    "root.ships": "list megadamage rules upkeep battle economy",
     "root.ships.list[]": "name make model weapons installed output needs_weapon note " + " ".join(LIMITS),
     "root.ships.list[].weapons[]": "name bonus",
     "root.ships.list[].output": "dice sides",
@@ -34,7 +34,9 @@ def pool(item, key):
 
 
 def validate(raw, book):
-    shape(raw, "", ("upkeep", "battle"))
+    shape(raw, "", ("upkeep", "battle", "economy"))
+    if "economy" in raw:
+        economy_content.validate(raw["economy"], book)
     if "battle" in raw:
         battle_content.validate(raw["battle"])
     if "upkeep" in raw:
@@ -66,6 +68,8 @@ def validate(raw, book):
                 text(item, path + k, 60, forbidden="@")
         require(row["battle"] >= row["battle_base"] + sum(w["bonus"] for w in row["weapons"]),
                 path + "battle", "missing installed weapon bonuses")
+    if benefit := raw.get("economy", {}).get("rest_model"):
+        require(any(r["name"] == benefit["name"] for r in raw["list"]), "ships.economy.rest_model", "unknown model")
     rows = entries(raw["megadamage"], "ships.megadamage", 100)
     codes = set()
     require(len(rows) > 1, "ships.megadamage", "missing destruction threshold")

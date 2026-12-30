@@ -154,7 +154,7 @@ def state(row):
 
 
 def blocked(tx, row, move, role, data, key=None):
-    from moshbot import engagements, enemies
+    from moshbot import economy, engagements, enemies
     n = row["character_id"]
     end = move == "engage" and data.get("operation") == "end"
     if move in ("move", "engage") and not enemies.settings():
@@ -164,12 +164,14 @@ def blocked(tx, row, move, role, data, key=None):
         if why := ship_hits.check_request(tx, data):
             return Msg(why)
     correcting = move == "damage" and data.get("hit_test") and data.get("reading") == "void"
-    if not end and not correcting and (row["status"] == "retired" or state(row) and move not in ("adjust", "retire", "import")):
+    if not end and not correcting and (row["status"] == "retired" or state(row) and move not in ("adjust", "retire", "import", "distress")):
         return Msg("ship_inactive", state=state(row))
+    if why := economy.blocked(tx, row, move, role, data, key):
+        return why
     if (move in ("issue", "repair") or data.get("purpose")) and not upkeep.installed():
         return Msg("ship_no_upkeep")
     if role != "warden":
-        if move not in ("check", "fuel", "set", "repair", "move", "crew"):
+        if move not in ("check", "fuel", "set", "repair", "move", "crew", "fit", "outcome", "distress"):
             return Msg("refuse_gm")
         if any(data.get(k) is not None for k in ("name", "helper", "others", "winner")):
             return Msg("refuse_gm")
@@ -234,7 +236,7 @@ def scope(tx, request):
     if check:
         required = (c.EventPermit("ship_inspection", n),) if purpose else ()
         return c.EventScope("anyone", required, (c.EventPermit("maneuver", n),), may=audience.MEMBER, versions=(c.TestPermit(),), record_campaign=True)
-    if move == "damage":
+    if move in ("damage", "distress"):
         optional = tuple(c.EventPermit("call", p) for p in aboard(tx, row)[0])
     if move == "crew":
         seat = campaigns.seat_for(tx, cid, actor)
@@ -420,14 +422,15 @@ def record(call, row, kind, text, *, passenger=None, operation=None):
 
 
 def change(call, data):
-    from moshbot import engagements, repairs, ship_hits, ship_moves
+    from moshbot import bankruptcy, economy, engagements, fittings, repairs, ship_hits, ship_moves
     row = card(call.tx, call.character)
     move = data["move"]
     if "hit_test" in data:
         return ship_hits.apply(call, row, data)
-    if "quoted" in data and data["quoted"] != row["revision"]:
-        return refuse("ship_reselect")
-    handler = dict(engage=engagements.engage, move=engagements.declare, crew=board, issue=repairs.issue,
+    if move != "outcome" and "quoted" in data and data["quoted"] != row["revision"]:
+        return refuse("eco_stale" if move == "fit" else "ship_reselect")
+    handler = dict(fit=fittings.fit, distress=economy.distress, outcome=bankruptcy.choose,
+                   engage=engagements.engage, move=engagements.declare, crew=board, issue=repairs.issue,
                    repair=repairs.repair, set=ship_moves.set_fields, damage=ship_moves.damage, fuel=ship_moves.fuel,
                    adjust=ship_moves.adjust, retire=ship_moves.retire)[move]
     text = handler(call, row, data)
@@ -526,6 +529,7 @@ def campaign_supply(tx, cid):
 
 def page(tx, row, user, place):
     cid, n = row["campaign_id"], row["character_id"]
+    from moshbot import economy, fittings
     role = authority(tx, row, user)
     active = results.active(tx, cid)
     players, hires = aboard(tx, row, viewer=user)
@@ -560,6 +564,8 @@ def page(tx, row, user, place):
         installed = items(tx, n, kind)
         lines.append(" ".join(filter(None, (render("ship_equipment", kind=kind.capitalize(), count=len(installed),
                                                    maximum=row[maximum]), ", ".join(installed)))))
+    lines.extend(fittings.notes(tx, n))
+    lines.extend(economy.manifest(tx, row, role == "warden"))
     lines.append(render("ship_on" if row["transponder"] else "ship_offline"))
     for key in ("captain", "cargo", "notes"):
         if row[key]:
@@ -569,6 +575,8 @@ def page(tx, row, user, place):
     blocker = engagements.removal(tx, n) if content().ships and active and role == "warden" else None
     if not content().ships or not active or not role:
         footer = unavailable(tx, None, user, row)
+        if not active and role == "warden" and (why := engagements.removal(tx, n)):
+            footer = str(why)
     elif state(row):
         footer = render("ship_correct", ship=n) if role == "warden" and row["status"] == "active" else ""
         if blocker:
@@ -606,8 +614,8 @@ def open_calls(tx, cid):
 
 def warning(tx, cid, leaving):
     if leaving is None:
-        from moshbot import engagements
-        lines = [engagements.ending(tx, cid), open_calls(tx, cid), *upkeep.ending(tx, cid)]
+        from moshbot import bankruptcy, engagements
+        lines = [bankruptcy.ending(tx, cid), engagements.ending(tx, cid), open_calls(tx, cid), *upkeep.ending(tx, cid)]
         if tx.execute("SELECT 1 FROM mosh_ships WHERE campaign_id=?", (cid,)).fetchone():
             lines.insert(0, render("ship_ending", campaign=cid))
         return "\n".join(filter(None, lines))

@@ -1,6 +1,5 @@
 """Opponent cards. Only identity() can put a card on a public ship screen."""
 import json
-import re
 
 from engine.table import audience, contracts as c, pings
 from engine.table.changes import valid_name
@@ -11,6 +10,7 @@ from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 from moshbot import campaigns, cards, contractors, ships
 from moshbot.content import content
+from moshbot.battle_content import OUTPUT
 
 READ = "SELECT s.*,c.name,c.revision,c.owner FROM mosh_enemy_ships s JOIN characters c USING(character_id) "
 FIELDS = ("class", *ships.STATS, "hull", "max_hull", "mdmg", "fuel", "max_fuel")
@@ -50,6 +50,10 @@ def state(row):
     return ships.state(row)
 
 
+def summary(row):
+    return " · ".join(filter(None, (title(row), state(row))))
+
+
 def profile(row):
     return render("enemy_profile", model=escape(row["model"]) or "—", output=row["output"],
                   weapons=render("enemy_defensive" if row["armed"] and row["needs_weapon"] else
@@ -79,7 +83,9 @@ def page(tx, row, user, place):
                            "WHERE enemy_id=? ORDER BY seal_event DESC LIMIT 1", (n,)):
         lines.append(render("enemy_last", course=move["enemy_course"], fuel=move["enemy_burn"], status=move["status"]))
     section = contractors.section("history", render("ship_history"), history)
-    return c.Page(title(row), (), tuple(filter(None, lines)), "", (), (section,))
+    blocker = engagements.removal(tx, n)
+    footer = str(blocker) if blocker and blocker.code == "battle_archived_hit" else ""
+    return c.Page(title(row), (), tuple(filter(None, lines)), footer, (), (section,))
 
 
 def receipts(tx, events, viewer, place):
@@ -151,7 +157,7 @@ def new(call, data):
         if any(data[k] is None for k in ships.STATS):
             return refuse("ship_custom")
         expr = (data["output"] if data["output"] is not None else "0").strip().lower()
-        if not re.fullmatch(r"[0-9]{1,3}|(?:[1-9]|10)d(?:[2-9]|[1-9][0-9]|100)", expr):
+        if not OUTPUT.fullmatch(expr):
             return refuse("enemy_output")
         row = {k: data[k] or 0 for k in (*ships.STATS, "class", "hull")}
         armed = bool(expr.lstrip("0")) if data["armed"] is None else data["armed"]

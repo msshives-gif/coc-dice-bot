@@ -112,6 +112,58 @@ before changing versions. Restoring a backup loses subsequent changes.
 
 Check each upgraded database separately before going back across any migration.
 
+- **Mothership 113** — Before installation check a copy for
+  `mosh_enemy_ships.needs_weapon` if 112 has run. Stop if missing and
+  recover a clean pre-112 backup before proceeding. Never patch released
+  migrations. For rollback stop writes, keep a fresh backup and run these
+  checks on a copy. **Always** pair the previous build with the previous
+  content file. Its loader rejects the economy section even on an empty database.
+
+  Check pending work first. Cancel incompatible previews or reading prompts
+  using the current build and recheck. Resolve outstanding calls before
+  rollback. A cancellable preview alone does not require a database restore.
+
+  ```sql
+  WITH q AS (
+    SELECT kind, snapshot AS s, json_extract(snapshot,'$.terms.change.data') AS d
+    FROM question_records WHERE status='open'
+  )
+  SELECT count(*) FROM q WHERE
+    (kind='crew_check' AND json_extract(s,'$.distress_minus')=1)
+    OR (kind='ship_reading' AND (
+      json_extract(s,'$.move') IN ('fit','outcome','check')
+      OR json_type(s,'$.impacts.shield') IS NOT NULL
+      OR EXISTS (SELECT 1 FROM json_each(s,'$.readings')
+                 WHERE json_extract(value,'$[0]') IN ('shield','take_hit'))))
+    OR (kind='confirm' AND (
+      json_type(s,'$.terms.start.options.supply_choice') IS NOT NULL
+      OR (json_extract(s,'$.terms.change.kind')='ship' AND (
+        json_extract(d,'$.move') IN ('fit','outcome','distress')
+        OR json_extract(d,'$.operation') IN ('cores','siphon')
+        OR json_extract(d,'$.field') IN ('bankruptcy','debt','resupply')
+        OR json_extract(d,'$.reading') IN ('shield','take_hit')
+        OR json_extract(d,'$.employer') IS NOT NULL
+        OR json_extract(d,'$.output') IS NOT NULL
+        OR json_extract(d,'$.covered')=1))));
+  ```
+
+  Then check saved play. The older build can open the additive schema
+  but ignores terms and reversal history, cannot settle awards and can
+  misreport a spent safeguard. If any count below is nonzero, stay on
+  the current build or restore the pre-upgrade backup for rollback.
+  Preserve later play separately and reconcile it before resuming.
+  A completed single-card fuel change uses ordinary ship columns.
+
+  ```sql
+  SELECT count(*) FROM mosh_ship_terms;
+  SELECT count(*) FROM mosh_ship_fittings;
+  SELECT count(*) FROM mosh_ship_hits WHERE reading='shield';
+  SELECT count(*) FROM events WHERE kind IN ('ship_fit','ship_distress','ship_outcome')
+    OR (kind='ship_fuel' AND json_array_length(lines)>1);
+  SELECT count(*) FROM test_versions WHERE json_type(record,'$.bankruptcy') IS NOT NULL
+    OR json_type(record,'$.supply_choice') IS NOT NULL;
+  ```
+
 - **Mothership 112** — Stop the service and run these counts against a copy
   before reverting to an earlier release. Include closed fights, settled hits
   and archived campaigns. Deleting a card can leave combat history behind.

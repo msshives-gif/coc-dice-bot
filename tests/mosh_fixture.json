@@ -1835,6 +1835,332 @@
     ]
   },
   "ships": {
+    "economy": {
+      "rest_model": {"name": "Bell Barge", "extra": 3},
+      "prices": {
+        "core": 611,
+        "fuel": {
+          "1": 17,
+          "3": 37
+        }
+      },
+      "payers": {
+        "company": {
+          "refuel": "approved",
+          "cores": "covered",
+          "repairs": "covered",
+          "upgrades": "crew",
+          "weapons": "approved"
+        },
+        "military": {
+          "refuel": "crew",
+          "cores": "crew",
+          "repairs": "approved",
+          "upgrades": "covered",
+          "weapons": "approved"
+        },
+        "owner_operator": {
+          "refuel": "crew",
+          "cores": "approved",
+          "repairs": "covered",
+          "upgrades": "approved",
+          "weapons": "covered"
+        },
+        "freelancer": {
+          "refuel": "covered",
+          "cores": "crew",
+          "repairs": "covered",
+          "upgrades": "approved",
+          "weapons": "crew"
+        }
+      },
+      "fittings": [
+        {
+          "name": "Pearl",
+          "kind": "minor",
+          "price": 713,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "rest_sign"
+          }
+        },
+        {
+          "name": "Snowshoe",
+          "kind": "minor",
+          "price": 804,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "ignore_hit"
+          }
+        },
+        {
+          "name": "More tea",
+          "kind": "minor",
+          "price": null,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "topic": "rest",
+          "reminder": "Pour the evening brew."
+        },
+        {
+          "name": "Drift",
+          "kind": "minor",
+          "price": 817,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "score",
+            "field": "thrusters",
+            "amount": 7
+          },
+          "topic": "movement",
+          "reminder": "Hoist the blue pennant."
+        },
+        {
+          "name": "Creek",
+          "kind": "minor",
+          "price": 819,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "max_fuel",
+            "amount": 9
+          },
+          "topic": "travel",
+          "reminder": "Trim the wick."
+        },
+        {
+          "name": "Silk",
+          "kind": "minor",
+          "price": 829,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "max_hull",
+            "value": 4
+          },
+          "topic": "repair",
+          "reminder": "Ask about seam work."
+        },
+        {
+          "name": "Hearth",
+          "kind": "minor",
+          "price": 839,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "capacity",
+            "field": "crew_capacity",
+            "per": 13
+          }
+        },
+        {
+          "name": "Ice",
+          "kind": "minor",
+          "price": 849,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "capacity",
+            "field": "cryopods",
+            "per": 11
+          }
+        },
+        {
+          "name": "Hooks",
+          "kind": "major",
+          "price": 851,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "hardpoint",
+            "factor": 4
+          }
+        },
+        {
+          "name": "Darts",
+          "kind": "major",
+          "price": 862,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "output_step",
+            "steps": [
+              [
+                "2",
+                "2d4"
+              ],
+              [
+                "2d4",
+                "2d8"
+              ]
+            ]
+          }
+        },
+        {
+          "name": "Steps",
+          "kind": "major",
+          "price": 872,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "jump",
+            "rating": 6
+          }
+        },
+        {
+          "name": "Lift",
+          "kind": "major",
+          "price": 882,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "class_step"
+          }
+        },
+        {
+          "name": "Basket",
+          "kind": "major",
+          "price": 892,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "effect": {
+            "code": "upgrade_slots",
+            "amount": 8
+          }
+        },
+        {
+          "name": "Harp",
+          "kind": "weapon",
+          "price": 931,
+          "time": "8 shifts",
+          "port": "Copper pier",
+          "bonus": 8,
+          "resupply": 71,
+          "topic": "battle",
+          "reminder": "Pluck the red string."
+        }
+      ],
+      "bankruptcy": {
+        "start": {
+          "dice": 3,
+          "sides": 6,
+          "add": 17
+        },
+        "failure": {
+          "dice": 2,
+          "sides": 7,
+          "multiplier": 641
+        },
+        "critical": [
+          {
+            "code": "upgrade",
+            "name": "Yard voucher",
+            "kind": "major"
+          },
+          {
+            "code": "repair",
+            "name": "Repair voucher",
+            "kind": "major",
+            "dice": 2,
+            "sides": 4
+          },
+          {
+            "code": "pay",
+            "name": "Crew bonus",
+            "multiplier": 93,
+            "dice": 2,
+            "sides": 8
+          },
+          {
+            "code": "raise",
+            "name": "Raise Save",
+            "dice": 2,
+            "sides": 6
+          }
+        ],
+        "success": [
+          {
+            "code": "upgrade",
+            "name": "Yard voucher",
+            "kind": "minor"
+          },
+          {
+            "code": "repair",
+            "name": "Repair voucher",
+            "kind": "minor",
+            "count": 2
+          },
+          {
+            "code": "salary",
+            "name": "Back wages",
+            "dice": 3,
+            "sides": 4
+          },
+          {
+            "code": "raise",
+            "name": "Raise Save",
+            "dice": 1,
+            "sides": 7
+          }
+        ]
+      },
+      "distress": {
+        "die": 8,
+        "rows": [
+          {
+            "low": 0,
+            "high": 0,
+            "name": "Swift kite",
+            "dice": 1,
+            "sides": 8,
+            "unit": "bells"
+          },
+          {
+            "low": 1,
+            "high": 1,
+            "name": "Slow kite",
+            "dice": 1,
+            "sides": 8,
+            "unit": "chimes"
+          },
+          {
+            "low": 2,
+            "high": 2,
+            "name": "Tin rescue",
+            "dice": 1,
+            "sides": 8,
+            "unit": "songs",
+            "save": "glee",
+            "loss": {
+              "dice": 2,
+              "sides": 4
+            }
+          },
+          {
+            "low": 3,
+            "high": 4,
+            "name": "Paper rescue",
+            "dice": 1,
+            "sides": 8,
+            "unit": "tides",
+            "save": "glee",
+            "loss": {
+              "dice": 2,
+              "sides": 6
+            },
+            "sign": "minus"
+          },
+          {
+            "low": 5,
+            "high": 7,
+            "name": "Lost kite"
+          }
+        ]
+      }
+    },
     "battle": {
       "ranges": [
         {"name": "contact", "evade": 7},

@@ -36,10 +36,12 @@ def spend(call, row):
     call.journal.event("session_edge", call.character, lines=(Line("session_edge", 1, 0),))
 
 
-def ask(call, event, subject, *, character=None, note=None):
+def ask(call, event, subject, *, character=None, note=None, minus=False):
     character = character or call.character
     owner = campaigns.player(call.tx, call.campaign, character)
     terms = dict(subject=subject, label=content().saves.get(subject, render("roll_panic")))
+    if minus:
+        terms["distress_minus"] = True
     if note:
         terms["note"] = note
     career, = call.tx.execute("SELECT career FROM mosh_sheets WHERE character_id=?", (character,)).fetchone()
@@ -67,6 +69,7 @@ def require_answer(call, key, subject):
         campaigns.deny("crew_closed")
     if not questions.finish(call.tx, key, "answered", call.actor, subject):
         campaigns.deny("crew_closed")
+    return next(json.loads(data) for n, data in due if n == key)
 
 
 def response(row, subject, failed, critical, learned, acquired=None):

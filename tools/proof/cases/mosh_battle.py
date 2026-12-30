@@ -9,7 +9,7 @@ BID = 6473
 
 def register(add):
     for case in (fight, courses, opposed, leaks, attacks, automatic, boundaries, closing, yard, absent_data,
-                 sealed_changes, recovery, loadouts, resume_orders):
+                 sealed_changes, recovery, loadouts, resume_orders, archived):
         add(case.__name__, case)
 
 
@@ -72,7 +72,12 @@ async def fight(g):
     preview = await g.cmd("ship move", ship=ship, course="evade", fuel=6)
     reveal = await g.restart(preview, "Confirm")
     assert reveal.has("Crew Thrusters"), g.line
+    assert "Crew Thrusters here" in str(g.line["messages"])
     await g.restart(reveal, "Crew Thrusters", feed=[31])
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "Resume movement below" in str(g.line["messages"])
+    await g.cmd("ship list", ship=ship)
+    assert "via /warden waiting" in str(g.line["messages"])
     await g.restart(reveal, "Enemy Thrusters", who=WARDEN, feed=[73, 25])
     assert scalar(g, "SELECT status FROM mosh_ship_movements") == "settled", g.line
     hit = await g.cmd("ship check", ship=ship, subject="battle", feed=[25, 3])
@@ -294,6 +299,24 @@ async def boundaries(g):
     assert MARKER not in str(g.line["messages"])
     await g.cmd("ship list", campaign=cid, ship=card, who=WARDEN)
     assert MARKER in str(g.line["messages"])
+
+
+async def archived(g):
+    from cases.mosh_table import person
+    ship, card = await start(g)
+    cid = scalar(g, "SELECT campaign_id FROM mosh_ships")
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    await g.cmd("ship check", ship=ship, subject="battle", feed=[25, 3])
+    await confirm(g, "warden end")
+    for n, reason in ((ship, "lost"), (card, "fled")):
+        page = await g.cmd("sheet", sheet=n, who=WARDEN)
+        assert page.get("Delete")[2].disabled
+        assert "undecided" in str(g.line["messages"]), g.line
+        await g.cmd("ship retire", ship=n, reason=reason, who=WARDEN)
+        assert "/ship list campaign:" in str(g.line["messages"])
+    for who in (WARDEN, "peer"):
+        await g.cmd("ship list", campaign=cid, who=who)
+        assert all(s in str(g.line["messages"]) for s in ("Rain", "Cedar"))
 
 
 async def move_sealed(g, card):

@@ -26,12 +26,14 @@ def preview(row, text, **terms):
 
 
 def update(call, field, value):
-    if field not in ships.FIELDS and field not in ("transponder", "captain", "cargo", "notes"):
+    if field not in ships.FIELDS and field not in ("transponder", "captain", "cargo", "notes", "output"):
         raise ValueError(field)
     call.tx.execute(f"UPDATE mosh_ships SET {field}=? WHERE character_id=?", (value, call.character))
 
 
 def set_fields(call, row, data):
+    from moshbot import economy
+    with_terms = any(data.get(k) is not None for k in ("employer", "output"))
     lines = []
     for k, limit in (*TEXT.items(), ("transponder", None)):
         v = data.get(k)
@@ -39,19 +41,25 @@ def set_fields(call, row, data):
             continue
         if limit and not valid_text(k, v, limit):
             return refuse("ship_text")
-        if k == "name":
-            call.tx.execute("UPDATE characters SET name=? WHERE character_id=?", (v, call.character))
-        else:
-            update(call, k, v)
+        if call.confirmed or not with_terms:
+            if k == "name":
+                call.tx.execute("UPDATE characters SET name=? WHERE character_id=?", (v, call.character))
+            else:
+                update(call, k, v)
         if k == "transponder":
             lines.append(render("ship_on" if v else "ship_offline"))
         else:
             lines.append(render("roll_change", field=k, old=escape(row[k]) or "—", new=escape(v) or "—"))
+    if with_terms:
+        return economy.set_fields(call, row, data, lines)
     return "\n".join(lines) if lines else refuse("ship_same")
 
 
 def adjust(call, row, data):
     field = data["field"].strip().casefold().replace(" ", "_")
+    from moshbot import economy
+    if field in economy.LIMITS and data["amount"]:
+        return economy.adjust(call, row, field, data["amount"])
     if field not in ships.FIELDS or not data["amount"]:
         return refuse("ship_field")
     new = row[field] + data["amount"]
@@ -79,7 +87,13 @@ def retire(call, row, data):
     if players:
         text += upkeep.affected(call.tx, row, passengers=players, closing=True)
     if not call.confirmed:
-        return preview(row, text, aboard=list(players | hires), others=row["others"])
+        from moshbot import bankruptcy, economy
+        awards = bankruptcy.outstanding(call.tx, call.campaign, call.character)
+        prompts = economy.pending(call.tx, call.character)
+        if awards or prompts:
+            text += "\n" + render("eco_forfeit", awards=awards, prompts=prompts)
+        return preview(row, text, aboard=list(players | hires), others=row["others"],
+                       **(dict(awards=awards, prompts=prompts) if awards or prompts else {}))
     call.tx.execute("DELETE FROM mosh_ship_crew WHERE ship_id=?", (call.character,))
     call.tx.execute("UPDATE mosh_ships SET status='retired',retired_reason=?,others=0 WHERE character_id=?",
                     (data["reason"], call.character))
@@ -136,7 +150,8 @@ def readings(row, move, data):
 def jump(call, row):
     pool = content().ships["rules"]["jump"]
     chances = upkeep.effects(row, "core_failure") + upkeep.effects(row, "jump_delay")
-    lines = list(upkeep.travel_notes(row))
+    from moshbot import fittings
+    lines = [*upkeep.travel_notes(row), *fittings.notes(call.tx, call.character, "travel")]
     if upkeep.other_dice(row):
         lines.append(render("ship_other_dice"))
     if not call.confirmed:
@@ -166,6 +181,9 @@ def jump(call, row):
 
 
 def fuel(call, row, data):
+    from moshbot import economy, fittings
+    if data["operation"] in ("siphon", "cores"):
+        return economy.supply(call, row, data)
     row = upkeep.effective(call.tx, row)
     move, amount = data["operation"], data["amount"]
     reason = data["reason"]
@@ -201,9 +219,9 @@ def fuel(call, row, data):
     text = render("ship_payment", move=move, amount=amount, old=row["fuel"], new=new,
                   reason=reason or "other") + note
     if reason == "travel":
-        text = "\n".join([text, *upkeep.travel_notes(row)])
+        text = "\n".join([text, *upkeep.travel_notes(row), *fittings.notes(call.tx, call.character, "travel")])
     if move == "add":
-        text += render("ship_cost")
+        text += economy.quote(call, row, amount)
     if not call.confirmed:
         return preview(row, text)
     update(call, "fuel", new)
@@ -244,6 +262,9 @@ def damage(call, row, data):
     plus, minus = data["advantage"], data["disadvantage"]
     if not data.get("hit_test") and (why := invalid_hit(data, dice)):
         return refuse(why)
+    if data.get("reading") == "shield":
+        from moshbot import fittings
+        return fittings.shield(call, row, data)
     row = upkeep.effective(call.tx, row)
     extra = sum(e["amount"] for _, e in upkeep.effects(row, "fragile"))
     reading = data.get("reading")

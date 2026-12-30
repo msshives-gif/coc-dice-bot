@@ -77,6 +77,10 @@ def inspect(call, row, reading, purpose):
     if not reading["passed"]:
         counts = upkeep.installed()["repairs"][purpose]
         opened = open_rows(call, row, purpose, counts["critical" if reading["critical"] else "failure"], lines)
+    if purpose == "after_battle" and call.tx.execute(
+            "SELECT 1 FROM mosh_ship_hits WHERE character_id=? AND status='pending' LIMIT 1",
+            (call.character,)).fetchone():
+        lines.append(render("eco_late_hit"))
     event = ships.record(call, row, "inspection", "\n".join(lines), operation=purpose)
     save(call, event, opened)
     reading["inspection"] = lines
@@ -180,6 +184,7 @@ def tracker(total):
 
 
 def repair(call, row, data):
+    from moshbot import economy, fittings
     target, amount = data["target"], data.get("amount")
     item = None
     if target not in ("issue", "hull", "megadamage"):
@@ -212,7 +217,14 @@ def repair(call, row, data):
     else:
         text += "\n" + render("ship_port")
     level = row["class"]
-    if not minor and not level:
+    if not call.confirmed:
+        text = "\n".join([text, *fittings.notes(call.tx, call.character, "repair")])
+    covered = data.get("covered")
+    if covered and minor:
+        return refuse("eco_major")
+    if covered:
+        cost = render("eco_covered_repair")
+    elif not minor and not level:
         cost = render("ship_unpriced")
     elif not call.confirmed:
         cost = render("ship_estimate_days" if minor else "ship_estimate_cost", dice=expression(pool),
@@ -224,9 +236,12 @@ def repair(call, row, data):
         cost = render("ship_bill", rolls=" · ".join(s for _, s in rolls), level=level,
                       total=level * sum(n for n, _ in rolls))
     text += "\n" + cost
-    if not minor:
-        text += "\n" + render("ship_payer")
-    if (minor or level) and upkeep.other_dice(upkeep.effective(call.tx, row)):
+    if not minor and not covered:
+        if not economy.installed():
+            text += "\n" + render("ship_payer")
+        elif level:
+            text += " · " + economy.payer(call, "repairs")
+    if not covered and (minor or level) and upkeep.other_dice(upkeep.effective(call.tx, row)):
         text += "\n" + render("ship_other_dice")
     if not call.confirmed:
         return ship_moves.preview(row, text, pool=pool)

@@ -91,8 +91,7 @@ def start_test(call, subject, options, contest, replaces):
         return subject
     if secret and (subject.kind not in ("save", "stat") or question or spend):
         return refuse("roll_unknown")
-    if not secret:
-        crew.require_answer(call, question, subject.key)
+    called = None if secret else crew.require_answer(call, question, subject.key)
     if not secret and (number := unfinished(call.tx, call.character, call.channel)):
         return refuse("roll_unfinished", number=shown_ids.shown(call.tx, number))
     project = None
@@ -143,7 +142,7 @@ def start_test(call, subject, options, contest, replaces):
     label = render("hit_label", name=escape_typed(attack["profile"]["name"])) if attack else subject.label
     test = call.journal.reserve(subject.key, label, visibility="concealed" if secret else "public")
     return throw(call, test, subject, options, skill, muted=muted, effects=effects, secret=secret, spend=spend,
-                 attack=attack, procedure=procedure, project=project)
+                 attack=attack, procedure=procedure, project=project, called=called)
 
 
 def consequence(row, roll):
@@ -180,7 +179,7 @@ def consequence(row, roll):
 
 
 def throw(call, test, subject, options, skill=None, *, muted=False, effects=None, secret=False,
-          spend=False, attack=None, procedure=None, project=None):
+          spend=False, attack=None, procedure=None, project=None, called=None):
     row = sheet.sheet(call.tx, call.character)
     panic = subject.kind == "panic"
     plus, minus = options.get("advantage", False), options.get("disadvantage", False)
@@ -210,6 +209,12 @@ def throw(call, test, subject, options, skill=None, *, muted=False, effects=None
             manual.append(escape_typed(note))
         elif code.startswith("echo:"):
             applied.append(render("crew_echo", note=escape_typed(note)))
+    if subject.kind == "rest":
+        from moshbot import fittings
+        plus = fittings.rest(call, applied, manual) or plus
+    if called and called.get("distress_minus"):
+        minus = True
+        applied.append(render("eco_minus"))
     edge = int(plus) - int(minus)
     target = subject.value + bonus + (skill["bonus"] if skill and not muted else 0)
     faces = call.dice(1 + abs(edge), len(content().panic) if panic else 100)
@@ -349,7 +354,7 @@ def required(test):
     first = test.history[0].record
     if first.get("killed"):
         return False, 0, (), ()
-    panic = first["critical"] and not first["passed"]
+    panic = first["critical"] and not first["passed"] and not first.get("bankruptcy")
     last = test.history[-1].record
     return (panic and not any(v.record["kind"] == "panic" for v in test.history),
             last.get("overflow", 0), last.get("choices", ()), last.get("waiting") or last.get("drawing", ()))

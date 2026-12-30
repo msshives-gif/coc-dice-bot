@@ -5,7 +5,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import Outcome, Post
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
-from moshbot import enemies, ship_moves, ships, upkeep
+from moshbot import economy, enemies, fittings, resupply, ship_moves, ships, upkeep
 
 
 def current(tx, n):
@@ -51,7 +51,7 @@ def removal(tx, n):
     if hit:
         active = results.active(tx, hit["campaign_id"])
         return Msg("battle_protected" if active else "battle_archived_hit", pair=summary(tx, hit),
-                   roll=shown_ids.shown(tx, hit["test_id"]))
+                   campaign=hit["campaign_id"], roll=shown_ids.shown(tx, hit["test_id"]))
     fight = current(tx, n)
     if fight and results.active(tx, fight["campaign_id"]):
         return Msg("battle_end_first", ship=fight["ship_id"])
@@ -68,7 +68,7 @@ def blocked_motion(tx, fight, move):
                     return Msg("battle_stranded", ship=fight["ship_id"])
 
 
-def next_step(tx, fight, move):
+def next_step(tx, fight, move, placement="need"):
     if reason := blocked_motion(tx, fight, move):
         return str(reason)
     if not move:
@@ -77,7 +77,8 @@ def next_step(tx, fight, move):
         return render("battle_await_crew", ship=fight["ship_id"])
     if move["advantage"] == "choose":
         return render("battle_pick_first")
-    return " · ".join(render("battle_need_" + side, ship=fight["ship_id"])
+    return " · ".join(render("battle_" + ("need" if placement == "wait" and side == "crew" else placement)
+                             + "_" + side, ship=fight["ship_id"])
                       for side in ("crew", "enemy") if move[side + "_test"] is None)
 
 
@@ -90,7 +91,7 @@ def instructions(tx, event):
         return render("battle_void" if row["status"] == "void" else "battle_resolved")
     if row["advantage"] != "choose" and not (row["crew_test"] or row["enemy_test"] or blocked_motion(tx, row, row)):
         return render("battle_checks", ship=row["ship_id"])
-    return next_step(tx, row, row)
+    return next_step(tx, row, row, "post")
 
 
 def ending(tx, cid):
@@ -103,6 +104,10 @@ def ending(tx, cid):
 
 
 def touches(tx, request):
+    if request.action.kind == "ship":
+        data = request.action.data["data"]
+        if data.get("move") == "fuel" and data.get("operation") == "siphon" and data.get("source"):
+            return (data["source"],)
     if request.action.kind == "ship" and request.action.data["data"].get("move") == "move":
         if fight := current(tx, request.action.character):
             return (fight["enemy_id"],)
@@ -142,7 +147,7 @@ def engage(call, row, data):
                  warning(row, other), render("battle_next", ship=n)]
         notify = audience(call, row)
     else:
-        lines.append(summary(tx, fight))
+        lines.append(summary(tx, dict(fight, band=band) if op == "range" else fight))
         if movement(tx, fight):
             lines.append(render("battle_void"))
         if op == "range":
@@ -151,7 +156,9 @@ def engage(call, row, data):
             lines.append(render("battle_end"))
             if upkeep.due(tx, n) and not ships.state(row):
                 lines.append(render("ship_due" if upkeep.installed() else "ship_report_manual", ship=n))
-    event = ships.record(call, row, "engage", "\n".join(filter(None, lines)), operation=op)
+    resupply.transition(call, row, fight, op, lines)
+    operation = "open_tracked" if op == "open" and economy.installed() else op
+    event = ships.record(call, row, "engage", "\n".join(filter(None, lines)), operation=operation)
     if fight:
         void(tx, fight, event)
     if op == "open":
@@ -286,6 +293,7 @@ def declare(call, row, data):
     spent = row["fuel"] - ships.card(tx, n)["fuel"]
     advantage = higher(burn, eb)
     lines = [summary(tx, fight), render("battle_reveal", course=course, fuel=burn, enemy=ec, burn=eb)]
+    lines.extend(fittings.notes(tx, n, "movement"))
     if burn:
         lines.append(result)
     roll = course != ec and "maintain" not in (course, ec)
@@ -337,7 +345,31 @@ def unarmed(tx, row):
     return row["source"] == "list" and not ships.items(tx, row["character_id"], "weapon")
 
 
+def defensive(tx, row):
+    if unarmed(tx, row):
+        return False
+    if "armed" in row.keys():
+        return row["needs_weapon"]
+    legacy = row["source"] == "list" and row["needs_weapon"]
+    if not economy.installed():
+        return legacy
+    defensive_only = False
+    for item in fittings.inventory(tx, row["character_id"]):
+        if item["kind"] != "weapon":
+            continue
+        spec = fittings.matched(item)
+        if spec is not None:
+            if not spec.get("defensive"):
+                return False
+        elif item["changes"] is not None or not legacy:
+            return False
+        defensive_only = True
+    return defensive_only
+
+
 def check_block(tx, row, key, options, enemy):
+    if key == "bankruptcy" and enemy:
+        return Msg("enemy_only")
     n = row["character_id"]
     if key == "morale" and not enemy:
         return Msg("battle_morale_only")
@@ -367,7 +399,14 @@ def check_block(tx, row, key, options, enemy):
             return Msg("battle_far", band=fight["band"], reach=enemies.settings()["reach"])
     if key == "thrusters" and ships.effect(row["mdmg"]).get("code") == "navigation_offline":
         return Msg("battle_enemy_navigation" if enemy else "ship_navigation")
+    if key == "battle" and not enemy and resupply.state(tx, n) == "empty":
+        route = resupply.route(tx, row)
+        if economy.can_arm(tx, row):
+            route += " " + render("eco_arm", ship=n)
+        return Msg("eco_failed", ship=n, route=route)
     if key == "battle" and unarmed(tx, row):
+        if not enemy and economy.can_arm(tx, row):
+            return Msg("eco_unarmed", base=render("ship_battle_block"), route=render("eco_arm", ship=n))
         return Msg("battle_unarmed" if enemy else "ship_battle_block")
 
 

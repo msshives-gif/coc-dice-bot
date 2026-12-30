@@ -164,9 +164,9 @@ SHIPS = {
                    "(Warden may grant advantage for a lead engineer aboard) or purpose:after_battle after taking MDMG in a fight. "
                    "Use /ship repair for minor work in flight. Before confirming, check with the Warden about a Stat Check "
                    "under pressure or without supplies. Failure costs extra time and materials. On critical failure worsen instead. "
-                   "Only Wardens record major work, Hull and MDMG in port. Track time and employer payments manually. "
-                   "Decide odd capacity rounding and failed core consumption. Handle Machine Shop exceptions, Redundant Systems "
-                   "and Emergency Systems by hand. Upgrade names have no automatic effects.",
+                   "Only Wardens record major work, Hull and MDMG in port. Check quoted payers and settle bills by hand. "
+                   "Decide odd capacity rounding and failed core consumption. Track shop stock and emergency power manually. "
+                   "With economy data the Warden can spend a fitted safeguard to ignore a hit.",
     "ship_no_upkeep": "No upkeep data installed. The Warden keeps repairs in Notes.",
     "ship_manual_start": "Starting condition is manual. The Warden rolls wear and keeps repairs in Notes.",
     "ship_skip": "Starting condition skipped. The Warden can roll later with /ship issue.",
@@ -293,6 +293,6 @@ SHIPS = {
                    "for oxygen. Track evacuation, fire and radiation, breach injuries and ejection by hand. Decide Stress "
                    "on automatic Battle failures. Keep deck plans yourself. For temporary fixes keep MDMG and resolve "
                    "restored systems manually, including crew Stress on failure and Panic on critical failure. "
-                   "Handle medical upgrades to Rest and other upgrades, equipment, "
-                   "resupply, travel costs and times, distress, employer bills and bankruptcy by hand.",
+                   "With economy data fitted medical support helps Rest. Resolve conditional equipment, "
+                   "travel times, unlisted prices and actual payments by hand.",
 }

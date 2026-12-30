@@ -40,7 +40,7 @@ def guide():
                  Topic("dock", "dock_help", (Page("dock_guide"), Page("dock_guide_leave"))),
                  Topic("contractors", "contract_title", (Page("contract_help"),)),
                  Topic("ship", "ship_title", (Page("ship_help"), Page("ship_upkeep"), Page("battle_help"),
-                                                Page("battle_limits"), Page("ship_manual"))),
+                                                Page("battle_limits"), Page("eco_help"), Page("ship_manual"))),
                  Topic("pdf", "pdf_title", (Page("pdf_help"),)),
                  Topic("utilities", "utility_title", (Page("utility_help"),))))
 

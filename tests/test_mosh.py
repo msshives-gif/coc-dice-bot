@@ -113,6 +113,9 @@ async def check_views():
     from cases.mosh_ships import ALL, board, make, shares
     from cases.mosh_table import cast, enter, person
 
+    from cases.mosh_economy import supplies
+    await world.scenario(game.spec("mosh_economy.supplies", False, False), lambda _: None, supplies)
+
     from cases.mosh_upkeep import yard
     await world.scenario(game.spec("mosh_upkeep.yard", False, False), lambda _: None, yard)
 

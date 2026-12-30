@@ -3,7 +3,7 @@ from engine.table import audience, results, shown_ids
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome
 from engine.text.i18n import render
-from moshbot import attacks, enemies, engagements, ship_moves, ships, upkeep
+from moshbot import attacks, enemies, engagements, fittings, ship_moves, ships, upkeep
 
 
 def marks(plus, minus):
@@ -20,23 +20,32 @@ def attack(call, test, fight, row, target, reading, superior, options):
     if superior:
         lines.append(render("battle_class"))
     if not enemy:
+        lines.extend(fittings.notes(tx, call.character, "battle"))
         weapons = ships.items(tx, call.character, "weapon")
         if weapons:
             equipment = render("battle_weapons", weapons=", ".join(weapons))
             lines.append(equipment if len(equipment) <= 550 else render("battle_inventory", ship=call.character))
     # SBT 23, 29. Defensive equipment still allows a check.
     source = row if reading["passed"] else target
-    if (source["needs_weapon"] and ("armed" in source.keys() or source["source"] == "list")
-            and not engagements.unarmed(tx, source)):
+    empty = bool(reading.get("supply_choice"))
+    if empty and not reading["passed"]:
+        if engagements.defensive(tx, row):
+            lines.append(render("eco_defense_safe"))
+        else:
+            reading["mutual"] = True
+            lines.append(render("eco_mutual"))
+    defensive = engagements.defensive(tx, source)
+    if defensive:
         reading["defensive"] = True
         lines.append(render("battle_defended" if reading["passed"] else "battle_no_failure"))
-        if reading.get("automatic_hit") and enemy:
-            lines.append(render("battle_auto_stress"))
+        if reading["passed"] and empty:
+            lines.append(render("eco_defense_safe"))
+    if empty or enemy and reading.get("automatic_hit"):
+        lines.append(render("battle_auto_stress"))
+    if defensive:
         return ()
     critical = reading["critical"]
-    automatic = data["failure"] if reading.get("automatic_hit") else 0
-    if automatic and enemy:
-        lines.append(render("battle_auto_stress"))
+    automatic = data["failure"] if reading.get("automatic_hit") or empty and reading["passed"] else 0
     if reading["passed"]:
         kind, n = "dealt", target["character_id"]
         plus = options.get("output_advantage", False)
@@ -91,7 +100,7 @@ def lines(tx, test, saved):
         hit = lookup(tx, test.id)
         if hit:
             if hit["status"] == "applied":
-                parts.append(render("battle_applied"))
+                parts.append(render("eco_ignored" if hit["reading"] == "shield" else "battle_applied"))
             elif hit["status"] == "void":
                 parts.append(render("battle_void_hit"))
             elif not results.active(tx, test.campaign):
@@ -122,6 +131,8 @@ def refused(tx, hit, end):
     if not results.active(tx, hit["campaign_id"]):
         return "camp_closed"
     if hit["status"] != "pending":
+        if hit["reading"] == "shield":
+            return "eco_ignored"
         return "battle_again" if hit["status"] == "applied" else "battle_void_hit"
     if bool(hit["end_event"]) != end:
         return "battle_ended_hit" if hit["end_event"] else "battle_invalid"
@@ -153,6 +164,9 @@ def options(tx, group, row):
             note = render("battle_reading", label=label, hull=left, total=total)
             choices[policy + fragile] = dict(amount=incoming, bypass=bypass, reading=fragile,
                                               note=note, label=label)
+    if not enemy and len(group) == 1 and (item := fittings.special(tx, hit["character_id"], "ignore_hit")):
+        label = render("ship_choice_shield")
+        choices["shield"] = dict(amount=0, reading="shield", note=render("eco_shield", item=item["name"]), label=label)
     return choices
 
 
@@ -224,6 +238,10 @@ def apply(call, row, data):
         rolls = numbers(tx, group)
         fields = dict(data, **selected, dice=None, advantage=False, disadvantage=False, reason=None)
         fields["note"] = rolls + " · " + selected["note"]
+        if not enemy:
+            players, hires = ships.aboard(tx, row)
+            if players or hires:
+                fields["note"] += "\n" + render("eco_aboard", roster=ships.names(players | hires))
         fields["announcement"] = rolls + " · " + render("battle_applied")
         result = (damage if enemy else ship_moves.damage)(call, row, fields)
         if result.status != "done":

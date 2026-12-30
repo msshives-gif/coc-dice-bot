@@ -208,6 +208,11 @@ def propose(call, data, row=None):
     if not keys:
         return refuse("pdf_same", notes=notes)
     text = "\n".join(render("roll_change", field=label(k), old=_show(old[k]), new=_show(p[k])) for k in keys)
+    if any(k in keys for k in ITEMS) and call.tx.execute(
+            "SELECT 1 FROM mosh_ship_fittings JOIN mosh_ship_items USING(item_id) WHERE character_id=? AND "
+            "kind IN (?,?)", (call.character, "weapon" if "weapons" in keys else "",
+                               "upgrade" if "upgrades" in keys else "")).fetchone():
+        text = render("eco_import") + "\n" + text
     if not call.confirmed:
         return ship_moves.preview(row, "\n".join(filter(None, (text, notes))), record=p)
     _write(call, p, keys)

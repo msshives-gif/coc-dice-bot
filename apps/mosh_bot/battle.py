@@ -130,7 +130,7 @@ def waiting(tx, cid, lines, offset=0):
             view.add_item(button(name, "end" if row["end_event"] else "hit", test))
         else:
             move = engagements.movement(tx, row)
-            lines.append(label + " · " + engagements.next_step(tx, row, move))
+            lines.append(label + " · " + engagements.next_step(tx, row, move, "wait"))
             if move and move["status"] == "revealed" and not engagements.blocked_motion(tx, row, move):
                 view.add_item(button(render("battle_resume", ship=n), "resume", move["seal_event"]))
     if len(rows) > 8:

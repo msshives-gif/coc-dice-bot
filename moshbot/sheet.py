@@ -22,6 +22,8 @@ def sheet_storage():
         c.Storage("mosh_ship_hits", "character_id", tuple("test_id open_event kind amount automatic applied_event reading status".split()), False, False),
         c.Storage("mosh_ships", "character_id", tuple("campaign_id model make source jump class thrusters battle battle_base systems hull max_hull mdmg output needs_weapon fuel max_fuel cores crew_capacity cryopods escape_pods hardpoints upgrade_slots others transponder captain cargo notes status retired_reason".split()), False, False),
         c.Storage("mosh_ship_items", "character_id", ("kind", "name", "bonus"), False, True),
+        c.Storage("mosh_ship_terms", "character_id", ("employer", "bankruptcy", "debt", "resupply"), False, False),
+        c.Storage("mosh_ship_fittings", "item_id", ("name", "changes", "price", "event_id", "reading"), False, False),
         c.Storage("mosh_ship_repairs", "character_id", tuple("entry kind source face name effect effects status event_id worsened_by closed_by cost repeat_of".split()), False, False),
         c.Storage("mosh_ship_crew", "character_id", ("ship_id", "event_id"), False, False),
         c.Storage("mosh_contractors", "character_id", tuple("campaign_id hirer occupation face salary combat instinct loyalty wounds max_wounds armour ap dr controller beneficiary notes owed status".split()), False, False),

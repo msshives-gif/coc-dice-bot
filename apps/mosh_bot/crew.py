@@ -230,7 +230,7 @@ def controls(tx, test, viewer=None):
     if test.history[0].record.get("battle"):
         from apps.mosh_bot import battle
         yield from battle.controls(tx, test, viewer)
-    if test.history[0].record.get("repeats"):
+    if test.history[0].record.get("repeats") or test.history[0].record.get("profit"):
         from apps.mosh_bot import ship_choices
         yield from ship_choices.on_roll(tx, test, viewer)
     if button_override := contractors.override(tx, test, "history" if viewer else "override"):
