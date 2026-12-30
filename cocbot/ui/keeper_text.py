@@ -147,8 +147,13 @@ def waiting_feed(conn, campaign, character, viewer, lang):
             instruction = "wl_other_roll" if item.other_roller else "wl_own_roll"
         elif item.private:
             instruction = "wl_own_prompt" if item.private_to == str(viewer) else "waiting_private"
+        code = "sfa_payment" if payment else "wl_" + item.kind.replace(".", "_")
+        if item.kind == "involuntary" and item.can_reopen:
+            from cocbot.campaigns.sanity_loss import continued_bout
+            if not continued_bout(conn, item.roll_id):
+                code = "wl_involuntary_loss"
         yield console_text.Waiting(
-            item.kind, "sfa_payment" if payment else "wl_" + item.kind.replace(".", "_"),
+            item.kind, code,
             {"left": item.subject} if payment else {}, decision=item.question_id, asked_at=item.asked_at,
             name=item.name, subject="" if payment else item.subject, player_roll=item.player_roll,
             guild=item.guild_id, channel=item.channel_id, public_post=item.message_id, number=shown.get(item.roll_id),

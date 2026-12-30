@@ -327,6 +327,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             return
         if changed:
             await replies.private(interaction, f"**{inv.name}** · " + render("kp_applied", ctx.lang))
+            if ticked:
+                from apps.discord_bot.play.rolls.tick_posts import refresh_marked
+                await refresh_marked(interaction, ctx.db_path, inv, key)
             return
         code = "b3_tick_unchanged_on" if ticked else "b3_tick_unchanged_off"
         with get_conn(self.db_path) as conn:

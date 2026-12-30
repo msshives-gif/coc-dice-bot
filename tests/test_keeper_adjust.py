@@ -39,7 +39,6 @@ KEEPER_ONLY = "⚠️ Only this campaign's Keepers can do that."
 NOT_FOUND = "⚠️ Campaign not found, or you are not a member of it."
 NO_CAMPAIGNS = "⚠️ You are not a Keeper of any campaign. Create one with `/campaign create`."
 CHOOSE = "⚠️ You keep several campaigns; name one with the `campaign` option."
-HURT = "**Just hurt.** Below half the maximum (24 ÷ 2) and still above 0: no other effect."
 
 
 def invalid(field):
@@ -395,7 +394,6 @@ class InputTests(KeeperAdjustBase):
         call = self.adjust(hp="-3", san="-6", luck="+5", mp="", reason="  Ghoul   in the crypt ")
         text = play.text_of(call)
         self.assertIn("HP 10 → 7 of 24 (-3), SAN 40 → 34 of 99 (-6), Luck 50 → 55 of 99 (+5)", text)
-        self.assertIn(HURT, text)
         self.assertIn("Sanity lost today 6 · indefinite insanity at 8", text)
         self.assertIn(" — _Ghoul in the crypt_", text.splitlines()[0])
         self.assertEqual(self.values(), (7, 5, 34, 55))

@@ -764,6 +764,7 @@ CATALOG: Dict[str, tuple] = {
     "wl_push_failed": ("pushed roll failed: your consequence", "孤注一掷失败：请决定后果"),
     "wl_opposed": ("Roll against", "对抗"),
     "wl_involuntary": ("involuntary action", "非自主行动"),
+    "wl_involuntary_loss": ("involuntary action · enter Sanity loss", "非自主行动 · 输入理智损失"),
     "wl_bout": ("is the bout over?", "疯狂发作结束了吗？"),
     "wl_san_bout": ("bout or summary?", "实时发作还是总结？"),
     "wl_roll_bout": ("bout or summary?", "实时发作还是总结？"),
@@ -2032,8 +2033,10 @@ CATALOG: Dict[str, tuple] = {
         "**昏迷。** 英雄降到 0 生命值，但单次伤害低于上限的一半（{max} ÷ 2），因此不会濒死。"),
     "pp_wound_con_roll": ("**CON roll to stay conscious.** One hit of at least half the maximum ({max} ÷ 2) while still above 0. On a failure the hero passes out; only then (or once knocked out) can Luck keep them awake: the failure's post carries **Stay conscious (Luck)** (or `/pulp conscious`).",
         "**体质检定以保持清醒。** 单次伤害不低于上限的一半（{max} ÷ 2），但仍高于 0。失败则昏迷；只有在此之后（或被击昏时）才能花费幸运保持清醒：失败的帖子带有 **保持清醒（幸运）**（或 `/pulp conscious`）。"),
-    "pp_wound_hurt": ("**Just hurt.** Below half the maximum ({max} ÷ 2) and still above 0: no other effect.",
-        "**仅受伤。** 低于上限的一半（{max} ÷ 2）且仍高于 0：没有其他效果。"),
+    "pp_wound_hurt": ("**Just hurt.** Damage from this hit was under half the maximum HP ({max} ÷ 2), "
+        "so no CON roll is needed. HP stayed above 0. Pulp heroes take no Major Wounds (Pulp Cthulhu p. 66).",
+        "**仅受伤。** 本次伤害低于生命值上限的一半（{max} ÷ 2），无需体质检定。剩余生命值高于 0。"
+        "低俗英雄不受重伤规则影响（《低俗克苏鲁》第 66 页）。"),
     "pp_wound_rule": ("Pulp heroes have no major wounds; these thresholds replace that rule.",
         "低俗英雄没有重伤规则，以上判定取而代之。"),
     "pp_wound_note_lookup": ("This only explains the damage: nothing was changed.",

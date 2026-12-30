@@ -129,6 +129,29 @@ class HiddenAndEnglishTests(unittest.TestCase):
             self.arun(hidden.tick_button.callback(press))
             self.assertEqual(press.response.calls[0][1][0], "⚠️ Only the person who opened this can use it.")
 
+        # A late manual tick updates only the saved public post, once even on a retry.
+        from unittest.mock import patch
+        from tests.test_roll_discord import FakeMessage
+        from apps.discord_bot.play.rolls.check_post import roll_embed
+        from cocbot.rolls.service import RollService
+        from engine.table import results
+        post = FakeMessage()
+        post.id = 8132
+        results.note_post(self.db, None, public.roll_id, str(TABLE), str(post.id))
+        with patch("cocbot.rolls.improvement.TICK_WINDOW_SECONDS", -1):
+            with self.conn() as tx:
+                roll = RollService(tx).get(ALICE, public.roll_id)
+            post.embeds = [roll_embed(self.db, roll, "Ada", "en")]
+            self.assertIn("/character tick", post.embeds[0].description)
+            for _ in range(2):
+                cmd = it(ALICE, TABLE)
+                cmd.channel = SimpleNamespace(id=TABLE, get_partial_message={post.id: post}.__getitem__)
+                self.arun(self.character_cog.tick.callback(self.character_cog, cmd, "Spot Hidden"))
+        edit, = post.edits
+        self.assertNotIn("/character tick", edit["embed"].description)
+        self.assertIn("**Spot Hidden** is ticked", edit["embed"].description)
+        self.assertFalse(edit["allowed_mentions"].users)
+
     def test_a_hidden_rolls_buttons_name_no_one_to_someone_else(self):
         """Someone else pressing a hidden roll's own buttons (Heal, Pay the cost) by id: who can use such a control,
         no hero named, and the same words when the roll is missing."""

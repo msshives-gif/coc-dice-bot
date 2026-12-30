@@ -158,6 +158,8 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         original = self.check(80)
         other = play.LOUNGE
         panel = self.keeper_cmd("panel", play.it(KEEPER, other), str(self.cid))[2]["embed"]
+        self.assertIn("involuntary action", panel.description)
+        self.assertIn("enter Sanity loss", panel.description)
         self.assertIn(f"<#{TABLE}>", panel.description)
         self.assertIn(f"/rolls roll:{original.roll_id}", panel.description)
         press = play.it(KEEPER, TABLE)
@@ -167,6 +169,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[2], 42)
         reminder = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
         self.assertIn("involuntary action", reminder)
+        self.assertNotIn("enter Sanity loss", reminder)
         self.assertNotIn("/rolls", reminder)
 
     def test_a_reverted_loss_is_no_involuntary_action_on_the_console(self):

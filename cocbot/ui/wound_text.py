@@ -39,10 +39,11 @@ def wound_text(name: str, w, campaign_name: Optional[str], lang: str, talents: S
     """The full arithmetic for a preview, a personal wound or a cost."""
     from cocbot.ui.quick_adjust_text import format_hit
     hit = format_hit(lang, name=name, wound=w, already_dead=already_dead)
-    lines = [hit.outcome,
-             render("pp_wound_rule", lang),
-             render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
-                    lang)]
+    lines = [hit.outcome]
+    if w.outcome != "hurt":
+        lines.append(render("pp_wound_rule", lang))
+    lines.append(render("pp_wound_note_applied" if applied else "s1_wound_note_zero" if judged else "pp_wound_note_lookup",
+                        lang))
     if not applied:
         lines.insert(0, hit.change)
     if w.outcome == "dead" and campaign_name is None:   # in a campaign the Dead mark's lines say it

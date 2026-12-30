@@ -183,11 +183,16 @@ def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None, 
     return not expired(roll, now) and bool(outstanding(conn, roll, pending))
 
 
-def outstanding(conn, roll, pending=None):
+def current_keys(conn, roll, pending=None):
+    """Earned skills still in this development interval, marked or not."""
     keys = tick_keys(conn, roll, pending)
     if not keys or before_phase(conn, roll) or recovery.forfeited(conn, roll.id) or developed(conn, roll.id):
         return []
-    return [key for key in keys if not is_ticked(conn, roll.investigator_id, key)]
+    return keys
+
+
+def outstanding(conn, roll, pending=None):
+    return [key for key in current_keys(conn, roll, pending) if not is_ticked(conn, roll.investigator_id, key)]
 
 
 def pending_skills(conn, campaign, investigator):
@@ -362,8 +367,8 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
     return roll, new
 
 
-def _earned_sources(conn, inv, key):
-    """Development needs the source ID too, for a skill barred from manual entry."""
+def skill_rolls(conn, inv, key):
+    """The owner's rolls for this skill, including the second skill of a combined check."""
     from cocbot.campaigns import standing
     svc = RollService(conn)
     for (number,) in conn.execute(
@@ -373,8 +378,14 @@ def _earned_sources(conn, inv, key):
             (inv.id, inv.owner_user_id, key, key)):
         roll = svc._get(number, links=False)
         if not roll.replaced_by and not standing.refusal(conn, standing.roll_campaign(roll), inv.id):
-            if key in outstanding(conn, roll):
-                yield number
+            yield roll
+
+
+def _earned_sources(conn, inv, key):
+    """Development needs the source ID too, for a skill barred from manual entry."""
+    for roll in skill_rolls(conn, inv, key):
+        if key in outstanding(conn, roll):
+            yield roll.id
 
 
 def set_tick(conn: sqlite3.Connection, actor_id: object, investigator_id: int, skill: str, on: bool
