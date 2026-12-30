@@ -42,7 +42,8 @@ game: `docs/adding-a-game.md`.
   database, it is rehearsed on a copy and the database is backed up (`docs/code/release.md`).
 - **One running copy.** The live bots run as services on the owner's server, never from a
   working clone: a second copy with a live token answers every command against its own database.
-  Test offline, or on the test application through `scripts/run_test_bot.py --game <key>`.
+  Test offline, or on the test application through `scripts/run_test_bot.py --universal`
+  (`--game <key>` only on an application that has never run the universal bot).
 - **Pushing.** The fork is public. Commit to `main`; never rewrite a pushed commit. The owner's
   standing permission: reviewed work may be pushed to the fork, and the live bots restarted,
   without asking each time. A force push always asks. Restart the live bots only when a landing

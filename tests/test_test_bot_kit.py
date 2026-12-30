@@ -168,6 +168,8 @@ kit.main()
                     self.probe(path.parent, expected, refusal)
 
     def test_only_the_token_is_shared(self):
+        from engine.storage.bot_store import BotStore
+
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             local = root / "im.test.settings"
@@ -175,6 +177,17 @@ kit.main()
             (root / "shared").write_text(f"DISCORD_TOKEN={invented('123')}\nIM_DB_PATH=wrong\n", encoding="utf-8")
             self.probe(root)
             self.assertEqual(local.read_bytes(), b"IM_APPLICATION_ID=123\n")
+            store = BotStore(root / kit.TEST_STORE)
+            kit.prepare_database(store.path)
+            with patch.object(kit, "ROOT", root), redirect_stderr(StringIO()) as warning:
+                kit.check_separate("123")
+            self.assertIn("--universal", warning.getvalue())
+            store.initialize()
+            store.record_legacy("123", "mosh", "fixture")
+            self.probe(root, refusal="This test application has run as a universal bot")
+            with patch.object(kit, "ROOT", root), redirect_stderr(StringIO()) as warning:
+                kit.check_separate("456")
+            self.assertIn("--universal", warning.getvalue())
 
     def test_local_token_wins(self):
         with TemporaryDirectory() as folder:

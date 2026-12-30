@@ -12,6 +12,7 @@ from engine import config, launch
 from engine.discord import announcer, command_sets, confirm, game_free, merged, resolver, response_watch, tasks
 from engine.storage import campaigns, connection
 from engine.storage.bot_store import owners_of
+from engine.text import limits
 
 log = launch.logger(__name__)
 _PREFIX = "bot:disable:"
@@ -386,7 +387,14 @@ async def _request(client, it):
     if action in ("status", "channel") and not places:
         return await game_free.reply(it, text=game_free._LINES["unrouted"][0])
     if action == "status":
-        return await game_free.reply(it, text=_status(client, it, guild, *places))
+        text = _status(client, it, guild, *places)
+        if notice := client.publisher.global_notice():
+            if len(text) + len(notice) + 1 > limits.MESSAGE:
+                await game_free.reply(it, text=text)
+                text = notice
+            else:
+                text += "\n" + notice
+        return await game_free.reply(it, text=text)
     perms = it.permissions
     channel = action == "channel"
     if not (perms.administrator or (perms.manage_channels if channel else perms.manage_guild)):

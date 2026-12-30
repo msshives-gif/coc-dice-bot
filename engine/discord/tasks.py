@@ -6,7 +6,28 @@ from engine import launch
 
 
 pending = set()
+_requests = set()
 log = logging.getLogger(__name__)
+
+
+async def bounded(request, seconds):
+    """Bound the single startup read's wait."""
+    # Never cancel the request. During a global 429 sleep discord.py would
+    # leave its shared gate closed and block every later REST call.
+    task = asyncio.ensure_future(request)
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), seconds)
+    except (asyncio.TimeoutError, asyncio.CancelledError):
+        # Keep a strong reference and retrieve late errors without logging their contents.
+        _requests.add(task)
+        task.add_done_callback(_completed)
+        raise
+
+
+def _completed(task):
+    _requests.discard(task)
+    if not task.cancelled() and isinstance(_resource_error(task.exception()), (MemoryError, _OutOfMemory)):
+        raise SystemExit(1) from None
 
 
 class _OutOfMemory(BaseException):

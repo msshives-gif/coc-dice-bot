@@ -56,15 +56,9 @@ Release a sealed Death Save first. Open crew checks follow the character. A ship
 Install the project dependencies. Invite the application with slash commands, channel
 and thread posting, message history and embeds enabled. Work from the checkout root.
 
-- For [shared testing](adding-a-game.md#6-how-the-work-is-done), the dispatcher creates
-  `mosh.test.settings` with only `MOSH_APPLICATION_ID` set to the numeric test ID.
-  The launcher reads the existing test token from `COC_ENV_FILE` or `.env.test`.
-  An existing `DISCORD_TOKEN` in the game file takes precedence. No new paste is needed.
-  Stop the previous test game and clear any inherited `DISCORD_TOKEN`. Separately set
-  `MOSH_TEST_BOT_ID` in the environment to the test application's numeric bot ID
-  from the Discord Developer Portal. It must match MOSH_APPLICATION_ID in the file.
-  Put the content file at
-  `mosh-test-data/mosh-content.json`. Run `python scripts/run_test_bot.py --game mosh`.
+- For [shared testing](TEST_BOT.md), include `mosh` in `GAMES`. Put the content file
+  at `mosh-test-data/mosh-content.json`. Stop the previous test copy and run
+  `python scripts/run_test_bot.py --universal`.
   The test database defaults to `mosh-test-data/test.sqlite3`. Use one process per token.
 - For live play, set `MOSH_APPLICATION_ID` in `mosh.settings` to the live application's
   numeric ID. Run `python scripts/set_token.py mosh` and paste the token at the hidden

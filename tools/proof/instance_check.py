@@ -188,6 +188,7 @@ def child(root, mode):
     config.repo_root = lambda: root
     kit.ROOT = root
     with patch.object(discord.http.HTTPClient, "static_login", login), \
+            patch.object(discord.http.HTTPClient, "get_global_commands", return_value=[]), \
             patch.object(discord.Client, "application_info", application), \
             patch.object(discord.Client, "connect", connect):
         status = main.main(test=kit.TestInstallation())

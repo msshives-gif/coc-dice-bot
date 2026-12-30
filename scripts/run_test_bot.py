@@ -163,6 +163,40 @@ def original(path):
 
 TEST_ID = "BOT_TEST_BOT_ID"
 TEST_LEGACY = "mosh"
+TEST_STORE = "bot-test-data/bot.sqlite3"
+
+
+def check_separate(application):
+    """Look only in this checkout, under the test launch lock, without creating a store."""
+    store = ROOT / TEST_STORE
+    try:
+        if store.resolve() != store or store.is_symlink():
+            raise SystemExit("Use an unlinked test bot store before starting a separate game.")
+        if store.exists():
+            if not store.is_file() or store.stat().st_nlink != 1:
+                raise SystemExit("Use an unlinked test bot store before starting a separate game.")
+            with closing(sqlite3.connect(store.as_uri() + "?mode=ro", uri=True, timeout=0.2)) as db:
+                version, = db.execute("PRAGMA user_version").fetchone()
+                marked = db.execute("PRAGMA application_id").fetchone() == (TEST_DATABASE_ID,)
+                # A failed legacy game need not have recorded its controls.
+                # Even a pending or removed publication identifies this application.
+                if version == 0 and marked and not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                    tables = ()  # Interrupted between marking the test file and creating the schema.
+                elif version in (1, 2):
+                    tables = ("legacy",) if version == 1 else ("legacy", "published", "known_roots")
+                else:
+                    raise SystemExit("Unexpected test bot store. Check the installation before a separate start.")
+                if any(db.execute(f"SELECT 1 FROM {table} WHERE application_id=? LIMIT 1",
+                                  (application,)).fetchone() for table in tables):
+                    raise SystemExit("This test application has run as a universal bot. A separate start "
+                                     "would restore global commands and cause duplicates. "
+                                     "Use scripts/run_test_bot.py --universal instead.")
+    except (OSError, RuntimeError, sqlite3.Error):
+        raise SystemExit("Cannot check the test bot store. Check the installation before a separate start. "
+                         "Use scripts/run_test_bot.py --universal for a universal bot.") from None
+    print("WARNING: This checkout cannot rule out a universal start elsewhere. A separate start uploads "
+          "global commands and can cause duplicates. For a universal test application use "
+          "scripts/run_test_bot.py --universal instead.", file=sys.stderr, flush=True)
 
 
 class TestInstallation:
@@ -175,7 +209,7 @@ class TestInstallation:
         shared = test_file()
         os.chdir(ROOT)
         path = ROOT / "bot.test.settings"
-        store = ROOT / "bot-test-data/bot.sqlite3"
+        store = ROOT / TEST_STORE
         with instance.hold(expected, "apps.universal.main", ROOT), application_lock(), ExitStack() as locks:
             check_file(path, missing="Create bot.test.settings.")
             stream = locks.enter_context(exclusive(path))
@@ -290,6 +324,7 @@ def _launch(key):
     with exclusive(path), ExitStack() as locks:
         if game == FIRST:
             prepare = original(path)
+            expected = os.environ["COC_TEST_BOT_ID"]
         else:
             prepare = None
             shared = test_file()  # Resolve a relative override before changing directories.
@@ -312,6 +347,7 @@ def _launch(key):
             if not safe_token(settings.DISCORD_TOKEN):
                 raise SystemExit("Use a single-line Discord test bot token without spaces.")
             database_path(str(settings.DB_PATH))
+        check_separate(expected)
         with instance.test_launch(game.launcher, prepare):
             runpy.run_module(game.launcher, run_name="__main__")
 

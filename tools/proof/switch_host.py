@@ -438,6 +438,7 @@ def run(mode):
     with patch.object(discord.Client, "get_channel", return_value=None), \
             patch.object(discord.Client, "fetch_channel", fetch), \
             patch.object(http, "static_login", login), patch.object(http, "request", refuse), \
+            patch.object(http, "get_global_commands", return_value=[]), \
             patch.object(http, "bulk_upsert_global_commands", global_upload), \
             patch.object(http, "bulk_upsert_guild_commands", upload), \
             patch.object(discord.Client, "application_info", application), patch.object(discord.Client, "connect", connect):

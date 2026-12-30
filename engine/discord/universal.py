@@ -437,6 +437,7 @@ class UniversalBot(bot.DiscordBot):
         self.keep_gateway()
         if self.store:
             await self.publisher.ready()
+            self.publisher.check_globals()
         for key, game in self.started.items():
             with launch.using(game):
                 previous = self.ready_tasks.get(key)

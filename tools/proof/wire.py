@@ -133,8 +133,8 @@ def upload(commands):
 
 
 def link_read(owner, row):
-    """Recognize only the link lookup by the channel resolver or the link writer."""
-    from engine.discord import resolver
+    """Recognize only the link lookup by the channel resolver, the link writer or the notice recheck."""
+    from engine.discord import post_views, resolver
     from engine.storage import campaigns
 
     frame = sys._getframe(1)
@@ -143,7 +143,7 @@ def link_read(owner, row):
             caller = frame.f_back
             if (frame.f_locals["query"] is campaigns.active_links and frame.f_locals["game"] is owner
                     and caller.f_code is resolver.active_links.__code__):
-                if caller.f_back.f_code is resolver.guard_link.__code__:
+                if caller.f_back.f_code in (resolver.guard_link.__code__, post_views._check_notice.__code__):
                     return link_trace(row, *frame.f_locals["args"])
                 if caller.f_back.f_code is resolver.resolve.__code__:
                     it = caller.f_locals["it"]

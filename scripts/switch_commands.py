@@ -71,6 +71,10 @@ class Registration:
             self.get(route, clear=True)
         return self.get(route + "?with_localizations=true")
 
+    def clear_globals_once(self):
+        """The standalone host check authorizes one attempt, even on a rate limit."""
+        return self.transport(self.token, "PUT", f"/applications/{self.application}/commands")
+
 
 def listed(path):
     lines = operator_file(path).read_text(encoding="utf8").splitlines()

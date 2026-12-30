@@ -16,12 +16,9 @@ Work from the repository root.
 3. Run `python -m apps.im_bot.main`. The bot checks the settings and content, verifies
    its identity, prepares `im-data/im.sqlite3` and registers commands. Use `/help` in Discord.
 
-For [shared testing](adding-a-game.md#6-how-the-work-is-done), the dispatcher puts only
-`IM_APPLICATION_ID` with the test application's ID in `im.test.settings` and sets
-`IM_TEST_BOT_ID` independently in the environment. Put the private test content in
-`im-test-data/im-content.json`. Stop the previous test game and run
-`python scripts/run_test_bot.py --game im`. The launcher reads the existing test token
-from `COC_ENV_FILE` or `.env.test`. No new paste is needed.
+For [shared testing](TEST_BOT.md), include `im` in `GAMES` and put the private test
+content in `im-test-data/im-content.json`. Stop the previous test copy and run
+`python scripts/run_test_bot.py --universal`.
 
 ## Free dice and bug reports
 

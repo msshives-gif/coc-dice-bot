@@ -508,20 +508,23 @@ recorded after landing.
 
 **Real-client checks** for what only Discord shows (layout, long pages, forms, threads, two
 accounts, presses after a restart; [docs/MANUAL_TESTING.md](MANUAL_TESTING.md)), on a test
-application. Run `python scripts/run_test_bot.py --game <key>` from the test checkout. For the
-first game follow [docs/TEST_BOT.md](TEST_BOT.md). On the existing shared test application
-the owner has no token step for a new game. The dispatcher creates `<key>.test.settings`
-with just `<PREFIX>APPLICATION_ID=<numeric test application ID>`. This file holds no secret.
-Put test content in `<key>-test-data/`. The database defaults to `test.sqlite3` there.
-Clear any inherited `DISCORD_TOKEN`. Set `<PREFIX>TEST_BOT_ID` in the environment separately
-from the Discord Developer Portal. For example, `IM_TEST_BOT_ID` must match `IM_APPLICATION_ID`.
+application. Follow [docs/TEST_BOT.md](TEST_BOT.md) and run
+`python scripts/run_test_bot.py --universal` from the test checkout. Add the game key to
+`GAMES` in `bot.test.settings`. Keep the existing application ID and legacy setting. Put
+the new game's test content in `<key>-test-data/`. Its database is `test.sqlite3` there.
+Clear inherited `DISCORD_TOKEN` and `COC_DB_PATH`. Set `BOT_TEST_BOT_ID` separately from
+the Discord Developer Portal. Enable the game on the test server with `/bot enable`,
+choose it with `/bot channel` and check `/bot status`. If it reports old commands,
+follow the [test host steps](TEST_BOT.md#start-and-stop) for
+`scripts/global_commands.py` with `--installation test` before testing new options.
 
 The launcher uses only the token from `COC_ENV_FILE` or, by default, the checkout's
-`.env.test`. Use a regular test file without links. An existing game file with its own
-`DISCORD_TOKEN` still takes precedence. Every launch first locks the same empty
+`.env.test`. Use a regular test file without links. Every test launch locks the same empty
 `.test-bot.lock` in the checkout, then locks the settings files it uses. Leave the lock
-file in place. The OS releases the lock when the process exits. Stop the previous game
-first, including copies in other checkouts or on other machines.
+file in place. The OS releases the lock when the process exits. Stop the previous copy
+first, including copies in other checkouts or on other machines. Reserve `--game <key>`
+for a separate test application. It uploads global commands that can duplicate server
+commands. A matching universal record in the local test store blocks that start.
 
 **For a separately launched live bot**, prepare `<key>.settings` with
 `<PREFIX>APPLICATION_ID` set to the live application's numeric ID. From the live checkout

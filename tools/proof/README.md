@@ -454,8 +454,8 @@ the others across those rounds, reserving space for restarts first. A tape
 that links a campaign runs apart from other games using that channel or
 its threads.
 Every game starts each round from its seed so an earlier round cannot hold a
-link. The access audit recognizes the channel resolver and the link guard
-by their callers and checks their read-only opens. Each such handle
+link. The access audit recognizes the channel resolver, the link guard and the
+recheck before a link notice is posted by their callers and checks their read-only opens. Each such handle
 must set the zero busy timeout and issue just the active-link query for
 the requested channel and parent. The trace records pass/fail flags only.
 Steps

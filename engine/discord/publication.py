@@ -37,6 +37,20 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+def command_names(commands):
+    if not isinstance(commands, list):
+        raise ValueError("Missing command list")
+    names = []
+    for command in commands:
+        name = command.get("name") if isinstance(command, dict) else None
+        if not isinstance(name, str) or not name.strip() or not name.isprintable():
+            raise ValueError("Invalid command name")
+        if "type" in command and (type(command["type"]) is not int or command["type"] < 1):
+            raise ValueError("Invalid command type")
+        names.append(name)
+    return tuple(names)
+
+
 class Publisher:
     def __init__(self, client):
         self.client = client
@@ -57,6 +71,36 @@ class Publisher:
         self.abandoned = False
         self.next_upload = 0
         self.mismatch = False
+        self.global_check = None
+        self.global_names: tuple[str, ...] | None = ()
+
+    def check_globals(self):
+        """Only a logged-in READY can start this check. Reconnects reuse its result."""
+        if self.global_check is None and self.client.application_id and self._allowed():
+            self.global_check = Context().run(asyncio.create_task, self._read_globals())
+
+    async def _read_globals(self):
+        try:
+            commands = await tasks.bounded(self.client.http.get_global_commands(int(self.application)), 30)
+            names = command_names(commands)
+        except (Exception, SystemExit) as exc:
+            tasks.critical(SimpleNamespace(id="global commands"), exc)
+            self.global_names = None
+            log.warning("Could not check global commands (%s).", type(exc).__name__)
+            return
+        self.global_names = names
+        if names:
+            log.warning("Old global commands registered (%d): %s", len(names), names)
+
+    def global_notice(self):
+        if self.global_names is None:
+            return "I could not check for old global commands. The bot will check again at its next start."
+        if self.global_names:
+            count = len(self.global_names)
+            subject = "1 old command" if count == 1 else f"{count} old commands"
+            return (f"At startup I found {subject} still registered for this bot from an earlier separate start. "
+                    "Some commands may appear twice in Discord's list. The older entry may lack newer "
+                    "options. The person who runs the bot can remove them with scripts/global_commands.py.")
 
     def _allowed(self):
         actual = self.client.application_id
@@ -157,10 +201,11 @@ class Publisher:
             self.join(guild)
 
     async def stop(self):
-        if self.task:
-            self.task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self.task
+        for task in (self.task, self.global_check):
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
 
     def join(self, guild):
         self.deleting.discard(guild)

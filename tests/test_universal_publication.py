@@ -1,11 +1,12 @@
 """Server changes, kept declarations and cross-game link checks on invented databases."""
 import asyncio
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from functools import partial
 import json
 from pathlib import Path
 import sqlite3
 import sys
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
@@ -100,6 +101,8 @@ async def publication(c):
     restored = restart(c)
     assert restored.published["91"] == c.published["91"]
     await restored.close()
+    await old_commands(c, servers)
+    host_commands()
     c._load_store()
     for game in ("im", "mosh"):
         await ask(c, "enable", game, write=True)
@@ -115,6 +118,162 @@ async def publication(c):
     line, = logs.output
     assert all(s in line for s in ("87", "coc", "im")) and "Private" not in line and "Hidden" not in line
     await ownership(c, base, servers, wire)
+
+
+def _response(status, data):
+    return SimpleNamespace(status=status, reason="test", headers={"content-type": "application/json", "Via": "test"},
+                           text=AsyncMock(return_value=json.dumps(data)))
+
+
+async def global_limit():
+    """Use the pinned client's actual retry and global gate, with no network session."""
+    import discord
+    from engine.discord import tasks
+
+    calls = []
+    sleeping = asyncio.Event()
+    release = asyncio.Event()
+    sleep = asyncio.sleep
+
+    async def pause(delay):
+        if delay == 7.25:
+            sleeping.set()
+            await release.wait()
+        else:
+            await sleep(delay)
+
+    @asynccontextmanager
+    async def request(method, url, **kwargs):
+        calls.append(method)
+        if len(calls) == 1:
+            yield _response(429, {"retry_after": 7.25, "global": True})
+        else:
+            yield _response(200, [])
+
+    http = discord.http.HTTPClient(asyncio.get_running_loop(), max_ratelimit_timeout=30)
+    http._HTTPClient__session = SimpleNamespace(request=request)
+    http._global_over = asyncio.Event()
+    http._global_over.set()
+    with patch.object(discord.http.asyncio, "sleep", pause):
+        check = asyncio.create_task(tasks.bounded(http.get_global_commands(432), 0.02))
+        await asyncio.wait_for(sleeping.wait(), 2)
+        with TestCase().assertRaises(asyncio.TimeoutError):
+            await check
+        assert not http._global_over.is_set()
+        later = asyncio.create_task(http.bulk_upsert_guild_commands(432, 81, []))
+        await sleep(0)
+        assert calls == ["GET"]
+        release.set()
+        await tasks.bounded(later, 2)
+        assert http._global_over.is_set() and calls == ["GET", "GET", "PUT"]
+
+
+async def old_commands(original, servers):
+    from engine.discord import bot, publication
+
+    await global_limit()
+    old = [{"name": "roll"}, {"name": "help"}]
+    for result in (old, [], RuntimeError("private detail"), "", {}, [{}]):
+        client = servers._restart(original)
+        client._connection.application_id = 432
+        servers._guilds(client, 81, 91)
+        client.http.bulk_upsert_guild_commands = AsyncMock()
+        remote = client.http.get_guild_commands = AsyncMock()
+        get = client.http.get_global_commands = AsyncMock(return_value=result)
+        if isinstance(result, Exception):
+            get.side_effect = result
+        before = await servers._status(client)
+        warnings = TestCase().assertLogs if result != [] else TestCase().assertNoLogs
+        with patch.object(bot, "after_ready", AsyncMock()), \
+                warnings(publication.__name__, "WARNING") as logs:
+            await client.on_ready()
+            await client.on_ready()
+            await client.publisher.global_check
+            await asyncio.gather(*client.ready_tasks.values())
+        get.assert_awaited_once_with(432)
+        remote.assert_not_called()
+        text = await servers._status(client)
+        if result == []:
+            assert text == before
+        elif result == old:
+            warning, = logs.output
+            assert all(word in warning for word in ("WARNING", "2", "roll", "help"))
+            assert all(word in text for word in ("2 old commands", "twice", "options", "scripts/global_commands.py"))
+        else:
+            warning, = logs.output
+            assert "private detail" not in warning and "could not check" in text
+        await client.close()
+
+
+def host_commands():
+    from contextlib import redirect_stderr, redirect_stdout
+    from io import StringIO
+    import os
+
+    from unittest.mock import Mock
+
+    from scripts import global_commands as host
+
+    token = "NDMy.invented.example"
+    settings = dict(BOT_APPLICATION_ID="432", DISCORD_TOKEN=token)
+    old = [dict(name="private", type=2)]
+    slash = [dict(name="bot", type=1)]
+    calls = []
+
+    def request(credential, method, route):
+        assert credential == token
+        calls.append((method, route.split("?")[0]))
+        if route.startswith("/users/@me/guilds?"):
+            return 200, servers
+        if "/guilds/81/" in route:
+            return 200, slash
+        if "/guilds/91/" in route:
+            return 200, second
+        return (put_status, []) if method == "PUT" else (200, remaining)
+
+    def invoke(action, expected, message, *, target="live", env=None):
+        calls.clear()
+        output = StringIO()
+        read = Mock(return_value=settings)
+        with (
+            patch.dict(os.environ, env or {host.kit.TEST_ID: "432"}, clear=True),
+            patch.object(host.kit, "shared_token", return_value=token) as shared,
+            patch.object(host.switch_commands, "request", request),
+            redirect_stderr(output), redirect_stdout(output)
+        ):
+            code = host.main([action, "--installation", target], read_settings=read)
+        text = output.getvalue()
+        assert code == expected and message in text, text
+        assert token not in text and "private" not in text
+        if target == "test":
+            shared.assert_called_once()
+            assert read.call_args.args[0].name == "bot.test.settings" and read.call_args.kwargs["test_token"] == token
+        else:
+            shared.assert_not_called()
+        return [route for verb, route in calls if verb == "PUT"]
+
+    root = "/applications/432/commands"
+    remaining, put_status = old, 200
+    servers = []
+    invoke("count", 0, "Global commands 1", target="test")
+    assert calls == [("GET", root)]
+    assert not invoke("clear", 1, "No servers found. Nothing cleared.")
+    servers = [dict(id="81"), dict(id="91")]
+    for second in ([], [dict(name="bot", type=2)], [dict(name="bot")], [dict(name="bot", type=True)], {}):
+        assert not invoke("clear", 1, "Server 91")
+    second = slash
+    for remaining, code, message in (([], 0, "0 left"), (old, 1, "1 left"), ({}, 1, "unknown"), ([{}], 1, "unknown")):
+        assert invoke("clear", code, message) == [root]
+        assert calls[-2:] == [("PUT", root), ("GET", root)]
+        assert ("GET", "/applications/432/guilds/81/commands") in calls
+    remaining, put_status = old, 429
+    assert invoke("clear", 1, "1 left") == [root]
+    invoke("clear", 1, "Remove DISCORD_TOKEN", env={"DISCORD_TOKEN": token})
+    assert not calls
+    for invalid in ("invalid", "NDMz.invented.example"):
+        settings["DISCORD_TOKEN"] = invalid
+        invoke("clear", 1, "application ID")
+        assert not calls
 
 
 async def option_limit(c, ask):

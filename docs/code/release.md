@@ -95,6 +95,39 @@ in place. Correct token or identity errors before restarting.
 Only a host still running separate launchers uses each launcher's own settings, backup,
 unit and journal instead. Never share a running application or database between launchers.
 
+### Removing old commands
+
+After moving a Discord application from a separate launcher to the universal service,
+check the startup log and `/bot status`. The log names any old global commands. Everyone
+can see the count in their private status reply. Even with server commands up to date,
+Discord can show two entries and the older one can lack options.
+
+Keep the separate launcher stopped. Use the host checkout and its virtual
+environment. Clear any inherited `DISCORD_TOKEN`. The live commands use
+`bot.settings`. For the test application follow [the test instructions](../TEST_BOT.md#start-and-stop).
+
+```sh
+python scripts/global_commands.py count --installation live
+```
+
+If the count is positive, check that this application serves only the universal
+bot and publication succeeded on every server. The next command empties **all**
+global commands for this application and leaves server commands in place.
+
+```sh
+python scripts/global_commands.py clear --installation live
+```
+
+The script reads every server's list and refuses to clear if it cannot verify
+the `/bot` slash command. Check publication on the reported server ID before
+retrying. Avoid joins and command changes during cleanup. Discord handles the
+reads and overwrite separately, so a change after a check can leave a server
+without commands. The script attempts one overwrite and checks the global list
+again. Look for **0 left**. If the result is unknown or commands remain, run
+`count` again before deciding whether to retry. Old entries can linger in a
+Discord client for a while. The status line reflects the last startup and
+refreshes at the next start.
+
 ### Rehearsing 022 on each live backup
 
 Before upgrading a copy, group open `sheet.give` questions by character and check for

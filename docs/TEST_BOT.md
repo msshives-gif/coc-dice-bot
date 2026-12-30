@@ -1,4 +1,4 @@
-# A separate bot for checking Discord screens
+# A test application for checking Discord screens
 
 Use a **second Discord application** in a private server. Keep the live service running.
 Use a separate checkout on the Linux server or on Windows, and run just one test copy at a time.
@@ -6,7 +6,7 @@ Once set up, skip to [Start and stop](#start-and-stop).
 
 This one-time setup supplies the [shared test application](adding-a-game.md#6-how-the-work-is-done)
 for later games too. Use a regular private file without symbolic or hard links.
-Stop one game before starting another. All games in the checkout use the same empty
+Run the games together with the universal launcher. All games in the checkout use the same empty
 `.test-bot.lock` file. Leave it in place even after stopping the bot. Adding a game
 needs no further token paste.
 Keep `scripts/set_token.py` for live installations only.
@@ -76,33 +76,58 @@ Keep `scripts/set_token.py` for live installations only.
    | `DISCORD_TOKEN` | On the **test** app's **Bot** page, use **Reset Token**, confirm and copy the new token straight into the file. |
    | `COC_DB_PATH` | `data/test_bot.sqlite3`. The launcher creates this file on the first start. |
 
+8. For the universal test bot, create `bot.test.settings` in the checkout. Put the same numeric
+   test application ID after the first equals sign. Keep the token only in the shared test file.
+
+   ```
+   BOT_APPLICATION_ID=
+   BOT_LEGACY_GAME=mosh
+   GAMES=coc
+   ```
+
+   The test launcher requires that legacy setting for older buttons. Choose games with
+   `GAMES`, a comma-separated list. See [adding a game](adding-a-game.md#6-how-the-work-is-done)
+   for test data. A checkout already set up for universal testing keeps its settings and store.
+
 ## Start and stop
 
-1. Open a fresh terminal in the test checkout. Use only the command for your system.
+1. Before starting, check the application ID and database paths in the test configuration.
+   Open a fresh terminal in the test checkout. Set `BOT_TEST_BOT_ID` to the numeric ID
+   from the Developer Portal in place of `TEST_ID`. Use the commands for your system.
 
    **Windows PowerShell**
 
    ```powershell
-   .\.venv\Scripts\python.exe scripts\run_test_bot.py
+   $env:BOT_TEST_BOT_ID = 'TEST_ID'
+   .\.venv\Scripts\python.exe scripts\run_test_bot.py --universal
    ```
 
    **Linux server**
 
    ```bash
-   .venv/bin/python scripts/run_test_bot.py
+   BOT_TEST_BOT_ID=TEST_ID .venv/bin/python scripts/run_test_bot.py --universal
    ```
 
-2. Look for **TEST INSTANCE** with `data/test_bot.sqlite3`, then **Synced commands globally**
-   and the test bot's name. Check for the **TEST** activity in Discord. If the name or path is
-   unexpected, stop. If the upload was refused, save the error and stop the walkthrough.
-   Global commands may take a while to appear. Reopen Discord and type `/` to check.
+2. Look for **Application identity verified**, the **Started** and **Failed** lists and
+   **Logged in as the universal client**. In the test server use `/bot enable` to
+   enable Call of Cthulhu and `/bot status` to check publication. Use `/bot channel` to choose
+   it in both channels if needed. Investigate any refusal before the walkthrough. If status
+   reports old commands, use the host steps below after stopping this copy.
 3. Keep the terminal open. **Ctrl+C** stops this copy. Wait for the prompt before starting again.
    Leave the live service and its start commands alone.
 
+For old commands, stop the test bot first so the launcher releases the shared
+file. Keep `BOT_TEST_BOT_ID` set to the test ID and use the same `COC_ENV_FILE`
+if set. In the test virtual environment run
+`python scripts/global_commands.py count --installation test`. If the count is positive, check the
+[cleanup precautions](code/release.md#removing-old-commands), then run
+`python scripts/global_commands.py clear --installation test`. Look for **0 left**
+and restart with `--universal`. Discord may still show old entries briefly.
+
 The launcher selects `.env.test` instead of `.env`. To use another private file set `COC_ENV_FILE`
 to its path in that terminal and still start with the launcher command above. Never start the bot
-module directly for a test: the database checks live in the launcher. Keep custom files outside the
-checkout. Existing environment variables win, so clear any exported bot settings first. The launcher
+module directly for a test. The database checks live in the launcher. Keep custom files outside the
+checkout. Clear inherited `DISCORD_TOKEN` and `COC_DB_PATH` before starting. The launcher
 refuses an inherited `COC_DB_PATH` and both `data/coc_journal.sqlite3` and the archive `data/coc_bot.sqlite3`,
 including links to either and, on
 Windows, the same name with a trailing dot or space. Relative database paths start at the checkout root.
@@ -111,6 +136,11 @@ header. It refuses existing files without that mark. If that happens, leave the 
 choose an unused filename. A token for a different bot is refused before logging in, and again
 after logging in, before migrations or command sync. Both checks compare with the ID you supplied.
 Copying **both** the live token and live ID defeats them.
+
+Only use `--game <key>` or the bare launcher for a different application dedicated to separate
+testing. Either uploads global commands. The launcher refuses a matching universal record in
+this checkout's test store and warns when local records cannot establish prior use elsewhere.
+Keep the store in place across restarts.
 
 ## A 20-minute walkthrough
 
@@ -125,8 +155,8 @@ ready outside the test checkout. Leave any already installed copies in place.
 1. [ ] P in #lounge, type `/roll` and choose the **TEST** bot. Send `expr:1d6 hidden:True`.
    Look for Discord's private-reply marker. K sees no result.
 2. [ ] Repeat without `hidden`. Both clients should see the same dice and total in #lounge.
-3. [ ] Open the bot's profile, choose **Message** and use `/roll expr:2d6` in the DM.
-   The result stays in the DM. Neither server channel gets a copy.
+3. [ ] Open the bot's profile and choose **Message**. Universal commands are server-only.
+   Check that the test bot has no old commands in the DM picker after cleanup.
 
 ### Minutes 3–10 · Forms, buttons, long sheets and files
 

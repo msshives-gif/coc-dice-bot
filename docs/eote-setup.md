@@ -52,13 +52,11 @@ Use or withdraw any Destiny reservation held by the departing player or for the 
 
 ## Installation
 
-Follow [Adding a game](adding-a-game.md#6-how-the-work-is-done) for the shared test application.
-Use game key `eote` and prefix `EOTE_`. Put the installation's own eote-content.json in its
-test data directory. Set EOTE_APPLICATION_ID in the game test settings and EOTE_TEST_BOT_ID
-separately in the environment. Stop the previous test bot before starting this one.
+For [shared testing](TEST_BOT.md), include `eote` in `GAMES` and put the installation's
+content file at `eote-test-data/eote-content.json`. Stop the previous test copy first.
 
 ```
-python scripts/run_test_bot.py --game eote
+python scripts/run_test_bot.py --universal
 ```
 
 For a separate installation supply the content in the game's data directory. EOTE_CONTENT_FILE
