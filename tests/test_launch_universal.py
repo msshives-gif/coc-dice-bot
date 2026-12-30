@@ -4,9 +4,7 @@ import logging
 import os
 import pickle
 import sqlite3
-import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager, ExitStack
 from dataclasses import replace
 from itertools import permutations
@@ -29,22 +27,42 @@ def test_game_markers():
     assert not any(map(valid_marker, ("", "ab", "!", ":", "x", "1", " ", "€", "§", "★")))
 
 
-def _run(case):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("COC_", "DISCORD_"))}
+def _run(case, env):
+    from tests import early
+
     args = [sys.executable, "-I", "-B", __file__, case]
     if case == "startup":
         args.append("prove-exit")
-    child = subprocess.run(args, cwd=Path(__file__).resolve().parents[1], env=env,
-                           capture_output=case == "startup", check=case != "startup", timeout=60)
+    child = early.run(args, cwd=Path(__file__).resolve().parents[1], env=env, timeout=60, errors="replace")
+    output = f"--- stdout ---\n{child.stdout}\n--- stderr ---\n{child.stderr}"
     if case == "startup":
-        assert child.returncode == 1 and child.stdout.strip().endswith(b"detached memory failure"), child.stderr
-        assert b"Traceback" not in child.stderr and b"never retrieved" not in child.stderr, child.stderr
+        assert child.returncode == 1 and child.stdout.strip().endswith("detached memory failure"), output
+        assert "Traceback" not in child.stderr and "never retrieved" not in child.stderr, output
+    else:
+        assert child.returncode == 0, output
+
+
+def _launches():
+    # Keep the -I children free of tests/__init__.py and its default game.
+    from tests import early
+
+    env = {k: v for k, v in early.environ().items() if not k.startswith(("COC_", "DISCORD_"))}
+    return {case: early.start(("launch order", case), _run, case, env)
+            for case in ("universal", "choose", "promote", "startup")}
 
 
 def test_launch_orders():
-    # Independent processes can load Discord concurrently without sharing a game.
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(_run, ("universal", "choose", "promote", "startup")))
+    failures = []
+    for case, child in _launches().items():
+        try:
+            child.result()
+        except Exception as error:
+            failures.append(f"{case} ({type(error).__name__})\n{error}")
+    if failures:
+        raise AssertionError("\n\n".join(failures))
+
+
+test_launch_orders.early_starter = _launches
 
 
 def _texts(first, second):

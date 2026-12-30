@@ -129,6 +129,18 @@ async def _restart_proof(folder, operation):
         launch.reset_for_offline_proof()
 
 
+def _restart_checks():
+    code = "import sys, asyncio\n" + inspect.getsource(_restart_proof) + "\nasyncio.run(_restart_proof(*sys.argv[1:]))"
+    prefixes = tuple(key.upper() + "_" for key in GAMES) + ("DISCORD_",)
+    env = {k: v for k, v in early.environ().items() if not k.startswith(prefixes)}
+
+    def run(operation):
+        args = [sys.executable, "-I", "-B", "-c", code, str(early.folder()), operation]
+        return early.run(args, env=env, timeout=30)
+
+    return {op: early.start(("proof restart", op), run, op) for op in ("connect", "login")}
+
+
 class ProofTests(unittest.TestCase):
     @unittest.skipIf(discord is None, "Discord not installed")
     def test_mixed_wire(self):
@@ -187,15 +199,12 @@ class ProofTests(unittest.TestCase):
                 occurrences = path.read_text("utf8").count("reset_for_offline_proof")
                 self.assertEqual(occurrences, int(path == Path("engine/launch.py")), str(path))
 
+    @early.ahead(_restart_checks)
     def test_offline_proof_can_restart_all_games(self):
-        code = "import sys, asyncio\n" + inspect.getsource(_restart_proof) + "\nasyncio.run(_restart_proof(*sys.argv[1:]))"
-        prefixes = tuple(key.upper() + "_" for key in GAMES) + ("DISCORD_",)
-        env = {k: v for k, v in early.environ().items() if not k.startswith(prefixes)}
-        for operation in ("connect", "login"):
+        for operation, child in _restart_checks().items():
             with self.subTest(operation=operation):
-                args = [sys.executable, "-I", "-B", "-c", code, str(early.folder()), operation]
-                result = early.run(args, env=env, timeout=30)
-                self.assertEqual(result.returncode, 0, result.stderr)
+                result = child.result()
+                self.assertEqual(result.returncode, 0, f"--- stdout ---\n{result.stdout}\n--- stderr ---\n{result.stderr}")
 
     def test_answered_removal_requires_its_receipt(self):
         db = sqlite3.connect(":memory:")

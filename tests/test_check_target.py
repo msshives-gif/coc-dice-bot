@@ -29,23 +29,52 @@ class CheckTargetTests(unittest.TestCase):
     def r(self, user, text, guild=GUILD):
         return resolve_check_target(self.conn, user, guild, text)
 
-    def test_numeric_independent_of_character(self):
-        for user in (ALICE, CAROL):
-            t = self.r(user, "999")
-            self.assertEqual((t.value, t.kind, t.investigator), (999, "numeric", None))
-        for bad in ("0", "1000"):
+    def test_targets_with_a_selected_investigator(self):
+        with self.subTest("trained skill per player"):
+            self.assertEqual(self.r(ALICE, "Spot Hidden").value, 75)
+            self.assertEqual(self.r(BOB, "spot hidden").value, 30)
+            t = self.r(ALICE, "侦查")
+            self.assertEqual((t.value, t.label, t.detail), (75, "侦查", "trained"))
+        with self.subTest("untrained uses base"):
+            t = self.r(ALICE, "listen")
+            self.assertEqual((t.value, t.detail, t.base_value), (20, "base", 20))
+        with self.subTest("derived skill uses investigator"):
+            self.assertEqual(self.r(ALICE, "dodge").value, 35)
+            self.assertEqual(self.r(BOB, "Dodge").value, 20)
+            self.assertEqual(self.r(ALICE, "language_own").value, 75)
+        with self.subTest("characteristics and resources"):
+            self.assertEqual(self.r(ALICE, "STR").value, 60)
+            self.assertEqual(self.r(ALICE, "力量").label, "力量")
+            self.assertEqual(self.r(ALICE, "luck").value, 50)
+            self.assertEqual(self.r(ALICE, "SAN").value, 45)
+            self.assertEqual(self.r(BOB, "dex").value, 40)
+
+    def test_targets_without_a_selection(self):
+        with self.subTest("no active investigator"):
+            t = self.r(CAROL, "spot hidden")
+            self.assertEqual(t.value, 25)
+            self.assertIn("no active investigator", t.detail)
             with self.assertRaises(CheckTargetError):
-                self.r(CAROL, bad)
+                self.r(CAROL, "dodge")
+            with self.assertRaises(CheckTargetError):
+                self.r(CAROL, "STR")
+        with self.subTest("other guild without selection"):
+            # Alice selected only for GUILD; elsewhere she has no active investigator
+            self.assertIn("no active investigator", self.r(ALICE, "spot hidden", guild=7).detail)
 
-    def test_trained_skill_per_player(self):
-        self.assertEqual(self.r(ALICE, "Spot Hidden").value, 75)
-        self.assertEqual(self.r(BOB, "spot hidden").value, 30)
-        t = self.r(ALICE, "侦查")
-        self.assertEqual((t.value, t.label, t.detail), (75, "侦查", "trained"))
-
-    def test_untrained_uses_base(self):
-        t = self.r(ALICE, "listen")
-        self.assertEqual((t.value, t.detail, t.base_value), (20, "base", 20))
+    def test_numeric_and_invalid_targets(self):
+        with self.subTest("numeric independent of character"):
+            for user in (ALICE, CAROL):
+                t = self.r(user, "999")
+                self.assertEqual((t.value, t.kind, t.investigator), (999, "numeric", None))
+            for bad in ("0", "1000"):
+                with self.assertRaises(CheckTargetError):
+                    self.r(CAROL, bad)
+        with self.subTest("unknown"):
+            with self.assertRaises(CheckTargetError):
+                self.r(ALICE, "basket weaving")
+            with self.assertRaises(CheckTargetError):
+                self.r(ALICE, "   ")
 
     def test_own_language_name_is_not_taken_over_by_another_players_skill(self):
         # Bob's custom skill "English" must not change what Alice's own language "English" rolls
@@ -56,31 +85,6 @@ class CheckTargetTests(unittest.TestCase):
         svc.set_skill(BOB, bob.id, "Custom skill (English)", 30, base=10)
         t = self.r(ALICE, "English")
         self.assertEqual((t.key, t.value), ("language_own", 80))
-
-    def test_derived_skill_uses_investigator(self):
-        self.assertEqual(self.r(ALICE, "dodge").value, 35)
-        self.assertEqual(self.r(BOB, "Dodge").value, 20)
-        self.assertEqual(self.r(ALICE, "language_own").value, 75)
-
-    def test_characteristics_and_resources(self):
-        self.assertEqual(self.r(ALICE, "STR").value, 60)
-        self.assertEqual(self.r(ALICE, "力量").label, "力量")
-        self.assertEqual(self.r(ALICE, "luck").value, 50)
-        self.assertEqual(self.r(ALICE, "SAN").value, 45)
-        self.assertEqual(self.r(BOB, "dex").value, 40)
-
-    def test_no_active_investigator(self):
-        t = self.r(CAROL, "spot hidden")
-        self.assertEqual(t.value, 25)
-        self.assertIn("no active investigator", t.detail)
-        with self.assertRaises(CheckTargetError):
-            self.r(CAROL, "dodge")
-        with self.assertRaises(CheckTargetError):
-            self.r(CAROL, "STR")
-
-    def test_other_guild_without_selection(self):
-        # Alice selected only for GUILD; elsewhere she has no active investigator
-        self.assertIn("no active investigator", self.r(ALICE, "spot hidden", guild=7).detail)
 
     def test_untrained_specialization_whoever_else_has_it(self):
         """(KRB pp. 54, 66-67): a specialization no sheet names rolls at its family's base (Survival 10,
@@ -96,12 +100,6 @@ class CheckTargetTests(unittest.TestCase):
                 t = self.r(ALICE, "Survival (Sea)")
                 self.assertEqual((t.value, t.detail, t.label), (10, "base", "Survival (Sea)"))
                 self.assertEqual(self.r(ALICE, "Language (French)").value, 1)
-
-    def test_unknown(self):
-        with self.assertRaises(CheckTargetError):
-            self.r(ALICE, "basket weaving")
-        with self.assertRaises(CheckTargetError):
-            self.r(ALICE, "   ")
 
 
 if __name__ == "__main__":

@@ -209,19 +209,24 @@ class SkillPickerTests(unittest.TestCase):
         self.assertTrue(all(len(keys) <= 25 for _, _, _, keys in GROUPS))
         self.assertEqual(group_of("not_a_skill"), "other")
 
-    def test_large_sets_require_a_category_or_search(self):
-        pp = picker_page(self.all, self.index)
-        self.assertEqual((pp.mode, pp.keys, pp.available), ("categories", [], len(self.all)))
-        self.assertEqual(sum(n for _, n in pp.categories), len(self.all))
-        pp = picker_page(self.all, self.index, category="science")
-        self.assertEqual(pp.mode, "category")
-        self.assertIn("chemistry", pp.keys)
-
-    def test_small_sets_shown_directly_in_given_order(self):
-        pp = picker_page(["swim", "climb"], self.index, keep_order=True)
-        self.assertEqual((pp.mode, pp.keys), ("all", ["swim", "climb"]))
+    def test_picker_modes(self):
+        with self.subTest("large sets require a category or search"):
+            pp = picker_page(self.all, self.index)
+            self.assertEqual((pp.mode, pp.keys, pp.available), ("categories", [], len(self.all)))
+            self.assertEqual(sum(n for _, n in pp.categories), len(self.all))
+            pp = picker_page(self.all, self.index, category="science")
+            self.assertEqual(pp.mode, "category")
+            self.assertIn("chemistry", pp.keys)
+        with self.subTest("small sets shown directly in given order"):
+            pp = picker_page(["swim", "climb"], self.index, keep_order=True)
+            self.assertEqual((pp.mode, pp.keys), ("all", ["swim", "climb"]))
 
     def test_bilingual_search(self):
+        with self.subTest("search does not depend on display language"):
+            # the index is built from both languages regardless of any preference
+            terms = self.index["spot_hidden"]
+            self.assertIn("spot hidden", terms)
+            self.assertIn("侦查", terms)
         for query, expected in (("spot", "spot_hidden"), ("侦查", "spot_hidden"), ("图书馆", "library_use"),
                                 ("library use", "library_use"), ("会计", "accounting"), ("Fast", "fast_talk"),
                                 ("话术", "fast_talk"), ("spot_hidden", "spot_hidden")):
@@ -232,12 +237,6 @@ class SkillPickerTests(unittest.TestCase):
         self.assertEqual(search(self.index, ["listen"], "侦查"), [])
         pp = picker_page(self.all, self.index, category="science", query="手枪")
         self.assertEqual((pp.mode, pp.keys), ("search", ["handgun"]))   # search overrides the category filter
-
-    def test_search_does_not_depend_on_display_language(self):
-        # the index is built from both languages regardless of any preference
-        terms = self.index["spot_hidden"]
-        self.assertIn("spot hidden", terms)
-        self.assertIn("侦查", terms)
 
     def test_pagination(self):
         keys = [f"k{n}" for n in range(60)]

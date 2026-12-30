@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import sqlite3
 import tempfile
 import unittest
-from tests import early
+from tests import early, source_scan
 from tests.test_event_kinds import record_event
 from contextlib import closing, nullcontext
 from dataclasses import replace
@@ -101,7 +101,15 @@ def _secrets(conn, iid, cid, bob):
 class ReportTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
 
-        path, (self.iid, self.cid, self.roll, self.rev) = self.enterContext(prepared_db(_fight))
+        # Keep file locking by default. Only these help examples run entirely in sequence.
+        serial = self._testMethodName in {
+            "test_help_menu_has_a_new_id_on_every_draw",
+            "test_help_starts_from_the_askers_situation",
+            "test_help_opens_the_named_draft",
+            "test_help_ready_join_and_play",
+            "test_help_names_only_what_the_bot_has",
+        }
+        path, (self.iid, self.cid, self.roll, self.rev) = self.enterContext(prepared_db(_fight, in_memory=serial))
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (root / ".git").mkdir()
         (root / ".git" / "HEAD").write_text(SHA)
@@ -505,6 +513,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await suggestions("keeper sheet", query), [])
             self.assertEqual(await suggestions("pulp table", query), [number])
 
+    @early.ahead(source_scan.start)
     async def test_help_names_only_what_the_bot_has(self):
         """The help cannot drift from the bot: every command and subcommand a card or page names in backticks is in
         the command tree; every option it names is on the command it follows, with a value of the option's kind;
@@ -615,46 +624,11 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("5", loaded["reports"]._age(now - timedelta(minutes=5), now, "en"))
 
 
-
-
-# The calls that caption a control: i18n's capped label, and the app's button helpers built on it.
-CAPTIONERS = ("label", "_label", "btn", "_btn", "_button")
-
-
 def control_captions() -> dict:
-    """The captions of the bot's controls, by language: every catalogue key that a captioning call (CAPTIONERS: the
+    """The captions of the bot's controls, by language: every catalogue key that a captioning call (source_scan.CAPTIONERS, the
     label of a button, menu, option or form) is given in apps/ and engine/discord/, directly or through a variable of
     the function that makes the call, or supplied as the label of a check offer."""
-    import ast
-    root = Path(__file__).resolve().parents[1]
-    keys = set()
-    for path in [*root.glob("apps/**/*.py"), *root.glob("engine/discord/*.py"), root / "cocbot/rolls/offers.py"]:
-        tree = ast.parse(path.read_text(encoding="utf8"))
-        for function in ast.walk(tree):
-            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            # One traversal supplies the calls and all possible values for a variable caption.
-            literals = set()
-            variable = False
-            for call in ast.walk(function):
-                if isinstance(call, ast.Constant) and call.value in CATALOG:
-                    literals.add(call.value)
-                if not isinstance(call, ast.Call):
-                    continue
-                name = getattr(call.func, "id", getattr(call.func, "attr", None))
-                if name == "Offer" and len(call.args) > 4:
-                    caption = call.args[4]
-                    if isinstance(caption, ast.Call) and getattr(caption.func, "id", None) == "Msg":
-                        if caption.args and isinstance(caption.args[0], ast.Constant):
-                            keys.add(caption.args[0].value)
-                if name in CAPTIONERS:
-                    for arg in call.args:
-                        if isinstance(arg, ast.Constant) and arg.value in CATALOG:
-                            keys.add(arg.value)
-                        elif isinstance(arg, ast.Name):
-                            variable = True
-            if variable:
-                keys |= literals
+    keys = set(source_scan.start().result()["captions"])
     captions = {"en": set(), "zh": set()}
     for key in keys - {k for k in CATALOG if k.startswith("help_")}:
         for lang, value in zip(("en", "zh"), CATALOG[key]):

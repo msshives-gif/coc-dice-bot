@@ -1,10 +1,10 @@
 """Guard the boundary between menus and questions that settle game state."""
-import ast
 from contextlib import closing
 import json
 from pathlib import Path
 
 from cocbot.campaigns.questions import ask
+from tests import early, source_scan
 from tests.helpers import fresh_db
 
 
@@ -92,31 +92,25 @@ EXCEPTIONS = {
 }
 
 
+@early.ahead(source_scan.start)
 def test_discord_question_bases():
     """Check named View/Modal subclasses transitively. This cannot prove that callbacks
     on an existing class use answering(), or see dynamically attached or aliased bases.
     """
-    root = Path(__file__).resolve().parents[1]
-    classes = []
-    for path in sorted(p for folder in ("apps/discord_bot", "engine/discord") for p in (root / folder).rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef):
-                bases = {ast.unparse(base).split(".")[-1] for base in node.bases}
-                classes.append((path, node, bases))
+    classes = [(name, line, cls, set(bases)) for name, line, cls, bases in source_scan.start().result()["bases"]]
 
     def descendants(*names):
         known = set(names)
-        while new := {cls.name for _, cls, bases in classes if bases & known} - known:
+        while new := {cls for _, _, cls, bases in classes if bases & known} - known:
             known.update(new)
         return known
 
     ui = descendants("View", "Modal")
     questions = descendants("Question")
     errors = []
-    for path, cls, bases in classes:
-        if (path.relative_to(root).as_posix(), cls.name) in JOURNAL_CONTROLS:
+    for path, line, cls, bases in classes:
+        if (path, cls) in JOURNAL_CONTROLS:
             continue
-        if bases & ui and not bases & questions and cls.name not in EXCEPTIONS.get(path.stem, "").split():
-            errors.append(f"{path.relative_to(root)}:{cls.lineno} {cls.name} needs a question base or a reviewed exemption")
+        if bases & ui and not bases & questions and cls not in EXCEPTIONS.get(Path(path).stem, "").split():
+            errors.append(f"{path}:{line} {cls} needs a question base or a reviewed exemption")
     assert not errors, "\n".join(errors)
