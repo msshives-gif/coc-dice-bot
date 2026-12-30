@@ -142,6 +142,7 @@ class CampaignScreen(Screen):
         "post_ended": "sw_k_ended_post",
         "post_closed": "fx13k_ended_post_more",
         "ended": "sw_k_ended",
+        "end_quiet": "kp_end_quiet",
         "closed": "fxcc_ended",
         "inactive": "not_in_campaign",
         "request_line": "kp_request_line",

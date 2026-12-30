@@ -283,8 +283,8 @@ def _redraw_rows(it, result, *, character, screen=None, restore=None, opened=Non
         return draw(it, character, "rows", place=screen._replace(row=0))
     row = next((int(t[4:]) for t in result.redraw
                 if t.startswith("row:") and t[4:].isdecimal() and t[4:].isascii() and int(t[4:]) < 2**63), None)
-    if result.status in ("done", "replayed") and row is not None:
-        # A new positional target belongs to the committed revision, including on receipt replay.
+    if row is not None:
+        # The target belongs to the revision the writer committed or inspected on refusal.
         opened = next((int(t[9:]) for t in result.redraw if t.startswith("revision:")), -1 if row else None)
     if restore:
         return draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row, *restore[3:]), opened=opened)
@@ -395,7 +395,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
         result = write(call)
         # Preserve the writer's private refusal when there are no replacement terms.
         if result.status == "refused" and isinstance(result.why, Msg):
-            raise authority.Cancel(Outcome("refused", result.why))
+            raise authority.Cancel(Outcome("refused", result.why, redraw=result.redraw))
         return result
 
     def terms(context):

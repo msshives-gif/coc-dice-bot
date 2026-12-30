@@ -5,7 +5,6 @@ engine/discord/sheets.py's; who may see it is read again at every press (engine/
 from __future__ import annotations
 
 from functools import partial
-from textwrap import fill
 
 import discord
 
@@ -20,7 +19,6 @@ from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
 from engine.table import audience, contracts, prompts, receipts
 from engine.table.records import Action
-from engine.text import limits
 from engine.text.i18n import render
 
 
@@ -177,7 +175,7 @@ async def restore(it, custom):
             text = render("sheets_unsaved", lang) + "\n" + text
         elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
             retry = render("action_again", lang)
-            text = text + "\n" + fill(retry, limits.NARROW) if match[11] else retry + "\n" + text
+            text = text + "\n" + retry if match[11] else retry + "\n" + text
         elif screen == "edit" and view and not text:
             text = "\n".join(filter(None, (render("action_again", lang), text)))
         return await replies.private(it, text, view)

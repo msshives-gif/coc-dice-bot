@@ -22,6 +22,8 @@ async def create(g):
     for name in ("  ", "a" * 120, "Masks"):
         await g.cmd("campaign create", name)
     await g.cmd("campaign create", "  Blue   Kite  ", True, choice("pulp"))
+    notice, = [m for m in g.line["messages"] if m.get("content") and not m["private"]]
+    assert notice["kind"] == "channel" and notice["mentions"] == {"parse": []}
     await g.cmd("campaign info")
     await g.cmd("campaign info", who="peer")
     await g.cmd("campaign create", "blue kite", False)
@@ -42,6 +44,14 @@ async def create(g):
     await g.cmd("keeper low_hp", "Absent", True)
     await g.cmd("campaign create", "Cove")
     await g.cmd("campaign info")
+
+
+async def end_quiet(g):
+    await g.cmd("campaign create", "Quiet", False, who=g.r.K)
+    cid, = await g.autocomplete("keeper panel", "campaign", "Quiet", who=g.r.K)
+    await g.press(await g.keep("end", campaign=cid), "confirm_button", g.r.K)
+    assert all(m.get("private") for m in g.line["messages"] if m.get("content"))
+    assert "nothing was announced" in str(g.line["messages"]) or "没有发布公告" in str(g.line["messages"])
 
 
 async def links(g):
@@ -69,6 +79,8 @@ async def links(g):
     await g.cmd("character view")
     await g.keep("channel", False, cid, thread)
     await g.keep("channel", True, cid, thread)
+    notice, = [m for m in g.line["messages"] if m.get("content") and not m["private"]]
+    assert notice["kind"] == "channel" and notice["mentions"] == {"parse": []}
     await g.restart()
     await g.cmd("campaign info")
     await g.keep("channel", False, cid)
@@ -219,6 +231,6 @@ def register(add):
     add("deleted_request", deleted_request)
     for zh in (False, True):
         lang = "zh" if zh else "en"
-        for case in (create, links, roles, settings, explicit, boundary, names):
+        for case in (create, links, end_quiet, roles, settings, explicit, boundary, names):
             add(f"{case.__name__}.{lang}", case, zh=zh)
         add(f"standard.{lang}", settings, std=True, zh=zh)

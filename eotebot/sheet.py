@@ -233,6 +233,14 @@ def report_resources(tx, character, viewer):
             and (v.key != "strain" or visible_strain(tx, character, viewer))}
 
 
+def sheet_title(row):
+    state = render("sheet_ready" if row["finished"] else "sheet_draft")
+    title = f'#{row["character_id"]} · {escape_typed(row["name"])} · {state}'
+    if row["variant"] != "eote":
+        title += " · " + render("fight_" + row["variant"])
+    return title
+
+
 def sheet_view(tx, character, page, viewer, place):
     row = sheet(tx, character)
     data = content()
@@ -269,12 +277,8 @@ def sheet_view(tx, character, page, viewer, place):
         pick_label=render("sheet_choose"), intro=render("group_skill" if group else "sheet_how"), empty=render("sheet_empty"),
         remove=render("sheet_remove"), full=render("sheet_full") if len(trained) == len(data.skills) else "")
     lines.append(render("sheet_count", n=len(trained)))
-    state = render("sheet_ready" if row["finished"] else "sheet_draft")
-    title = f'#{character} · {escape_typed(row["name"])} · {state}'
-    if row["variant"] != "eote":
-        title += " · " + render("fight_" + row["variant"])
     from eotebot import rest
-    return c.Page(title, tuple(fields), tuple(lines), "", ("",), (section, *weapons.sections(tx, character, group=group),
+    return c.Page(sheet_title(row), tuple(fields), tuple(lines), "", ("",), (section, *weapons.sections(tx, character, group=group),
                        *rest.sections(tx, row), *extra, *signed.log(
         tx, character, "cast_signature", "log", "cast_log")))
 

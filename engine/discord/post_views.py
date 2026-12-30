@@ -125,7 +125,7 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
                 if getattr(destination, "type", None) in FORUMS:
                     warning = "channel_forum"
                     break
-                channel = destination if not local or screen.standalone_posts else None
+                channel = sheet_receipts._announcement_channel(interaction, target) if local else destination
             else:
                 _, channel = await _destination(interaction, [target], screen)
         except LookupError:
@@ -158,7 +158,8 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
                 raise _Reassigned
 
         post = getattr(channel, "send", None) if channel is not None else None
-        if post and screen and screen.standalone_posts and target == str(interaction.channel_id):
+        # A followup can reach only the invoking channel, never a remote link target.
+        if post and target == str(interaction.channel_id) and (notice or screen and screen.standalone_posts):
             post = sheet_receipts.campaign_sender(interaction, post, check)
 
         async def send(*args, **options):

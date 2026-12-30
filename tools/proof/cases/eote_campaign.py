@@ -17,6 +17,20 @@ async def assistants(g):
     await assistant_changes(g, "gm", GM, "peer", person(g, "peer"))
 
 
+async def refused_notices(g):
+    for command, options in (("campaign create", {"name": "Lantern"}),
+                             ("gm channel", {"link": False}), ("gm channel", {"link": True})):
+        await g.perform(GM, dict(command=command, options=options, channel_failure="refused"))
+        receipt, notice = [m for m in g.line["messages"] if m.get("content")]
+        assert receipt["private"] and not notice["private"] and notice["kind"] == "followup"
+        assert notice["mentions"] == {"parse": []} and "Lantern" in notice["content"]
+        assert ("no longer" in notice["content"]) == (options.get("link") is False)
+    # Discord accepted this post but its reply was lost. A followup would duplicate it.
+    await g.perform(GM, dict(command="gm channel", options={"link": False}, channel_failure="lost_reply"))
+    public, = [m for m in g.line["messages"] if m.get("content") and not m["private"]]
+    assert public["kind"] == "channel" and "no longer" in public["content"]
+
+
 async def standing(g):
     await enter(g)
     sheet = str(scalar(g, "SELECT character_id FROM characters"))
@@ -230,5 +244,6 @@ async def refusals(g):
 
 
 def register(add):
-    for case in (balances, secret, concurrent, archive, requests, release, refusals, assistants, standing):
+    for case in (balances, secret, concurrent, archive, requests, release, refusals, assistants, standing,
+                 refused_notices):
         add(case.__name__, case)

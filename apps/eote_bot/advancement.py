@@ -1,13 +1,12 @@
 """Owner inputs for priced changes. Selected rows return to their original section."""
 from functools import partial
-from textwrap import fill
 
-from engine.discord import announcer, confirm, pick_controls, replies, sheets
+from engine.discord import announcer, confirm, pick_controls, replies, sheet_navigation, sheets
 from engine.storage.connection import get_conn
 from engine.table import audience, contracts
 from engine.table.records import Outcome
-from engine.text import limits
 from engine.text.i18n import render
+from engine.text.post_text import escape_lines
 from eotebot import advancement, sheet, trees
 from eotebot.content import content
 
@@ -29,6 +28,8 @@ async def choose(it, kind, *, character, place, revision, row):
             state = current(tx, it, character, revision)
         if not state:
             return await replies.private(it, render("advance_stale"))
+        if kind == "talent":
+            place = place._replace(compact=sheet_navigation.compact_layout(it, "trees"))
         menu = Selection(state, character, place, revision, row)
         if kind == "specialise":
             return await menu.specialisations(it)
@@ -127,15 +128,12 @@ class Selection:
         if not key:
             return await self.typed(it, "talent")
         if self.place.compact:
-            text = "\n".join(self.row.compact)
+            text = "\n".join((sheet.sheet_title(self.state.row), *self.state.narrow(key)))
         else:
-            text = "\n".join((self.state.specs[key]["label"], *self.state.grid(key)))
+            text = "\n".join((escape_lines(self.state.specs[key]["label"]), *self.state.grid(key)))
         options = list(self.state.options(key))
         if not options:
-            done = render("tree_done")
-            if self.place.compact:
-                done = fill(done, limits.NARROW)
-            return await replies.private(it, text + "\n" + done)
+            return await replies.private(it, text + "\n" + render("tree_done"))
 
         async def selected(interaction, box):
             row = next(i for i, (_, spec) in enumerate(self.state.listed, 1) if spec == key)

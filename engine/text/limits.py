@@ -19,7 +19,6 @@ T = TypeVar("T")
 
 # A message
 MESSAGE = 2000                      # characters of content
-NARROW = 34                         # target columns for a compact monospace view
 REPORT_TEXT = 1000
 MENTION_USERS = 100
 EMBEDS = 10

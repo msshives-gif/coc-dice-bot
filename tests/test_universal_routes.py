@@ -589,7 +589,9 @@ async def campaign_save(c, base):
             assert not create.notices  # A refused creation posts nothing in the channel.
         assert base._snapshot(c) == before
         assert "Demo" in await create()
-        assert len(create.notices) == 1 and "Demo" in create.notices[0][1]  # The public link notice.
+        # The public link notice is a channel message of its own, never a followup to this
+        # private receipt (its delivery is checked in tests/test_campaign_threads.py).
+        assert not create.notices
 
         from engine.discord import announcer
         from engine.storage.connection import get_conn

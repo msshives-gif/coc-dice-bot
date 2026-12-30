@@ -343,6 +343,8 @@ def _end(call):
     if carries:
         post = "\n".join([post, *carries])
     reply = text("ended", lang, campaign=done.name, n=len(freed), id=done.id)
+    if not targets and "end_quiet" in screen().words:
+        return decision_types.Outcome(reply + "\n" + text("end_quiet", lang), stored="end", after_commit=cleanup)
     return decision_types.Outcome(reply, (Post(post, cid, tuple(targets), prior_links),),
                                   stored="end", after_commit=cleanup)
 

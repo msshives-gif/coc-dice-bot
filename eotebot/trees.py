@@ -1,12 +1,11 @@
 """A reading of one sheet against the current drawings (pp. 35, 93, 128, 300)."""
 from collections import Counter, deque
 from dataclasses import replace
-from textwrap import wrap
 
 from engine.table import contracts as c
 from engine.text import limits
 from engine.text.i18n import render
-from engine.text.post_text import escape_typed
+from engine.text.post_text import escape_lines, escape_typed
 
 
 def names(row):
@@ -98,6 +97,7 @@ class Drawing:
 class Sheet:
     """Owner question 3. Reconcile old rows in memory, reserving explicit positions first."""
     def __init__(self, book, row, entries):
+        self.row = row
         self.tables = book.trees
         self.talents = self.tables["talents"]
         self.specs = self.tables["specialisations"]
@@ -228,10 +228,7 @@ class Sheet:
 
     def narrow(self, key):
         drawing = self.drawings[key]
-        held, counts = self.summary(key, "\n").splitlines()
-        lines = [*wrap(drawing.tree["label"], limits.NARROW), *wrap(held, limits.NARROW), counts,
-                 render("tree_columns"), "```"]
-        boxes, rooms = [], {}
+        lines = [escape_lines(drawing.tree["label"]), escape_lines(self.summary(key, "\n")), render("tree_columns")]
         for box, code in drawing.codes.items():
             neighbours = drawing.graph[box]
             if box <= 4:
@@ -242,42 +239,24 @@ class Sheet:
                 link = render("tree_links", links=" ".join(map(short_position, sorted(neighbours))))
             cost = (self.entries[drawing.held[box]]["paid"] if box in drawing.held
                     else self.price(code, tier(box)))
-            start = f"{short_position(box)} {drawing.mark(box)}"
-            price = " " + render("tree_price", price=cost)
-            room = limits.NARROW - len(start + price)
-            if room - len(link) - 1 < 12:
-                end = price + "\n    " + link
-            else:
-                end = price + " " + link
-                room -= len(link) + 1
-            name = self.talents[code]["label"]
-            rooms[name] = min(room, rooms.get(name, room))
-            boxes.append((start, name, end))
-        # Keep repeated names consistent. A shortened suffix can itself match a third name.
-        labels = limits.apart(list(rooms), list(rooms.values()), separators=())
-        if len(set(labels)) != len(labels):
-            labels = limits.distinct(list(rooms), min(rooms.values()), separators=())
-        short = dict(zip(rooms, labels))
-        lines.extend(start + short[name] + end for start, name, end in boxes)
-        lines.extend(("```", render("tree_legend")))
-        return self.warnings(key, lines, limits.MESSAGE - 300, narrow=True)
+            name = escape_typed(self.talents[code]["label"])
+            price = render("tree_price", price=cost)
+            lines.append(f"**{short_position(box)} {drawing.mark(box)}** {name} · {price} · {link}")
+        lines.append(render("tree_legend"))
+        return self.warnings(key, lines, limits.MESSAGE - 300)
 
-    def warnings(self, key, lines, room, *, narrow=False):
+    def warnings(self, key, lines, room):
         drawing = self.drawings[key]
-
-        def add(text):
-            lines.extend(wrap(text, limits.NARROW) if narrow else [text])
-
         if key == self.listed[0][1] and self.career and self.specs[key]["career"] != self.career:
-            add(render("tree_first"))
+            lines.append(render("tree_first"))
         for box, n in sorted(drawing.held.items()):
             for flag in self.flags(n):
                 line = f"{position(box)} · {flag}"
                 # Every warning also appears in full beside its entry on the paged card.
                 if len("\n".join(lines)) + len(line) + 80 > room:
-                    add(render("tree_more_flags"))
+                    lines.append(render("tree_more_flags"))
                     return lines
-                add(line)
+                lines.append(line)
         return lines
 
     def sections(self):
@@ -294,7 +273,7 @@ class Sheet:
             rows = [replace(r, brief=r.line, line="") for r in rows]
         room = limits.MESSAGE - 250 - sum(len(r.label) + len(r.line) + 8 for r in rows)
         for i, (_, key) in enumerate(self.listed):
-            summary = () if rows[i].line else (rows[i].brief,)
+            summary = () if rows[i].line else (escape_lines(rows[i].brief),)
             detail = tuple(self.grid(key, room - 110)) if key else ()
             narrow = tuple(self.narrow(key)) if key else ()
             rows[i] = replace(rows[i], detail=summary + detail, compact=narrow)

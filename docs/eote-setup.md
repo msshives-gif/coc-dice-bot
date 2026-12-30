@@ -237,9 +237,10 @@ in **Details**. Separate multiple names with commas.
   bonus skills it will mark. **Mark career skills** also checks your career and every
   listed tree. Confirm to mark missing flags. New skills start at zero.
 - Open **Talent trees** and select a name. On a phone, press **List view** to read
-  one box at a time in row order. For example, “via 1B” points to the second box
-  in the top row. Longer lists of links appear underneath. **Grid view** switches
-  back. The GM can inspect both layouts on a read-only sheet.
+  each box in row order. Each line starts with the position and mark, followed by
+  the full name, price and links. “via 1B” points to the second box in the top row.
+  The bot remembers your choice across trees and Advancement purchases while it
+  runs. **Grid view** switches back. The GM can inspect both layouts on a read-only sheet.
   **Reachable** counts paid choices with an open path. **Affordable** counts those
   you can pay for now (`+`). A `~` means you need more XP. A dot marks a box out
   of reach and `!` means the entry opens no path. A `#` marks a held box. An `=`

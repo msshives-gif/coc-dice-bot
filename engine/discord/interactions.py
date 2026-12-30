@@ -401,6 +401,10 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                 body = screen  # the redraw already explains what changed and how to proceed
             else:
                 body = "\n".join(filter(None, (body, screen)))
+        elif confirm is not None and redraw and any(t.startswith("row:") for t in result.redraw):
+            # The writer has identified the current row, even if the original selection moved.
+            screen, view = redraw(it, result)
+            body = "\n".join(filter(None, (body, screen)))
         elif confirm is not None and (screen := confirmation.back(it, ask)):
             # It replaced a screen: that screen comes back with the reason, so no one is left without one.
             text, view, fields = screen

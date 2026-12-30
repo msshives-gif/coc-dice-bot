@@ -466,10 +466,13 @@ class ThreadTests(rs.KeeperAdjustBase):
         removed = f"<#{SCENE}> is no longer linked to **Lamp**."
         inherited = f"<#{SCENE}> uses **Masks** through its parent <#{TABLE}>."
         unlink = self.scene(KEEPER)
+        unlink.channel.send = AsyncMock()
         first = self.keeper_cmd("channel", unlink, False)
         self.assertEqual(play.text_of(first).splitlines(), [removed, inherited])
-        (args, options), = unlink.followup.calls
-        self.assertFalse(options.get("ephemeral"))
+        self.assertFalse(unlink.followup.calls)
+        (args, options), = unlink.channel.send.await_args_list
+        self.assertNotIn("reference", options)
+        self.assertEqual(options["allowed_mentions"].to_dict(), {"parse": []})
         self.assertIn("no longer", args[0])
         self.assertIn(inherited, args[0])
         again = self.keeper_cmd("channel", self.scene(KEEPER), False)
@@ -480,6 +483,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         command = self.campaign_cog.app_command.get_command("create")
         for name, link in (("Loose", False), ("Scene", True), ("Moved", True)):
             it = self.scene(KEEPER, LOUNGE)
+            it.channel.send = AsyncMock()
             if name == "Moved":
                 send = it.response.send_message
 
@@ -492,20 +496,22 @@ class ThreadTests(rs.KeeperAdjustBase):
                 it.response.send_message = unlink
             self.arun(command.callback(self.campaign_cog, it, name, link))
             self.assertTrue(it.response.calls[0][2]["ephemeral"])
-            posts = [(args, kw) for args, kw in it.followup.calls if not kw.get("ephemeral")]
+            self.assertFalse(any(not kw.get("ephemeral") for _, kw in it.followup.calls))
             if name == "Scene":
-                (args, kw), = posts
+                (args, kw), = it.channel.send.await_args_list
+                self.assertNotIn("reference", kw)
                 self.assertIn("/campaign join", args[0])
                 self.assertEqual(kw["allowed_mentions"].to_dict(), {"parse": []})
                 svc = CampaignService(self.reader)
                 svc.unlink_channel(KEEPER, svc.campaign_for_channel(SCENE).id, SCENE)
             else:
-                self.assertFalse(posts)
+                it.channel.send.assert_not_awaited()
 
     def test_unlink_notice_stops_if_the_thread_is_reclaimed_during_the_receipt(self):
         svc = CampaignService(self.reader)
         svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)
         it = self.scene(KEEPER)
+        it.channel.send = AsyncMock()
         send = it.response.send_message
 
         async def reclaim(*args, **kwargs):
@@ -515,8 +521,10 @@ class ThreadTests(rs.KeeperAdjustBase):
 
         it.response.send_message = reclaim
         self.keeper_cmd("channel", it, False)
+        it.channel.send.assert_not_awaited()
         (args, options), = it.followup.calls
         self.assertTrue(options.get("ephemeral"))
+        self.assertIn("verify", args[0])
         self.assertIn(f"<#{SCENE}>", args[0])
         self.assertEqual(svc.campaign_for_channel(SCENE).id, self.lamp)
 

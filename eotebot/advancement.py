@@ -170,6 +170,11 @@ def rank_step(state, code, price):
     return render("tree_single" if price else "tree_free")
 
 
+def tree_redraw(state, key, revision):
+    target = next((i for i, (_, spec) in enumerate(state.listed, 1) if spec == key), 0)
+    return (f"row:{target}", f"revision:{revision}")
+
+
 def box_terms(state, data, placing):
     key, box, number = data.get("spec"), data.get("box"), data.get("row")
     if not placing and key in state.specs and key not in state.drawings:
@@ -190,7 +195,8 @@ def box_terms(state, data, placing):
         return 0, "\n".join((label, compare, render("tree_settle")))
     if box not in drawing.open:
         links = ", ".join(state.box_label(key, b) for b in sorted(drawing.graph[box]))
-        return refuse("tree_blocked", box=title, links=links)
+        return replace(refuse("tree_blocked", box=title, links=links),
+                       redraw=tree_redraw(state, key, state.row["revision"]))
     price = state.price(code, trees.tier(box))
     return price, label + "\n" + rank_step(state, code, price)
 
@@ -389,9 +395,8 @@ def change(call, change):
     if kind in ("box", "talent") and content().trees:
         # Details can reorder the trees between the original quote and a new confirmation.
         if kind == "box":
-            target = next((i for i, (_, key) in enumerate(state.listed, 1) if key == data["spec"]), 0)
-        else:
-            target = next((i for i, name in enumerate(names(row), 1) if name.casefold() == data["tree"].casefold()), 0)
+            return Outcome("done", redraw=tree_redraw(state, data["spec"], row["revision"] + 1))
+        target = next((i for i, name in enumerate(names(row), 1) if name.casefold() == data["tree"].casefold()), 0)
         return Outcome("done", redraw=(f'row:{target}', f'revision:{row["revision"] + 1}'))
     if kind == "raise_stat":
         return Outcome("done", detail=Msg("advance_raised"))

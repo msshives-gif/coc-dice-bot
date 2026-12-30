@@ -318,44 +318,68 @@ async def legacy(g):
 
 
 def check_list(g):
-    text = g.line["messages"][-1]["content"]
-    assert "Pip" in text.splitlines()[0], text
-    assert max(map(len, text.splitlines())) <= 34, text
-    lines = [line for line in text.split("```")[1].strip().splitlines() if not line.startswith("    links ")]
-    assert [line[:2] for line in lines] == [f"{r}{c}" for r in range(1, 6) for c in "ABCD"]
+    parts = [m["content"] for m in g.line["messages"] if m.get("content")]
+    text = "\n".join(parts)
+    assert "```" not in text and "Pip" in text and all(len(part) <= 2000 for part in parts)
+    lines = [line for line in text.splitlines() if line.startswith("**") and " XP · " in line]
+    assert [line[2:4] for line in lines] == [f"{r}{c}" for r in range(1, 6) for c in "ABCD"]
+    return text
 
 
 async def phone(g):
     await start(g, "Spindle, Bobbin, Dapple, Glaze, Loom")
-    for i in range(4):
-        await g.press(await drawing(g, i), "List view")
-        check_list(g)
-    assert not (await drawing(g, 4)).has("List view")
-    await funds(g, "2")
-    bought = await accept(g, await box(g, 2, "Bobbin"))
-    assert bought.has("List view") and "#Cinder" in messages(g)
-    narrow = await g.press(bought, "List view")
+    view = await g.press(await drawing(g), "List view")
     check_list(g)
-    assert "reachable 4 · affordable 0" in messages(g) and "~Thorn 6 XP via 1B" in messages(g)
+    for i, name in enumerate(("Bobbin", "Dapple", "Glaze"), 1):
+        view = await g.option(view, g.r.MENU, i)
+        assert name in check_list(g) and view.has("Grid view")
+    typed = await g.option(view, g.r.MENU, 4)
+    assert not typed.has("List view") and not typed.has("Grid view")
+    view = await g.option(typed, g.r.MENU, 0)
+    assert "Spindle" in check_list(g)
+    await g.press(view, "View sheet")
+    await funds(g, "2")
+    picker = await select(g, await menu(g), "Bobbin")
+    assert "**1B +** Cinder · 2 XP · top" in check_list(g)
+    narrow = await accept(g, await select(g, picker, "Row 1 · column 2"))
+    text = check_list(g)
+    assert narrow.has("Grid view") and "**1B #** Cinder" in text
+    assert "reachable 4 · affordable 0" in text and "**2B ~** Thorn · 6 XP · via 1B" in text
     narrow = await g.restart(narrow, "Buy talent here")
     check_list(g)
     assert narrow.has("Grid view") and "Bobbin" in messages(g)
+    typed = await g.option(narrow, g.r.MENU, 4)
+    assert not typed.has("List view") and not typed.has("Grid view") and "Loom" in messages(g)
+    narrow = await g.option(typed, g.r.MENU, 1)
+    assert narrow.has("Grid view") and "**1B #** Cinder" in check_list(g)
     options = await g.press(narrow, "Buy talent here")
     check_list(g)
     choice = options.get(g.r.MENU)[2].options[-1]
     assert "rank 1" in choice.description and "Cinder" in choice.description
     await select(g, options, "Row 2 · column 2")
     assert "exceeds" in messages(g)
+    await g.press(narrow, "Grid view")
+    assert (await drawing(g, 1)).has("List view") and "#Cinder" in messages(g)
 
 
-async def path_changed(g):
+async def path_changed(g, compact=False):
     await start(g)
     await accept(g, await box(g, 2))
-    menu = await g.press(await drawing(g), "Buy talent here")
+    tree = await drawing(g)
+    if compact:
+        tree = await g.press(tree, "List view")
+    menu = await g.press(tree, "Buy talent here")
     prompt = await select(g, menu, "Row 2 · column 2")
     await accept(g, await g.press(await talent(g), "Remove talent"))
-    rows = await accept(g, prompt)
-    assert rows.has(g.r.MENU) and "No talent bought. No XP spent." in messages(g)
+    if compact:
+        await details(g, "Bobbin, Spindle")
+    rows = await g.restart(prompt, "Confirm") if compact else await accept(g, prompt)
+    assert rows.has("Buy talent here") and "No talent bought. No XP spent." in messages(g)
+    assert "This list changed" not in messages(g)
+    if compact:
+        assert "Spindle" in check_list(g) and "**2B .** Quill" in messages(g)
+    else:
+        assert rows.has("List view") and ".Quill" in messages(g)
     assert "path" in messages(g) and "Quill" in messages(g)
     assert scalar(g, "SELECT count(*) FROM eote_talents") == 0
     assert scalar(g, "SELECT experience FROM eote_sheets") == 298
@@ -371,7 +395,7 @@ async def reordered(g):
     prompt = await select(g, await g.press(compact, "Buy talent here"), "Row 1 · column 2")
     await details(g, "Spindle, Bobbin")
     saved = await g.restart(await accept(g, prompt), "Confirm")
-    assert saved.has("Grid view") and "Bobbin" in messages(g) and "#Cinder" in messages(g)
+    assert saved.has("Grid view") and "Bobbin" in check_list(g) and "**1B #** Cinder" in messages(g)
     assert scalar(g, "SELECT count(*) FROM eote_talents WHERE spec='bobbin'") == 2
     await details(g, "Spindle, Loom")
     prompt = await g.fill(await select(g, await menu(g), "Loom"), "Wisp", "loom", "1")
@@ -422,6 +446,7 @@ def register(add):
     selected = then(rows, None)
     add("phone", phone)
     add("path_changed", path_changed)
+    add("path_changed_list", path_changed, True)
     add("reordered", reordered)
     control("narrow", selected, "List view")
     control("grid", then(selected, "List view"), "Grid view")

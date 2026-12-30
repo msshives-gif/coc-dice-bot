@@ -5,10 +5,24 @@ from functools import partial
 
 import discord
 
+from engine import launch
 from engine.storage import builds
 from engine.discord import screen_tags
 
 EDITOR_ORIGIN = "ed15"
+
+
+def compact_layout(it, section, *, choose=None):
+    """Remember an explicit layout choice for this viewer and game on this client."""
+    key = (launch.current().key, it.user.id, section)
+    if choose is not None:
+        if not hasattr(it.client, "compact_sections"):
+            it.client.compact_sections = set()
+        if choose:
+            it.client.compact_sections.add(key)
+        else:
+            it.client.compact_sections.discard(key)
+    return key in getattr(it.client, "compact_sections", ())
 
 
 def tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):

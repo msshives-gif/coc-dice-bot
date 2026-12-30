@@ -5479,6 +5479,8 @@ CATALOG: Dict[str, tuple] = {
                          "✏️ {keeper} 将团 **{old}** 重命名为 **{new}**。"),
     "sw_k_end_confirm": ("End **{campaign}**? It is archived: {n} investigator(s) are released and can join another campaign ({who}); its channels are unlinked and nothing more can be changed in it. Its history stays readable with `/keeper panel campaign:{id}`. The bot cannot reopen it.",
                         "要结束 **{campaign}** 吗？该团将被归档：{n} 名调查员会被释放，可以加入其他团（{who}）；其频道会被取消关联，之后不能再做任何更改。其记录仍可用 `/keeper panel campaign:{id}` 查看。机器人无法重新开启它。"),
+    "kp_end_quiet": ("No place is linked to this campaign, so nothing was announced.",
+                     "此团未关联任何频道或帖子，因此没有发布公告。"),
     "sw_k_ended": ("**{campaign}** has ended (archived): {n} investigator(s) released. Its history: `/keeper panel campaign:{id}`.",
                   "**{campaign}** 已结束（已归档）：释放了 {n} 名调查员。其记录：`/keeper panel campaign:{id}`。"),
     "sw_k_ended_post": ("🏁 {keeper} ended the campaign **{campaign}**. Its {n} investigator(s) are free to join another campaign.",
