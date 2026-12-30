@@ -252,6 +252,8 @@ class ProofTests(unittest.TestCase):
         ids = handles_coc.Handles()
         ids.get("campaign", 3038)
         ids.get("campaign", 3039)
+        self.assertEqual(ids.text("campaign #3039, campaign:3038, 战役 #3039, #3038"),
+                         "campaign #⟨c2⟩, campaign:⟨c1⟩, 战役 #⟨c2⟩, #3038")
 
         def snapshot(campaign, channel="3039", guild="3038"):
             return ids.snapshot({"link": [campaign, channel, guild]}, {"kind": "creation.arrange"})

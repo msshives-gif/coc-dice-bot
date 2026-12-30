@@ -30,7 +30,7 @@ TEXT = [
     ("roll", r"(?:concealed check(?: posted)?: #|暗中检定(?:已公开)?：#)"),
     ("hero", r"(?:Wakes up \(Keeper\)|醒来（守秘人）) · #"),
     ("roll", r"#(?=\d+ · (?:CON|体质|Improvement check|成长检定)\b)"),
-    ("campaign", r"(?:\*\* created \(#|已创建 \*\*[^\n]+?\*\*（#|campaign:)"),
+    ("campaign", r"(?:\*\* created \(#|已创建 \*\*[^\n]+?\*\*（#|campaign:|(?:\bcampaign|战役) #(?=[1-9]\d*\b))"),
     # Channel notices name a campaign before the generic bold roll reference below.
     ("campaign", r"(?:The Keeper linked this channel to|This channel is no longer linked to|The direct link to|"
                  r"守秘人已将本频道关联到|本频道已取消关联|本频道与) \*\*[^\n]+?\*\*(?: \(#|（#)"),
