@@ -525,7 +525,9 @@ async def earlier_hits(g):
     void = await g.restart(waiting, f"Void own failure · ship #{ship} · #{old[0]}", who=WARDEN)
     await g.restart(void, "Confirm", who=WARDEN)
     again = await g.restart(ask, "Confirm", who=WARDEN)
-    assert again.has("Confirm") and "earlier engagements in this campaign: 0" in str(g.line["messages"])
+    text = str(g.line["messages"])
+    assert again.has("Confirm") and text.count("earlier engagements in this campaign") == 1
+    assert "earlier engagements in this campaign: 1" in text
     assert scalar(g, "SELECT count(*) FROM mosh_engagements WHERE end_event IS NULL") == 1
     await g.cmd("ship check", ship=ship, subject="battle", feed=[74])
     new = shown_ids.shown(g.db, scalar(g, "SELECT max(test_id) FROM mosh_ship_hits"))
@@ -542,6 +544,7 @@ async def end_notice(g, failure):
     await g.perform(WARDEN, dict(press=g.address(*ask.get("Confirm")), channel_failure=failure))
     notices = [m for m in g.line["messages"] if not m.get("private") and "Engagement ended." in (m.get("content") or "")]
     assert len(notices) == 1 and "Apply hit" in str(notices[0]), g.line["messages"]
+    assert "check /warden waiting for pending ship hits" in notices[0]["content"]
     private = str([m for m in g.line["messages"] if m.get("private")])
     if failure == "refused":
         assert notices[0]["kind"] == "followup" and "confirm delivery" not in private

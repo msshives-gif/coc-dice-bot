@@ -13,7 +13,7 @@ from engine.table import results
 from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import split_message
-from moshbot import campaigns, care as procedures, combat, contractors, death, warden
+from moshbot import accounts, campaigns, care as procedures, combat, contractors, crew, death, ships, warden
 
 
 def remember(view, path, event, calls=(), *, kind=None):
@@ -63,17 +63,80 @@ async def refresh_post(it, channel, message, *, roll=None, closed=False, event=N
         logging.getLogger(__name__).warning("Could not refresh completed controls on %s in %s", message, channel)
 
 
+def ship_calls(tx, calls):
+    """Match a whole signed summons, including the sheet's distress adjustment lines."""
+    events = [n for n, in tx.execute("SELECT event_id FROM events WHERE request=(SELECT request FROM events "
+                                     "WHERE event_id=?) ORDER BY event_id", (calls[0]["event_id"],))]
+    text, = ships.receipts(tx, events, "channel")
+    summary, consequences = [], {}
+    for call in calls:
+        user, n, note = call["user_id"], call["character_id"], call["note"]
+        status = crew.call_status(call["question_id"], call["label"], call["status"])
+        short = f"#{n} · {status}"
+        block = render("ship_breach_for", owner=user, note=note)
+        if block in text:
+            consequence = note.partition("/campaign required. ")[2]
+        else:
+            # Distress prints the common Save and loss once, then each owner's routes.
+            common, separator, routes = note.partition("\n")
+            block = f"<@{user}> · #{n}" + separator + routes
+            consequence = routes
+            if not summary:
+                summary.append(common)
+        summary.append(short)
+        if call["status"] == "answered" and consequence:
+            short += "\n" + consequence
+            template = consequence.replace(f"sheet:{n} ", "sheet:<sheet> ")
+            consequences.setdefault(template, []).append(n)
+        replacement = block + " · " + status if call["status"] == "open" else short
+        text = text.replace(block, replacement, 1)
+    # On long ship receipts, print identical instructions once for the named sheets.
+    for template, sheets in consequences.items():
+        if len(sheets) == 1:
+            template = template.replace("sheet:<sheet> ", f"sheet:{sheets[0]} ")
+        summary.insert(0, render("crew_consequence", sheets=", ".join(f"#{n}" for n in sheets), note=template))
+    return text, summary
+
+
+def shared_text(tx, calls, ended):
+    """Only the last part has an address. Keep answered consequences on a compact redraw."""
+    if calls[0]["note"]:
+        text, summary = ship_calls(tx, calls)
+    else:
+        lines, summary = [], []
+        for call in calls:
+            event = tx.execute(warden.EVENTS + "AND e.event_id=?", (call["event_id"],)).fetchone()
+            lines.append(warden.notice(tx, event, revealed={}, settled=True))
+            status = crew.call_status(call["question_id"], call["label"], call["status"])
+            summary.append(f"#{call['character_id']} · {status}")
+            if call["status"] == "open":
+                lines.append(status)
+        text = "\n".join(lines)
+    footer = "\n" + render("camp_closed") if ended else ""
+    size = limits.MESSAGE - len(footer)
+    if len(text) > size:
+        if any(c["status"] == "open" for c in calls):
+            summary.insert(0, render("crew_group_status"))
+        text = limits.fit("\n".join(summary), size)
+    return text + footer
+
+
 def close_call(tx, it, key, *, ended=False):
-    # Several questions can share one host. Only its last answer retires the button.
-    row = tx.execute("""
-        SELECT q.channel_id,q.message_id,CASE WHEN json_extract(q.snapshot,'$.note') IS NULL
-            AND count(*)=1 THEN q.event_id END
+    from apps.mosh_bot.crew import shared_calls  # crew routes completed answers here
+    calls = tx.execute("""
+        SELECT other.*, json_extract(other.snapshot,'$.note') AS note, json_extract(other.snapshot,'$.label') AS label
         FROM question_records q JOIN question_records other
           ON other.channel_id=q.channel_id AND other.message_id=q.message_id AND other.kind=q.kind
-        WHERE q.question_id=? AND q.kind='crew_check'
-        GROUP BY q.question_id HAVING sum(other.status='open')=0""", (key,)).fetchone()
-    if row:
-        tasks.schedule(refresh_post(it, row[0], row[1], event=row[2], closed=ended))
+        WHERE q.question_id=? AND q.kind='crew_check' ORDER BY other.question_id""", (key,)).fetchall()
+    if not calls:
+        return
+    first = calls[0]
+    address = first["channel_id"], first["message_id"]
+    if len(calls) == 1 and not first["note"]:
+        tasks.schedule(refresh_post(it, *address, event=first["event_id"], closed=ended))
+    else:
+        view = shared_calls(first["campaign_id"]) if any(c["status"] == "open" for c in calls) else None
+        tasks.schedule(refresh_post(it, *address, text=shared_text(tx, calls, ended), view=view))
 
 
 def redraw(tx, it, number):
@@ -100,6 +163,18 @@ def replace_previous(tx, it, campaign, kind, event):
 
 def clear(tx, it, event, kind, **fields):
     if post := results.receipt_address(tx, event, kind):
+        tasks.schedule(refresh_post(it, *post, **fields))
+
+
+def vitals_edits(tx, row, previous):
+    if previous and (post := results.receipt_address(tx, previous, "remaining")):
+        yield post, dict(text=next(death.receipts(tx, (previous,))))
+    if post := results.receipt_address(tx, row["seal_event"], "revealed"):
+        yield post, dict(roll=row["test_id"])
+
+
+def refresh_vitals(tx, it, row, previous):
+    for post, fields in vitals_edits(tx, row, previous):
         tasks.schedule(refresh_post(it, *post, **fields))
 
 
@@ -142,11 +217,17 @@ def table_controls(tx, campaign):
 
 def end_cleanup(tx, campaign, character=None):
     """Capture addresses before the roster closes checks and detaches unrolled injuries."""
+    # The screen reads these lines on this same transaction after the roster clears the rows.
+    tx._mosh_exit_lines = []
+    if claims := accounts.closing_claims(tx, campaign, character):
+        tx._mosh_exit_lines.append(claims)
+    if character is not None:
+        tx._mosh_exit_lines.extend(crew.departing_calls(tx, campaign, character))
     calls = tx.execute(
         "SELECT min(question_id) FROM question_records WHERE campaign_id=? AND kind='crew_check' "
         "AND status='open' AND message_id IS NOT NULL AND (? IS NULL OR character_id=?) "
         "GROUP BY channel_id,message_id ORDER BY min(question_id)", (campaign, character, character)).fetchall()
-    injuries = []
+    replacements = []
     for row in death.unrolled(tx, campaign):
         n = row["character_id"]
         if character is not None and character != n:
@@ -155,7 +236,11 @@ def end_cleanup(tx, campaign, character=None):
             continue
         if post := results.receipt_address(tx, row["event_id"], "wound"):
             notice = render("death_left" if character else "death_ended", sheet=n)
-            injuries.append((*post, injury_text(tx, row, notice)))
+            replacements.append((*post, injury_text(tx, row, notice)))
+    if character is None:
+        for row in death.rolled_here(tx, campaign):
+            if post := results.receipt_address(tx, row["event_id"], "wound"):
+                replacements.append((*post, injury_text(tx, row, render("death_rolled_end"))))
     completed = []
     # The sheet can owe a cost without a save, or after its save was rolled.
     # Do not clear a second time if this receipt is getting a departure line above.
@@ -167,18 +252,23 @@ def end_cleanup(tx, campaign, character=None):
         if source and tx.execute("SELECT 1 FROM events WHERE event_id=? AND campaign_id=?",
                                  (source, campaign)).fetchone() and not campaigns.departure(tx, source):
             if post := results.receipt_address(tx, source, "wound"):
-                if not any(tuple(post) == item[:2] for item in injuries):
+                if not any(tuple(post) == item[:2] for item in replacements):
                     completed.append(post)
-    for row in tx.execute(death.READ + "WHERE d.campaign_id=? AND d.test_id IS NOT NULL "
-                          "AND (? IS NULL OR d.character_id=?) ORDER BY d.event_id", (campaign, character, character)):
-        moves = death.pending(tx, row)
-        if not moves or character is not None and moves == ("check",):
-            continue
-        latest = row["duration_event"] or row["loss_event"]
-        kind = "remaining" if latest else "revealed" if results.reveal_address(tx, row["test_id"]) else "covered"
-        if post := results.receipt_address(tx, latest or row["seal_event"], kind):
-            completed.append(post)
     posts = {}
+    for row, moves in death.unfinished(tx, campaign, character):
+        if moves == ("check",):
+            if character is None and (post := results.receipt_address(tx, row["seal_event"], "covered")):
+                completed.append(post)
+            continue
+        notice = death.manual(tx, row, moves, ended=character is None)
+        # The departure announcement is historical. Only the editable copies track what is still due.
+        tx._mosh_exit_lines.append(notice if character is None else death.manual(tx, row, moves, ended=False, departed=True))
+        # The reveal has an embed. Redraw it too when a later receipt took over the buttons.
+        if post := results.receipt_address(tx, row["seal_event"], "revealed"):
+            posts[tuple(post)] = row["test_id"]
+        latest = row["duration_event"] or row["loss_event"]
+        if latest and (post := results.receipt_address(tx, latest, "remaining")):
+            replacements.append((*post, next(death.receipts(tx, (latest,))) + "\n" + notice))
     for number, channel in tx.execute(
             "SELECT DISTINCT t.test_id,t.channel FROM mosh_offers o JOIN tests t USING(test_id) "
             "WHERE t.campaign_id=? AND o.status='open' "
@@ -186,12 +276,17 @@ def end_cleanup(tx, campaign, character=None):
             (campaign, character, character, character)):
         if message := results.post_id(tx, number, channel):
             posts[channel, message] = number
-    for offer in tx.execute(
-            "SELECT * FROM mosh_care WHERE campaign_id=? AND stage NOT IN ('done','left') "
-            "AND (? IS NULL OR source_id=? OR character_id=?) ORDER BY event_id",
-            (campaign, character, character, character)):
+    for offer in procedures.unfinished(tx, campaign, character):
+        notice = procedures.closing(offer, character)
+        if notice:
+            tx._mosh_exit_lines.append(notice)
         if message := json.loads(offer["snapshot"]).get("care_post"):
-            completed.append((offer["channel"], message))
+            if notice:
+                signed = tx.execute(warden.EVENTS + "AND e.event_id=?", (offer["last_event"],)).fetchone()
+                text = warden.notice(tx, signed, revealed={}, care_end=notice)
+                replacements.append((offer["channel"], message, split_message(text)[-1]))
+            else:
+                completed.append((offer["channel"], message))
         if number := offer["test_id"]:
             if message := results.post_id(tx, number, offer["channel"]):
                 posts[offer["channel"], message] = number
@@ -212,7 +307,7 @@ def end_cleanup(tx, campaign, character=None):
                 close_call(conn, it, key, ended=character is None)
         for channel, message in dict.fromkeys(map(tuple, completed)):
             tasks.schedule(refresh_post(it, channel, message))
-        for channel, message, text in injuries:
+        for channel, message, text in replacements:
             tasks.schedule(refresh_post(it, channel, message, text=text))
         for (channel, message), number in posts.items():
             tasks.schedule(refresh_post(it, channel, message, roll=number, closed=character is None))

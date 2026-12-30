@@ -31,6 +31,27 @@ def target(character):
     return render("dest_sheet", n=character) if character else render("dest_gm")
 
 
+def release_notice(tx, cid, *, preview=False, leaving=None):
+    if preview:
+        holds = counts.current(tx, cid).holds
+        if leaving is not None:
+            seat = Roster(tx).seat(cid, leaving)
+            holds = [h for h in holds if policy.affected(h, leaving, seat.character_id if seat else None)]
+    else:
+        holds = policy.released_holds(tx, cid)
+    lines = []
+    for hold in holds:
+        against = target(hold.character)
+        if hold.character:
+            name = Roster(tx).sheet_name(hold.character)
+            against = render("dest_release_target", name=escape_typed(name), sheet=hold.character)
+        line = render("dest_release_hold", user=mention(hold.actor), side=hold.name, target=against)
+        lines.append(line if preview else render("dest_released_line", hold=line))
+    if lines:
+        return "\n".join([render("dest_releasing" if preview else "dest_released"), *lines])
+    return ""
+
+
 def rule_text(rule):
     return render("dest_" + rule.responders) + " " + render("dest_answers_" + rule.answers)
 

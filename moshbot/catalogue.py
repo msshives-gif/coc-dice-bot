@@ -16,8 +16,8 @@ NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
     **STANDALONE_WAITING, **TABLE_UTILITIES,
-    "delivery_uncertain": "I couldn’t confirm delivery. Check the channel before taking further action. "
-                          "Warden · check /warden waiting for pending ship hits.",
+    "delivery_uncertain": "I couldn’t confirm delivery. Check the channel before taking further action.",
+    "roll_private_copy": "Here’s your private copy of roll #{number}.",
     "give_contract": "The hiring player’s rights move with the character for contractors {cards}. Other controllers stay in place.",
     "give_quotes": "The new player can review the open wage quotes for {cards}.",
     "roll_abandoned": "The host ended the outstanding choices on this roll during an account move.",
@@ -77,6 +77,9 @@ ENGLISH = {
     "warden_condition": "Give one reminder to add or one non-private condition number to remove. See /warden sheet.",
     "warden_remove": "Condition removed · {note}",
     "warden_add": "Condition added · {note} · Handle by hand.",
+    "score_closing": "Unclaimed High Score for session {number} · {sheets}. The claim will expire. "
+                     "If your character survived, press +1 High Score first. The Warden can correct scores by hand.",
+    "score_closed": "Unclaimed High Score for session {number} · {sheets}. The claim expired. The Warden can correct scores by hand.",
     "warden_started": "Campaign #{campaign} · Session {number} started. Class uses refreshed. Press +1 High Score only if your character survived.",
     "warden_start": "Campaign #{campaign} · Start session {number}. Refresh class uses. Press +1 High Score only if your character survived.",
     "warden_due": "Panic Check required.",
@@ -127,6 +130,14 @@ ENGLISH = {
     "crew_waiting_title": "Waiting for the crew or Warden",
     "crew_waiting": "Call #{key} · <@{user}> · {name} · {label} in <#{channel}> · /warden withdraw",
     "crew_none": "No called checks waiting.",
+    "crew_left": "{label} call {keys} for {name} closed on leaving the campaign.",
+    "crew_leaving": "{label} call {keys} for {name} will close on leaving the campaign.",
+    "crew_left_many": "{label} calls {keys} for {name} closed on leaving the campaign.",
+    "crew_leaving_many": "{label} calls {keys} for {name} will close on leaving the campaign.",
+    "crew_manual_panic": "Roll Panic by hand if still due.",
+    "crew_consequence": "For each answered sheet · {sheets}\n{note}",
+    "crew_group_status": "Updated crew calls by sheet · see /campaign required for your open checks.",
+    "crew_open": "Call #{key} · {label} · open.",
     "crew_settled": "Call #{key} · {label} · {state}.",
     "crew_save": "Make a {save} Save",
     "crew_ally": "Close allies · {label}",

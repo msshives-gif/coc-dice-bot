@@ -133,6 +133,8 @@ def individual(call, change, n, pending=()):
         if not call.confirmed:
             return Outcome("needs", need=Need(("session",), body, {"number": old+1}))
         body = render("warden_started", campaign=cid, number=old+1)
+        if closed := accounts.closing_claims(tx, cid):
+            body += "\n" + closed
         event = call.journal.event("session", None, lines=(Line("session", None, body),))
         accounts.session_offer(call, event)
         return Outcome("done")
@@ -253,7 +255,7 @@ def individual(call, change, n, pending=()):
 SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
-def notice(tx, event, revealed, settled=False):
+def notice(tx, event, revealed, settled=False, *, care_end=None):
     n, name, actor, when, cid, kind, raw, request, key = event
     if kind == "secret_test":
         text = render("secret_notice", name=escape_typed(name))
@@ -261,6 +263,9 @@ def notice(tx, event, revealed, settled=False):
             text += " " + render("secret_shared", number=address[0], channel=address[1])
     else:
         lines = [Line(**line) for line in json.loads(raw)]
+        if care_end and kind == "care":
+            # settle writes the next instruction last. Keep the benefit and the signed dice.
+            lines[-1] = Line("care", None, care_end)
         if settled and kind == "crew":
             prefix = render("ship_remaining", sheets="\0", button="").split("\0")[0]
             offer = next((line for line in lines if line.key == "crew" and isinstance(line.asked, int)
@@ -279,9 +284,8 @@ def notice(tx, event, revealed, settled=False):
             # A required check that was answered or closed no longer reads as outstanding.
             lines = [line for line in lines if line.key != "call" or (
                 line.new != render("warden_due") and "/campaign required" not in line.new)]
-            state = call[1] if call[1] in ("answered", "withdrawn") else "closed"
-            lines.append(Line("call", None, render("crew_settled", key=call[0], state=state,
-                                                   label=json.loads(call[2])["label"])))
+            state = "closed" if call[1] == "open" else call[1]
+            lines.append(Line("call", None, crew.call_status(call[0], json.loads(call[2])["label"], state)))
         text = summary(lines)
     heading = render("warden_by", actor=actor, when=when, campaign=cid)
     if n:

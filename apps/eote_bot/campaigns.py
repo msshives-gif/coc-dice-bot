@@ -1,13 +1,20 @@
 """Campaign-only commands. Every write rechecks the role, cast and link under lock."""
+import json
 from typing import Literal
 
 from discord import app_commands
-from engine.discord import announcer, replies, sheets
+from engine.discord import announcer, decision_types, replies, sheets
 from engine.discord.campaign_commands import CampaignCogBase, GMCommands, SheetID
-from engine.discord.campaign_screen import TableScreen, campaign_words
+from engine.discord.campaign_screen import TableScreen, campaign_words, text
+from engine.storage import questions
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
+from engine.table import audience, pings
+from engine.table.console_text import mention
 from engine.table.contracts import Change
+from engine.table.records import Post
+from engine.table.roster import primary_role
+from engine.text.post_text import escape_typed
 from engine.text.i18n import render
 from apps.eote_bot import checks, encounters, pdf
 from apps.eote_bot.commands import Short
@@ -26,6 +33,27 @@ class CampaignScreen(TableScreen):
     words = campaign_words(CAMPAIGNS)
 
     end_cleanup = unlink_cleanup = staticmethod(encounters.cleanup)
+
+    def confirmation_warning(self, tx, campaign, kind, target):
+        return destiny.release_notice(tx, campaign, preview=True, leaving=None if kind == "end" else target)
+
+    def leave_line(self, tx, character, campaign, lang):
+        return destiny.release_notice(tx, campaign)
+
+    def end_lines(self, tx, campaign, lang):
+        notice = destiny.release_notice(tx, campaign)
+        return [notice] if notice else []
+
+    def seatless_line(self, tx, campaign, lang):
+        return destiny.release_notice(tx, campaign)
+
+    def assistant_removal(self, tx, ctx, camp, target):
+        if policy.Roster(tx).role_of(camp.id, target) != "assistant":
+            return  # The ordinary role change supplies the refusal.
+        snapshot = removal_terms(tx, camp, str(target))
+        if snapshot["warning"]:
+            return questions.ask(tx, "campaign.assistant", json.dumps(snapshot), self.gm_audience,
+                                 campaign=camp.id, user=ctx.owner_id, channel=ctx.channel_id)
 
     def unlink_terms(self, tx, campaign, place):
         decisions = hits.closing(tx, campaign, place)
@@ -52,6 +80,41 @@ class CampaignScreen(TableScreen):
 
     def unlink_warning(self, terms, lang):
         return render("fight_unlink", channel=terms["place"], campaign=terms["name"]) + "\n" + self.end_warning(terms, lang)
+
+
+def removal_terms(tx, camp, target):
+    return dict(target=target, name=camp.name, warning=destiny.release_notice(tx, camp.id, preview=True, leaving=target))
+
+
+def assistant_decisions():
+    def draw(ask, viewer, lang):
+        terms = ask.snapshot
+        prompt = render("dest_remove_assistant", user=mention(terms["target"]), campaign=escape_typed(terms["name"]))
+        choices = decision_types.confirmation(text("confirm", lang), text("cancel", lang), danger=True)
+        return decision_types.Drawn("\n".join(filter(None, (prompt, terms["warning"]))), choices)
+
+    def still(tx, ask, presser):
+        svc = policy.Roster(tx)
+        camp, _ = svc.require_role(ask.campaign, presser, (primary_role(),))
+        target = ask.snapshot["target"]
+        svc.require_role(ask.campaign, target, ("assistant",))
+        terms = removal_terms(tx, camp, target)
+        if terms != ask.snapshot:
+            return decision_types.Changed(terms)
+
+    def answer(call):
+        cid, terms = call.ask.campaign, call.ask.snapshot
+        target = terms["target"]
+        policy.Roster(call.tx).set_assistant(call.presser, cid, target, False)
+        reply = text("assistant_removed", call.lang, user=mention(target), campaign=terms["name"])
+        if released := destiny.release_notice(call.tx, cid):
+            reply += "\n" + released
+        notice = Post(reply, cid, notify=pings.recipients(call.presser, waiting=(target,)))
+        return decision_types.Outcome(reply, (notice,))
+
+    return (decision_types.Kind("campaign.assistant", audience.ACTOR_IF_GM, draw, still, answer,
+                                waiting_label=lambda ask, viewer, lang: None,
+                                again=lambda ask, terms, lang: terms),)
 
 
 async def change(it, operation, *, character=None, **data):

@@ -81,7 +81,8 @@ BATTLE = {
     "battle_end_revealed": "Movement ends and fuel stays spent. These lapse: {checks}.",
     "battle_end_choice": "leak decision",
     "battle_end": "Engagement ended.",
-    "battle_left": "Unapplied hits · {count}. Warden · review them on the end post or in /warden waiting. The original hit controls have closed.",
+    "battle_left": "Unapplied hits · {count}. The original hit controls have closed. "
+                   "Warden · check /warden waiting for pending ship hits.",
     "battle_reset": "Band no longer installed. Warden · set a new band with /ship engage.",
     "battle_navigation": "Navigation offline · only maintain is available.",
     "battle_min": "At {band}, evading needs a burn of at least {minimum} before leaks.",

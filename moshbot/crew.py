@@ -50,6 +50,33 @@ def ask(call, event, subject, *, character=None, note=None, minus=False):
                          user=owner, character=character, channel=call.channel, event=event)
 
 
+def call_status(key, label, status):
+    if status == "open":
+        return render("crew_open", key=key, label=label)
+    state = status if status in ("answered", "withdrawn") else "closed"
+    text = render("crew_settled", key=key, label=label, state=state)
+    return text + panic_reminder(label) if state == "closed" else text
+
+
+def panic_reminder(label):
+    return " " + render("crew_manual_panic") if label == render("roll_panic") else ""
+
+
+def departing_calls(tx, campaign, character, *, preview=False):
+    rows = tx.execute("""
+        SELECT question_id,name,json_extract(snapshot,'$.label') FROM question_records JOIN characters USING(character_id)
+        WHERE campaign_id=? AND character_id=? AND kind='crew_check' AND status='open' ORDER BY question_id""",
+                      (campaign, character))
+    groups = {}
+    for key, name, label in rows:
+        groups.setdefault((name, label), []).append(f"#{key}")
+    for (name, label), keys in groups.items():
+        code = "crew_leaving" if preview else "crew_left"
+        if len(keys) > 1:
+            code += "_many"
+        yield render(code, keys=", ".join(keys), name=escape_typed(name), label=label) + panic_reminder(label)
+
+
 def outstanding(tx, cid, key):
     return tx.execute("SELECT character_id,channel_id,snapshot FROM question_records WHERE campaign_id=? "
                       "AND question_id=? AND kind='crew_check' AND status='open'", (cid, key)).fetchone()

@@ -145,7 +145,8 @@ def end_preview(call, row, fight, move, reminders):
         rolls = ship_hits.numbers(tx, hits[:6]) + (" …" if len(hits) > 6 else "")
         card = render("battle_own_" + side, ship=target)
         lines.append(render("battle_end_hits", card=card, count=len(hits), rolls=rolls).rstrip())
-        lines.append(render("battle_end_prior", card=card, count=len(prior)))
+        if prior:
+            lines.append(render("battle_end_prior", card=card, count=len(prior)))
     if pending:
         lines.append(render("battle_end_review"))
     if earlier:

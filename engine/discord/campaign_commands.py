@@ -349,11 +349,27 @@ async def assistant(cog, interaction, user, enabled, campaign=None):
     ctx = cog.ctx(interaction)
     try:
         camp = cog.resolve(interaction, campaign, (primary_role(),))
+        if not enabled and (prepare := getattr(screen(), "assistant_removal", None)):
+            from engine.discord import decisions
+            # Check for consequences and, if none, remove under the same lock.
+            with get_conn(cog.db_path) as conn, one_tx(conn) as tx:
+                svc = roster(tx)
+                svc.require_role(camp.id, interaction.user.id, (primary_role(),))
+                pending = prepare(tx, ctx, camp, user.id)
+                if not pending:
+                    changed = svc.set_assistant(interaction.user.id, camp.id, user.id, enabled)
+            if pending:
+                return await decisions.send(interaction, ctx.db_path, [pending], ctx.lang)
+            return await _assistant_notice(interaction, ctx, camp, user, enabled, changed)
         with get_conn(cog.db_path) as conn:
             changed = roster(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
+    return await _assistant_notice(interaction, ctx, camp, user, enabled, changed)
+
+
+async def _assistant_notice(interaction, ctx, camp, user, enabled, changed):
     code = "assistant_added" if enabled else "assistant_removed"
     reply = text(code, ctx.lang, user=mention(user.id), campaign=camp.name)
     if not changed or user.id == interaction.user.id:

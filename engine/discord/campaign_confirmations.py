@@ -253,6 +253,8 @@ def _leave(call):
     svc.leave(presser, cid)
     gm = gm_mention(tx, cid)
     carries = screen().leave_line(tx, p.character_id, cid, lang) if p else None
+    if not p and (line := getattr(screen(), "seatless_line", None)):
+        carries = line(tx, cid, lang)
     user = mention(presser)
     post = (text("post_left", lang, name=name, user=user, campaign=camp.name, gm=gm) if name
             else text("post_left_none", lang, user=user, campaign=camp.name, gm=gm))
@@ -261,6 +263,8 @@ def _leave(call):
         reply += "\n" + private
     if carries:
         post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
+    if carries and getattr(screen(), "multipart_departures", False):
+        return decision_types.Outcome(reply, (Post(post, cid),), stored="leave", after_commit=cleanup)
     public = Post(limits.fit(post, limits.MESSAGE), campaign=cid)
     return decision_types.Outcome(limits.fit(reply, limits.MESSAGE), (public,), stored="leave", after_commit=cleanup)
 
@@ -283,6 +287,10 @@ def _remove(call):
     carries = screen().leave_line(tx, character.id, cid, lang) if character else None
     named = {c: text("post_removed_name", c, name=character.name) if character else "" for c in ("en", "zh")}
     post = text("post_removed", lang, user=mention(target), campaign=camp.name, name=named)
+    if carries and getattr(screen(), "multipart_departures", False):
+        reply = text("removed", lang, user=mention(target), campaign=camp.name)
+        notice = Post(f"{post}\n{carries}", cid, notify=pings.recipients(call.presser, waiting=(target,)))
+        return decision_types.Outcome(f"{reply}\n{carries}", (notice,), stored="remove", after_commit=cleanup)
     if carries:
         post = limits.fit(f"{post}\n{carries}", limits.MESSAGE)
     reply = text("removed", lang, user=mention(target), campaign=camp.name)

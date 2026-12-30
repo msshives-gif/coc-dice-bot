@@ -176,6 +176,20 @@ def change(call, data):
     return Outcome("done", notify=pings.recipients(call.actor, tx=tx, changed=targets))
 
 
+def closing_claims(tx, cid, character=None, *, preview=False):
+    number, event = crew.session(tx, cid)
+    if not event:
+        return ""
+    rows = tx.execute("""
+        SELECT character_id,name FROM mosh_survivors JOIN characters USING(character_id)
+        WHERE event_id=? AND claimed=0 AND (? IS NULL OR character_id=?) ORDER BY character_id""",
+                      (event, character, character))
+    sheets = [f"#{n} {escape(name)}" for n, name in rows]
+    if sheets:
+        return render("score_closing" if preview else "score_closed", number=number, sheets=", ".join(sheets))
+    return ""
+
+
 def session_offer(call, event):
     call.tx.executemany("INSERT INTO mosh_survivors(event_id,character_id) VALUES(?,?)",
                         [(event, n) for n in cast(call.tx, call.campaign)])

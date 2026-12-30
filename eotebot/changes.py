@@ -291,4 +291,5 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
              "/destiny withdraw" + (f" sheet:{n}" if h.character else ""), "give_hold",
              f"Destiny reservation by <@{h.actor}> (released)", partial(release_hold, h, now),
              settler_id=h.actor if h.character else None)
-        for h in holds if h.character == n or h.actor == old))
+        for h in holds if h.character == n or h.actor == old),
+        retained=("campaign.assistant",))

@@ -2,7 +2,7 @@
 import json
 
 from engine.table import pings
-from engine.storage.channel_links import linked_to_campaign
+from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.table import audience, campaign_events, contracts, recovery, results, shown_ids, waiting_feed
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
@@ -72,6 +72,16 @@ def unrolled(tx, campaign):
         ORDER BY d.event_id""", (campaign,)).fetchall()
 
 
+def rolled_here(tx, campaign):
+    """Only wounds whose original post was updated at sealing, never a carried injury."""
+    return tx.execute(READ + """
+        JOIN events e ON e.event_id=d.event_id AND e.campaign_id=d.campaign_id
+        WHERE d.campaign_id=? AND d.event_id!=d.seal_event AND NOT EXISTS (
+            SELECT 1 FROM events r WHERE r.campaign_id=d.campaign_id AND r.character_id=d.character_id
+            AND r.kind IN (?,?) AND r.event_id BETWEEN d.event_id AND d.seal_event)
+        ORDER BY d.event_id""", (campaign, campaign_events.LEAVE, campaign_events.REMOVE))
+
+
 def released(tx, campaign):
     """Only sheets released by this end, including calls carried in from another table."""
     return [n for n, in tx.execute("""
@@ -110,10 +120,63 @@ def waiting(tx, campaign, leaving=None):
         yield waiting_feed.on_event(tx, row["seal_event"], text, "covered")
 
 
+def unfinished(tx, campaign, character=None):
+    """Include the check itself for end cleanup. Only a published reading can owe a later step."""
+    rows = tx.execute(READ + """
+        WHERE d.campaign_id=? AND d.test_id IS NOT NULL
+          AND (? IS NULL OR d.character_id=?) AND (duration_event IS NULL OR loss_event IS NULL)
+        ORDER BY d.test_id""", (campaign, character, character))
+    for row in rows:
+        if moves := pending(tx, row):
+            yield row, moves
+
+
+def followups(tx, campaign):
+    for row, moves in unfinished(tx, campaign):
+        if moves != ("check",):
+            yield row, moves
+
+
+def steps_due(tx, row, moves, *, departed=False):
+    # The two signs are alternatives for the same loss.
+    step = "both" if "duration" in moves and "loss" in moves else moves[0]
+    return render("death_departed" if departed else "death_due", number=shown_ids.shown(tx, row["test_id"]),
+                  name=escape(row["name"]), steps=render("death_due_" + step))
+
+
+def original_link(tx, row):
+    address = results.reveal_address(tx, row["test_id"])
+    link = linked_channel(tx, row["channel"], address[2] if address else None)
+    return link and link[0] == row["campaign_id"]
+
+
+def manual(tx, row, moves, *, ended, departed=False):
+    due = steps_due(tx, row, moves, departed=departed)
+    if ended:
+        return render("death_by_hand", due=due)
+    if not original_link(tx, row):
+        return render("death_relink", due=due, channel=row["channel"])
+    return render("death_away", due=due, sheet=row["character_id"], channel=row["channel"])
+
+
+def waiting_steps(tx, campaign):
+    for row, moves in followups(tx, campaign):
+        latest = row["duration_event"] or row["loss_event"]
+        if campaigns.player(tx, campaign, row["character_id"]) and original_link(tx, row):
+            text = render("death_due_here", due=steps_due(tx, row, moves),
+                          sheet=row["character_id"], channel=row["channel"])
+        else:
+            text = manual(tx, row, moves, ended=False)
+        yield waiting_feed.on_event(tx, latest or row["seal_event"], text, "remaining" if latest else "revealed")
+
+
 def warning(tx, campaign, leaving):
     lines = [item.detail for item in waiting(tx, campaign, leaving)]
     if lines:
         lines.insert(0, render("death_leave" if leaving is not None else "death_end"))
+    for row, moves in followups(tx, campaign):
+        if leaving is None or campaigns.player(tx, campaign, row["character_id"]) == str(leaving):
+            lines.append(manual(tx, row, moves, ended=leaving is None))
     due = [row for row in unrolled(tx, campaign) if leaving is None or row["owner"] == str(leaving)]
     if due:
         lines.append(f"{render('ship_ready')} · {render('death_title')} · {len(due)}")
@@ -297,8 +360,11 @@ def display(tx, test, size):
         for event in (row["duration_event"], row["loss_event"]):
             if event:
                 lines.extend(receipts(tx, (event,)))
-        if pending(tx, row):
-            lines.append(render("death_more", sheet=test.character))
+        if moves := pending(tx, row):
+            if test.campaign and (not campaigns.player(tx, test.campaign, test.character) or not original_link(tx, row)):
+                lines.append(manual(tx, row, moves, ended=not results.active(tx, test.campaign)))
+            else:
+                lines.append(render("death_more", sheet=test.character))
     lines.append(f"<@{test.roller}>")
     return Display(render("death_title") + " · " + escape(saved["name"]), 0x875530, tuple(lines), (),
                    Footer(number=test.shown))

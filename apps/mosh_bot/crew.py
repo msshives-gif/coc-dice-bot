@@ -91,6 +91,12 @@ def question_view(path, tx, ask):
     return view
 
 
+def shared_calls(campaign):
+    view = announcer.View(timeout=900)
+    view.add_item(button(render("ship_required"), f"crew:required:{campaign}"))
+    return view
+
+
 def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
@@ -115,11 +121,8 @@ def called(it, outcome):
             if row:
                 calls[event] = row
         if len(calls) > 1:
-            view = announcer.View(timeout=900)
             campaign = next(iter(calls.values()))[1]
-            view.add_item(button(render("ship_required"), f"crew:required:{campaign}"))
-
-            return remember(view, path, event, calls.values())
+            return remember(shared_calls(campaign), path, event, calls.values())
         for event in outcome.events:
             retire(tx, it, event)
             from apps.mosh_bot import ship_choices
@@ -257,6 +260,9 @@ def private_controls(tx, state, viewer, place, buttons):
         return contractors.secret_controls(tx, state.test, viewer, buttons)
     if place == "private" and state.test and state.test.visibility == "public":
         buttons.extend(controls(tx, state.test, viewer))
+        test = state.test
+        if viewer.user == test.roller and not results.post_id(tx, test.id, test.channel):
+            return render("roll_private_copy", number=test.shown)
 
 
 def dead_press(bot, it):

@@ -37,6 +37,24 @@ def setting(tx, cid):
     return Spending(**json.loads(row[1])) if row else ORIGINAL
 
 
+def affected(hold, user, sheet):
+    return hold.actor == str(user) or (sheet is not None and hold.character == sheet)
+
+
+def released_holds(tx, campaign):
+    """Release entries store the surviving holds. Compare each to its immediate predecessor."""
+    rows = tx.execute("""
+        SELECT prior.holds, entry.holds FROM campaign_counts entry JOIN campaign_counts prior
+          ON prior.campaign_id=entry.campaign_id AND prior.revision=entry.revision-1
+        WHERE entry.campaign_id=? AND entry.request=? AND entry.operation='release'
+        ORDER BY entry.revision""", (campaign, history_request(tx)))
+    for before, after in rows:
+        kept = json.loads(after)
+        for hold in json.loads(before):
+            if hold not in kept:
+                yield counts.Hold(**hold)
+
+
 class Roster(FinishedRoster):
     sheet_table = "eote_sheets"
 
@@ -72,8 +90,7 @@ class Roster(FinishedRoster):
 
     def _clear(self, cid, actor, user, sheet=None):
         before = counts.current(self.conn, cid)
-        remaining = tuple(h for h in before.holds if h.actor != str(user)
-                          and (sheet is None or h.character != sheet))
+        remaining = tuple(h for h in before.holds if not affected(h, user, sheet))
         if before.holds != remaining:
             counts.append(self.conn, cid, actor, int(time.time()), "release", str(user),
                           before, replace(before, holds=remaining), request=history_request(self.conn))

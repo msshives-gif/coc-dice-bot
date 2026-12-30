@@ -10,7 +10,7 @@ from engine.discord import (
     announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheets, waiting,
 )
 from engine.discord.campaign_commands import CampaignCogBase
-from engine.discord.campaign_screen import NumberedSheetScreen, campaign_words
+from engine.discord.campaign_screen import Notes, NumberedSheetScreen, campaign_words
 from engine.discord.channels import LinkTarget, at_channel
 from engine.errors import CharacterError, InvalidState
 from engine.storage.channel_links import linked_channel, linked_to_campaign
@@ -26,8 +26,8 @@ from engine.text.post_text import escape_typed
 from apps.mosh_bot import combat, downtime
 from apps.mosh_bot.commands import skill_choices
 from apps.mosh_bot.crew import reopen_call
-from apps.mosh_bot.receipt_posts import end_cleanup
-from moshbot import campaigns, combat as hits, contractors, crew, death, gear, oxygen, ships, upkeep, sheet as records
+from apps.mosh_bot.receipt_posts import end_cleanup, refresh_post, vitals_edits
+from moshbot import accounts, campaigns, care, combat as hits, contractors, crew, death, gear, oxygen, ships, upkeep, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
 
@@ -52,6 +52,7 @@ def waiting_host(it, campaign, character, start):
             # The call's address is set only on the public receipt, never on a private reopening.
             yield Waiting("crew_check", detail=text, asked_at=when, channel=ask.channel, public_post=ask.message)
         yield from death.waiting(tx, cid)
+        yield from death.waiting_steps(tx, cid)
         yield from death.waiting_to_roll(tx, cid)
         yield from ships.waiting(tx, cid)
         yield from battle.waiting(tx, cid)
@@ -364,6 +365,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
 
 
 class CampaignScreen(NumberedSheetScreen):
+    multipart_departures = True
     warn_secrets = True
     report_ended_channels = True
     standalone_posts = True
@@ -372,21 +374,45 @@ class CampaignScreen(NumberedSheetScreen):
     end_cleanup = staticmethod(end_cleanup)
     leave_cleanup = staticmethod(end_cleanup)
 
+    def notes(self, svc, campaign, character, lang):
+        return Notes(offers=(character.id,) if campaigns.player(svc.conn, campaign, character.id) else ())
+
+    async def announce_join(self, interaction, ctx, campaign, post, offers, *, notify=()):
+        await super().announce_join(interaction, ctx, campaign, post, offers, notify=notify)
+        for character in offers:
+            with get_conn(ctx.db_path) as tx:
+                if not campaigns.player(tx, campaign, character):
+                    continue
+                edits = [edit for row, moves in death.unfinished(tx, campaign, character) if moves != ("check",)
+                         for edit in vitals_edits(tx, row, row["duration_event"] or row["loss_event"])]
+            for address, fields in edits:
+                await refresh_post(interaction, *address, **fields)
+
     def leave_line(self, tx, character, campaign, lang):
         note = render("death_reopen", sheet=character) if death.carried(tx, character) else ""
         offers = ships.departure_offers(tx, campaign, character, released=True)
-        return "\n".join(filter(None, (offers, (note + upkeep.released(tx, campaign, character)).strip())))
+        carried = (note + upkeep.released(tx, campaign, character)).strip()
+        return "\n".join(filter(None, (*getattr(tx, "_mosh_exit_lines", ()), offers, carried)))
 
     def end_lines(self, tx, campaign, lang):
         lines = [render("death_reopen", sheet=n) for n in death.released(tx, campaign)]
         if ships.lapsed(tx, campaign):
             lines.append(render("ship_offers_lapsed"))
-        return lines + list(upkeep.ending(tx, campaign))
+        return [*getattr(tx, "_mosh_exit_lines", ()), *lines, *upkeep.ending(tx, campaign)]
 
     def confirmation_warning(self, tx, campaign, kind, target):
         leaving = target if kind != "end" else None
-        return "\n".join(filter(None, (death.warning(tx, campaign, leaving), contractors.warning(tx, campaign, leaving),
-                                       ships.warning(tx, campaign, leaving))))
+        seat = campaigns.seat_for(tx, campaign, leaving) if leaving is not None else None
+        closing = []
+        if seat or leaving is None:
+            character = seat.character_id if seat else None
+            if character is not None:
+                closing.extend(crew.departing_calls(tx, campaign, character, preview=True))
+            closing.append(accounts.closing_claims(tx, campaign, character, preview=True))
+            closing.extend(care.closing(offer, character, preview=True)
+                           for offer in care.unfinished(tx, campaign, character))
+        return "\n".join(filter(None, (death.warning(tx, campaign, leaving), *closing,
+                                       contractors.warning(tx, campaign, leaving), ships.warning(tx, campaign, leaving))))
 
     def end_warning(self, terms, lang):
         if count := terms.get("unrevealed"):

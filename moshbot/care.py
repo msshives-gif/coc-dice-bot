@@ -283,6 +283,57 @@ def instruction(item, stage):
     return render("care_apply", who=who, label=label(item, stage))
 
 
+def unfinished(tx, campaign, character):
+    return tx.execute("""
+        SELECT o.*, patient.name AS patient, source.name AS healer FROM mosh_care o
+        JOIN characters patient ON patient.character_id=o.character_id
+        JOIN characters source ON source.character_id=o.source_id
+        WHERE o.campaign_id=? AND o.stage NOT IN ('done','left')
+        AND (? IS NULL OR o.source_id=? OR o.character_id=?) ORDER BY o.event_id""",
+                      (campaign, character, character, character))
+
+
+def manual_details(item, stage):
+    if stage == "hit":
+        amount = (render("care_round", rolled=item["rolled_damage"], low=item["amount"], high=item["round_up"])
+                  if "round_up" in item else item["amount"])
+        kind = escape(item["wound"]) if item.get("wound") else render("care_choose_kind")
+        text = render("care_manual_hit", amount=amount, kind=kind)
+        return text + " " + exposure(item) if item["effect"] == "drug" else text
+    dice = pool(item, stage)
+    if not dice:
+        return render("care_legacy")
+    count, sides, high = dice
+    text = render("care_manual_roll", count=count, sides=sides, keep=render("care_more" if high else "care_less"))
+    if stage == "overdose":
+        return text + " " + render("care_over", doses=item["doses"])
+    if stage == "risk":
+        text += " " + render("care_risk_limit", risk=item["risk"], accident=item["accident"])
+        if "loss" in item and "loss_sides" in item:
+            text += " " + render("care_penalty", score=content().scores.get(item["loss"], item["loss"]),
+                                 sides=item["loss_sides"], delay=item["delay"])
+    return text
+
+
+def closing(offer, character, *, preview=False):
+    item = json.loads(offer["snapshot"])
+    if "apply" not in item.get("paid", {}):
+        return ""
+    stage = offer["stage"]
+    step = (render("care_due_loss", score=content().scores.get(item["loss"], item["loss"]))
+            if stage == "loss" else render("care_due_" + stage))
+    patient = escape(offer["patient"])
+    if character is None:
+        text = render("care_ending" if preview else "care_ended", patient=patient, step=step)
+    else:
+        name = escape(offer["healer"]) if character == offer["source_id"] else patient
+        text = render("care_departing" if preview else "care_departed", name=name, patient=patient, step=step)
+    text += " " + manual_details(item, stage)
+    if stage != "hit" or item["effect"] == "drug":
+        text += " " + render("care_stands")
+    return text
+
+
 def reading(tx, test, roll):
     """On redraw replace the spent instruction, keeping the original result and any deadline."""
     if not roll.get("care"):

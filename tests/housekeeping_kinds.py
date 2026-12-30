@@ -101,14 +101,18 @@ def check_kinds(db, game, n, owner):
     with one_tx(db, dry=True) as tx:
         policy = contracts._read("housekeeping", tx, n, owner, "404", None, 100)
         assert not sealed or callable(policy.seal)
+        role_questions = set()
         for kind in sorted(kinds):
             for user in (("303",) if kind == housekeeping.OFFER else (owner, "303")):
                 raw = json.dumps(dict(characters=[n], until=101, asker="roll", data={}))
-                questions.ask(tx, kind, raw, "opener", user=user, character=n)
+                key = questions.ask(tx, kind, raw, "opener", user=user, character=n)
+                if kind == "campaign.assistant":
+                    role_questions.add(key)
         for work in (housekeeping.inspect(tx, n, owner, 100), housekeeping.inspect(tx, n, owner, 100, policy)):
             assert not work.errors, (game, work.errors)
             assert {item.kind for item in work.items} == {"confirm", "attack.action", "attack.option"}
             closed = {kind for _, kind in work.closes}
+            assert "campaign.assistant" not in closed and role_questions.isdisjoint(work.follows)
             assert "attack.slot" in closed
             if game == "coc":
                 assert {"personal.heal", "therapy.recorded", "roll.effect", "wound", "preview", "table"} <= closed

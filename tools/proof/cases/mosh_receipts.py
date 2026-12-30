@@ -1,7 +1,7 @@
 """Offline receipts with independent choices, followed through a restart."""
 from cases.mosh_contractors import hire, table
 from cases.mosh_downtime import confirmed
-from cases.mosh_ships import board, make
+from cases.mosh_ships import ALL, board, hit, make
 from cases.mosh_table import WARDEN, cast, enter, final_wound, pay, person, scalar
 
 
@@ -11,6 +11,14 @@ def register(add):
     add("new_table", rejoin, True)
     add("paid_first", together, True)
     add("removed", covered, True)
+    add("revealed_end", revealed_end)
+    add("revealed_return", revealed_return)
+    add("unclaimed", unclaimed)
+    add("healer_left", healer_left)
+    add("shared_remove", shared_remove)
+    add("shared_breach", shared_breach)
+    for case in (failed_breach, single_breach, distress, many_calls, care_costs, unlinked_save):
+        add(case.__name__, case)
     for case in (separate, together, shore, departure, covered, rejoin, overflow, loyalty):
         add(case.__name__, case)
 
@@ -97,6 +105,218 @@ async def departure(g):
     assert scalar(g, "SELECT stage FROM mosh_care") == "left"
 
 
+async def shared_breach(g):
+    await cast(g, mate=True)
+    ship = await make(g)
+    await board(g, ship)
+    await board(g, ship, "peer")
+    await hit(g, ship, scalar(g, "SELECT hull FROM mosh_ships") + 4)
+    await confirmed(g, "campaign leave")
+    text = changed(g, "Open my required check")["content"]
+    assert "4 MDMG" in text and "Hush · closed" in text and "Hush · open" in text, text
+    assert f"<@{g.uid('hero')}>" not in text and f"<@{g.uid('peer')}>" in text
+
+
+async def failed_breach(g):
+    n = await cast(g, mate=True)
+    ship = await make(g)
+    await board(g, ship)
+    await board(g, ship, "peer")
+    calls = await hit(g, ship, scalar(g, "SELECT hull FROM mosh_ships") + 4)
+    opened = await g.restart(calls, "Open my required check")
+    form = await g.press(opened, "Hush required")
+    await g.fill(form, "", "", "", feed=[95])
+    first = changed(g, "Open my required check")["content"]
+    await confirmed(g, "campaign leave", "peer")
+    last = changed(g)["content"]
+    for text in (first, last):
+        assert "Hush · answered" in text and f"/warden damage sheet:{n} " in text, text
+        assert "Critical failure" in text and f"<@{g.uid('hero')}>" not in text
+    assert "Hush · closed" in last and f"damage sheet:{n+1} " not in last and "/campaign required" not in last
+
+
+async def single_breach(g):
+    n = await cast(g)
+    ship = await make(g)
+    await board(g, ship)
+    await hit(g, ship, scalar(g, "SELECT hull FROM mosh_ships") + 4)
+    await confirmed(g, "campaign leave")
+    text = changed(g)["content"]
+    assert "Hush · closed" in text and f"#{n}" in text and f"<@{g.uid('hero')}>" not in text
+    assert "/campaign required" not in text and "/warden damage" not in text
+
+
+async def distress(g):
+    from cases.mosh_economy import accept, begin
+    ship = await begin(g, True)
+    await board(g, ship, "peer")
+    await accept(g, "distress", 2, 3, ship=ship, who="hero")
+    n = scalar(g, "SELECT min(character_id) FROM mosh_ship_crew")
+    await confirmed(g, "campaign leave")
+    text = changed(g, "Open my required check")["content"]
+    assert f"/warden adjust sheet:{n} " not in text and f"/warden adjust sheet:{n+1} " in text, text
+    await confirmed(g, "warden end", WARDEN)
+    text = changed(g)["content"]
+    assert "campaign has ended" in text and "/warden adjust" not in text and "<@" + str(g.uid("peer")) not in text
+
+
+async def many_calls(g):
+    n = await cast(g)
+    # Other unsettled work makes even the grouped departure longer than a Discord post.
+    for _ in range(11):
+        offer = await g.cmd("dose", drug="lime", wound="mist", level=5)
+        await g.press(offer, "Take dose", feed=[2, 4])
+    for _ in range(34):
+        await confirmed(g, "warden panic", WARDEN, sheet=n)
+    calls = [str(k) for k, in g.db.execute("SELECT question_id FROM question_records "
+                                         "WHERE kind='crew_check' ORDER BY question_id")]
+    assert len(calls) == 34
+    ask = await g.cmd("campaign leave")
+    await g.click(ask.get("Confirm"), "Confirm", "hero", fail_edit=True)
+    assert sum("Panic Check · closed" in str(m) for m in edits(g)) == 33
+    for hidden in (False, True):
+        parts = [m["content"] for m in g.line["messages"] if m["private"] == hidden
+                 and m.get("content") and (hidden or m["kind"] != "edit")]
+        assert len(parts) > 1 and all(len(part) <= 2000 for part in parts), parts
+        text = "\n".join(parts)
+        assert "Panic Check calls " + ", ".join("#" + key for key in calls) in text, text
+        assert "Roll Panic by hand" in text and text.count("Damage 2") == 11, text
+
+
+async def care_costs(g):
+    n = await cast(g, mate=True)
+    fog = await g.cmd("hazard", hazard="fog", wound="mist", feed=[12])
+    await g.press(fog, "Roll damage", feed=[5])
+    dose = await g.cmd("dose", drug="lime", patient=n+1, wound="mist", level=5)
+    await g.press(dose, "Take dose", who="peer", feed=[2, 4])
+    stim = await g.cmd("dose", drug="plum", doses=3)
+    await g.press(stim, "Take dose", feed=[2, 3, 1])
+    plan = await g.cmd("treat", treatment="sap", patient=n+1, target="glee", maximum=50)
+    risk = await g.press(plan, "Apply care", who="peer", feed=[3])
+    ask = await g.cmd("campaign leave")
+    await g.press(risk, "Side effect", who="peer", feed=[1, 7])
+    again = await g.restart(ask, "Confirm")
+    assert "Glint loss roll" in str(g.line["messages"]) and "1d5" in str(g.line["messages"])
+    await g.press(again, "Confirm")
+    receipts = [m["content"] for m in edits(g) if m.get("content")]
+    departure, = [m["content"] for m in g.line["messages"] if not m["private"] and m["kind"] != "edit"]
+    for details in (("2 or 3", "halve 5", "Wound mist", "armour"),
+                    ("Damage 2", "Wound mist", "armour", "Radiation 5 → 3", "still stands"),
+                    ("overdose roll", "1d8", "Below 3 doses"), ("Glint loss roll", "1d5")):
+        assert all(word in departure for word in details), departure
+        assert any(all(word in text for word in details) and "Review damage" not in text for text in receipts), receipts
+
+
+async def unlinked_save(g):
+    n = await cast(g)
+    await g.cmd("warden channel", target=g.channel(930, "forum"), who=WARDEN)
+    g.at(931, "public_thread", 930)
+    seal = await g.press(await final_wound(g, n), "Death Save", feed=[10])
+    await g.press(seal, "Check vitals · one turn")
+    g.at(939)
+    await g.cmd("warden waiting", who=WARDEN)
+    assert f"/vitals sheet:{n} in <#931>" in str(g.line["messages"]), g.line["messages"]
+    await g.cmd("warden channel", target=g.channel(930, "forum"), link=False, who=WARDEN)
+    await g.cmd("warden waiting", who=WARDEN)
+    text = str(g.line["messages"])
+    assert "Relink <#931>" in text and "by hand" in text and "/vitals" not in text, text
+
+
+async def shared_remove(g):
+    await cast(g, mate=True, stress="2", other="2")
+    ship = await make(g)
+    await board(g, ship)
+    await board(g, ship, "peer")
+    post = await g.cmd("ship check", ship=ship, subject="systems", feed=[99])
+    calls = await g.press(post, ALL, who=WARDEN)
+    elm, ash = [n for n, in g.db.execute(
+        "SELECT question_id FROM question_records WHERE kind='crew_check' ORDER BY character_id")]
+    await confirmed(g, "warden remove", WARDEN, player=person(g))
+    assert any(f"call #{elm} for Elm closed" in str(m) and not m["private"] for m in g.line["messages"])
+    text = changed(g, "Open my required check")["content"]
+    assert "Roll Panic by hand" in text
+    assert f"Call #{elm} · Panic Check · closed" in text and f"Call #{ash} · Panic Check · open" in text, text
+    assert f"<@{g.uid('hero')}>" not in text and f"<@{g.uid('peer')}>" in text
+    required = await g.restart(calls, "Open my required check", who="peer")
+    await g.press(required, "Panic Check required", who="peer", feed=[6])
+    assert f"Call #{ash} · Panic Check · answered" in changed(g)["content"]
+
+
+async def healer_left(g):
+    n = await cast(g, mate=True)
+    offer = await g.cmd("treat", treatment="sap", patient=n+1, target="glee", maximum=50)
+    risk = await g.press(offer, "Apply care", who="peer", feed=[3])
+    await confirmed(g, "campaign leave")
+    receipt = changed(g)["content"]
+    departure, = [m["content"] for m in g.line["messages"] if not m["private"] and m["kind"] != "edit"]
+    for text in (receipt, departure):
+        assert "Elm left. Ash’s side-effect roll" in text and "by hand" in text and "still stands" in text, text
+        assert "1d100" in text and "5 or less" in text and "Glint loss d5" in text
+    await g.dead(risk, "Side effect", "peer", True)
+    assert not g.line["dice"] and "closed" in str(g.line["messages"]).lower()
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee' ORDER BY character_id DESC") == 39
+
+
+async def unclaimed(g):
+    n = await cast(g, mate=True)
+    await confirmed(g, "warden session", WARDEN)
+    ask = await g.cmd("campaign leave")
+    due = f"Unclaimed High Score for session 1 · #{n} Elm"
+    assert "+1 High Score" in str(g.line["messages"])
+    assert due in str(g.line["messages"]) and "Ash" not in str(g.line["messages"])
+    await g.restart(ask, "Confirm")
+    assert any(due in str(m) and not m["private"] for m in g.line["messages"]), g.line["messages"]
+    await confirmed(g, "warden session", WARDEN)
+    assert f"Unclaimed High Score for session 1 · #{n+1} Ash" in str(g.line["messages"])
+    assert "Elm" not in str(g.line["messages"])
+    assert not scalar(g, "SELECT count(*) FROM mosh_accounts WHERE survived>0")
+
+
+async def revealed_return(g):
+    n = await cast(g)
+    seal = await g.press(await final_wound(g, n), "Death Save", feed=[10])
+    revealed = await g.press(seal, "Check vitals · one turn")
+    await g.press(revealed, "Roll duration", feed=[1, 2])
+    ask = await g.cmd("warden remove", who=WARDEN, player=person(g))
+    assert "Elm still needs maximum Health loss" in str(g.line["messages"])
+    await g.restart(ask, "Confirm", who=WARDEN)
+    assert len(edits(g)) == 2
+    for post in edits(g):
+        assert "by hand while away" in str(post) and "needs duration" not in str(post)
+    assert not (await g.cmd("vitals", sheet=n)).has("Lose Max Health")
+    await g.cmd("warden invite", player=person(g), who=WARDEN)
+    await g.cmd("campaign join", sheet=str(n))
+    assert len(edits(g)) == 2 and "still needs" not in str(edits(g)), g.line["messages"]
+    controls = await g.cmd("vitals", sheet=n)
+    assert not controls.has("Roll duration")
+    await g.restart(controls, "Lose Max Health", feed=[2])
+    assert len(edits(g)) == 2
+    for message in g.by_id.values():
+        if not message.flags.ephemeral:
+            assert "still needs" not in str((message.content, [e.to_dict() for e in message.embeds])), message.content
+    assert scalar(g, "SELECT max_health FROM mosh_sheets") == 12
+
+
+async def revealed_end(g):
+    n = await cast(g)
+    seal = await g.press(await final_wound(g, n), "Death Save", feed=[10])
+    revealed = await g.press(seal, "Check vitals · one turn")
+    due = "Elm still needs duration and maximum Health loss"
+    await g.cmd("warden waiting", who=WARDEN)
+    assert due in str(g.line["messages"])
+    ask = await g.cmd("warden end", who=WARDEN)
+    assert due in str(g.line["messages"])
+    await g.restart(ask, "Confirm", who=WARDEN)
+    receipt = str(edits(g))
+    assert "Death Save rolled" in receipt and due in receipt and "by hand" in receipt and "/vitals" not in receipt, receipt
+    await g.dead(revealed, "Roll duration", "peer", True)
+    assert "Death Save" not in str(g.line["messages"]) and not g.line["dice"]
+    for who in ("hero", WARDEN):
+        await g.dead(revealed, "Roll duration", who, True)
+        text = str(g.line["messages"])
+        assert not g.line["dice"] and "ended" in text and "by hand" in text and "/vitals" not in text, text
+
+
 async def covered(g, remove=False):
     n = await cast(g)
     post = await final_wound(g, n)
@@ -168,6 +388,8 @@ async def rejoin(g, another=False):
     assert f"/rolls code:{code}" in str(g.line["messages"])
     await g.cmd("rolls", **g.shown(test), who=gm)
     assert "Coma" in str(g.line["messages"])
+    await confirmed(g, "warden end", gm)
+    assert "Death Save rolled" not in str(edits(g)), edits(g)
 
 
 async def overflow(g):

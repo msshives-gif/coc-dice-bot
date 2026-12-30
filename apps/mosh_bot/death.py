@@ -9,7 +9,7 @@ from engine.table import pings
 from engine.discord import announcer, post_views, sheet_receipts, replies, roll_posts, rolls, sheet_command, sheets
 from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
-from engine.table import results, shown_ids
+from engine.table import audience, results, shown_ids
 from engine.table.contracts import Change
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
@@ -75,10 +75,7 @@ def on_event(tx, it, event, payment_view):
     else:
         # The latest receipt carries all remaining choices, even when answered through /vitals.
         previous = row["duration_event"] if row["loss_event"] == event else row["loss_event"]
-        if previous:
-            receipt_posts.clear(tx, it, previous, "remaining")
-        else:
-            receipt_posts.clear(tx, it, row["seal_event"], "revealed")
+        receipt_posts.refresh_vitals(tx, it, row, previous)
         kind = "remaining"
     view = controls(tx, row, view)
     if view:
@@ -93,6 +90,12 @@ async def press(it, custom):
     event, move = int(match[1]), match[2]
     with get_conn(path) as tx:
         row = tx.execute(death.READ + "WHERE event_id=?", (event,)).fetchone()
+        if (row and move in ("duration", "loss", "plus", "minus") and row["campaign_id"]
+                and not results.active(tx, row["campaign_id"])):
+            if (channel == row["channel"] and (user == row["owner"] or audience.is_gm(tx, row["campaign_id"], user))
+                    and move in death.pending(tx, row)):
+                return await replies.private(it, render("death_rolled_end"))
+            return await replies.private(it, render("death_closed"))
         if row and move == "seal" and (notice := death.departure(tx, row)):
             return await replies.private(it, notice)
         if row and move == "owed":

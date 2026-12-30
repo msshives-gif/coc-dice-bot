@@ -204,16 +204,53 @@ async def requests(g):
     await g.cmd("gm channel", who=GM)
 
 
-async def release(g):
+async def assistant_review(g):
     n = await cast(g)
     await confirm(g, "destiny set", light=2, dark=2, reason="Drift")
     await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
     await confirm(g, "destiny reserve", "peer", sheet=n)
-    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=False)
+    ask = await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=False)
+    await confirm(g, "destiny withdraw", "peer", sheet=n)
+    assert not any(m.get("mentions", {}).get("users") for m in g.line["messages"])
+    assert "was released" not in messages(g)
+    again = await g.restart(ask, "Confirm", who=GM)
+    assert again.has("Confirm") and "will be released" not in messages(g), messages(g)
+    await g.press(again, "Cancel", who=GM)
+    await confirm(g, "destiny reserve", "peer", sheet=n)
+    assert state(g) == dict(light=2, dark=2)
+
+
+async def release(g, action="leave"):
+    n = await cast(g)
+    await confirm(g, "destiny set", light=2, dark=2, reason="Drift")
+    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
+    await confirm(g, "destiny reserve", "peer", sheet=n)
+    holder = f"<@{g.uid('peer')}>’s dark hold against Pip (#{n})"
+    if action == "leave":
+        ask = await g.cmd("campaign leave", who="peer")
+        actor = "peer"
+    else:
+        ask = await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=False)
+        actor = GM
+    assert holder in messages(g) and "will be released" in messages(g)
+    assert scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1") != "[]"
+    await g.restart(ask, "Confirm", who=actor)
+    for hidden in (False, True):
+        result = "".join(m.get("content") or "" for m in g.line["messages"] if m["private"] == hidden)
+        assert holder + " was released" in result and "will be released" not in result, result
     assert scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1") == "[]"
     await confirm(g, "destiny reserve", "hero")
     await confirm(g, "destiny reserve", sheet=n)
-    await confirm(g, "campaign leave", "hero")
+    who = "hero" if action == "leave" else GM
+    options = {"player": person(g)} if action == "remove" else {}
+    ask = await g.cmd("campaign leave" if action == "leave" else "gm " + action, who=who, **options)
+    light = f"<@{g.uid('hero')}>’s light hold against the GM"
+    dark = f"<@{g.uid(GM)}>’s dark hold against Pip (#{n})"
+    assert light in messages(g) and dark in messages(g) and "will be released" in messages(g), messages(g)
+    await g.restart(ask, "Confirm", who=who)
+    post = "".join(m.get("content") or "" for m in g.line["messages"] if not m["private"])
+    assert light + " was released" in post and dark + " was released" in post, messages(g)
+    assert post.count("dark hold") == 1  # excludes the assistant's earlier release
     assert scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1") == "[]"
     assert state(g) == dict(light=2, dark=2)
 
@@ -244,6 +281,8 @@ async def refusals(g):
 
 
 def register(add):
-    for case in (balances, secret, concurrent, archive, requests, release, refusals, assistants, standing,
+    for action in ("remove", "end"):
+        add("release." + action, release, action)
+    for case in (balances, secret, concurrent, archive, requests, release, refusals, assistants, assistant_review, standing,
                  refused_notices):
         add(case.__name__, case)
