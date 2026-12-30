@@ -378,7 +378,8 @@ def landing(args):
     # Only row positions leave the validated parent pass. Workers read their own
     # headers, fixtures and inputs from the original gzip streams.
     (out / "positions.json").write_text(json.dumps(index), encoding="utf8")
-    first = set(list(tapes[games.LEGACY])[:210])
+    # The failed-start pass gives each third-game scenario a row of its own: keep more rows than scenarios.
+    first = set(list(tapes[games.LEGACY])[:max(210, len(tapes.get("mosh", ())) + 20)])
     if args.sample:
         tapes = sample(tapes, args.sample, args.extra)
     groups = plan(tapes, linked, visited)
@@ -535,7 +536,7 @@ def main():
             raise ValueError("invalid run options")
         return landing(args)
     except Exception as exc:
-        print("Mixed proof FAIL: preparation or join", type(exc).__name__)
+        print("Mixed proof FAIL: preparation or join", type(exc).__name__, exc)
         return 1
 
 
