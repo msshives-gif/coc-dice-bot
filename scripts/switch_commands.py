@@ -34,6 +34,7 @@ class Registration:
         self.sleep = sleep
         self.waits = 0
         self.before_clear = None
+        self.on_rate_limit = None
 
     def get(self, route, *, clear=False):
         for attempt in range(4):
@@ -44,9 +45,12 @@ class Registration:
                 return data
             require(status != 403, "Permission refused.")
             require(status == 429, "Registration request failed.")
-            delay = float(data["retry_after"])
-            require(math.isfinite(delay) and delay >= 0 and attempt < 3, "Rate limit. Try again later.")
-            self.sleep(delay)
+            if self.on_rate_limit:
+                self.on_rate_limit(route, data, exhausted=attempt == 3)
+            else:
+                delay = float(data["retry_after"])
+                require(math.isfinite(delay) and delay >= 0 and attempt < 3, "Rate limit. Try again later.")
+                self.sleep(delay)
             self.waits += 1
 
     def servers(self):

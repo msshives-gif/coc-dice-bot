@@ -118,9 +118,23 @@ global commands for this application and leaves server commands in place.
 python scripts/global_commands.py clear --installation live
 ```
 
-The script reads every server's list and refuses to clear if it cannot verify
-the `/bot` slash command. Check publication on the reported server ID before
-retrying. Avoid joins and command changes during cleanup. Discord handles the
+Each pass reads the server list, pauses, checks every server for the `/bot`
+slash command and reads the list again. If Discord rate limits a verification
+read, the script repeats the checks, up to four passes in all. Only a pass
+without a rate limit can authorize the overwrite. If a server lacks `/bot`,
+check publication on the reported server ID before retrying.
+
+The pause after the first list and between passes starts at five seconds.
+If Discord rate limits a server list, the script adds a second to the requested
+retry delay and uses the time already waited to increase the gap for later lists.
+It prints a line before every wait. All pauses and retries together, including
+the final global read, have a 60-second budget. If the next wait would exceed
+that budget, the script stops immediately. Follow the printed delay before
+retrying `clear` if nothing was cleared, or running `count` if the overwrite
+was attempted and the count is unknown.
+
+Avoid joins and command changes during cleanup. A change in the server list
+stops the script, even between passes. Discord handles the
 reads and overwrite separately, so a change after a check can leave a server
 without commands. The script attempts one overwrite and checks the global list
 again. Look for **0 left**. If the result is unknown or commands remain, run

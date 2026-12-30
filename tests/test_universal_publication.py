@@ -173,17 +173,26 @@ def host_commands():
     old = [dict(name="private", type=2)]
     slash = [dict(name="bot", type=1)]
     calls = []
+    lists = iter(())
+    guild_reads = iter(())
+    readbacks = iter(())
+
+    def sleep(delay):
+        calls.append(("sleep", delay))
 
     def request(credential, method, route):
         assert credential == token
         calls.append((method, route.split("?")[0]))
         if route.startswith("/users/@me/guilds?"):
-            return 200, servers
+            reply = next(lists, (200, servers))
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
         if "/guilds/81/" in route:
-            return 200, slash
+            return next(guild_reads, (200, slash))
         if "/guilds/91/" in route:
             return 200, second
-        return (put_status, []) if method == "PUT" else (200, remaining)
+        return (put_status, []) if method == "PUT" else next(readbacks, (200, remaining))
 
     def invoke(action, expected, message, *, target="live", env=None):
         calls.clear()
@@ -193,12 +202,14 @@ def host_commands():
             patch.dict(os.environ, env or {host.kit.TEST_ID: "432"}, clear=True),
             patch.object(host.kit, "shared_token", return_value=token) as shared,
             patch.object(host.switch_commands, "request", request),
+            patch.object(host.switch_commands, "Registration", partial(host.switch_commands.Registration, sleep=sleep)),
             redirect_stderr(output), redirect_stdout(output)
         ):
             code = host.main([action, "--installation", target], read_settings=read)
         text = output.getvalue()
         assert code == expected and message in text, text
         assert token not in text and "private" not in text
+        assert text.count("Waiting ") == sum(verb == "sleep" for verb, _ in calls)
         if target == "test":
             shared.assert_called_once()
             assert read.call_args.args[0].name == "bot.test.settings" and read.call_args.kwargs["test_token"] == token
@@ -213,13 +224,64 @@ def host_commands():
     assert calls == [("GET", root)]
     assert not invoke("clear", 1, "No servers found. Nothing cleared.")
     servers = [dict(id="81"), dict(id="91")]
-    for second in ([], [dict(name="bot", type=2)], [dict(name="bot")], [dict(name="bot", type=True)], {}):
+    for second in ([], [dict(name="bot", type=2)], [dict(name="bot")], [dict(name="bot", type=True)], {},
+                   slash * 2, [dict(slash[0], guild_id="81")], slash + [dict(old[0], application_id="777")]):
         assert not invoke("clear", 1, "Server 91")
-    second = slash
+    second = [dict(slash[0], guild_id="91", application_id="432"), dict(name="bot", type=2)]
     for remaining, code, message in (([], 0, "0 left"), (old, 1, "1 left"), ({}, 1, "unknown"), ([{}], 1, "unknown")):
         assert invoke("clear", code, message) == [root]
         assert calls[-2:] == [("PUT", root), ("GET", root)]
         assert ("GET", "/applications/432/guilds/81/commands") in calls
+
+    remaining = []
+    listed = ("GET", "/users/@me/guilds")
+    pause = ("sleep", 5)
+    checks = [listed, pause, ("GET", "/applications/432/guilds/81/commands"),
+              ("GET", "/applications/432/guilds/91/commands"), listed]
+
+    def limited(delay):
+        return 429, {"retry_after": delay}
+
+    for bad in (False, True, "2.5", None, -1, float("inf"), float("nan")):
+        lists = iter([(200, servers), limited(bad)])
+        assert not invoke("clear", 1, "Server list unknown. Nothing cleared.")
+        assert calls == checks
+    lists = iter([RuntimeError(token)])
+    assert not invoke("clear", 1, "Server list unknown. Nothing cleared.")
+    assert calls == [listed]
+
+    interrupted = [(200, servers), limited(2.5), (200, servers)]
+    lists = iter(interrupted)
+    assert invoke("clear", 0, "0 left") == [root]
+    longer = ("sleep", 8.5)
+    assert calls == (checks + [("sleep", 3.5), listed, longer, listed, longer] + checks[2:]
+                     + [("PUT", root), ("GET", root)])
+    lists = iter([(200, servers), limited(0), (200, servers)] * 4)
+    assert not invoke("clear", 1, "Server checks were rate limited. Nothing cleared.")
+    assert calls.count(checks[3]) == 4 and calls[-1] == listed
+    for delay, minutes in ((0, 1), (86400, 1440)):
+        lists = iter([limited(0)] * 15 + [limited(delay)])
+        assert not invoke("clear", 1, f"Nothing cleared. Try again in about {minutes} minute")
+        assert calls.count(listed) == 16 and calls[-1] == listed
+    for before_change in (interrupted[:2], interrupted):
+        lists = iter(before_change + [(200, servers[:1])])
+        assert not invoke("clear", 1, "Server membership changed for 91. Nothing cleared.")
+
+    lists = iter([limited(121)])
+    assert not invoke("clear", 1, "Nothing cleared. Try again in about 3 minutes.")
+    assert calls == [listed]
+    guild_reads = iter([limited(20)] * 3)
+    assert not invoke("clear", 1, "Nothing cleared. Try again in about 1 minute.")
+    assert calls == checks[:3] + [("sleep", 20), checks[2]] * 2
+    # Verification spends 55 seconds, leaving exactly five for the read-back.
+    guild_reads = iter([limited(40)])
+    readbacks = iter([limited(5), limited(0.5)])
+    assert invoke("clear", 1, "Global command count unknown. Run count in about 1 minute.") == [root]
+    assert calls[-4:] == [("PUT", root), ("GET", root), pause, ("GET", root)]
+    readbacks = iter([limited(86400)])
+    assert invoke("clear", 1, "Global command count unknown. Run count in about 1440 minutes.") == [root]
+    assert calls == checks + [("PUT", root), ("GET", root)]
+
     remaining, put_status = old, 429
     assert invoke("clear", 1, "1 left") == [root]
     invoke("clear", 1, "Remove DISCORD_TOKEN", env={"DISCORD_TOKEN": token})
