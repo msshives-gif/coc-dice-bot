@@ -1,12 +1,12 @@
 """Manifest imports are signed corrections. They never move crew or execute damage effects."""
 from engine.forms import Omission
-from engine.table import contracts
+from engine.table import contracts, shown_ids
 from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
-from moshbot import cards, ship_moves, ships, upkeep
+from moshbot import cards, engagements, ship_moves, ships, upkeep
 from moshbot.content import content
 from moshbot.form_map import TRACK
 from moshbot.sheet_forms import mapping
@@ -169,8 +169,33 @@ def _conflicts(p):
             yield render("pdf_pair_limit", key=label(key), value=value, limit=label(limit), maximum=p[limit])
 
 
-def _show(value):
-    return escape(packed(value) if isinstance(value, list) else str(value)) or "—"
+def _item_name(name):
+    # Quote delimiters and the empty-list marker, escaping quotes inside the name too.
+    if any(c in name for c in ',"→') or name.strip() == "—" or name != name.strip():
+        return escape(packed(name))
+    return escape(name)
+
+
+def _show(key, value):
+    if key == "transponder":
+        return render("pdf_on" if value else "pdf_off")
+    if key in ITEMS:
+        return ", ".join(_item_name(name) + (f" +{bonus}" if key == "weapons" else "")
+                         for name, bonus in value) or "—"
+    return escape(str(value)) or "—"
+
+
+def _battle_notice(tx, n):
+    fight = engagements.current(tx, n)
+    hit = engagements.pending_hit(tx, n)
+    parts = []
+    if fight:
+        parts.append(render("pdf_engaged", pair=engagements.summary(tx, fight)))
+    if hit:
+        parts.append(render("pdf_pending_hit", roll=shown_ids.shown(tx, hit["test_id"])))
+        if not fight or fight["open_event"] != hit["open_event"]:
+            parts.append(engagements.summary(tx, hit))
+    return " · ".join(parts)
 
 
 def propose(call, data, row=None):
@@ -198,7 +223,7 @@ def propose(call, data, row=None):
         warning = render("pdf_battle", base=p["battle_base"], bonus=bonus, battle=p["battle"])
         notes = "\n".join(filter(None, (warning, notes)))
     if not row:
-        lines = [render("pdf_pair", key=label(k), value=_show(p[k])) for k in (*COLUMNS, *ITEMS, "status", "output")]
+        lines = [render("pdf_pair", key=label(k), value=_show(k, p[k])) for k in (*COLUMNS, *ITEMS, "status", "output")]
         text = "\n".join([render("pdf_new"), *lines, render("ship_typed")])
         if not call.confirmed:
             shown = dict(record=p, text=text)
@@ -207,14 +232,18 @@ def propose(call, data, row=None):
     keys = [k for k in (*COLUMNS, *ITEMS) if old[k] != p[k]]
     if not keys:
         return refuse("pdf_same", notes=notes)
-    text = "\n".join(render("roll_change", field=label(k), old=_show(old[k]), new=_show(p[k])) for k in keys)
+    text = "\n".join(render("roll_change", field=label(k), old=_show(k, old[k]), new=_show(k, p[k])) for k in keys)
     if any(k in keys for k in ITEMS) and call.tx.execute(
             "SELECT 1 FROM mosh_ship_fittings JOIN mosh_ship_items USING(item_id) WHERE character_id=? AND "
             "kind IN (?,?)", (call.character, "weapon" if "weapons" in keys else "",
                                "upgrade" if "upgrades" in keys else "")).fetchone():
         text = render("eco_import") + "\n" + text
     if not call.confirmed:
-        return ship_moves.preview(row, "\n".join(filter(None, (text, notes))), record=p)
+        notice = _battle_notice(call.tx, call.character)
+        return ship_moves.preview(row, "\n".join(filter(None, (notice, text, notes))), record=p)
+    players, hires = ships.aboard(call.tx, row)
+    if players or hires:
+        text += "\n" + render("pdf_aboard", roster=ships.names(players | hires))
     _write(call, p, keys)
     ships.record(call, row, "import", text)
     return Outcome("done")

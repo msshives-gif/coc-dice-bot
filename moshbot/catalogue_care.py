@@ -18,6 +18,11 @@ CARE = {
     "care_choices": "Choose a procedure from {choices}.",
     "care_target": "Choose one target · {choices}. For a score include its agreed maximum.",
     "care_ceiling": "Supply the agreed maximum above the current value only for restoring a score.",
+    "care_above": "{name} is already at {current}. The agreed maximum of {maximum} must be higher.",
+    "care_cast": "{name} maximum {maximum} is outside {low} to {high}. Use /treat in the patient’s linked "
+                 "campaign channel so a Warden can verify and apply it.",
+    "care_verify": "{name} maximum {maximum} is outside {low} to {high}. Only a Warden can apply care "
+                   "after verifying the earlier maximum.",
     "care_condition_id": "For removal, select a patient first, then choose a public entry in condition.",
     "care_injury_id": "Enter a short public injury description without mentions.",
     "care_doses": "Enter the recent dose count including this one. Track timing yourself.",
@@ -71,8 +76,9 @@ CARE = {
     "care_hit": "Damage {amount} · Wound {kind}. Review armour and the agreed code before confirming. "
                 "Use Review damage here only, never /damage. Choose a missing column here. Finish outstanding injuries first.",
     "care_decay": "Apply −{amount} to each Stat and Save this round.",
-    "care_throw": "Patient or Warden · {label} {count}d{sides}. Choose this roll’s sign now. [+] keeps {keep}.",
-    "care_apply": "Patient or Warden · {label} once if due. Ignore to decline.",
+    "care_actor": "Patient or Warden",
+    "care_throw": "{who} · {label} {count}d{sides}. Choose this roll’s sign now. [+] keeps {keep}.",
+    "care_apply": "{who} · {label} once if due. Ignore to decline.",
     "care_press_restore": "Restore Health",
     "care_press_dose": "Take dose",
     "care_press_decay": "Reduce scores",

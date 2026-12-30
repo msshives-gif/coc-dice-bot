@@ -161,6 +161,8 @@ def edit(call, change):
                 else:
                     value = counter_edit(field, ops[field.op], absolute=True)
             except InvalidEdit:
+                if key.startswith("score:"):
+                    return Outcome("refused", sheet.invalid_score(key[6:], value))
                 return refuse("sheet_invalid")
             if key == "max_wounds" and value < 0:
                 return refuse("sheet_bounds")

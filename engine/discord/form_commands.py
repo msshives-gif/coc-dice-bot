@@ -22,7 +22,7 @@ def viewer(tx, it, number, campaign, *, select, missing):
     return contracts.Viewing(str(it.user.id), number, "en", it.channel_id, access=access.mode, campaign=campaign)
 
 
-async def send(it, pdf, kind, load, report, *, deferred=False):
+async def send(it, pdf, kind, load, report, *, deferred=False, heading="ready"):
     try:
         with get_conn(it.client.db_path) as tx:
             name, fields, notes = load(tx)
@@ -50,7 +50,7 @@ async def send(it, pdf, kind, load, report, *, deferred=False):
     except CharacterError as exc:
         return await replies.reply_error(it, exc, it.client.db_path)
     safe = forms.filename_stem(name, kind)
-    lines = [render(pdf.key("ready"), name=escape(name))]
+    lines = [render(pdf.key(heading), name=escape(name))]
     if check:
         lines.append(render(pdf.key("fit"), boxes=", ".join(escape(pdf.box(kind, field)) for field in check)))
     if notes:

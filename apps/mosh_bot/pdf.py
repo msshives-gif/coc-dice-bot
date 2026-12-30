@@ -30,8 +30,8 @@ def character(tx, it, n, campaign):
     return character_pdf.values(tx, n, viewer)
 
 
-async def send(it, kind, load):
-    return await form_commands.send(it, pdf.FORMS, kind, load, report)
+async def send(it, kind, load, *, heading="ready"):
+    return await form_commands.send(it, pdf.FORMS, kind, load, report, heading=heading)
 
 
 async def warden(cog, it, n, campaign):
@@ -96,7 +96,8 @@ class Pdf(GroupCog, group_name="pdf", group_description="Private copies of offic
     @announcer.command(name="export", description="Get your own character as a filled PDF, including drafts.")
     async def export(self, interaction, sheet: app_commands.Range[int, 1] = None):
         return await form_commands.export_owned(
-            interaction, pdf.FORMS, sheet, lambda it, n: send(it, "character", lambda tx: character(tx, it, n, None)))
+            interaction, pdf.FORMS, sheet,
+            lambda it, n: send(it, "character", lambda tx: character(tx, it, n, None), heading="owner"))
 
     @export.autocomplete("sheet")
     async def choices(self, interaction, current: str):

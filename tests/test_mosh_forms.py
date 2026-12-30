@@ -87,6 +87,44 @@ async def exercise():
         assert other != new and accounts.account(g.db, other)["debtors"] == 5
         assert accounts.contribution(g.db, other) == 1
 
+    async def score_entry(g):
+        n = await cast(g)
+        page = await g.cmd("sheet", sheet=n)
+        await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "41", "600")
+        assert all(s in private(g) for s in ("Glint", "600", "/warden adjust"))
+        assert sheet.scores(g.db, n)["lilt"] == 42
+        ask = await g.cmd("warden adjust", sheet=n, who=WARDEN, field="hush", amount=-30)
+        assert "29 → -1" in private(g) and sheet.scores(g.db, n)["hush"] == 29
+        await g.restart(ask, "Confirm", who=WARDEN)
+        assert sheet.scores(g.db, n)["hush"] == -1
+        offer = await g.cmd("treat", treatment="dew", target="glint", maximum=500)
+        await g.press(offer, "Apply care")
+        assert "Warden" in private(g) and sheet.scores(g.db, n)["glint"] == 38
+        await g.restart(offer, "Apply care", who=WARDEN)
+        assert sheet.scores(g.db, n)["glint"] == 500
+        install(g, "character")
+        raw = dict(Alias="Mint", Lilt="0", Glint="500", Glee="99", Hush="100")
+        await g.cmd("pdf import", file=file(g, blank("character", raw)))
+        draft = g.db.execute("SELECT max(character_id) FROM mosh_sheets").fetchone()[0]
+        assert sheet.scores(g.db, draft) == {"lilt": 0, "glee": 99}
+        assert all(s in private(g) for s in ("Glint", "500", "Hush", "100", "/warden adjust"))
+
+    async def in_battle(g):
+        from cases.mosh_battle import start
+        ship, enemy = await start(g)
+        install(g, "ship")
+        await g.cmd("ship check", ship=enemy, subject="battle", who=WARDEN, feed=[26, 2])
+        gear = 'Weapons = [["Spoon",6],["Ribbon",0]]\nUpgrades = [["Pond, Dock",0]]'
+        ask = await g.cmd("ship import", ship=ship, who=WARDEN, file=file(g, blank("ship", {"Gear": gear})))
+        preview = private(g)
+        assert "Cedar" in preview and "Hit #" in preview
+        await g.restart(ask, "Confirm", who=WARDEN)
+        receipt = "\n".join(m["content"] for m in g.line["messages"] if not m["private"])
+        for text in (preview, receipt):
+            assert "Wind chime +6 → Spoon +6, Ribbon +0" in text and 'Tea room → "Pond, Dock"' in text
+            assert "Transponder · On → Off" in text
+        assert "Elm" in receipt and "Cedar" not in receipt and "<@" + str(g.uid("hero")) not in receipt
+
     async def rejected(g):
         install(g, "character")
         await g.cmd("pdf import", file=file(g, b"plain text"))
@@ -322,7 +360,7 @@ async def exercise():
         finally:
             catalogue.install(original)
 
-    for case in (check, rejected, limits, installation, reprint, printed_boxes, choices):
+    for case in (check, score_entry, in_battle, rejected, limits, installation, reprint, printed_boxes, choices):
         await world.scenario(game.spec("mosh_sheet_forms." + case.__name__, False, False), lambda row: None, case)
 
 

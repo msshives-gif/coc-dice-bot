@@ -3,7 +3,7 @@ import json
 from typing import NamedTuple
 
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import pings
+from engine.table import audience, pings
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome
@@ -43,6 +43,15 @@ def floor_terms(minimum, points, item):
 def disputed(item):
     terms = item.get("floors")
     return terms and terms["whole"] != terms["keep"]
+
+
+def warden_only(item, stage):
+    return stage == "apply" and "maximum" in item and sheet.needs_warden(item["maximum"])
+
+
+def maximum_details(item):
+    return dict(name=content().scores[item["target"]], maximum=item["maximum"],
+                low=sheet.SCORE_ENTRY.low, high=sheet.SCORE_ENTRY.high)
 
 
 def prepare(call, data, subject=None):
@@ -87,9 +96,15 @@ def prepare(call, data, subject=None):
         item.update(options[target], effect="treat")
         if target in base.scores:
             ceiling = data.get("maximum")
-            if ceiling is None or target not in sheet.scores(tx, n) or ceiling <= sheet.scores(tx, n)[target]:
+            current = sheet.scores(tx, n).get(target)
+            if ceiling is None or current is None:
                 return refuse("care_ceiling")
+            if ceiling <= current:
+                return refuse("care_above", name=base.scores[target], maximum=ceiling, current=current)
             item["maximum"] = ceiling
+            if warden_only(item, "apply") and not (cid and linked_to_campaign(tx, call.channel, cid)
+                                                   and campaigns.player(tx, cid, n)):
+                return refuse("care_cast", **maximum_details(item))
             lines.append(render("care_restore", name=base.scores[target], maximum=ceiling,
                                 amount=expression(item) if item.get("dice") or item.get("amount") else render("care_full")))
         elif data.get("maximum") is not None:
@@ -221,6 +236,8 @@ def begin(call, item, test=None, roll=None):
     call.tx.execute("INSERT INTO mosh_care VALUES(?,?,?,?,?,?,?,?,?)",
                     (event, test, call.campaign, call.channel, call.character, item["patient"],
                      json.dumps(item), stage, event))
+    if warden_only(item, stage):
+        return Outcome("done", notify=pings.recipients(call.actor, tx=call.tx, request=call.campaign))
     return Outcome("done", notify=pings.recipients(call.actor, tx=call.tx, invited=(item["patient"],)))
 
 
@@ -257,12 +274,13 @@ def instruction(item, stage):
         return render("care_hit", amount=item["amount"], kind=escape(item.get("wound", "—")))
     if stage == "apply" and item["effect"] == "decay":
         return render("care_decay", amount=item["amount"])
+    who = render("care_verify", **maximum_details(item)) if warden_only(item, stage) else render("care_actor")
     if dice := pool(item, stage):
         count, sides, high = dice
         prefix = render("care_loss", score=content().scores[item["loss"]]) + " " if stage == "loss" else ""
-        return prefix + render("care_throw", label=label(item, stage), count=count, sides=sides,
+        return prefix + render("care_throw", who=who, label=label(item, stage), count=count, sides=sides,
                                keep=render("care_more" if high else "care_less"))
-    return render("care_apply", label=label(item, stage))
+    return render("care_apply", who=who, label=label(item, stage))
 
 
 def reading(tx, test, roll):
@@ -364,6 +382,8 @@ def settle(call, change):
     if refusal := prior_step(offer, data):
         return refusal
     item, stage = json.loads(offer["snapshot"]), offer["stage"]
+    if warden_only(item, stage) and call.authority not in audience.gm_roles():
+        return refuse("care_verify" if call.campaign else "care_cast", **maximum_details(item))
     if stage == "hit":
         if (data.get("amount") not in hit_amounts(item) or data["move"] != "damage"
                 or item.get("wound") and data.get("kind") != item["wound"]):

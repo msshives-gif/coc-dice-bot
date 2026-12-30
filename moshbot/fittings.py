@@ -178,7 +178,8 @@ def numbers(call, row, values, lines, removing=None):
                 return refuse("eco_bounds", field=field, low=low, high=high, new=value, ship=n,
                               route=render("eco_clear_" + field, ship=n) if field in (
                                   "max_hull", "max_fuel", "upgrade_slots", "hardpoints") else "")
-        lines.append(render("roll_change", field=field, old=row[field], new=value))
+        if row[field] != value:
+            lines.append(render("roll_change", field=field, old=row[field], new=value))
     return None
 
 

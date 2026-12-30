@@ -34,10 +34,12 @@ PDF = {
     "pdf_ship_number": "Use /ship pdf for a manifest you can read.",
     "pdf_card": "Contractors and horrors have no fillable form. Open the card in Discord.",
     "pdf_select": "Choose your own character number with /pdf export sheet: or find it with /sheet.",
-    "pdf_size": "Attach a filled PDF no larger than 1 MiB.",
+    "pdf_size": "The file is too large or isn’t the installed Mothership form. Attach a filled PDF no larger "
+                "than 1 MiB. Use /pdf import for the installed character sheet or /ship import for the ship manifest.",
     "pdf_fetch": "The download failed. Please attach the file again.",
     "pdf_changed": "The record changed while the file was being made. Request a new copy.",
     "pdf_ready": "Private PDF · {name}",
+    "pdf_owner": "Private PDF · {name}\nPrivate notes and reminders may print on this copy. Check before sharing.",
     "pdf_note": "• {box} · {why} {value}",
     "pdf_excluded": "Not taken · unsupported control or preset example",
     "pdf_unstored": "Not taken · no matching entry",
@@ -70,5 +72,8 @@ PDF = {
     "pdf_same": "No ship changes to confirm. A Warden can upload a revised manifest.\n{notes}",
     "pdf_pair": "{key} · {value}",
     "pdf_new": "New custom ship · No crew or others aboard. Confirm to post these values.",
+    "pdf_engaged": "Open engagement · {pair}",
+    "pdf_pending_hit": "Hit #{roll} awaits resolution",
+    "pdf_aboard": "Aboard at import · {roster}",
     "pdf_warden": "Only a Warden can import a manifest in the linked campaign channel.",
 }

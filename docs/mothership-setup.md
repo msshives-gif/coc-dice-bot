@@ -432,9 +432,15 @@ for a private note and Remove to end an effect. When a condition suspends a skil
 select that skill under Skills and press Suspend bonus. Until the first choice is made,
 roll without a skill. For a repeat, ask the Warden whether to select the same skill or
 a different one. Use Suspend bonus again to record that choice.
-The editor accepts scores from −99,999,999 through 99,999,999. This reserves room for
-a sign in the form. The books give no lower limit. A loss outside the range stops for
-a check with the Warden. Typed Maximum Wounds cannot be negative.
+Players can enter whole Stats and Saves from 0 through 99 in Edit and on PDFs.
+Known limit: a sheet in no campaign has no Warden, so it can only hold entered
+scores from 0 through 99; a score outside that range needs a campaign.
+This entry limit follows the percentile scale (PSG p. 18). Losses and gains can
+take scores outside it (PSG pp. 20, 29, 33, 39). To restore a skipped score on
+an imported draft, enter 0, Finish and join the campaign. The Warden can then
+use `/warden adjust` with the signed difference from the current score. Check
+the preview before confirming. The sheet stores −99,999,999 through 99,999,999.
+Typed Maximum Wounds cannot be negative.
 
 Use `/test` with a sheet score and optionally one learned skill. Omit the sheet number
 when you own just one sheet. The result is public. `/rolls` lists recent rolls here.
@@ -902,6 +908,8 @@ protection, or edit the character's Health and Wounds with the Warden.
 - Use `/treat` with a listed procedure and a patient sheet number. Omit the
   patient for self-care. Another patient must be in your crew here. Use target
   to pick one benefit and maximum for the agreed ceiling of a damaged score.
+  For a previous maximum outside 0–99, offer treatment in the linked campaign
+  channel. Only a Warden can verify that maximum and press **Apply care**.
   Fill in patient first to choose a public Condition by number. A treater
   cannot see private notes. Give a public injury description to keep it with
   the recovery reminder. For Bleeding, agree that every source has stopped or

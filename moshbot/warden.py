@@ -28,15 +28,19 @@ def field_key(text):
 
 def adjustment(row, numbers, field, amount, loss):
     key = field_key(field)
-    if not key or type(amount) is not int or not amount:
+    if not key or type(amount) is not int:
         return refuse("warden_field")
     before = row.copy()
     if key.startswith("score:"):
         code = key[6:]
         if code not in numbers:
             return refuse("sheet_invalid")
+        if not amount:
+            return refuse("warden_score_same", field=content().scores[code], value=numbers[code])
         loss, amount = key, -amount
     else:
+        if not amount:
+            return refuse("warden_field")
         if key == "stress":
             amount = rules.stress(row, amount)
         else:
@@ -56,7 +60,8 @@ def adjustment(row, numbers, field, amount, loss):
             return refuse("warden_loss", n=amount)
         old = numbers[target[6:]]
         if abs(old - amount) > sheet.SCORE_LIMIT:
-            return refuse("roll_limit")
+            return refuse("warden_score_limit", field=content().scores[target[6:]], old=old, new=old - amount,
+                          low=-sheet.SCORE_LIMIT, high=sheet.SCORE_LIMIT)
         numbers[target[6:]] -= amount
         lines.append(Line(target, old, old - amount))
     return lines or refuse("warden_same")
@@ -201,8 +206,11 @@ def individual(call, change, n, pending=()):
         lines.append(Line("call", None, render("sheet_danger")))
     if (call.authority in audience.gm_roles() and not call.confirmed
             and not (op == "crew" and (aboard or data.get("everyone")))):
+        body = summary(lines)
+        if op == "adjust" and any(line.key.startswith("score:") and sheet.needs_warden(line.new) for line in lines):
+            body += "\n" + render("warden_score_check", low=sheet.SCORE_ENTRY.low, high=sheet.SCORE_ENTRY.high)
         preview = render("warden_preview", name=escape_typed(row["name"]), sheet=n, campaign=cid,
-                         body=summary(lines), delivery=render("warden_public" if data["linked"] else "camp_change_unlinked"))
+                         body=body, delivery=render("warden_public" if data["linked"] else "camp_change_unlinked"))
         seat = campaigns.Roster(tx).membership_revision(cid, campaigns.player(tx, cid, n))
         return Outcome("needs", need=Need(("cast",), preview, dict(revision=row["revision"], seat=seat)))
     if op == "withdraw":

@@ -118,7 +118,8 @@ def controls(tx, offer, viewer=None):
     enabled = care.live(tx, offer, cid, offer["channel"], n)
     if viewer:
         owner, = tx.execute("SELECT owner FROM characters WHERE character_id=?", (n,)).fetchone()
-        enabled = enabled and (viewer.user == owner or cid and audience.is_gm(tx, cid, viewer.user))
+        patient = viewer.user == owner and not care.warden_only(item, stage)
+        enabled = enabled and (patient or cid and audience.is_gm(tx, cid, viewer.user))
     label = care.label(item, stage)
     if stage == "apply" and care.disputed(item):
         for key in ("whole", "keep"):

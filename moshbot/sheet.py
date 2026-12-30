@@ -1,7 +1,7 @@
 """A typed sheet. The engine owns the editor, sections, picker and restart addresses."""
 from engine.table import contracts as c
 from engine.table.outcomes import refuse
-from engine.text.i18n import render
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_lines, escape_typed
 
 from moshbot import accounts, campaigns, contractors, creation, crew, death, enemies, gear, horrors, ships
@@ -9,6 +9,7 @@ from moshbot.content import content
 
 
 SCORE_LIMIT = 99_999_999  # Eight digits plus a sign in the nine-character editor.
+SCORE_ENTRY = c.Bounds(0, 99)  # Unassisted player entry only.
 COUNTERS = ("health", "max_health", "wounds", "max_wounds", "stress", "minimum")
 COLUMNS = ("finished", "career", *COUNTERS, "notes")
 
@@ -144,8 +145,21 @@ def name_of(tx, kind, key, owner, viewer, place):
 def edit_ops(key):
     # A negative maximum gets the game's specific bounds refusal, even beyond the input cap.
     low = None if key == "max_wounds" else -SCORE_LIMIT
-    bounds = c.Bounds(low, SCORE_LIMIT) if key in COUNTERS or key.startswith("score:") else c.Bounds()
+    bounds = c.Bounds(low, SCORE_LIMIT) if key in COUNTERS else c.Bounds()
+    if key.startswith("score:"):
+        bounds = SCORE_ENTRY
     return {"set": bounds, "clear": bounds}
+
+
+def needs_warden(score):
+    return not SCORE_ENTRY.low <= score <= SCORE_ENTRY.high
+
+
+def invalid_score(code, value, box=None):
+    name = content().scores[code]
+    field = f"{box} · {name}" if box and box != name else name
+    return Msg("sheet_score_range", field=escape_typed(field), value=escape_lines(str(value)),
+               low=SCORE_ENTRY.low, high=SCORE_ENTRY.high)
 
 
 def _card(tx, character):

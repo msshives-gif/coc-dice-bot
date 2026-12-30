@@ -50,7 +50,8 @@ ENGLISH = {
     "pdf_skill": "Row not taken · use Y or N with optional order and mark ranks from the left without gaps",
     "pdf_in_notes": "Saved in personal notes under this heading",
     "pdf_no_room": "Not taken · no matching entry or no space in notes",
-    "pdf_created": "Made draft #{sheet}. Check Edit before Finish.\n{notes}",
+    "pdf_created": "Made draft #{sheet}. Discord-only records such as weapons, gear and credits are not imported. "
+                   "Text from other boxes is copied into personal notes as listed below. Check Edit before Finish.\n{notes}",
     "cmd_answer": "Answer a competitive check using its original difficulty.",
     "opt_contest": "Open contest number shown on the invitation.",
     "opt_against": "Pick an opposing sheet and skill, type NPC ratings like 3 1, or choose competitive (com).",

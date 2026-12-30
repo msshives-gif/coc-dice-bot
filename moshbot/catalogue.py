@@ -65,6 +65,9 @@ ENGLISH = {
                   "Prefer open rolls. /warden test conceals the result from players until Reveal. "
                   "Settle all its consequences by hand, even after reveal.",
     "warden_field": "Choose a counter or score and give a nonzero signed amount.",
+    "warden_score_limit": "{field} would change from {old} to {new}. The sheet can store {low} to {high}.",
+    "warden_score_same": "{field} would stay at {value}. Give a nonzero signed amount.",
+    "warden_score_check": "Outside the player entry range of {low} to {high}. Verify the result before you confirm.",
     "warden_loss": "Stress exceeds the cap by {n}. Choose the relevant Stat or Save in loss.",
     "warden_same": "Already at the limit. No change.",
     "warden_condition": "Give one reminder to add or one non-private condition number to remove. See /warden sheet.",
@@ -212,6 +215,9 @@ ENGLISH = {
     "sheet_draft": "Draft",
     "sheet_deleted": "Deleted {name}.",
     "sheet_invalid": "Check your entries. Use whole numbers for scores and counters.",
+    "sheet_score_range": "{field} · {value} was not taken. Enter a whole number from {low} to {high}. "
+                         "For a valid exception, ask the Warden to use /warden adjust with the difference. "
+                         "On a new draft, enter 0 for this score, Finish and join the campaign first.",
     "sheet_bounds": "Health must fit its positive maximum. Enter nonnegative Health, Wounds and Maximum Wounds.",
     "sheet_floor": "Keep Minimum Stress between zero and current Stress. Stress cannot exceed {cap}.",
     "sheet_skills": "Skills",

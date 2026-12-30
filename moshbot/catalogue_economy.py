@@ -99,7 +99,9 @@ ECONOMY = {
     "eco_owed": "Weapon resupply owed.",
     "eco_short": "[−] Weapons not resupplied · Battle checks only, no change to output.",
     "eco_empty": "Weapons empty · Battle fails automatically.",
-    "eco_failed": "Weapons empty. Battle fails automatically. No dice or Stress applied. Warden · decide Stress "
+    "eco_no_weapon": "No weapon installed.",
+    "eco_out": "Weapons empty.",
+    "eco_failed": "{cause} Battle fails automatically. No dice or Stress applied. Warden · decide Stress "
                   "and resolve the opposing attack. {route} Warden · to correct empty to ready use "
                   "/ship adjust ship:{ship} field:resupply amount:-3.",
     "eco_supply_route": "Crew aboard or Warden · /ship fit ship:{ship} move:resupply{extra}.",

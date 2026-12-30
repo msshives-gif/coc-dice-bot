@@ -129,10 +129,14 @@ def draft(call, raw):
     bounds.update(stress=(0, book.rules["cap"]), minimum=(0, book.rules["cap"]),
                   credits=(0, 2**63 - 1), survived=(0, sheet.SCORE_LIMIT))
     accepted = set()
+    score_errors = []
     for key, value in data.values.items():
         try:
             if key.startswith("score:"):
-                scores[key[6:]] = number(value, -sheet.SCORE_LIMIT, sheet.SCORE_LIMIT)
+                raw = value.strip()
+                if raw.startswith("+") and raw[1:].isdecimal():
+                    raw = raw[1:]
+                scores[key[6:]] = number(raw, sheet.SCORE_ENTRY.low, sheet.SCORE_ENTRY.high)
             elif key.startswith("skill:") and value:
                 skills.append(key[6:])
             elif key == "career":
@@ -148,7 +152,10 @@ def draft(call, raw):
                 dest[key] = number(value, *bounds[key])
                 accepted.add(key)
         except ValueError:
-            data.skip(key)
+            if key.startswith("score:"):
+                score_errors.append(sheet.invalid_score(key[6:], value, data.boxes[key]))
+            else:
+                data.skip(key)
     if not changes.valid_health(row):
         data.skip("health")
         row["health"] = None
@@ -186,5 +193,5 @@ def draft(call, raw):
             lines.append(Line("contribution", None, points))
         lines.extend(Line(k, None, v) for k, v in money.items() if v)
     call.journal.event("create", n, lines=tuple(lines))
-    detail = Msg("pdf_created", sheet=n, notes=report(data.notes))
+    detail = Msg("pdf_created", sheet=n, notes="\n".join(filter(None, (*score_errors, report(data.notes)))))
     return replace(sheet_done(n), redraw=(f"edit:{n}",), detail=detail)

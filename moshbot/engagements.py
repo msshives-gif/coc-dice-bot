@@ -44,11 +44,14 @@ def closed(tx, fight):
         return enemies.identity(enemy) + " · " + why
 
 
+def pending_hit(tx, n):
+    return tx.execute("SELECT g.*,h.test_id FROM mosh_engagements g JOIN mosh_ship_hits h USING(open_event) "
+                      "WHERE ? IN (g.ship_id,g.enemy_id) AND h.status='pending' ORDER BY h.test_id LIMIT 1",
+                      (n,)).fetchone()
+
+
 def removal(tx, n):
-    hit = tx.execute("SELECT g.*,h.test_id FROM mosh_engagements g JOIN mosh_ship_hits h USING(open_event) "
-                     "WHERE ? IN (g.ship_id,g.enemy_id) AND h.status='pending' ORDER BY h.test_id LIMIT 1",
-                     (n,)).fetchone()
-    if hit:
+    if hit := pending_hit(tx, n):
         active = results.active(tx, hit["campaign_id"])
         return Msg("battle_protected" if active else "battle_archived_hit", pair=summary(tx, hit),
                    campaign=hit["campaign_id"], roll=shown_ids.shown(tx, hit["test_id"]))
@@ -400,10 +403,11 @@ def check_block(tx, row, key, options, enemy):
     if key == "thrusters" and ships.effect(row["mdmg"]).get("code") == "navigation_offline":
         return Msg("battle_enemy_navigation" if enemy else "ship_navigation")
     if key == "battle" and not enemy and resupply.state(tx, n) == "empty":
+        missing = row["source"] == "list" and not ships.items(tx, n, "weapon")
         route = resupply.route(tx, row)
         if economy.can_arm(tx, row):
             route += " " + render("eco_arm", ship=n)
-        return Msg("eco_failed", ship=n, route=route)
+        return Msg("eco_failed", cause=render("eco_no_weapon" if missing else "eco_out"), ship=n, route=route)
     if key == "battle" and unarmed(tx, row):
         if not enemy and economy.can_arm(tx, row):
             return Msg("eco_unarmed", base=render("ship_battle_block"), route=render("eco_arm", ship=n))
