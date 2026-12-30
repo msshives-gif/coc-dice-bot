@@ -28,7 +28,8 @@ defaults the owner confirms for the game. Tick each item as covered, manual step
   kinds without fillable forms in the setup guide.
 - [ ] **Sheet housekeeping.** Copy, archive and restore, delete. The host can move a character to
   another account, including after account loss. Discord Give (owner offer and private
-  acceptance) is optional and off by default. History stays with the original accounts.
+  acceptance) is optional and off by default. Moving a seat through Give uses a current
+  GM invitation to that campaign. History stays with the original accounts.
 - [ ] **The core roll.** The game's roll against a sheet value, its modifiers, its result levels,
   and checks involving other characters. Distinguish a single roll against another
   sheet from a contest where another person answers with a roll of their own.
@@ -145,7 +146,9 @@ including its header. Review registration changes as in section 6.
   the printed position. Declare known blank presets exactly and rehearse clearing
   them. See `moshbot/form_map.py` and `tests/mosh_sheet_form.py`.
 - **Housekeeping.** Keep Discord Give off unless the host sets the game’s prefixed
-  `DISCORD_GIVE` to `1`. Register the shared decision and supply `Game.housekeeping` beside
+  `DISCORD_GIVE` to `1`. Put just the invitation command and player option in
+  `give_invite_action`. The engine supplies the GM title, campaign instructions and retry advice.
+  Register the shared decision and supply `Game.housekeeping` beside
   `forget_sheet`. Check game-specific blockers for archive and transfer, identify questions
   that close or explicitly follow the sheet and block unknown work. Put transfer checks in
   the shared policy returned by the game. Supply player notices as localizable messages in

@@ -9,6 +9,7 @@ TALENT_REQUEST = (
 TALENT_PURCHASE = "\nTo buy a talent with XP in a campaign, use /xp spend talent:True. " + TALENT_REQUEST
 
 CAMPAIGNS = {
+    "give_invite_action": "`/gm invite player:@player`",
     "give_fight": "Combat is in progress. {action}",
     "give_attack": "Attack #{number} against sheet #{sheet} awaits a decision. {action}",
     "give_attack_window": "The rollers can still change attack #{number} on its post. {action}",

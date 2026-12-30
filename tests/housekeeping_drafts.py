@@ -513,6 +513,7 @@ def give_hire(tx, path):
     assert quote.status == "done", quote
     from engine.table import audience
     other = campaigns.create(tx, "Old", "303")
+    campaigns.set_person(tx, cid, "202", "player", "invited", "303")
     tx.execute("UPDATE mosh_contractors SET wounds=1,controller='101' WHERE character_id=?", (card,))
     tx.commit()
     for state in ("serving", "dismissed"):
@@ -521,7 +522,7 @@ def give_hire(tx, path):
                           "WHERE character_id=?", (other, state, card))
             plan = transfer.plan(trial, n, "101", "202", int(time.time()))
             assert not any(note.code in ("give_quotes", "give_contract") for note in plan.notes)
-            errors, counts = transfer.host_move(path, trial, n, "202")
+            errors, counts = transfer.host_move(path, trial, n, "202", close=True)
             assert not errors and counts["review_wage_quotes"] == 1
             moved = contractors.card(trial, card)
             assert moved["owner"] == "202" and moved["controller"] == "303"

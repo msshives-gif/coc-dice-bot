@@ -66,6 +66,7 @@ class CampaignControlTests(table.KeeperAdjustBase):
 
     def test_open_con_and_int_follow_the_investigator(self):
         from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.service import CampaignService
         from engine.discord.controls import bare
         from tests.test_roll_followups import Message
 
@@ -76,6 +77,7 @@ class CampaignControlTests(table.KeeperAdjustBase):
         self.put(hp=10, luck=50, san=45)
         dying, sanity = self.adjust(hp="-12", san="-6")[2]["view"].parts
         new = "404"
+        CampaignService(self.reader).invite(table.KEEPER, self.cid, new)
         key = transfer.issue(self.db, self.ada_id, str(table.ALICE), new, table.GUILD, table.TABLE).detail
         plan = transfer.answer(self.db, key, new, str(table.TABLE), "accept", "preview", "en").detail
         assert transfer.answer(self.db, key, new, str(table.TABLE), plan.code(), "give", "en").status == "done"
@@ -212,9 +214,15 @@ class TransferTests(play.Base):
         def issue():
             return transfer.issue(path, self.ada.id, play.ALICE, user, play.GUILD, play.CH)
 
+        assert issue().why.code == "give_uninvited"
         assert self.camps.join(user, cid, sheet) == "requested"
+        assert issue().why.code == "give_uninvited"
+        self.camps.deny(play.KEEPER, cid, user)
+        self.camps.invite(play.KEEPER, cid, user)
         key = issue().detail
         review = transfer.answer(path, key, user, "5001", "accept", "preview", "en")
+        self.camps.remove_player(play.KEEPER, cid, user)
+        self.camps.join(user, cid, sheet)
         self.camps.deny(play.KEEPER, cid, user)
         self.camps.join(user, cid, sheet)
         denied = transfer.answer(path, key, user, "5001", review.detail.code(), "confirm", "en")
@@ -227,12 +235,15 @@ class TransferTests(play.Base):
         housekeeping.cancel_requests(self.conn, sheet, user)
         self.conn.commit()
         assert issue().why.code == "give_removed"
-        self.camps.invite(play.KEEPER, cid, user)
-        assert issue().status == "done"
+        self.camps.set_assistant(play.KEEPER, cid, "505", True)
+        self.camps.invite("505", cid, user)
+        review = transfer.answer(path, key, user, "5001", "accept", "retry", "en")
+        assert transfer.answer(path, key, user, "5001", review.detail.code(), "give", "en").status == "done"
+        member = self.camps.member(cid, user)
+        assert member.status == "active" and member.invited_by == "505"
 
     def check_refusal_messages(self, key, user):
         from engine.discord import transfer as screen
-        from engine.text.i18n import render
         from engine.text.preferences import set_language
 
         path = ":memory:"
@@ -253,10 +264,18 @@ class TransferTests(play.Base):
             it.user = receiver
             for _ in range(2):
                 asyncio.run(screen.press(it, path, ask, "accept", "zh"))
-        for party, lang in ((receiver, "zh"), (sender, "en")):
-            party.send.assert_awaited_once()
-            assert render("give_removed", lang) in party.send.await_args.args[0]
+        sender.send.assert_awaited_once()
+        receiver.send.assert_awaited_once()
         assert reply.await_count == 4
+        for text in (reply.await_args_list[0].args[1], sender.send.await_args.args[0]):
+            assert "new invitation from the Keeper" in text and "GM" not in text and f"campaign:{self.camp.id}" in text
+        pick = receiver.send.await_args.args[0]
+        existing = reply.await_args_list[-1].args[1]
+        for text in (pick, existing):
+            assert "守秘人重新邀请" in text and "主持人" not in text and "。 " not in text
+            assert "战役编号" in text and "campaign:" not in text and "Masks" not in text
+        assert "请转让者" in pick and "重试" not in pick
+        assert "接受" in existing
 
     def test_assistant_removal_and_voluntary_return(self):
         from engine.storage.one_tx import one_tx
@@ -283,9 +302,7 @@ class TransferTests(play.Base):
             assert errors[0].code == "give_removed"
         assert issue().why.code == "give_removed"
         self.camps.join(user, cid, sheet)
-        key = issue().detail
-        review = transfer.answer(path, key, user, "5001", "accept", "preview", "en")
-        assert transfer.answer(path, key, user, "5001", review.detail.code(), "confirm", "en").status == "done"
+        assert issue().why.code == "give_uninvited"
 
     def test_personal_damage_lapse_on_both_receipts(self):
         from cocbot import combat_pick
@@ -294,6 +311,7 @@ class TransferTests(play.Base):
 
         self.enable_give()
         path, user = ":memory:", "404"
+        self.camps.invite(play.KEEPER, self.camp.id, user)
         play.d100(5)
         check = plan_check(self.conn, play.ALICE, play.GUILD, "999", "Brawl")
         hit = RollService(self.conn).roll_check(check, play.ALICE, guild_id=play.GUILD, channel_id="999",
@@ -341,6 +359,7 @@ class TransferTests(play.Base):
         from cocbot.rolls.service import RollService
 
         db, n, owner = self.conn, self.ada.id, play.ALICE
+        self.camps.invite(play.KEEPER, self.camp.id, "404")
         play.d100(48)
         check = plan_check(db, owner, play.GUILD, play.CH, "STR")
         opposed.start(RollService(db), check, owner, guild_id=play.GUILD, channel_id=play.CH)
@@ -360,6 +379,7 @@ class TransferTests(play.Base):
         from engine.text.i18n import utc_epoch
 
         db, n, owner = self.conn, self.ada.id, play.ALICE
+        self.camps.invite(play.KEEPER, self.camp.id, "404")
         for talent, note in (("psychic_power", "divination"), ("power_lifter", "")):
             db.execute("INSERT INTO investigator_talents (investigator_id,talent_key,kind,source,note) "
                        "VALUES (?,?,'pulp','award',?)", (n, talent, note))
@@ -426,6 +446,7 @@ class TransferTests(play.Base):
         from cocbot.rolls.service import RollService
 
         db, owner, receiver = self.conn, play.ALICE, "404"
+        self.camps.invite(play.KEEPER, self.camp.id, receiver)
         svc = RollService(db)
 
         def refusal():
@@ -470,6 +491,7 @@ class TransferTests(play.Base):
         from engine.storage.connection import using_connection
 
         path, n, old, receiver = ":memory:", self.ada.id, play.ALICE, "404"
+        self.camps.invite(play.KEEPER, self.camp.id, receiver)
         other = 99
         member = SimpleNamespace(id=404, bot=False, guild=SimpleNamespace(id=other))
         guild = SimpleNamespace(fetch_member=AsyncMock(return_value=member))
@@ -497,6 +519,7 @@ class TransferTests(play.Base):
         from engine.discord import transfer as screen
         from engine.table.records import Outcome, Post
 
+        self.camps.invite(play.KEEPER, self.camp.id, "404")
         plan = transfer.plan(self.conn, self.ada.id, play.ALICE, "404", int(time.time()))
         assert "global" not in plan.receipt("en", preview=True)
         post = Post("Moved", self.camp.id, ("551", "552"), notify=(play.ALICE, play.KEEPER))
@@ -588,7 +611,7 @@ def test_host_move(tmp_path, monkeypatch):
             item = next(i for i in errors if i.kind == "psychic")
             assert item.until == deadline and "Pay the cost (6 MP)" in item.refusal
         assert not housekeeping.inspect(db, n, "101", deadline + 1).blocks
-        assert isinstance(transfer.plan(db, n, "101", "202", deadline + 1), transfer.Plan)
+        assert isinstance(transfer.plan(db, n, "101", "202", deadline + 1, host=True), transfer.Plan)
 
     def run(*opts):
         return early.run([sys.executable, "-I", "-B", "-X", "utf8", "scripts/move_character.py",

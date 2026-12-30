@@ -102,13 +102,18 @@ If the post fails, use **Offers waiting** on the recipient’s sheet list.
 For a seat on another server, check access with the GM first. Server membership
 does not guarantee access to individual channels.
 
-The recipient takes the active seat and player membership. Their invitation or request
-for that table is replaced. A GM, assistant or seated player there cannot take it.
-A player removal, assistant removal or denied request bars a return through Give
-until the GM invites or admits that person again. A fresh request alone cannot
-reverse that decision. A player who left voluntarily can receive the seat
-after requesting to rejoin or receiving an invitation. The recipient keeps any existing
-selection in each scope. Other selections follow the sheet. Pending joins close.
+A sheet without a seat needs no invitation. For a seat, use the sheet’s campaign
+number from the giver’s private reply. Ask that campaign’s GM or assistant to
+deny only the recipient’s pending join request there, if any, or the invitation
+command will approve it. Then have them run `/gm invite player:@player` in that
+campaign’s channel or add `campaign:<number>` with the sheet’s campaign number.
+Anyone returning after leaving, removal or denial needs a fresh invitation.
+A GM, assistant or active player in that campaign cannot take the seat.
+
+The invitation must still be open at **Confirm transfer**. If it was withdrawn,
+the recipient can press **Accept** on the same open offer after a new invitation.
+Taking the seat uses the invitation. The recipient keeps any existing selection
+in each scope. Other selections follow the sheet. Pending joins close.
 Archive gives up your personal Fate and roll choices and cancels solo extended tasks.
 The private result lists their numbers. Restore cannot undo that choice. Resolve attacks
 and shared rolls first. An expired attack invitation blocks Archive with no time limit.

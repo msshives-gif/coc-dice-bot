@@ -79,11 +79,15 @@ Campaigns are not bound to one server: they are linked to *channels*, which may 
 * In a campaign channel, the player's sheet carries a note naming the campaign. The editor's HP button is disabled there (labelled **Use /adjust here**) and in other channels while the investigator plays (§7).
 * An investigator that is active in a campaign cannot be archived or deleted until it leaves the campaign.
 * **Give.** The owner offers a live investigator to a server member. Acceptance and confirmation
-  are private. A current seat and player membership move together, replacing an invitation or
-  request. Player or assistant removal and denied requests block Give until a new invitation or admission.
-  A fresh request alone cannot reverse a GM decision. A player who left voluntarily can
-  receive the seat after requesting to rejoin or receiving an invitation. Keepers, assistants and players
-  already seated here cannot receive the seat. Earlier rolls, events and past seats stay with
+  are private. A seat requires a current invitation from that campaign’s Keeper or assistant.
+  Use the campaign number in the giver’s private reply. If the receiver has a pending
+  join request there, deny only that request first or the command will approve it.
+  Run `/keeper invite user:@player` in that campaign’s channel or add `campaign:<number>`
+  with the sheet’s campaign number when inviting from another channel.
+  A returning player also needs a fresh invitation. If the invitation is withdrawn, the same open
+  offer works again after a new invitation. Confirming moves the seat and uses the invitation.
+  A sheet without a seat needs none. Keepers, assistants and active players here cannot take
+  the seat. Earlier rolls, events and past seats stay with
   their original accounts. The transfer appears in History and the panel. The bot tries to
   post a signed notice in linked channels. An offer expires in seven days. For a lost
   account ask the host about [offline recovery](ARCHITECTURE.md#hand-repairs).

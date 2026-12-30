@@ -8,14 +8,14 @@ from functools import partial
 
 import discord
 
-from engine.config import settings
+from engine.config import GAME, settings
 from engine.discord import controls, decisions, notifications, post_views, replies, sheet_navigation, sheets, tasks
 from engine.discord.decision_types import Choice, Drawn, Kind, read_in
 from engine.storage.connection import get_conn
 from engine.table import actions, audience, housekeeping, transfer
 from engine.table.records import Action, Request
 from engine.text import limits, preferences
-from engine.text.i18n import LANGS, localize, render
+from engine.text.i18n import LANGS, Msg, localize, render
 
 
 log = logging.getLogger(__name__)
@@ -225,6 +225,36 @@ def recipient_language(path, user, fallback):
         return preferences.get_language(tx, user) if preferences.has_language(tx, user) else fallback
 
 
+async def refusal(it, path, why, lang, *, character, sender, receiver=None, ask=None, warning=""):
+    """Reply to every press. Attempt one private notice to the other player."""
+    if getattr(why, "code", None) not in ("give_removed", "give_uninvited"):
+        return await replies.private(it, localize(why, lang) + warning)
+
+    def explain(user, language):
+        role = Msg(GAME.roles.get(GAME.campaign_gm_role, "give_invite_gm"))
+        action = Msg("give_invite_action")
+        if str(user) == sender:
+            return render("give_invite_giver", language, reason=why, role=role, action=action,
+                          campaign=why.params["campaign"])
+        retry = Msg("give_accept_again" if ask else "give_offer_again")
+        return render("give_invite_receiver", language, reason=why, role=role, action=action, retry=retry)
+
+    text = explain(it.user.id, lang)
+    if transfer.claim_refusal(path, why, character, sender, ask.key if ask else None):
+        party = receiver.id if not ask else sender if str(it.user.id) == ask.user else ask.user
+        other = recipient_language(path, party, lang)
+        try:
+            if ask:
+                await message_party(it, party, settlement(ask, other) + "\n" + explain(party, other))
+            else:
+                intro = render("give_blocked", other, old=sender, n=character)
+                await receiver.send(intro + "\n" + explain(party, other), allowed_mentions=discord.AllowedMentions.none())
+        except Exception as exc:
+            tasks.propagate(exc)
+            text += "\n" + render("give_party_dm_failed", lang)
+    return await replies.private(it, text + warning)
+
+
 async def offer(it, character, receiver):
     if not settings.DISCORD_GIVE:
         return await disabled(it)
@@ -244,17 +274,7 @@ async def offer(it, character, receiver):
     for key in replaced:
         await grey(it, path, key, lang)
     if result.status != "done":
-        text = localize(result.why, lang)
-        if (getattr(result.why, "code", None) == "give_removed"
-                and transfer.claim_refusal(path, result.why, character, sender)):
-            other = recipient_language(path, receiver.id, lang)
-            try:
-                await receiver.send(render("give_blocked", other, old=sender, n=character) + "\n" + localize(result.why, other),
-                                    allowed_mentions=discord.AllowedMentions.none())
-            except Exception as exc:
-                tasks.propagate(exc)
-                text += "\n" + render("give_party_dm_failed", lang)
-        return await replies.private(it, text)
+        return await refusal(it, path, result.why, lang, character=character, sender=sender, receiver=receiver)
     ask = decisions.read(path, result.detail)
     from engine.discord import decision_posts
     notifications.pending(it, result.notify)
@@ -301,18 +321,8 @@ async def press(it, path, ask, choice, lang):
     updated = await grey(it, path, ask.key, lang)
     warning = "" if updated else "\n" + render("give_grey_failed", lang)
     if result.status == "refused":
-        if (getattr(result.why, "code", None) == "give_removed"
-                and transfer.claim_refusal(path, result.why, ask.character, ask.snapshot["owner"], ask.key)):
-            text = localize(result.why, lang)
-            party = ask.snapshot["owner"] if actor == ask.user else ask.user
-            other = recipient_language(path, party, lang)
-            try:
-                await message_party(it, party, settlement(ask, other) + "\n" + localize(result.why, other))
-            except Exception as exc:
-                tasks.propagate(exc)
-                text += "\n" + render("give_party_dm_failed", lang)
-            return await replies.private(it, text + warning)
-        return await replies.private(it, localize(result.why, lang) + warning)
+        return await refusal(it, path, result.why, lang, character=ask.character,
+                             sender=ask.snapshot["owner"], ask=ask, warning=warning)
     if result.status == "needs":
         p = result.detail
         if actor == ask.snapshot["owner"]:

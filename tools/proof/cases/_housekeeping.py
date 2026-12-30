@@ -108,23 +108,52 @@ async def lifecycle(g):
 
 
 async def move(g):
-    """The seat moves once after restart. The original post still answers both people."""
+    """Invite for the sheet's seat from another table. Withdrawal stops Confirm until reinvited."""
     n = await cast(g)
     if g.game.NAME == "coc":
         await g.cmd("character archive", "Ada")
     else:
         await g.press(await card(g, n), "Archive")
-    assert g.db.execute("SELECT 1 FROM campaign_cast WHERE character_id=? AND status='active'", (n,)).fetchone()
+    cid, = g.db.execute("SELECT campaign_id FROM campaign_cast WHERE character_id=? AND status='active'", (n,)).fetchone()
     if g.game.NAME == "mosh":
         from cases.mosh_table import WARDEN
         await g.press(await g.cmd("warden panic", sheet=n, who=WARDEN), "Confirm", who=WARDEN)
     fixture(g, "selection")
+    group = {"coc": "keeper", "mosh": "warden"}.get(g.game.NAME, "gm")
+    gm = g.r.K if group == "keeper" else "third"
+    person = SimpleNamespace(id=g.uid(receiver(g)), bot=False)
+    home = g.ch
+    g.at(810000000000000003)
+    await g.cmd("campaign create", name="Elsewhere", who=gm)
+    other, = g.db.execute("SELECT campaign_id FROM campaign_links WHERE channel_id=?", (str(g.ch),)).fetchone()
+    assert other != cid
+    await offer(g, n)
+    option = "user" if group == "keeper" else "player"
+    reply = private_replies(g)[-1]["content"]
+    assert not status(g) and f"/{group} invite {option}:@player" in reply, g.line
+    assert f"campaign #{cid}." in reply and f"`campaign:{cid}`" in reply and f"campaign:{other}" not in reply, reply
+    await g.cmd(group + " invite", person, campaign=str(cid), who=gm)
+    invited = g.db.execute("SELECT campaign_id FROM campaign_people WHERE user_id=? AND status='invited'",
+                           (str(person.id),)).fetchall()
+    assert [row[0] for row in invited] == [cid], g.line
+    g.at(home)
     post = await offer(g, n)
+    review = await g.press(post, button(g, "Accept"), who=receiver(g))
+    remove = await g.cmd(group + " remove", person, who=gm)
+    await g.press(remove, button(g, "Confirm"), who=gm)
+    await g.press(review, button(g, "Confirm transfer"), who=receiver(g))
+    private_refusal(g)
+    reply = private_replies(g)[-1]["content"]
+    assert "Ask the giver" in reply and "press Accept again" in reply and str(cid) not in reply, reply
+    await g.cmd(group + " invite", person, who=gm)
     review = await g.press(post, button(g, "Accept"), who=receiver(g))
     await g.restart()
     await g.dead(review, button(g, "Confirm transfer"), receiver(g), True, components=True)
     assert status(g)[1] == "accepted", (tuple(status(g)), g.line)
     new = str(g.uid(receiver(g)))
+    assert g.db.execute("SELECT 1 FROM campaign_people JOIN campaign_cast USING(campaign_id,user_id) "
+                        "WHERE character_id=? AND user_id=? AND campaign_people.status='active' "
+                        "AND pending_character_id IS NULL AND invited_by=?", (n, new, str(g.uid(gm)))).fetchone()
     for table, column in (("characters", "owner"), ("campaign_cast", "user_id"), ("active_characters", "user_id")):
         assert g.db.execute(f"SELECT 1 FROM {table} WHERE character_id=? AND {column}=?", (n, new)).fetchone()
     await g.dead(review, button(g, "Confirm transfer"), receiver(g), True, components=True)
@@ -277,6 +306,7 @@ async def refusals(g):
 async def busy(g):
     """Check the offer and the final press against a live contest, fight, hold or sealed roll."""
     n = await cast(g)
+    fixture(g, "invited")
     post = await offer(g, n)
     page = await g.press(post, button(g, "Accept"), who=receiver(g))
     if g.game.NAME == "coc":
@@ -332,6 +362,7 @@ async def stale(g):
 async def race(g):
     """Withdraw during delivery of the private receipt for Confirm."""
     n = await cast(g)
+    fixture(g, "invited")
     post = await offer(g, n)
     preview = await g.press(post, button(g, "Accept"), who=receiver(g))
     competing = dict(actor="hero", press=g.address(*post.get(button(g, "Withdraw"))))

@@ -138,6 +138,18 @@ def clear_pending(tx, cid, user):
                "AND status IN ('requested','invited')", (cid, user))
 
 
+def take_invited_seat(tx, cid, n, old, new, role):
+    changed = tx.execute("""
+        UPDATE campaign_people SET status='active', pending_character_id=NULL,
+          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE campaign_id=? AND user_id=? AND role=? AND status='invited'
+    """, (cid, new, role))
+    if changed.rowcount != 1:
+        raise RuntimeError("Expected one invited player for the seat transfer")
+    activate(tx, cid, n, new)
+    tx.execute("DELETE FROM campaign_people WHERE campaign_id=? AND user_id=?", (cid, old))
+
+
 def move_seat(tx, cid, n, old, new):
     tx.execute("UPDATE campaign_people SET user_id=? WHERE campaign_id=? AND user_id=?", (new, cid, old))
     tx.execute("UPDATE campaign_cast SET user_id=? WHERE campaign_id=? AND character_id=? AND status='active'",

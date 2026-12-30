@@ -810,10 +810,18 @@ back. It prints counts by kind. Settle the work below with the GM before proceed
 The two flags are independent. Rehearse with the applicable flags, check the counts
 and remove `--dry-run` only when ready.
 
-Both routes refuse a receiver still marked removed. Host recovery checks the current
-roster. A new request can replace a removed membership. Discord Give also checks
-the GM's decisions, so a new request works after a voluntary departure but cannot
-undo removal of a player or assistant, or denial of a request.
+Host recovery checks the current roster. A removed membership blocks recovery
+until replaced, for example by a new request. Host moves need no GM invitation.
+
+Discord Give checks the seat at the pick, at Accept and again under the write lock
+at Confirm (`engine/table/transfer.py::seat_refusal`). A sheet without a seat needs
+no invitation. For a seat, only the campaign’s current player invitation qualifies,
+including after a voluntary departure. A GM, assistant or active player cannot take
+another seat. A request gives no right to a seat. History selects the explanation
+after removal or denial and identifies repeat notices. A refusal leaves an open
+offer available for another Accept after an invitation. Confirmation activates
+the receiver’s membership with its own inviter, as joining does, and moves the
+cast entry in the same transaction.
 
 - `--close-open-work` acknowledges routine cancellations and releases, including
   offers, replaced invitations or requests, personal prompts and waiting Influence.
@@ -1022,7 +1030,8 @@ clears the closure details.
 Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
 * `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation), `campaign_conditions`, `campaign_events` (the History view over `events`, `event_reversals` and `event_notes`) and `campaign_rules` (versioned JSON rule profiles).
-* Joining links a player to an investigator they own. Give moves an active seat with the sheet.
+* Joining links a player to an investigator they own. Give moves an active seat with the sheet
+  only if that campaign’s Keeper or assistant has invited the receiver.
   The receiver confirms privately within seven days. The journal keeps earlier authors, rolls and left seats.
 * `engine/table/campaigns.py::resolve_campaign` selects a campaign. Each action checks access to that campaign.
   Stored questions also check who may answer at the press.

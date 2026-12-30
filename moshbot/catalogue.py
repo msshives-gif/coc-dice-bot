@@ -36,8 +36,9 @@ ENGLISH = {
     "help_start": "Use /sheet name for typed entry. Use /test, /panic or /rest. "
                   "Open /rolls here to revisit a result or finish a required choice.\n" + NOTICE,
     "help_table": "At the table",
+    "give_invite_action": "`/warden invite player:@player`",
     "help_give": ("Give in a server channel. Within seven days the recipient accepts and confirms privately. "
-                  "Finish rolls first and check seat eligibility and sheet space. The seat and free selections move. "
+                  "Finish rolls first and check sheet space. A seat needs a Warden invitation. The seat and free selections move. "
                   "Past rolls and posts stay."),
     "help_body": "On /sheet choose Manage sheets to archive or restore outside a cast. {give} Edit your own sheet. Typed entry takes final scores including class adjustments. "
                  "Check skill warnings with the Warden. Choose a relevant learned skill on /test or /rest. "

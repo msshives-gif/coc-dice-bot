@@ -202,8 +202,8 @@ CATALOG: Dict[str, tuple] = {
         'Your sheet',
         '你的角色卡'),
     "help_give": (
-        'Give in a server channel. Finish rolls first. An eligible recipient accepts and confirms privately within seven days. The seat and free selections move. Past rolls and posts stay.',
-        '先处理待定骰点，在服务器频道转让。符合条件的接收者须在七天内私下接受并确认。席位和空闲选择随卡转移，过去的骰点和帖子仍属于原账号。'),
+        'Give in a server channel. Finish rolls first. A seat needs a Keeper invitation. The recipient accepts and confirms privately within seven days. The seat and free selections move. Past rolls and posts stay.',
+        '先处理待定骰点，在服务器频道转让。接收席位须有守秘人的邀请。接收者须在七天内私下接受并确认。席位和空闲选择随卡转移，过去的骰点和帖子仍属于原账号。'),
     "help_sheet_text": (
         '• See it: `/character view` (`public:True` shows the table)\n'
         '• Edit it: `/character edit investigator:<name>`\n'
@@ -2914,6 +2914,9 @@ CATALOG: Dict[str, tuple] = {
                          "{skill} 不能超过 99（否则理智上限将为负数）。"),
     "skill_cleared": ("📚 **{name}**: {skill} cleared (back to its base value).",
                       "📚 **{name}**：{skill} 已清除（恢复为基础值）。"),
+    "give_invite_action": ("`/keeper invite user:@player`", "`/keeper invite user:@player`"),
+    "give_removed": ("No transfer. The receiver needs a new invitation from the Keeper to take this seat.",
+                     "未转让。接收者需要守秘人重新邀请才能接收这个席位。"),
     "give_gm": ("A Keeper or assistant cannot take this seat. The owner can choose another player.",
                 "守秘人或助理无法接收此席位。请原主选择其他玩家。"),
     "archive_luck": ("Luck on #{number}", "检定 #{number} 的幸运调整"),

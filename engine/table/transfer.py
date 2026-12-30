@@ -63,8 +63,8 @@ class Plan:
                         sheet=self.name, old=self.owner, new=self.receiver)]
         if self.campaign:
             lines.append(render("give_seat", lang, table=self.table))
-        if self.replaces in ("requested", "invited"):
-            lines.append(render("give_invite" if self.replaces == "invited" else "give_request", lang))
+        if self.replaces == "invited":
+            lines.append(render("give_invite", lang))
         for key, values in (("give_selected", [scope_name(s, lang) for s in self.selections]),
                             ("give_dropped", [scope_name(s, lang) for s in self.dropped]),
                             ("give_questions", (len(self.moves),) if self.moves else ()),
@@ -78,23 +78,26 @@ class Plan:
 
 
 def seat_refusal(tx, cid, new, status, *, host):
-    """Host recovery uses the current roster. Discord also respects earlier GM decisions."""
+    """Only a current player invitation can admit a new player through Discord."""
     if host and status == "removed":
         return Msg("give_removed")
     if status == "active" or tx.execute("SELECT 1 FROM campaign_cast WHERE campaign_id=? AND user_id=? "
                                         "AND status='active'", (cid, new)).fetchone():
         return Msg("give_seated")
-    if not host and status != "invited":
-        # A new request can replace a removal, then disappear when its sheet is archived.
-        last = tx.execute("""
-            SELECT kind,event_id FROM events WHERE campaign_id=? AND (
-                (kind IN (?,?,?) AND json_extract(lines,'$[0].old')=?) OR
-                (kind IN (?,?,?,?) AND json_extract(lines,'$[0].new')=?))
-            ORDER BY event_id DESC LIMIT 1
-        """, (cid, ek.REMOVE, ek.LEAVE, ek.ASSISTANT_REMOVE, new,
-              ek.DENY, ek.INVITE, ek.JOIN, ek.ASSISTANT_ADD, new)).fetchone()
-        if status == "removed" or last and last[0] in (ek.REMOVE, ek.ASSISTANT_REMOVE, ek.DENY):
-            return Msg("give_removed", decision=last[1] if last else None, campaign=cid, receiver=new)
+    if host or status == "invited":
+        return
+    # History only selects the wording and deduplicates notices. A request can
+    # replace a removal, then disappear when its sheet is archived.
+    last = tx.execute("""
+        SELECT kind,event_id FROM events WHERE campaign_id=? AND (
+            (kind IN (?,?,?) AND json_extract(lines,'$[0].old')=?) OR
+            (kind IN (?,?,?,?) AND json_extract(lines,'$[0].new')=?))
+        ORDER BY event_id DESC LIMIT 1
+    """, (cid, ek.REMOVE, ek.LEAVE, ek.ASSISTANT_REMOVE, new,
+          ek.DENY, ek.INVITE, ek.JOIN, ek.ASSISTANT_ADD, new)).fetchone()
+    renewed = status == "removed" or last and last[0] in (ek.REMOVE, ek.ASSISTANT_REMOVE, ek.DENY)
+    return Msg("give_removed" if renewed else "give_uninvited",
+               decision=last[1] if last else None, campaign=cid, receiver=new)
 
 
 def claim_refusal(path, reason, character, sender, key=None):
@@ -250,7 +253,9 @@ def _move(call, p, lang, abandoned=()):
     contracts._function("housekeeping")(tx, n, old, new, cid, apply=True)
     tx.execute("UPDATE characters SET owner=? WHERE character_id=?", (new, n))
     sheets.cancel_requests(tx, n, old)
-    if cid:
+    if cid and key is not None:
+        campaigns.take_invited_seat(tx, cid, n, old, new, contracts.current().campaign_player_role)
+    elif cid:
         if p.replaces:
             sheets.clear_request(tx, cid, new, p.pending)
         campaigns.move_seat(tx, cid, n, old, new)

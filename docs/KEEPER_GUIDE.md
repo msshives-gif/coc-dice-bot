@@ -32,13 +32,18 @@ If the post fails, use **Offers waiting** on the recipient’s sheet list.
 For a seat on another server, check access with the Keeper first. Server membership
 does not guarantee access to individual channels.
 
-The recipient takes the active seat and player membership. Their invitation or request
-for that table is replaced. A Keeper, assistant or seated player there cannot take it.
-A player removal, assistant removal or denied request bars a return through Give
-until the Keeper invites or admits that person again. A fresh request alone cannot
-reverse that decision. A player who left voluntarily can receive the seat
-after requesting to rejoin or receiving an invitation. The recipient keeps any existing
-selection in each scope. Other selections follow the sheet. Pending joins close.
+A sheet without a seat needs no invitation. For a seat, use the sheet’s campaign
+number from the giver’s private reply. Ask that campaign’s Keeper or assistant to
+deny only the recipient’s pending join request there, if any, or the invitation
+command will approve it. Then have them run `/keeper invite user:@player` in that
+campaign’s channel or add `campaign:<number>` with the sheet’s campaign number.
+Anyone returning after leaving, removal or denial needs a fresh invitation.
+A Keeper, assistant or active player in that campaign cannot take the seat.
+
+The invitation must still be open at **Confirm transfer**. If it was withdrawn,
+the recipient can press **Accept** on the same open offer after a new invitation.
+Taking the seat uses the invitation. The recipient keeps any existing selection
+in each scope. Other selections follow the sheet. Pending joins close.
 Settle open decisions before giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
 personal work blocks the change. Settle damage, psychic costs and fights first. Finish Luck, Push and Tick choices
