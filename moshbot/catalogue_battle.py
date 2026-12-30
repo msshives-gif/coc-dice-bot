@@ -144,6 +144,10 @@ BATTLE = {
     "battle_own_ship": "ship #{ship}",
     "battle_own_enemy": "enemy #{ship}",
     "battle_void_own": "Void {count} own failures · {card} · from #{roll}",
+    "battle_void_single": "Void own failure · {card} · #{roll}",
+    "battle_correct_single": "Correction only · void own failure {roll}?\n"
+                             "This miss normally adds {amount} MDMG before Hull. Confirm discards this hit without applying damage. "
+                             "Opposing hits and crew Stress are unchanged.",
     "battle_correct_own": "Correction only · void {count} own failures in this engagement?\n{rolls}\n"
                           "These misses normally add {amount} MDMG in total before Hull. Confirm discards those hits without applying damage. Opposing hits and crew Stress are unchanged.",
     "battle_invalid": "This hit changed or is no longer available.",

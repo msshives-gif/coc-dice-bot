@@ -117,7 +117,7 @@ def register(add):
     control("other.form", menu, "Other agreed spend", values=("Umbrella", "1", "0"))
     prompts["spend"] = fill(then(menu, None), "1")
     prompts["award"] = award
-    prompts["skill_remove"] = then(ranked, "Reset and remove")
+    prompts["skill_remove"] = then(ranked, "Remove skill")
     for key, reach in prompts.items():
         for label in ("Confirm", "Cancel"):
             control(key + "." + label, reach, label, GM if key == "award" else "hero")

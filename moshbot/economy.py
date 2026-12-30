@@ -75,11 +75,12 @@ def manifest(tx, row, warden):
         if not ships.state(row) and results.active(tx, row["campaign_id"]):
             yield resupply.route(tx, row)
     if warden and not ships.state(row) and results.active(tx, row["campaign_id"]) and can_arm(tx, row):
-        yield render("eco_arm", ship=n)
+        from moshbot import fittings
+        yield fittings.arm_route(tx, row)
 
 
 def can_arm(tx, row):
-    return (installed() and row["source"] == "list" and row["hardpoints"]
+    return (installed() and row["source"] == "list"
             and not ships.items(tx, row["character_id"], "weapon"))
 
 
@@ -123,7 +124,7 @@ def blocked(tx, row, move, role, data, key):
             from moshbot import resupply
             if role != "crew" or resupply.blocked(tx, row, {}):
                 return Msg("eco_warden_only_fit")
-            return Msg("eco_warden_fit", ship=row["character_id"])
+            return Msg("eco_warden_fit", route=resupply.route(tx, row))
         if move == "set" and any(data.get(k) is not None for k in ("employer", "output", "name")):
             return Msg("eco_warden_set", ship=row["character_id"])
         if data.get("source") is not None:
@@ -201,12 +202,13 @@ def adjust(call, row, field, amount):
     value = STATES[new] if field == "resupply" else new
     text = (render("roll_change", field=field, old=credits(old), new=credits(value)) if field == "debt"
             else render("roll_change", field=field, old=old, new=value))
-    if field == "resupply" and value != "ready" and not ships.state(row):
+    if call.confirmed:
+        save(call, field, value)
+    if call.confirmed and field == "resupply" and value != "ready" and not ships.state(row):
         from moshbot import resupply
         text += "\n↳ " + resupply.route(call.tx, row)
     if not call.confirmed:
         return ship_moves.preview(row, text, previous=old)
-    save(call, field, value)
     return text
 
 

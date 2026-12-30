@@ -61,11 +61,81 @@ def rest(call, applied, manual):
     return False
 
 
+def needs_price(row, spec, factor=1):
+    return spec["price"] is None or not row["class"] or spec["price"] * row["class"] * factor > MAX
+
+
+def space(tx, row, kind, *, spent=0):
+    group, field = slot(kind)
+    used = len(ships.items(tx, row["character_id"], group)) - spent
+    effective = row if "base" in row.keys() else upkeep.effective(tx, row)
+    return used, effective[field]
+
+
+def prerequisite(kind, used, limit):
+    if used < limit:
+        return ""
+    group, field = slot(kind)
+    action = render("eco_make_space_" + group) if limit else render("eco_no_capacity", field=ships.field_name(field))
+    return render("eco_full", field=ships.field_name(field), action=action)
+
+
+def fits_battle(row, weapon):
+    base = row["base"] if "base" in row.keys() else row
+    return base["battle"] + weapon["bonus"] <= ships.FIELDS["battle"]
+
+
+def printable(name):
+    return name == name.strip() == escape(name) and cards.valid_text(name, 40) and "@" not in name
+
+
+def arm_route(tx, row):
+    if why := prerequisite("weapon", *space(tx, row, "weapon")):
+        return why
+    weapons = [item for item in economy.installed()["fittings"] if item["kind"] == "weapon"]
+    if not weapons:
+        return render("eco_arm_custom", limit=ships.FIELDS["battle"])
+    # Give one usable example per pricing method, even for a mixed catalogue.
+    examples = {}
+    for item in weapons:
+        if fits_battle(row, item):
+            examples.setdefault(needs_price(row, item), item["name"])
+    if not examples:
+        return render("eco_battle_limit", limit=ships.FIELDS["battle"])
+    if not all(printable(name) for name in examples.values()):
+        return render("eco_arm_manual")
+    return "\n".join(render("eco_arm", ship=row["character_id"], name=name,
+                            extra=render("eco_agree") if agreed else "") for agreed, name in examples.items())
+
+
+def award(tx, row, kind, *, confirmed):
+    if why := prerequisite(kind, *space(tx, row, kind)):
+        return render("eco_keep_award", kind=kind, why=why)
+    if not confirmed:
+        return render("eco_award_space", kind=kind)
+    for spec in economy.installed()["fittings"]:
+        if spec["kind"] != kind or not printable(spec["name"]):
+            continue
+        values = changes(row, spec, "", [], None)
+        if all(k == "output" or v <= ships.FIELDS[k] for k, v in values.items()):
+            return render("eco_upgrade", ship=row["character_id"], kind=kind, name=spec["name"])
+    return render("eco_keep_award", kind=kind, why=render("eco_no_example"))
+
+
 def shield(call, row, data):
     item = special(call.tx, call.character, "ignore_hit")
     if not item:
         return refuse("eco_stale")
-    body = render("eco_spent", name=escape(item["name"]), ship=call.character)
+    spec = matched(item)
+    name = escape(spec["name"])
+    body = render("eco_spent", name=name)
+    if why := prerequisite(spec["kind"], *space(call.tx, row, spec["kind"], spent=1)):
+        body += "\n" + why
+    elif not printable(spec["name"]):
+        body += "\n" + render("eco_replace_manual")
+    elif call.confirmed:
+        extra = render("eco_agree") if needs_price(row, spec) else ""
+        body += "\n" + render("eco_replace", name=name, ship=call.character, extra=extra)
     if data.get("hit_test"):
         detail = data["note"]
     else:
@@ -80,15 +150,15 @@ def shield(call, row, data):
     return Outcome("done")
 
 
-def slot(spec):
-    return ("weapon", "hardpoints") if spec["kind"] == "weapon" else ("upgrade", "upgrade_slots")
+def slot(kind):
+    return ("weapon", "hardpoints") if kind == "weapon" else ("upgrade", "upgrade_slots")
 
 
 def readings(tx, row, data):
     if data.get("operation") != "install":
         return
     spec = listed((data.get("item") or "").strip())
-    if not spec or spec["kind"] == "weapon":
+    if not spec or spec["kind"] == "weapon" or prerequisite(spec["kind"], *space(tx, row, spec["kind"])):
         return
     items = inventory(tx, row["character_id"])
     repeat = any(matched(i) == spec for i in items)
@@ -103,10 +173,10 @@ def readings(tx, row, data):
         if gain > limit:
             return
         if old and limit:
-            choices = [("extend", render("eco_extend", field=field, old=old, new=old + gain, limit=limit),
+            choices = [("extend", render("eco_extend", field=ships.field_name(field), old=old, new=old + gain, limit=limit),
                         old + gain > ships.FIELDS[field])]
             if not data.get("increase") and (not repeat or total > old):
-                choices.insert(0, ("target", render("eco_target", field=field, old=old, new=total),
+                choices.insert(0, ("target", render("eco_target", field=ships.field_name(field), old=old, new=total),
                                    total > ships.FIELDS[field]))
             if repeat and not data.get("increase"):
                 choices.append(("name_only", render("eco_name_only"), False))
@@ -175,11 +245,13 @@ def numbers(call, row, values, lines, removing=None):
                 if field == limit:
                     low = len(ships.items(call.tx, n, kind[:-1])) - int(removing == kind[:-1])
             if not low <= value <= high:
-                return refuse("eco_bounds", field=field, low=low, high=high, new=value, ship=n,
-                              route=render("eco_clear_" + field, ship=n) if field in (
-                                  "max_hull", "max_fuel", "upgrade_slots", "hardpoints") else "")
+                if field == "max_hull" and 0 <= value < low:
+                    return refuse("eco_clear_max_hull", ship=n, amount=value-low)
+                clear = 0 <= value < low and field in ("max_fuel", "upgrade_slots", "hardpoints")
+                return refuse("eco_bounds", field=ships.field_name(field), low=low, high=high, new=value,
+                              route=render("eco_clear_" + field if clear else "eco_check_limits"))
         if row[field] != value:
-            lines.append(render("roll_change", field=field, old=row[field], new=value))
+            lines.append(render("roll_change", field=ships.field_name(field), old=row[field], new=value))
     return None
 
 
@@ -226,11 +298,20 @@ def remove(call, row, data, items):
         lines.append(render("eco_legacy", ship=call.character))
     else:
         if later := later_upgrade(item, items):
-            return refuse("eco_reverse", field=raised(item), entry=later["item_id"], name=escape(later["name"]),
+            return refuse("eco_reverse", field=ships.field_name(raised(item)), entry=later["item_id"], name=escape(later["name"]),
                           ship=call.character)
-        for field, (before, after) in json.loads(item["changes"]).items():
+        delta = json.loads(item["changes"])
+        if "max_hull" in delta:
+            before, after = delta["max_hull"]
+            old, new = delta.get("hull", (0, 0))
+            # Removal also reverses the original fill, if the table chose one.
+            allowed = before + new - old
+            if before != after and row["hull"] > allowed:
+                return refuse("eco_clear_max_hull", ship=call.character, amount=allowed-row["hull"])
+        for field, (before, after) in delta.items():
             if field in RAISED and before != after and row[field] != after:
-                return refuse("eco_restore", field=field, expected=after, amount=after-row[field], ship=call.character)
+                return refuse("eco_restore", field=ships.field_name(field), option=field.replace("_", " "),
+                              expected=after, amount=after-row[field], ship=call.character)
             if field == "output":
                 if row[field] != after:
                     return refuse("eco_order", ship=call.character, output=after)
@@ -247,6 +328,10 @@ def remove(call, row, data, items):
         return ship_moves.preview(row, text, entry=item["item_id"])
     write(call, values)
     call.tx.execute("DELETE FROM mosh_ship_items WHERE item_id=?", (item["item_id"],))
+    if item["kind"] == "weapon" and economy.can_arm(call.tx, row):
+        from moshbot import resupply
+        if resupply.state(call.tx, call.character) != "ready":
+            text += "\n" + resupply.route(call.tx, row)
     return text
 
 
@@ -260,14 +345,15 @@ def price_for(call, row, spec, price, items, lines):
         factor = effect["factor"] ** count
         if count:
             lines.append(render("eco_escalate", count=count, factor=effect["factor"]))
+    agreed = needs_price(row, spec, factor)
     if price is None:
-        if rate is None or not level:
+        if agreed:
             return refuse("eco_price", item=escape(spec["name"]))
         price = rate * level * factor
-        if price > MAX:
-            return refuse("eco_price", item=escape(spec["name"]))
         lines.append(render("eco_rate", rate=economy.money(rate), level=level, factor=factor))
     else:
+        if not agreed:
+            lines.append(render("eco_override", listed=economy.money(rate * level * factor), price=economy.money(price)))
         lines.append(render("eco_typed" if price else "eco_paid"))
     if price:
         lines.append(economy.bill(call, price, "weapons" if spec["kind"] == "weapon" else "upgrades"))
@@ -302,12 +388,13 @@ def fit(call, row, data):
         maximum = effect["per"] * row["class"]
         if increase > maximum:
             return refuse("ship_range", field="increase", maximum=maximum)
-    group, field = slot(spec)
-    count = sum(i["kind"] == group for i in items)
-    maximum = upkeep.effective(call.tx, row)[field]
-    if count >= maximum:
-        return refuse("eco_full", field=field, ship=call.character)
-    lines = [render("eco_fit", name=escape(spec["name"]), kind=spec["kind"], field=field,
+    group, field = slot(spec["kind"])
+    count, maximum = space(call.tx, row, spec["kind"])
+    if why := prerequisite(spec["kind"], count, maximum):
+        return refuse("eco_unavailable", why=why)
+    if group == "weapon" and not fits_battle(row, spec):
+        return refuse("eco_battle_limit", limit=ships.FIELDS["battle"])
+    lines = [render("eco_fit", name=escape(spec["name"]), kind=spec["kind"], field=ships.field_name(field),
                     slot=count+1, maximum=maximum)]
     price = price_for(call, row, spec, data["price"], items, lines)
     if isinstance(price, Outcome):

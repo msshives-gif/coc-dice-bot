@@ -50,16 +50,13 @@ GREYED_PAIRS = (
      ("apps.eote_bot.spending.menu.<locals>.choose", "Choose an option and its payment")),
     *((("engine.discord.sheets.show,key=rows,section=" + section, label),
        ("engine.discord.sheets.change,section=" + section, label))
-      for section, label in (("gear", "Remove item"), ("talents", "Remove talent"))),
+      for section, label in (("gear", "Remove item"), ("talents", "Remove talent"), ("skills", "Remove skill"))),
     (("engine.discord.sheets.show,key=rows,section=recovery", "Week with check"),
      ("apps.eote_bot.recovery.weekly,section=recovery", "Week with check")),
     (("engine.discord.sheets.show,key=rows,section=weapons", "Remove weapon"),
      ("engine.discord.sheets.change,section=weapons", "Remove weapon")),
     (("engine.discord.sheets.show,key=rows,section=injuries", "Remove healed injury"),
      ("engine.discord.sheets.change,section=injuries", "Remove healed injury")),
-    # With no selection removal has only the section navigation address. Selecting a skill enables its writer.
-    (("engine.discord.sheets.show,key=rows,section=skills", "Reset and remove"),
-     ("engine.discord.sheets.change,section=skills", "Reset and remove")),
 )
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate

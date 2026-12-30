@@ -404,13 +404,18 @@ def check_block(tx, row, key, options, enemy):
         return Msg("battle_enemy_navigation" if enemy else "ship_navigation")
     if key == "battle" and not enemy and resupply.state(tx, n) == "empty":
         missing = row["source"] == "list" and not ships.items(tx, n, "weapon")
-        route = resupply.route(tx, row)
+        route = resupply.correction(tx, n)
+        if not missing:
+            route = resupply.route(tx, row) + " " + route
         if economy.can_arm(tx, row):
-            route += " " + render("eco_arm", ship=n)
-        return Msg("eco_failed", cause=render("eco_no_weapon" if missing else "eco_out"), ship=n, route=route)
+            route += " " + fittings.arm_route(tx, row)
+        return Msg("eco_failed", cause=render("eco_no_weapon" if missing else "eco_out"), route=route)
     if key == "battle" and unarmed(tx, row):
         if not enemy and economy.can_arm(tx, row):
-            return Msg("eco_unarmed", base=render("ship_battle_block"), route=render("eco_arm", ship=n))
+            route = fittings.arm_route(tx, row)
+            if resupply.state(tx, n) != "ready":
+                route = resupply.route(tx, row) + " " + route
+            return Msg("eco_unarmed", base=render("ship_battle_block"), route=route)
         return Msg("battle_unarmed" if enemy else "ship_battle_block")
 
 

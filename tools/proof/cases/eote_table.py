@@ -91,11 +91,11 @@ async def entry(g):
     assert "0 to 5" in messages(g)
     section = await g.press(await reopen(g), "Skills")
     row = await g.option(section, g.r.MENU)
-    prompt = await g.press(row, "Reset and remove")
+    prompt = await g.press(row, "Remove skill")
     assert "Kite Mending" in messages(g) and "rank 2" in messages(g) and "No experience" in messages(g)
     await g.restart(prompt, "Cancel")
     assert scalar(g, "SELECT rank FROM eote_skills") == 2
-    await g.restart(await g.press(row, "Reset and remove"), "Confirm")
+    await g.restart(await g.press(row, "Remove skill"), "Confirm")
     assert not scalar(g, "SELECT count(*) FROM eote_skills")
     await g.cmd("sheet")
 

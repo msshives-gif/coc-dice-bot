@@ -91,7 +91,8 @@ def capacity(ship):
 
 
 def change_line(ship, field):
-    return render("ship_reduced", field=field, base=ship["base"][field],
+    from moshbot import ships
+    return render("ship_reduced", field=ships.field_name(field), base=ship["base"][field],
                   now=capacity(ship) if field == "crew_capacity" else ship[field],
                   issues=", ".join(ship["changes"][field]))
 
@@ -196,15 +197,17 @@ def defect(effect):
 
 
 def preview_effect(effect):
+    from moshbot import ships
     if effect["code"] in REMINDERS:
         return ""  # The row already includes the reminder text.
     if effect["code"] == "hazard":
         return hazard(effect)
     if effect["code"] != "score":
         return defect(effect)
-    if "dice" in effect:
-        return render("ship_open_loss", field=effect["field"], dice=f'{effect["dice"]}d{effect["sides"]}')
-    return render("ship_fixed_loss", field=effect["field"], amount=effect["amount"])
+    field = ships.field_name(effect["field"])
+    if "amount" not in effect:
+        return render("ship_open_loss", field=field, dice=f'{effect["dice"]}d{effect["sides"]}')
+    return render("ship_fixed_loss", field=field, amount=effect["amount"])
 
 
 def purpose(value):
@@ -223,7 +226,7 @@ def describe(item, *, live=True, opened=None):
     for effect in item["effects"]:
         code = effect["code"]
         if code == "score":
-            parts.append(f'{effect["field"]} −{effect["amount"]}' +
+            parts.append(preview_effect(effect) +
                          (f' ({effect["roll"]})' if "roll" in effect else ""))
         elif code == "hazard":
             if live:

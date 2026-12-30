@@ -299,7 +299,9 @@ async def gear(it, current: str):
         if data["operation"] == "install":
             effective = upkeep.effective(tx, row)
             def available(item):
-                kind, field = fittings.slot(item)
+                kind, field = fittings.slot(item["kind"])
+                if kind == "weapon" and not fittings.fits_battle(row, item):
+                    return False
                 if data.get("increase"):
                     effect = item.get("effect", {})
                     if effect.get("code") != "capacity" or data["increase"] > effect["per"] * row["class"]:

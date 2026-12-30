@@ -1702,8 +1702,9 @@ before rolling or spending. No time is counted.
 **Weapon supplies** (SBT pp. 2, 30, 34–35, PSG p. 19). We count a crew
 Battle check within a pairing as firing, including automatic success.
 On ending, resupply is owed. Crew aboard or a Warden uses
-`/ship fit ship:N move:resupply` in port. We price each mounted weapon
-separately. Enter one `price` for the unpriced portion or the entire cost
+`/ship fit ship:N move:resupply` in port when all rates are known. We price each
+mounted weapon separately. Otherwise use `/ship fit ship:N move:resupply price:<credits>`
+with the agreed total for just the unpriced weapons, or the entire cost
 for a typed ship with no weapon list. For fights opened before supply
 tracking, check the end post. If the bot cannot attribute firing, the
 Warden moves ready to owed with the signed correction below when needed.

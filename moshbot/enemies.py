@@ -243,13 +243,13 @@ def change(call, data):
         return record(call, text)
     field = data["field"].strip().casefold().replace(" ", "_")
     if field not in FIELDS or not data["amount"]:
-        return refuse("enemy_field", fields=", ".join(FIELDS))
+        return refuse("enemy_field", fields=", ".join(k.replace("_", " ") for k in FIELDS))
     low = next((row[k] for k, v in ship_moves.PAIRS.items() if v == field and k in FIELDS), 0)
     high = row[ship_moves.PAIRS[field]] if field in ship_moves.PAIRS else ships.FIELDS[field]
     new = row[field] + data["amount"]
     if not low <= new <= high:
-        return refuse("ship_bounds", field=field, low=low, high=high, old=row[field])
-    text = render("roll_change", field=field, old=row[field], new=new)
+        return refuse("ship_bounds", field=ships.field_name(field), low=low, high=high, old=row[field])
+    text = render("roll_change", field=ships.field_name(field), old=row[field], new=new)
     if field == "mdmg":
         text += "\n" + ships.effect_text(ships.effect(new))
     if not call.confirmed:

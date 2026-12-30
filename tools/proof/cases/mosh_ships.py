@@ -296,7 +296,12 @@ async def endings(g):
     cid = scalar(g, "SELECT campaign_id FROM mosh_ships")
     end = await g.cmd("warden end", who=WARDEN)
     assert "Open ship offers · 1 · open called checks · 1." in str(g.line["messages"]), g.line
+    assert "required Panic Checks" in str(g.line["messages"])
     await g.press(end, "Confirm", who=WARDEN)
+    assert any(not m.get("private") and "Unaccepted ship offers have lapsed" in (m.get("content") or "")
+               and "required Panic Checks" in m["content"]
+               for m in g.line["messages"])
+    assert not scalar(g, "SELECT count(*) FROM mosh_offers WHERE status='open'")
     await g.cmd("ship list", campaign=cid, who="peer")
     assert "No ship records available to you" in str(g.line["messages"]), g.line
     await g.press(post, TAKE, who="peer")

@@ -137,11 +137,13 @@ def waiting(tx, cid, lines, offset=0):
                 if scope not in offered:
                     offered.add(scope)
                     group = ship_hits.own_hits(tx, row)
-                    if len(group) > 1:
+                    if group:
                         first = group[0]["test_id"]
-                        title = render("battle_void_own", count=len(group), card=card,
-                                       roll=shown_ids.shown(tx, first))
-                        view.add_item(button(title, "voidownend" if row["end_event"] else "voidown", first))
+                        multiple = len(group) > 1
+                        title = render("battle_void_own" if multiple else "battle_void_single",
+                                       count=len(group), card=card, roll=shown_ids.shown(tx, first))
+                        action = "voidown" if multiple else "void"
+                        view.add_item(button(title, action + ("end" if row["end_event"] else ""), first))
             lines.append(label + " · " + name)
             view.add_item(button(name, "end" if row["end_event"] else "hit", test))
         else:

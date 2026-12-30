@@ -365,10 +365,14 @@ class CampaignScreen(NumberedSheetScreen):
 
     def leave_line(self, tx, character, campaign, lang):
         note = render("death_reopen", sheet=character) if death.carried(tx, character) else ""
-        return (note + upkeep.released(tx, campaign, character)).strip()
+        offers = ships.departure_offers(tx, campaign, character, released=True)
+        return "\n".join(filter(None, (offers, (note + upkeep.released(tx, campaign, character)).strip())))
 
     def end_lines(self, tx, campaign, lang):
-        return [render("death_reopen", sheet=n) for n in death.released(tx, campaign)] + list(upkeep.ending(tx, campaign))
+        lines = [render("death_reopen", sheet=n) for n in death.released(tx, campaign)]
+        if ships.lapsed(tx, campaign):
+            lines.append(render("ship_offers_lapsed"))
+        return lines + list(upkeep.ending(tx, campaign))
 
     def confirmation_warning(self, tx, campaign, kind, target):
         leaving = target if kind != "end" else None

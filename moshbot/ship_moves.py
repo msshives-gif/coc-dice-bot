@@ -67,8 +67,8 @@ def adjust(call, row, data):
     floors = {limit: row[k] for k, limit in PAIRS.items()}
     floors.update({limit: len(ships.items(call.tx, call.character, k[:-1])) for k, limit in ITEMS.items()})
     if not floors.get(field, 0) <= new <= maximum:
-        return refuse("ship_bounds", field=field, low=floors.get(field, 0), high=maximum, old=row[field])
-    text = render("roll_change", field=field, old=row[field], new=new)
+        return refuse("ship_bounds", field=ships.field_name(field), low=floors.get(field, 0), high=maximum, old=row[field])
+    text = render("roll_change", field=ships.field_name(field), old=row[field], new=new)
     if field == "mdmg":
         text += "\n" + render("ship_repair", effect=ships.effect(new)["name"])
     if not call.confirmed:
@@ -258,7 +258,7 @@ def reminder(item, *, preview=False):
 
 
 def damage_mark(plus, minus):
-    return render("roll_cancelled") if plus and minus else "[+]" if plus else "[−]" if minus else ""
+    return render("ship_cancelled") if plus and minus else "[+]" if plus else "[−]" if minus else ""
 
 
 def dice_preview(row, dice, plus, minus, extra=0, reading=None, *, enemy=False):
@@ -272,7 +272,7 @@ def dice_preview(row, dice, plus, minus, extra=0, reading=None, *, enemy=False):
     if extra:
         yield render("ship_fragile", extra=extra, reading=render("ship_choice_" + reading))
     if minimum == row["mdmg"]:
-        yield render("ship_zero")
+        yield render("ship_zero" if row["hull"] else "ship_no_damage")
     threshold = len(content().ships["megadamage"]) - 1
     describe = ships.effect_text if enemy else reminder
     for i in range(max(row["mdmg"] + 1, minimum), min(maximum + 1, threshold)):

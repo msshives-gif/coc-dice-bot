@@ -326,7 +326,7 @@ ENGLISH = {
     "sheet_skills": "Skills",
     "sheet_choose": "Choose skill",
     "sheet_known": "Already listed. Select it in Skills and press Edit.",
-    "sheet_remove": "Reset and remove",
+    "sheet_remove": "Remove skill",
     "sheet_count": "Skills saved · {n}. Unlisted skills use rank 0.",
     "sheet_full": "All skills listed.",
     "sheet_how": "Take adds rank 0. Select a row and press Edit for rank and career status. Removing resets both.",

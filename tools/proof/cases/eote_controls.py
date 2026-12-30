@@ -153,7 +153,7 @@ def register(add):
     control("back", card, "Back to the list")
     control("return", card, "Cancel")
     control("select", taken, None)
-    control("remove", selected, "Reset and remove")
+    control("remove", selected, "Remove skill")
     control("signed", log, "Signed changes")
     control("signed.view", then(log, "Signed changes"), "View sheet")
     for name, reach, title, answers in (

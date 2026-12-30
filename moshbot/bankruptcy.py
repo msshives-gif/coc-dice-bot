@@ -4,7 +4,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
-from moshbot import campaigns, crew, economy, rules, ship_moves, ships, upkeep
+from moshbot import campaigns, crew, economy, fittings, rules, ship_moves, ships, upkeep
 from moshbot.economy_content import MAX
 
 
@@ -120,7 +120,7 @@ def hints(tx, test, row):
 def reward(call, row, offer, lines, reading, players):
     code, n = offer["code"], call.character
     if code == "upgrade":
-        lines.append(render("eco_upgrade", ship=n, kind=offer["kind"]))
+        lines.append(fittings.award(call.tx, row, offer["kind"], confirmed=True))
     elif code == "repair":
         count = str(offer["count"]) if "count" in offer else throw(call, offer)[1]
         lines.append(render("eco_voucher", count=count, kind=offer["kind"]))
@@ -180,6 +180,8 @@ def choose(call, row, data):
     if code == "pay":
         lines.extend([render("ship_choice_" + reading), ships.names(players) or render("ship_empty")])
     if not call.confirmed:
+        if code == "upgrade":
+            lines.append(fittings.award(call.tx, row, offer["kind"], confirmed=False))
         if "dice" in offer:
             lines.append(render("eco_roll_on_confirm", dice=ships.expression(offer)))
         return ship_moves.preview(row, "\n".join(lines), players=list(players))

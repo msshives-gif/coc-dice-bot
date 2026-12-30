@@ -44,7 +44,7 @@ class Inventory(inventory.Inventory):
     UI_PATHS = ("apps/discord_bot/", "engine/discord/")
     FORM_MODULES = ("apps.discord_bot.", "engine.discord.")
     SQL_WRITERS = SQL_WRITERS
-    CALLS = ("ask", "append", "append_change", *EVENT_WRITERS)
+    CALLS = ("ask", "record_refusal", "append", "append_change", *EVENT_WRITERS)
 
     def __init__(self):
         super().__init__()
@@ -123,7 +123,8 @@ class Inventory(inventory.Inventory):
             self.event(expr, aliases, stem, owner, loc, scopes)
         if fn == "declare" and (target == CREATION_DECLARE or path == CREATION_VIEWS and isinstance(n.func, ast.Name)):
             self.screen_declare(n, path, loc)
-        elif fn in HELPERS or fn in ("ask", "declare"):      # declare names the kind attach later asks
+        # declare names the kind attach later asks. A refusal writes its kind already closed.
+        elif fn in HELPERS or fn in ("ask", "declare") or target == "engine.storage.questions.record_refusal":
             self.question(stem, owner, n, ancestry, loc)
 
     def screen_declare(self, call, path, loc):

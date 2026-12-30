@@ -286,6 +286,8 @@ def status_lines(tx, test, effect, *, history=False):
                 note += render("ship_next")
         else:
             note = render("ship_expired")
+            if effect["panic"]:
+                note += render("ship_expired_panic")
         yield f"#{n} {name} · {note}"
     if active and not history and effect["panic"] and linked_to_campaign(tx, test.channel, test.campaign):
         yield render("ship_calls")

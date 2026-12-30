@@ -436,6 +436,7 @@ async def recovery(g):
     await g.restart(alone, "Confirm", who=WARDEN)
     assert scalar(g, "SELECT kind FROM mosh_ship_hits WHERE status='pending'") == "own"
     void = await g.restart(fail, "Void mistaken hit", who=WARDEN)
+    assert "3 MDMG before Hull" in str(g.line["messages"]) and "crew Stress" in str(g.line["messages"])
     await g.restart(void, "Confirm", who=WARDEN)
     await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
     await confirm(g, "ship retire", ship=card, reason="fled")

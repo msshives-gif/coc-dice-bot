@@ -58,7 +58,14 @@ SHIPS = {
                         "Warden, alert the {n} other owners with open shares. They are not tagged here.",
     "ship_call_more": "Warden, alert the last {n} owners listed. Only the first {limit} get a notification.",
     "ship_breach_for": "<@{owner}> · {note}",
-    "ship_open_calls": "Open ship offers · {offers} · open called checks · {calls}. Ending closes them without a roll.",
+    "ship_open_calls": "Open ship offers · {offers} · open called checks · {calls}. "
+                       "Ending closes them without a roll. Before Confirm, resolve any outstanding Stress and required Panic Checks by hand.",
+    "ship_offers_lapsed": "Unaccepted ship offers have lapsed. No Stress was added for them. "
+                          "Sheet owners · resolve any outstanding Stress and required Panic Checks by hand.",
+    "ship_leave_offers": "Sheet #{sheet} · ship offers lapse on leaving. No Stress has been added for {rolls}. "
+                         "Resolve any outstanding Stress and required Panic Checks by hand.",
+    "ship_left_offers": "Sheet #{sheet} · ship offers have lapsed. No Stress was added for {rolls}. "
+                        "Resolve any outstanding Stress and required Panic Checks by hand.",
     "ship_check": "{stat} Check",
     "ship_skill": "Choose a relevant skill learned by one crew member aboard. Wardens supply helper and skill. "
                   "Players supply their own skill only. To roll unassisted, type /ship check ship:{ship} subject:{subject} "
@@ -88,7 +95,8 @@ SHIPS = {
     "ship_pending": "Pending · +{amount} Stress",
     "ship_ready": "Pending",
     "ship_taken": "Accepted",
-    "ship_expired": "Closed without acceptance",
+    "ship_expired": "Closed without acceptance · settle any outstanding Stress by hand",
+    "ship_expired_panic": " · resolve any required Panic Check by hand",
     "ship_excess": " · choose a Stat or Save for {n} excess",
     "ship_next": " · Panic after acceptance",
     "ship_called": " · Panic called",
@@ -112,7 +120,9 @@ SHIPS = {
     "ship_history": "Ship history",
     "ship_same": "Give at least one changed field.",
     "ship_field": "Choose a manifest number and a nonzero signed change.",
-    "ship_bounds": "{field} is {old}. Keep it between {low} and {high}.",
+    "ship_label_max_hull": "maximum Hull",
+    "ship_label_max_fuel": "maximum fuel",
+    "ship_bounds": "Current {field} · {old}. Allowed range · {low}–{high}.",
     "ship_repair": "Current effect · {effect}. Correction only. Settle any calls or dice by hand.\n↳ Use /ship repair for work in port.",
     "ship_amount": "Give an amount for spending or adding fuel. Only spending takes a reason. Omit both for jumps.",
     "ship_drive": "Jump-0 · no jump drive.",
@@ -134,6 +144,8 @@ SHIPS = {
     "ship_loss_certain": "Destruction certain",
     "ship_loss_possible": "Destruction possible",
     "ship_zero": "If Hull absorbs everything, no new effect.",
+    "ship_no_damage": "Zero damage causes no new effect.",
+    "ship_cancelled": "([+] and [−] cancel)",
     "ship_wipe": "{chance}% · d100 {face} · navigation data wiped.",
     "ship_kept": "{chance}% · d100 {face} · navigation data intact.",
     "ship_chance": "{chance}% · d100 {face} · {result}.",

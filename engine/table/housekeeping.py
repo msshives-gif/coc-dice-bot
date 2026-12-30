@@ -121,7 +121,8 @@ def inspect(tx, n, owner, now, policy=None):
              OR q.kind IN ('confirm','attack.action','attack.option')) ORDER BY q.question_id
     """, (n, n))
     for key, kind, audience, raw, direct, rolled, test, user in rows:
-        if kind == OFFER:
+        if kind in (OFFER, "sheet.give.refusal"):
+            # Offers have their own lifecycle. A refusal is a delivery receipt with no work to settle.
             continue
         if kind in ("confirm", "attack.action", "attack.option"):
             snapshot = json.loads(raw)

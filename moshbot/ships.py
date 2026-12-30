@@ -2,7 +2,7 @@
 import json
 
 from engine.storage.channel_links import linked_channel, linked_to_campaign
-from engine.table import audience, contracts as c, results
+from engine.table import audience, contracts as c, results, shown_ids
 from engine.table.changes import valid_name
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
@@ -22,6 +22,12 @@ FIELDS = {k: LIMITS[k] for k in (*STATS, "battle_base", "jump", "class", "hull",
 FIELDS.update(max_hull=9, mdmg=999999999, max_fuel=9999, cores=9999, crew_capacity=99999,
               upgrade_slots=99, others=99999)
 membership = contractors.membership
+
+
+def field_name(field):
+    if field in ("max_hull", "max_fuel"):
+        return render("ship_label_" + field)
+    return field.replace("_", " ")
 
 
 def card(tx, n):
@@ -620,6 +626,28 @@ def open_calls(tx, cid):
     return render("ship_open_calls", offers=offers, calls=calls) if offers or calls else ""
 
 
+def lapsed(tx, cid):
+    return tx.execute("SELECT 1 FROM mosh_offers JOIN tests USING(test_id) WHERE campaign_id=? "
+                      "AND subject='ship' AND mosh_offers.status='left' LIMIT 1", (cid,)).fetchone()
+
+
+def departure_offers(tx, cid, sheet, *, released=False):
+    # The public hook runs after release. Exclude earlier memberships of the same sheet.
+    joined = tx.execute("SELECT created_at FROM events WHERE campaign_id=? AND character_id=? AND kind='join' "
+                        "ORDER BY event_id DESC LIMIT 1", (cid, sheet)).fetchone() if released else None
+    since = contract_log.seconds(joined[0]) if joined else 0
+    rows = tx.execute("""
+        SELECT DISTINCT t.test_id,t.created_at FROM mosh_offers o JOIN tests t USING(test_id)
+        WHERE t.campaign_id=? AND o.character_id=? AND t.subject='ship' AND o.status=?
+        ORDER BY t.test_id""", (cid, sheet, "left" if released else "open"))
+    rolls = [n for n, at in rows if contract_log.seconds(at) >= since]
+    if not rolls:
+        return ""
+    shown = shown_ids.shown_many(tx, rolls)
+    return render("ship_left_offers" if released else "ship_leave_offers", sheet=sheet,
+                  rolls=", ".join("#" + shown[n] for n in rolls))
+
+
 def warning(tx, cid, leaving):
     if leaving is None:
         from moshbot import bankruptcy, engagements
@@ -628,8 +656,10 @@ def warning(tx, cid, leaving):
             lines.insert(0, render("ship_ending", campaign=cid))
         return "\n".join(filter(None, lines))
     elif seat := campaigns.seat_for(tx, cid, leaving):
+        lines = [departure_offers(tx, cid, seat.character_id)]
         if (row := berth(tx, seat.character_id)) and row["campaign_id"] == cid:
-            return render("ship_depart", ship=title(row)) + upkeep.affected(
-                tx, row, passengers=[seat.character_id], closing=True)
+            lines.append(render("ship_depart", ship=title(row)) + upkeep.affected(
+                tx, row, passengers=[seat.character_id], closing=True))
+        return "\n".join(filter(None, lines))
     return ""
 

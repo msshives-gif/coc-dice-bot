@@ -64,7 +64,7 @@ def attack(call, test, fight, row, target, reading, superior, options):
         if not enemy and row["source"] == "custom" and not amount:
             lines.append(render("battle_custom"))
         else:
-            mark = render("roll_cancelled") if plus and minus else {0: "", 1: "[+]", -1: "[−]"}[hit["edge"]]
+            mark = ship_moves.damage_mark(plus, minus)
             lines.append(render("battle_output", dice=attacks.damage_dice(hit) or str(hit["amount"]),
                                 sign=mark + (" " if mark else ""), multiple=f" × {multiple}" if critical else "",
                                 amount=amount))
@@ -232,6 +232,8 @@ def apply(call, row, data):
                 return refuse("battle_reload")
             text = render("battle_correct_own", rolls=numbers(tx, group), count=len(group),
                           amount=sum(h["amount"] for h in group))
+        elif hit["kind"] == "own":
+            text = render("battle_correct_single", roll=numbers(tx, group), amount=hit["amount"])
         else:
             text = numbers(tx, group) + " · " + render("battle_correct")
         if not call.confirmed:

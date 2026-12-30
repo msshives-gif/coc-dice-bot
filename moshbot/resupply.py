@@ -34,10 +34,33 @@ def firing(tx, n, opening):
     return None
 
 
+def rates(row, items):
+    """Use the same unpriced portion for the printed command and the purchase."""
+    priced, missing = [], []
+    for item in items:
+        if item["kind"] != "weapon":
+            continue
+        rate = (fittings.matched(item) or {}).get("resupply")
+        name = escape(item["name"])
+        if rate is None or not row["class"]:
+            missing.append(name)
+        else:
+            priced.append((name, rate))
+    if not priced and not missing and row["source"] != "list":
+        missing.append(render("eco_unlisted"))
+    return priced, missing
+
+
+def correction(tx, n):
+    return render("eco_restore_ready", ship=n, amount=-economy.STATES.index(state(tx, n)))
+
+
 def route(tx, row):
     n = row["character_id"]
-    extra = "" if ships.items(tx, n, "weapon") else render("eco_agree")
-    return render("eco_supply_route", ship=n, extra=extra)
+    priced, missing = rates(row, fittings.inventory(tx, n))
+    if not priced and not missing:
+        return render("eco_unmounted", route=correction(tx, n))
+    return render("eco_supply_route", ship=n, extra=render("eco_agree") if missing else "")
 
 
 def transition(call, row, fight, op, lines):
@@ -71,9 +94,10 @@ def question(tx, fight):
 
 def blocked(tx, row, data):
     n = row["character_id"]
-    if state(tx, n) == "ready":
-        if row["source"] == "list" and not ships.items(tx, n, "weapon"):
-            return Msg("eco_no_weapons")
+    ready = state(tx, n) == "ready"
+    if row["source"] == "list" and not ships.items(tx, n, "weapon"):
+        return Msg("eco_no_weapons") if ready else Msg("eco_unmounted", route=correction(tx, n))
+    if ready:
         return Msg("eco_ready")
     if data.get("increase"):
         return Msg("eco_capacity_only")
@@ -82,16 +106,10 @@ def blocked(tx, row, data):
 
 
 def buy(call, row, data, items):
-    weapons = [i for i in items if i["kind"] == "weapon"]
+    priced, missing = rates(row, items)
     lines = [render("eco_port")]
     total = 0
-    missing = [] if weapons else [render("eco_unlisted")]
-    for weapon in weapons:
-        rate = (fittings.matched(weapon) or {}).get("resupply")
-        name = escape(weapon["name"])
-        if rate is None or not row["class"]:
-            missing.append(name)
-            continue
+    for name, rate in priced:
         price = rate * row["class"]
         lines.append(f'{name} · {economy.money(rate)} × {row["class"]} = {economy.money(price)}')
         total += price
