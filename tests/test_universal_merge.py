@@ -109,7 +109,7 @@ def real(client):
                     assert counts == expected
                 elif name == "pdf":
                     shared = {"pdf export", "pdf import"}
-                    extra = {"pdf cast", "pdf party"} if "im" in sources else set()
+                    extra = {"pdf party"} if "im" in sources else set()
                     assert set(layout.leaves) == shared | extra
                     for command in shared:
                         assert set(layout.leaves[command].own) == set(sources)
@@ -119,6 +119,16 @@ def real(client):
                     assert len(layout.root["options"]) == 25
                     assert len(layout.leaves["gm test"].declared) == 15
                     assert set(layout.leaves["gm session"].own) == {"im", "eote"}
+                    award = next(s for s in layout.root["options"] if s["name"] == "award")
+                    assert award["description"].endswith(layout.leaves["gm award"].own["im"]["description"])
+                    pdf = layout.leaves["gm pdf"]
+                    assert set(pdf.own) == {"im", "eote"}
+                    assert pdf.declared == {key: dict.fromkeys(sources, key) for key in ("sheet", "campaign")}
+                    command = next(s for s in layout.root["options"] if s["name"] == "pdf")
+                    sheet, campaign = command["options"]
+                    assert sheet["name"] == "sheet" and sheet["type"] == 4 and sheet["required"]
+                    assert campaign["name"] == "campaign" and campaign["type"] == 3 and not campaign["required"]
+                    assert sheet["autocomplete"] and campaign["autocomplete"]
                 else:
                     test_options = {frozenset(("im", "mosh")): 19, frozenset(("im", "eote")): 23,
                                     frozenset(("mosh", "eote")): 14, frozenset(("im", "mosh", "eote")): 25}

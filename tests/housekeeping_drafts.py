@@ -120,16 +120,17 @@ async def stale_press(path, about, offer):
 
 async def cast_menu(path, n, cid):
     from apps.im_bot.campaigns import GM
-    from apps.im_bot.pdf import Pdf
+    gm = GM(None, path)
     it = SimpleNamespace(namespace=SimpleNamespace(campaign=f"#{cid}"), channel_id=501, guild_id=42,
                          user=SimpleNamespace(id=303))
-    async def choices(cog, command):
+
+    async def choices(command):
         callback = command._params["sheet"].autocomplete
-        return [(c.value, c.name) for c in await callback(cog, it, "Cop")]
-    pdf, gm = Pdf(None, path), GM(None, path)
-    assert await choices(pdf, pdf.cast) == await choices(gm, gm.view_sheet) == [(n, f"#{n} · Copper")]
+        return [(c.value, c.name) for c in await callback(gm, it, "Cop")]
+
+    assert await choices(gm.export) == await choices(gm.view_sheet) == [(n, f"#{n} · Copper")]
     it.user.id = 101
-    assert not await choices(pdf, pdf.cast)
+    assert not await choices(gm.export)
 
 
 def controls(tx, n, expected, now=10**10):

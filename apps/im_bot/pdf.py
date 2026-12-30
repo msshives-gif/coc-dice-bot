@@ -7,7 +7,6 @@ from engine.table import audience
 from engine.table.campaigns import campaign_reference, resolve_campaign
 from engine.table.roster import roster
 from engine.text.i18n import Msg
-from apps.im_bot.campaigns import GM
 from imbot import character_pdf, party_pdf
 from imbot.sheet_forms import FORMS, label
 
@@ -42,12 +41,6 @@ class Pdf(campaign_commands.CampaignCogBase, group_name="pdf",
         return await form_commands.import_draft(
             interaction, FORMS, file, "im", lambda raw: raw[FORMS.mapping("character").names["name"]],
             lambda: Msg("sheetpdf_name", box=label("name")), deferred=True)
-
-    @announcer.command(defer_private=True, name="cast", description="As GM, get a private character PDF for a cast member.")
-    async def cast(self, interaction, sheet: app_commands.Range[int, 1], campaign: str = None):
-        return await send(interaction, sheet, cast=True, campaign=campaign)
-
-    cast.autocomplete("sheet")(GM.cast_choices)
 
     @announcer.command(defer_private=True, name="party", description="Get this campaign’s party PDF. GMs can name a campaign by number.")
     async def party(self, interaction, campaign: str = None):

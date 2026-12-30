@@ -26,7 +26,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
-from apps.im_bot import corruption, extended, influence, patrons, standing
+from apps.im_bot import corruption, extended, influence, patrons, pdf, standing
 from apps.im_bot.combatants import Profile
 from imbot.catalogue_standing import STANDING
 from imbot import cast, combatants, superiority, talent_requests, xp_sheet
@@ -147,15 +147,21 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
         await campaign_commands.view_sheet(self, interaction, sheet, campaign, missing="cast_target")
 
-    @announcer.command(name="award", description="Award XP. The reason goes on the sheet and is public here only if linked to this campaign.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="XP earned.", reason="What they earned it for.")
-    async def award(self, interaction, sheet: SheetID, amount: Award, reason: Reason, campaign: str = None):
+    @announcer.command(name="award", description=CAMPAIGNS["cast_award_command"])
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="XP for each character.",
+                           reason="What they earned it for.", everyone=CAMPAIGNS["cast_award_everyone"])
+    async def award(self, interaction, amount: Award, reason: Reason, sheet: SheetID = None,
+                    everyone: bool = False, campaign: str = None):
+        # The existing group award is represented by no sheet. Only explicit consent reaches it.
+        if sheet is not None and everyone:
+            return await replies.private(interaction, render("cast_award_conflict"))
+        if sheet is None and everyone is not True:
+            return await replies.private(interaction, render("cast_award_missing"))
         await self._act(interaction, campaign, "xp_award", sheet, reason, amount=amount)
 
-    @announcer.command(name="award-all", description="Award XP to all. The reason goes on each sheet and is public here only if linked to this campaign.")
-    @app_commands.describe(campaign=CAMPAIGN, amount="XP for each character.", reason="What they earned it for.")
-    async def award_all(self, interaction, amount: Award, reason: Reason, campaign: str = None):
-        await self._act(interaction, campaign, "xp_award", reason=reason, amount=amount)
+    @announcer.command(defer_private=True, name="pdf", description="As GM, get a private character PDF for a cast member.")
+    async def export(self, interaction, sheet: SheetID, campaign: str = None):
+        return await pdf.send(interaction, sheet, cast=True, campaign=campaign)
 
     @announcer.command(name="take-back", description="Take back a character’s latest XP award from this campaign.")
     @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
@@ -324,10 +330,11 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
         await self._act(interaction, campaign, "corruption", sheet, amount=amount, modifier=modifier,
                         correction=correction, kind=kind, name=name, summary=summary, row=row, remove=remove)
 
-    targeted = (change_influence, view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble, exposure)
+    targeted = (change_influence, view_sheet, export, award, take_back, damage, critical, heal, treat,
+                condition, remove_condition, fumble, exposure)
     for cmd in targeted:
         cmd.autocomplete("sheet")(cast_choices)
-    for cmd in (panel, talents, invite, remove, award_all, session, mission, set_superiority, *targeted):
+    for cmd in (panel, talents, invite, remove, session, mission, set_superiority, *targeted):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

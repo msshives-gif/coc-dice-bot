@@ -65,6 +65,8 @@ class Cast(CampaignCogBase, group_name="cast", group_description="Make signed GM
 
     adjust.autocomplete("sheet")(GMCommands.linked_cast)
 
+
+class GM(GMCommands, group_name="gm", group_description="Manage the campaign, cast and Destiny."):
     @announcer.command(name="pdf", description="Export a cast sheet privately without personal notes.")
     async def export(self, interaction, sheet: SheetID, campaign: str = None):
         await pdf.cast(self, interaction, sheet, campaign)
@@ -72,8 +74,6 @@ class Cast(CampaignCogBase, group_name="cast", group_description="Make signed GM
     export.autocomplete("sheet")(GMCommands.cast)
     export.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
 
-
-class GM(GMCommands, group_name="gm", group_description="Manage the campaign, cast and Destiny."):
     @announcer.command(name="session", description="Start a session with one Force die per player. Reset Destiny.")
     async def session(self, interaction):
         await self.linked_test(interaction, render("dest_roll"), {"session": True})

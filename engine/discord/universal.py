@@ -53,6 +53,7 @@ class Installation(Protocol):
     data_files: tuple[str, ...]
     external_paths: tuple[str, ...]
     marker: str
+    retired_children: tuple[tuple[str, str], ...]
 
     def content_files(self, settings: config.Settings) -> Iterable[Path]: ...
 
@@ -156,6 +157,7 @@ class UniversalBot(bot.DiscordBot):
         self.server_default: dict[str, str] = {}
         self.published = {}
         self.known_roots = {}
+        self.retired_children = {}
         self.previews = {}
         self.publisher = publication.Publisher(self)
         self.titles: dict[str, str] = {}
@@ -271,6 +273,7 @@ class UniversalBot(bot.DiscordBot):
         # Reserve all declared settings before an import or validation can fail.
         root = config.repo_root()
         reserved = {key: root / item.settings for key, item in inventory.items()}
+        self.retired_children = {key: item.retired_children for key, item in inventory.items() if item.retired_children}
         descriptions = {}
         claims = {}
         for key, item in inventory.items():

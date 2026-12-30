@@ -204,7 +204,11 @@ CAMPAIGNS = {
     "cast_log": "GM changes",
     "cast_latest": "**Latest GM change**\n{change}",
     "cast_xp_hint": "Your GM awards XP. Use /xp manual for an agreed expense. Select a purchase to take it back.",
-    "cast_xp_empty": "No XP entries yet. A GM can use /gm award or /gm award-all.",
+    "cast_xp_empty": "No XP entries yet. A GM can use /gm award.",
+    "cast_award_command": "Award XP to one or all. Reason saved on sheets, public only if linked.",
+    "cast_award_everyone": "Set True for every cast member. Leave sheet empty for this choice.",
+    "cast_award_missing": "As GM, choose one sheet or set everyone to True for the whole cast.",
+    "cast_award_conflict": "As GM, drop everyone to award one sheet or drop sheet to award the whole cast.",
     "camp_invitation_unlinked": "This place is no longer linked to the campaign that offered this action.",
     "camp_help": "Running a campaign",
     "camp_help_text": (
@@ -212,7 +216,8 @@ CAMPAIGNS = {
         "Use /gm remove to release a player, close a request or revoke an invitation. "
         "As primary GM, use /gm assistant to grant or revoke the assistant role, /gm channel to link or unlink "
         "a channel, thread or whole forum, /gm rename to change the name and /gm end to archive the campaign. "
-        "Read a sheet with /gm sheet, give XP with /gm award or /gm award-all, reverse an award with /gm take-back "
+        "Read a sheet with /gm sheet or get a private copy with /gm pdf. For /gm award choose one sheet or set everyone to True for the whole cast. "
+        "Review the recipients before confirming. Reverse an award with /gm take-back "
         "and start a session with /gm session. For injuries and mishaps use /gm damage, /gm critical, /gm heal, "
         "/gm treat, /gm condition, /gm remove-condition and /gm fumble. Review talent requests with /gm talents."
     ),

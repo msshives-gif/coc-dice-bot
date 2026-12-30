@@ -170,7 +170,7 @@ async def exercise():
         await g.cmd("campaign join", sheet=str(hero))
         with g.db.db:
             g.db.execute("UPDATE im_sheets SET notes='secret',talents='clue' WHERE character_id=?", (hero,))
-        pdf = await download("pdf cast", sheet=hero, who=GM)
+        pdf = await download("gm pdf", sheet=hero, who=GM)
         assert not PdfReader(BytesIO(pdf)).get_fields()["Margin"]["/V"]
         assert "clue" not in private(g) and "secret" not in private(g)
         pdf = await download("pdf party")
@@ -182,7 +182,7 @@ async def exercise():
         await command("pdf party", campaign=cid)
         assert "as a member" in private(g)
         await g.cmd("combatant new", name="Grub", wounds=9, role="Pawn", who=GM)
-        await command("pdf cast", sheet=g.number("Grub"), who=GM)
+        await command("gm pdf", sheet=g.number("Grub"), who=GM)
         assert "Combatant cards" in private(g)
         await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
         await command("pdf party", campaign=cid, who=GM)

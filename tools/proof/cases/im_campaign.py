@@ -48,7 +48,7 @@ async def table(g):
     assert g.shows("For a sheet in no campaign, use /fate session") and not g.shows("/fate session resets")
     start = await g.cmd("help", who=GM)
     await g.press(start, g.r.MENU, value="gm", who=GM)
-    assert g.shows("/gm remove") and g.shows("/gm award-all") and g.shows("/gm fumble")
+    assert g.shows("/gm remove") and g.shows("/gm award") and g.shows("/gm fumble")
     await g.cmd("test", subject="Spark", sheet=amber, feed=(8, 6))
     assert g.has("tests", character_id=amber, campaign_id=cid)
     await g.cmd("test", subject="Spark", sheet=birch, who="peer", feed=(8, 6))
@@ -511,7 +511,7 @@ async def awards(g):
     assert g.shows("Scouting") and g.shows(str(g.uid(GM)))
     assert g.has("im_sheets", character_id=n, xp_earned=17)
     assert g.has("im_sheets", character_id=other, xp_earned=0)
-    ask = await g.cmd("gm award-all", amount=27, reason="Safe return", who=GM)
+    ask = await g.cmd("gm award", everyone=True, amount=27, reason="Safe return", who=GM)
     assert g.shows("Amber") and g.shows("Birch") and g.shows("27 XP")
     await g.press(ask, "Confirm", who=GM)
     for sheet, earned in ((n, 44), (other, 27)):
@@ -605,7 +605,7 @@ async def settled_awards(g):
     await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=True)
     one = await g.cmd("gm award", sheet=n, amount=13, reason="Ferry", who="peer")
     await g.press(one, "Confirm", who="peer")
-    group = await g.cmd("gm award-all", amount=11, reason="Dock", who="peer")
+    group = await g.cmd("gm award", everyone=True, amount=11, reason="Dock", who="peer")
     await g.press(group, "Confirm", who="peer")
     await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=False)
     await g.press(await g.cmd("campaign leave"), "Confirm")
@@ -697,7 +697,7 @@ async def gm_control(g, key):
     await seated(g)
 
     async def reach(g):
-        return await g.cmd("gm award-all", amount=18, reason="Return", who=GM)
+        return await g.cmd("gm award", everyone=True, amount=18, reason="Return", who=GM)
     await five(g, reach, key, owner=GM)
 
 
@@ -724,10 +724,10 @@ async def blocked(g):
     g.fixture("finished", "Birch", 0)
     await g.press(ask, "Confirm", who=GM)
     assert g.shows("Birch") and g.shows("/campaign info") and not g.has("events", kind="session")
-    await g.cmd("gm award-all", amount=34, reason="Trip", who=GM)
+    await g.cmd("gm award", everyone=True, amount=34, reason="Trip", who=GM)
     assert g.shows("Birch") and not g.has("im_xp_log", character_id=n)
     g.fixture("finished", "Birch", 1)
-    ask = await g.cmd("gm award-all", amount=34, reason="Trip", who=GM)
+    ask = await g.cmd("gm award", everyone=True, amount=34, reason="Trip", who=GM)
     await g.cmd("gm channel", link=False, who=GM)
     await g.restart(ask, "Confirm", who=GM)
     assert g.shows("The channel link changed") and not g.has("im_xp_log", character_id=n)
@@ -742,8 +742,8 @@ async def assistant(g):
     n = g.number("Amber")
     cid = await seated(g)
     await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
-    for cmd in ("award-all", "session"):
-        assert await g.autocomplete("gm " + cmd, "campaign", "", who="peer")
+    assert await g.autocomplete("gm award", "campaign", "", who="peer", everyone=True)
+    assert await g.autocomplete("gm session", "campaign", "", who="peer")
     for cmd in ("award", "take-back", "sheet", "damage", "heal", "critical", "treat", "fumble",
                 "condition", "remove-condition"):
         assert await g.autocomplete("gm " + cmd, "sheet", "", who="peer", campaign=str(cid))

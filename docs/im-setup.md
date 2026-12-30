@@ -158,7 +158,10 @@ A GM or assistant also sees Running a campaign.
    own roll in the original place within the usual time and cost limits after a
    membership or link change, even after the campaign ends. An open invitation
    from a campaign needs that campaign's link for someone else to answer.
-   You still record your own XP, wounds and conditions.
+   You still record your own wounds and conditions. For campaign XP, a GM uses
+   `/gm award` with an amount and a reason. Choose one `sheet` or set `everyone`
+   to True for the whole cast. Check the recipients before confirming. Each gets
+   the full amount. Use `/gm take-back` for one character’s latest award.
 6. Use `/campaign leave campaign:<number>` before deleting a cast sheet. A GM can use `/gm remove`
    to release a player, close a request or revoke an invitation. Check the details
    before confirming. Leaving keeps the character and its conditions and wounds.
@@ -430,7 +433,7 @@ The patron has its own installation check below.
   `sheet` if you have several. Only live sheets appear in suggestions or qualify
   for automatic selection. Enter an archived sheet’s number to export your own copy.
   **Personal notes print on the owner’s copy.**
-- `/pdf cast` takes a sheet number and optionally a campaign number. The same
+- `/gm pdf` takes a sheet number and optionally a campaign number. The same
   GMs as for `/gm sheet` can read it. Personal notes, talent notes and private
   row notes stay hidden. Combatant cards have no character form.
 - `/pdf import` takes a filled character file up to 8 MiB. Keep the original

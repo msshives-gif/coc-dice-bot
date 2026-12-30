@@ -385,14 +385,14 @@ CATALOG: Dict[str, tuple] = {
         '• `talents:` talents per hero at creation, 0 to 4 [2]\n'
         '• `certain_death:` allow Avoiding Certain Death [on]\n'
         '• `halve_sanity:` allow halving a Sanity loss with Luck [on]\n'
-        '• `fumble_cost:` Luck to ignore a melee weapon fumble or firearm malfunction: 10, 25 or not allowed [10]\n'
+        '• `fumble_cost:` Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll: 10, 25 or not allowed [10]\n'
         '• `talent_pick:` who picks the effect of Scary, Shadow and Handy: Keeper or player [Keeper]\n'
         '• `low_hp:` low-pulp hit points for drafts made for it [off]. For a finished hero: `/keeper low_hp investigator:<name> on:True`',
         '`/keeper rules` 的低俗选项：\n'
         '• `talents:` 创建时每名英雄的天赋数，0 到 4 [2]\n'
         '• `certain_death:` 允许避免必死 [开]\n'
         '• `halve_sanity:` 允许用幸运将理智损失减半 [开]\n'
-        '• `fumble_cost:` 忽略一次近战武器大失败或枪械故障所需的幸运：10、25 或不允许 [10]\n'
+        '• `fumble_cost:` 抵消格斗或射击检定中大失败或故障的后果所需的幸运：10、25 或不允许 [10]\n'
         '• `talent_pick:` 由谁选择 Scary、Shadow 和 Handy 的效果：守秘人或玩家 [守秘人]\n'
         '• `low_hp:` 为其创建的草稿使用低度低俗生命值 [关]。已完成的英雄：`/keeper low_hp investigator:<name> on:True`'),
     "help_kp_console": (
@@ -1310,27 +1310,25 @@ CATALOG: Dict[str, tuple] = {
                                "该文字可能对应多名调查员。请输入调查员编号。"),
     "weapon_ambiguous": ("More than one weapon matches. Choose a numbered entry or enter its code (for example, w2).",
                          "匹配到多件武器。请选择带编号的选项或输入其代码（例如 w2）。"),
-    "fumble_cost_desc": ("Luck to ignore a melee weapon fumble or firearm malfunction", "忽略近战武器大失败或枪械故障所需的幸运"),
+    "fumble_cost_desc": ("Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll", "抵消格斗或射击检定中大失败或故障的后果所需的幸运"),
     "roll_keeper_idle": ("Roll #{id} belongs to {roller}. Nothing on it needs a Keeper now.",
                          "检定 #{id} 属于 {roller}，目前无需守秘人处理。"),
     "opposed_window_closed": ("Roll against closed after 30 minutes. Start again with `/check opposed:True`.",
                               "30 分钟已过，无法再对抗。可用 `/check opposed:True` 重新发起。"),
     "tick_earned_marked": ("earned and ticked", "已获得并已勾选"),
     "tick_earned_open": (
-        "{name} earned {skill}. Tick within 30 minutes of the roll or use "
-        "`/character tick investigator:{iid} skill:{skill}`. Mark it before development, even if that comes first.",
-        "{name}获得了{skill}的成长机会。请在检定后 30 分钟内按勾选按钮，或使用 "
-        "`/character tick investigator:{iid} skill:{skill}`。即使成长阶段提前开始，也须在开始前勾选。"),
+        "{name} · Tick within 30 min or use `/character tick investigator:{iid} skill:{skill}`.",
+        "{name} · 30 分钟内点「标记」，或用 `/character tick investigator:{iid} skill:{skill}`。"),
     "tick_earned_late": (
         "{name} earned {skill}, not ticked within 30 minutes. Before development use "
         "`/character tick investigator:{iid} skill:{skill}`.",
         "{name}获得了{skill}的成长机会，30 分钟内未勾选。请在成长阶段前使用 "
         "`/character tick investigator:{iid} skill:{skill}`。"),
     "tick_phase_over": ("development phase already passed", "成长阶段已过"),
-    "shrug_description": ("Spend Luck to cancel the effects of a melee weapon fumble or firearm malfunction",
-                          "花费幸运抵消近战武器大失败或枪械故障的后果"),
-    "fumble_limit": ("Luck covers only melee weapon fumbles and firearm malfunctions (Pulp Cthulhu p. 61).",
-                     "幸运只能抵消近战武器大失败和枪械故障的后果（《低俗克苏鲁》第 61 页）。"),
+    "shrug_description": ("Spend Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll",
+                          "花费幸运抵消格斗或射击检定中大失败或故障的后果"),
+    "fumble_limit": ("The bot lets you spend Luck to offset a fumble or malfunction only on Fighting or Firearms rolls (Pulp Cthulhu p. 61).",
+                     "本机器人只允许用幸运抵消格斗或射击检定中大失败或故障的后果（《低俗克苏鲁》第 61 页）。"),
     "fumble_short": ("Not enough Luck · {action}", "幸运不足 · {action}"),
     "seat_controls": ("Unavailable while away (rejoining does not reset deadlines): {choices}.",
                       "离团期间下列操作不可用，重新加入也不会重置期限：{choices}。"),
@@ -1974,8 +1972,8 @@ CATALOG: Dict[str, tuple] = {
         "**避免必死**（花光全部幸运，从本应致命的局面中生还），角色 **{name}**：这会花费 **全部** 幸运，英雄恢复 1D6+1 生命值。\n幸运 {luck} − {luck} = 0\nHP {hp} + 1D6+1（最多 {max}）\n至少需要 {min} 点幸运。"),
     "pp_done_avoid_death": ("💀 **{name}** **Avoided Certain Death**: Luck {before} − {cost} = {after}; 1D6+1 rolled {die} + {bonus}, HP {hp_before} + {heal} = {hp_after} (maximum {max}).",
         "💀 **{name}** **避免了必死**：幸运 {before} − {cost} = {after}；1D6+1 掷出 {die} + {bonus}，HP {hp_before} + {heal} = {hp_after}（上限 {max}）。"),
-    "pp_confirm_ignore_fumble": ("**Ignore a fumble** (a melee fumble or a firearm malfunction) for **{name}**: {cost} Luck stops the fumble's extra trouble. The roll itself is not changed and still fails.\nLuck {luck} − {cost} = {after}",
-        "**抵消大失败**（近战大失败或枪械故障），角色 **{name}**：{cost} 点幸运可免去大失败带来的额外麻烦。检定本身不变，仍然失败。\n幸运 {luck} − {cost} = {after}"),
+    "pp_confirm_ignore_fumble": ("**{name}** can spend {cost} Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll. The roll itself is not changed and still fails.\nLuck {luck} − {cost} = {after}",
+        "**{name}** 可花费 {cost} 点幸运抵消格斗或射击检定中大失败或故障的后果。检定本身不变，仍然失败。\n幸运 {luck} − {cost} = {after}"),
     "pp_done_ignore_fumble": ("🛡️ **{name}** paid {cost} Luck to ignore a fumble: Luck {before} − {cost} = {after}. The roll still fails, but nothing worse happens.",
         "🛡️ **{name}** 花费 {cost} 点幸运抵消大失败：幸运 {before} − {cost} = {after}。检定仍然失败，但不会更糟。"),
     "pp_confirm_halve": ("**Halve a Sanity loss** (after a failed Sanity roll) for **{name}**: a loss of {loss} costs {cost} Luck (twice the loss) and becomes {half} (half, rounded down).",
@@ -2132,8 +2130,8 @@ CATALOG: Dict[str, tuple] = {
         "现金与资产"),
     "pp_reftopic_sanity": ("Insanity and augmented skills",
         "疯狂与增强技能"),
-    "pp_ref_luck": ("• After a skill or characteristic roll you may lower the result by spending Luck, 1 point per point (`/check` offers it). Not on Luck, damage, pushed or Sanity rolls, nor on improvement checks.\n• Any Luck spent on a roll means no improvement check from it.\n• Only a natural 01 is a critical; a roll lowered to 01 counts as an Extreme success. A natural 100 on a non-combat skill cannot be bought off.\n• Other spends (`/pulp`): It's Only a Scratch 20 Luck for 1D6 HP; Avoiding Certain Death all Luck (at least 30) for 1D6+1 HP; ignore a melee weapon fumble or firearm malfunction 10 Luck; halve a Sanity loss for twice the loss; stay conscious 1 Luck, doubling each round.\n• Luck comes back at the start of each session: 1D100 higher than current Luck gains 2D10+10, otherwise 1D10+5; never above 99.\n• Optional campaign limits: at most 10 or 25 Luck per roll; fumble avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off.",
-        "• 技能或属性检定后，可花费幸运降低结果，每点幸运降低 1 点（`/check` 会提供）。不能用于幸运、伤害、孤注一掷或理智检定，也不能用于成长检定。\n• 只要在检定上花费了幸运，该检定就不会带来成长检定。\n• 只有自然掷出的 01 才是大成功；用幸运降到 01 算作极难成功。非战斗技能自然掷出的 100 不能用幸运抵消。\n• 其他花费（`/pulp`）：只是擦伤 20 点幸运恢复 1D6 HP；避免必死 花光幸运（至少 30）恢复 1D6+1 HP；抵消近战武器大失败或枪械故障 10 点幸运；理智损失减半 花费损失的两倍；保持清醒 1 点幸运，每轮翻倍。\n• 每次游戏开始时恢复幸运：1D100 高于当前幸运恢复 2D10+10，否则 1D10+5；不超过 99。\n• 团可选限制：每次检定最多 10 或 25 点幸运；抵消大失败关闭或需 25 点；理智减半关闭；避免必死关闭。"),
+    "pp_ref_luck": ("• After a skill or characteristic roll you may lower the result by spending Luck, 1 point per point (`/check` offers it). Not on Luck, damage, pushed or Sanity rolls, nor on improvement checks.\n• Any Luck spent on a roll means no improvement check from it.\n• Only a natural 01 is a critical; a roll lowered to 01 counts as an Extreme success. A natural 100 on a non-combat skill cannot be bought off.\n• Other spends (`/pulp`): It's Only a Scratch 20 Luck for 1D6 HP; Avoiding Certain Death all Luck (at least 30) for 1D6+1 HP; 10 Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll; halve a Sanity loss for twice the loss; stay conscious 1 Luck, doubling each round.\n• Luck comes back at the start of each session: 1D100 higher than current Luck gains 2D10+10, otherwise 1D10+5; never above 99.\n• Optional campaign limits: at most 10 or 25 Luck per roll; fumble avoidance off or 25 Luck; Sanity halving off; Avoiding Certain Death off.",
+        "• 技能或属性检定后，可花费幸运降低结果，每点幸运降低 1 点（`/check` 会提供）。不能用于幸运、伤害、孤注一掷或理智检定，也不能用于成长检定。\n• 只要在检定上花费了幸运，该检定就不会带来成长检定。\n• 只有自然掷出的 01 才是大成功；用幸运降到 01 算作极难成功。非战斗技能自然掷出的 100 不能用幸运抵消。\n• 其他花费（`/pulp`）：只是擦伤 20 点幸运恢复 1D6 HP；避免必死 花光幸运（至少 30）恢复 1D6+1 HP；10 点幸运抵消格斗或射击检定中大失败或故障的后果；理智损失减半 花费损失的两倍；保持清醒 1 点幸运，每轮翻倍。\n• 每次游戏开始时恢复幸运：1D100 高于当前幸运恢复 2D10+10，否则 1D10+5；不超过 99。\n• 团可选限制：每次检定最多 10 或 25 点幸运；抵消大失败关闭或需 25 点；理智减半关闭；避免必死关闭。"),
     "pp_ref_healing": ("• Natural healing: 2 hit points a day (3 with Quick Healer); a successful daily Medicine roll adds 1.\n• First Aid and Medicine each restore 1D4 hit points; an Extreme success on Medicine gives the full 4 (for ordinary First Aid this is a Keeper's option).\n• Hit points never go above the maximum. Roll it with `/pulp heal`.",
         "• 自然恢复：每天 2 点生命值（快速愈合为 3 点）；当天医学检定成功再加 1 点。\n• 急救和医学各恢复 1D4 生命值；医学极难成功直接恢复 4 点（普通急救是否如此由守秘人决定）。\n• 生命值不超过上限。可用 `/pulp heal` 掷骰。"),
     "pp_ref_dying": ("• Pulp heroes have no major wounds. One hit of at least the full maximum kills. One hit of half the maximum or more that takes the hero to 0 means dying; any other drop to 0 is unconsciousness. Half or more in one hit while still above 0 calls for a CON roll to stay conscious. Look up any hit with `/pulp wound apply:False` (without it, the hit lowers your HP).\n• Dying: a CON roll when the next round ends and at the end of each round after, or the hero dies; First Aid stabilises. Coming that close to death costs 0/1 SAN.\n• Blaze of Glory: a dying hero may take one last action with a bonus die, and then dies.",
@@ -6277,8 +6275,8 @@ CATALOG: Dict[str, tuple] = {
         "🍀 幸运让体质检定 #{con} 成功了，因此 **{name}** 的心灵能力代价按它结算："),
     "b14l_ps_reason": ("psychic cost: the rest off hit points after Luck made CON roll #{id} a success",
         "心灵能力代价：幸运让体质检定 #{id} 成功后，剩余部分从生命值扣除"),
-    "b14l_fumble_not_weapon": ("**{name}**'s latest roll, #{id} ({subject}), is a fumble ({natural}) but not with a melee weapon or a firearm: Luck buys off only a weapon's fumble or a firearm's malfunction in combat, and any other fumble stands (Pulp Cthulhu pp. 61-62). Nothing was spent.",
-        "**{name}** 最近的检定 #{id}（{subject}）是大失败（{natural}），但不是近战武器或枪械：幸运只能抵消战斗中武器的大失败或枪械故障，其他大失败照常生效（《Pulp Cthulhu》第 61-62 页）。没有花费幸运。"),
+    "b14l_fumble_not_weapon": ("**{name}**'s latest roll, #{id} ({subject}), is a fumble ({natural}). The bot lets you spend Luck to offset a fumble or malfunction only on Fighting or Firearms rolls (Pulp Cthulhu p. 61). Nothing was spent.",
+        "**{name}** 最近的检定 #{id}（{subject}）是大失败（{natural}）。本机器人只允许用幸运抵消格斗或射击检定中大失败或故障的后果（《低俗克苏鲁》第 61 页）。没有花费幸运。"),
     "b14l_san_passed": ("**{name}**'s latest Sanity roll, #{id} ({natural}), succeeded: halving with Luck answers a failed Sanity roll only (Pulp Cthulhu p. 61). Nothing was spent. Resilient alone can still take points off (`/pulp sanity halve:False`).",
         "**{name}** 最近的理智检定 #{id}（{natural}）成功了：用幸运减半只适用于失败的理智检定（《Pulp Cthulhu》第 61 页）。没有花费幸运。仍可单独使用“坚韧”（`/pulp sanity halve:False`）减少损失。"),
     # --- marks that travel arrive as they were ----------------------------------------

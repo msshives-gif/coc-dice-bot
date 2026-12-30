@@ -27,6 +27,7 @@ class Packages(NamedTuple):
     words: tuple[str, ...]  # game terms to keep out of the engine
 
     form_maps: bool = False  # Optional bindings must fail independently even before login.
+    retired_children: tuple[tuple[str, str], ...] = ()  # Root and child, available even if the game cannot import.
 
     def choose(self):
         """Scripts must select the game before importing storage or settings."""
@@ -59,7 +60,8 @@ GAMES = {
     "im": Packages("imbot", "apps.im_bot", "apps.im_bot.main", "imbot.game",
                    "im-data", "im.settings", "game_im", ("imbot.content:content_path",),
                    ("im.sqlite3", "im-content.json", "patron.pdf", "character.pdf", "party.pdf"), (), "^",
-                   ("corruption", "superiority", "imperium", "maledictum"), form_maps=True),
+                   ("corruption", "superiority", "imperium", "maledictum"), form_maps=True,
+                   retired_children=(("gm", "award-all"),)),
     "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
                      "mosh-data", "mosh.settings", "game_mosh", ("moshbot.content:content_path",),
                      ("mosh.sqlite3", "mosh-content.json", "character.pdf", "ship.pdf"), (), "~",

@@ -141,7 +141,7 @@ unbound. Mark unsupported fields as `omit_text`, `omit_check`, `text_group` or `
 as appropriate. The [invented example](../tests/eote_sheet_form.py) shows the structure.
 
 - Owners use `/pdf export` for a private copy of a draft or finished character. Supply
-  `sheet` to choose one. GMs use `/cast pdf` with the participant's sheet number and an
+  `sheet` to choose one. GMs use `/gm pdf` with the participant's sheet number and an
   optional campaign, under the same active cast rules as `/gm sheet`.
   Personal notes never print on owner or GM copies. Leave the appearance box unbound.
   Unreadable roll results stay hidden. Check the

@@ -329,6 +329,20 @@ def _older_standing(g, *answers):
     standing_data.backfill(g.db, content())
 
 
+def _character_form(g, installed):
+    from imbot import content
+    from im_sheet_form import bindings, blank
+
+    if installed:
+        data = json.loads(g.r.CONTENT.read_text("utf8"))
+        data["sheet_forms"] = bindings(content.content())
+        book = content.validate(data, source=str(g.r.CONTENT))
+        (g.r.folder / "character.pdf").write_bytes(blank(book.sheet_forms["character"]))
+    else:
+        book = content.read_file(g.r.CONTENT)
+    content.catalogue.install(book)
+
+
 def _charts(g, installed):
     from dataclasses import replace
     from imbot import content
@@ -337,7 +351,7 @@ def _charts(g, installed):
 
 
 FIXTURES = {"older_standing": _older_standing, "charts": _charts, "influence_rate": _influence_rate, "training": _training,
-            "old_patron": _old_patron, "remove_assistant": _remove_assistant,
+            "character_form": _character_form, "old_patron": _old_patron, "remove_assistant": _remove_assistant,
             "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
             "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,

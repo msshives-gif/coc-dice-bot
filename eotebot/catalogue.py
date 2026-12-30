@@ -17,7 +17,7 @@ ENGLISH = {
     **CAMPAIGNS,
     **FORM_MESSAGES,
     "pdf_help": "Use /pdf export for your draft or finished character. Give a sheet number to choose one. "
-                "GMs can use /cast pdf for active participants they can read with /gm sheet. Personal notes stay off the PDF. "
+                "GMs can use /gm pdf for active participants they can read with /gm sheet. Personal notes stay off the PDF. "
                 "Check the editable fields if the print is small. Weapons, injuries, history and campaign links stay in Discord.",
     "pdf_import_help": "Use /pdf import with a filled copy to make a new draft. Keep the original form structure. "
                        "Mark ranks from the left without gaps. Use Y or N for career status. The optional number "
@@ -224,7 +224,7 @@ ENGLISH = {
                   "Past rolls and posts stay."),
     "help_play": "On /sheet choose Manage sheets to archive or restore outside a cast. {give} Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
                  "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
-    "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. The primary GM can use "
+    "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. Get a private copy with /gm pdf. The primary GM can use "
                    "assistant, channel, rename, end and /destiny responders. /cast adjust signs wounds or strain. /gm test hides "
                    "a cast skill or your own typed pool. Reveal shows the opposition and help and alerts the owners. "
                    "You can oppose them with dark. For a player’s light upgrade, agree it by hand, enter "

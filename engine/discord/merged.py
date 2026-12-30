@@ -17,6 +17,7 @@ DESCRIPTIONS = {
     "gm": "Manage a campaign and its players.",
     "gm session": "Start a new session for this campaign.",
     "pdf import": "Attach a filled character PDF to make a new draft.",
+    "gm pdf": "Get a private PDF of a cast member’s sheet.",
     "gm sheet": "Read a cast member’s sheet privately.",
     "gm test": "Make a concealed test.",
     "campaign create": "Create a campaign and become its GM.",
@@ -105,6 +106,17 @@ def snapshot(client, key, only=None):
     return dict(roots=roots, title=client.titles[key], facts=facts)
 
 
+def _retained(roots, retired):
+    """Project failed games without editing the last confirmed declarations."""
+    for root in roots:
+        children = root.get("options", ())
+        kept = [o for o in children if o["type"] not in (1, 2) or (root["name"], o["name"]) not in retired]
+        if len(kept) == len(children):
+            yield root
+        elif kept:
+            yield dict(root, options=kept)
+
+
 def declarations(client, keys, only=None):
     """Failed games retain their last confirmed roots, including older list-only snapshots."""
     result = {}
@@ -114,6 +126,8 @@ def declarations(client, keys, only=None):
         elif key in client.failed and (saved := client.known_roots.get(key)):
             if isinstance(saved, list):
                 saved = dict(title=client.titles.get(key, key), roots=saved)
+            if retired := client.retired_children.get(key):
+                saved = dict(saved, roots=list(_retained(saved["roots"], retired)))
             result[key] = saved
     return sources(result)
 

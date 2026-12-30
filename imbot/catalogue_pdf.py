@@ -3,7 +3,7 @@ SHEET_PDF = {
     "sheetpdf_help": "Official PDFs",
     "sheetpdf_guide": (
         "Use /pdf export for your own sheet, even a draft. Your copy includes personal notes. "
-        "GMs can use /pdf cast for the same view as /gm sheet.\n"
+        "GMs can use /gm pdf for the same view as /gm sheet.\n"
         "Use /pdf import with a filled character file. It creates a separate draft. Read the private report, "
         "make corrections in the editor, then choose Finish. Resolve XP and Corruption separately.\n"
         "Use /pdf party in a linked campaign as a member. A GM can also give a campaign number. "

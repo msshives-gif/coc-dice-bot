@@ -158,7 +158,7 @@ Pulp options:
 | `talents` | Talents per hero at creation, 0 to 4 [2] |
 | `certain_death` | Allow Avoiding Certain Death [on] |
 | `halve_sanity` | Allow halving a Sanity loss with Luck [on] |
-| `fumble_cost` | Luck to ignore a melee weapon fumble or firearm malfunction: 10, 25 or not allowed [10] |
+| `fumble_cost` | Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll: 10, 25 or not allowed [10] |
 | `talent_pick` | Who picks the effect of Scary, Shadow and Handy: Keeper or player [Keeper] |
 | `low_hp` | Low-pulp hit points for drafts made for it [off]. For a finished hero: `/keeper low_hp investigator:<name> on:True` |
 

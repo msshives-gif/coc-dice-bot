@@ -19,11 +19,27 @@ async def exports(g):
     setup(g, "form")
     await g.cmd("pdf export", sheet=n)
     assert ".pdf" in private(g)
-    await g.cmd("cast pdf", who=GM, sheet=n)
+    await g.cmd("gm pdf", who=GM, sheet=n)
     assert ".pdf" in private(g)
-    for route in ("pdf export", "cast pdf"):
+    for route in ("pdf export", "gm pdf"):
         await g.cmd(route, who="peer", sheet=n)
         assert ".pdf" not in private(g)
+    campaign, = await g.autocomplete("gm pdf", "campaign", "", who=GM)
+    assert await g.autocomplete("gm pdf", "sheet", "", who=GM, campaign=campaign)
+    assert not await g.autocomplete("gm pdf", "sheet", "", who="peer")
+    await g.cmd("gm pdf", who=GM, sheet=n, campaign=campaign)
+    assert ".pdf" in private(g)
+
+    # A link to another GM's table must not silently select the caller's only campaign.
+    g.at(970)
+    await g.cmd("campaign create", name="Bay", who="peer")
+    for route in ("gm sheet", "gm pdf"):
+        assert not await g.autocomplete(route, "sheet", "", who=GM)
+        await g.cmd(route, sheet=n, who=GM)
+        assert "GM role" in private(g)
+    assert await g.autocomplete("gm pdf", "sheet", "", who=GM, campaign=campaign)
+    await g.cmd("gm pdf", sheet=n, who=GM, campaign=campaign)
+    assert ".pdf" in private(g)
 
 
 async def draft(g):

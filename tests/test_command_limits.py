@@ -136,6 +136,17 @@ if __name__ == "__main__":
         _problems(command, "", problems, tree)
     if len(tree.get_commands()) > 100:
         problems.append(("registration", "more than 100 roots"))
+    from engine.config import GAME
+    if GAME.key in ("im", "eote"):
+        gm = tree.get_command("gm")
+        pdf = gm.get_command("pdf")
+        assert pdf and {p.name: (p.required, p.autocomplete) for p in pdf.parameters} == {
+            "sheet": (True, True), "campaign": (False, True)}
+        if GAME.key == "im":
+            assert len(gm.commands) == 25 and not gm.get_command("award-all")
+            assert not tree.get_command("pdf").get_command("cast")
+        else:
+            assert not tree.get_command("cast").get_command("pdf")
     check_routes(tree, problems)
     print(json.dumps(problems))
     sys.exit(0)

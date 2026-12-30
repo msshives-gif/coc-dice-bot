@@ -207,6 +207,43 @@ async def routes(c):
     await single_owners(c, base, wire)
     with patch.dict(c.server_games, {"81": {"coc", "im"}}):
         await standing_posts(c, base, wire)
+    await failed_upgrade(c, base, send, observe)
+
+
+async def failed_upgrade(c, base, send, observe):
+    """A failed neighbour's last published 25-child group predates the shared PDF leaf."""
+    from engine.discord import merged
+    from engine.storage.bot_store import Published
+
+    saved = merged.snapshot(c, "im")
+    gm = next(root for root in saved["roots"] if root["name"] == "gm")
+    # The previous group had two awards and no GM export.
+    award = next(o for o in gm["options"] if o["name"] == "award")
+    group = dict(award, name="award-all", options=[o for o in award["options"] if o["name"] in
+                                                  ("amount", "reason", "campaign")])
+    award["options"] = [o for o in award["options"] if o["name"] != "everyone"]
+    next(o for o in award["options"] if o["name"] == "sheet")["required"] = True
+    gm["options"] = [group if o["name"] == "pdf" else o for o in gm["options"]]
+    before = deepcopy(saved)
+    assert len(gm["options"]) == 25
+    fourth = c.started["eote"]
+    base._campaign(c, "eote", "Harbor", 398)
+    row = Published("previous", {"gm": ["eote", "im"]}, "", "", 0)
+    with (patch.dict(c.server_games, {"81": {"im", "eote"}}), patch.dict(c.published, {"81": row}),
+          patch.dict(c.started), patch.dict(c.failed, {"im": "offline"}), patch.dict(c.known_roots)):
+        del c.started["im"]
+        for declaration in (saved, saved["roots"]):
+            c.known_roots["im"] = declaration
+            projection = c.publisher._project("81")
+            assert projection, c.publisher.states
+            payload, owners, included, _ = projection
+            assert owners["gm"] == ["eote", "im"] and included == ("eote",)
+            published = next(root for root in payload if root["name"] == "gm")
+            names = {o["name"] for o in published["options"]}
+            assert names == {o["name"] for o in gm["options"]} - {"award-all"} | {"pdf"}
+            with observe(fourth, "gm session"):
+                assert await send("gm session", 398, fourth) == ({}, {})
+            assert saved == before
 
 
 async def standing_posts(c, base, wire):
