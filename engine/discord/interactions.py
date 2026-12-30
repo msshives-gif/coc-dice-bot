@@ -311,11 +311,12 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                   preview: action_preview.Preview | None = None, confirm: Button | None = None,
                   public: bool = False, redraw: Redraw | None = None, announce: bool = False,
                   ask: confirmation.Ask | None = None, after=None, reopened=False, form_id=None,
-                  defer_private=False, campaign=None) -> Outcome:
+                  defer_private=False, campaign=None, continuation=None) -> Outcome:
     """Commands, components and forms all use the interaction as the request.
 
     The target is a selection. The runner checks its owner and channel under lock.
     A confirmation with no surviving preview can only recover an existing receipt.
+    An optional continuation routes live Confirm through the same coordinator as a recovered press.
     A question is always stored. With `ask` it can also be rebuilt (engine/discord/confirm.py).
     """
     if confirm is not None and not await confirmation.prompt_answers(it, confirm):
@@ -369,9 +370,10 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
     if result.status == "cancelled":
         await confirmation.closed(it, result, lang)
     elif result.status == "needs":
-        resume = partial(perform, action=action, write=write, expect=expect, preview=preview,
-                         public=public, redraw=redraw, announce=announce, ask=ask, after=after,
-                         defer_private=defer_private, campaign=campaign)
+        resume = continuation or partial(
+            perform, action=action, write=write, expect=expect, preview=preview,
+            public=public, redraw=redraw, announce=announce, ask=ask, after=after,
+            defer_private=defer_private, campaign=campaign)
         await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm, reopened=reopened)
     else:  # "refused", the runner's only other status
         delivery.record(it).status = delivery.Status.REFUSED

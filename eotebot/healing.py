@@ -1,6 +1,6 @@
 """First aid, weekly checks and pending treatment. Core pp. 215–216, 219–221."""
 from engine.storage.channel_links import linked_channel
-from engine.table import audience, housekeeping, pending, pings, recovery, results
+from engine.table import audience, housekeeping, pending, pings, recovery, results, waiting_feed
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome, Post, Version
 from engine.text.i18n import Msg, render
@@ -349,7 +349,8 @@ def pending_list(tx, cid, user):
     for test in undecided(tx, campaign=cid):
         n = reading(test)["target"]
         if gm or str(user) == test.roller or str(user) in results.holder(tx, n)[0]:
-            yield render("care_listed", n=test.shown, channel=test.channel, patient=n)
+            text = render("care_listed", n=test.shown, channel=test.channel, patient=n)
+            yield waiting_feed.on_roll(tx, test, text)
 
 
 def blockers(tx, n):

@@ -9,10 +9,10 @@ from datetime import datetime
 class Waiting:
     """One viewer's visible reminder. Only public_post may become a link. A label can itself give instructions."""
     kind: str
-    label: str
+    label: str = ""
     params: dict = field(default_factory=dict)
     decision: int | None = None
-    asked_at: datetime | None = None
+    asked_at: str | int | datetime | None = None
     name: str | None = None
     subject: str = ""
     player_roll: bool = False
@@ -22,6 +22,9 @@ class Waiting:
     number: str | None = None
     reopen: str = ""
     instruction: str = ""
+    detail: str = ""  # full, already localized instructions for a standalone list
+    actions: tuple[tuple[str, str], ...] = ()  # labels and restartable control IDs
+    link_label: str = "↗"
 
 
 def mention(user_id: object) -> str:

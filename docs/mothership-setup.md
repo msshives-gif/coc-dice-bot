@@ -418,6 +418,11 @@ can mute it. If the bot stops before posting, a ping can be lost. Check outstand
 requests and rolls with the Warden after a restart. A missing alert never settles a question.
 Use `/warden waiting` to find outstanding calls and `/campaign required` to reopen them.
 
+If the bot stops after saving End engagement but before posting, the channel can be
+missing the end notice. The bot does not resend it on restart. The Warden can check
+`/warden waiting` for pending hits. Pressing Confirm again reports “This was already
+saved.” It does not end the engagement again or send another ping.
+
 ## At the table
 
 Use `/sheet name` to create a draft. Edit opens Details, Stats, Saves, Health and Wounds,
@@ -1578,8 +1583,10 @@ favors a hail. When a zero appears choose between counting it as zero
 (by analogy with the distress table) and as the highest face. The bot shows
 both outcomes, including the choice of die. A result strictly below the
 current total allows a ceasefire offer. This check stays private. Players decide
-whether to surrender. Use `/ship engage ship:N move:end`. Unrevealed orders
-stay private. Use the end post for outstanding hits and follow the crew
+whether to surrender. Use `/ship engage ship:N move:end`. Review each vessel’s hits
+from this engagement and earlier ones in the campaign, plus any movement that
+will lapse. Only hits from this engagement appear on the new end post. **Cancel** keeps the engagement open.
+**Confirm** checks the preview again before ending play. Unrevealed orders stay private. Use the end post for outstanding hits and follow the crew
 report prompt below. A report while a hit waits cannot cover later
 Megadamage. Applying the hit names the crew aboard. Calls for individual
 Saves notify the affected players. Wardens can reopen hits from any fight in the campaign

@@ -317,6 +317,7 @@ class Game:
     housekeeping: str | None = None  # Archive and account transfer checks and consequences
     delete_refusal: str | None = None  # (tx, character) -> reason to disable Delete, or None
     history_browser: str | None = None  # () -> campaign History feed, host and undo decision
+    waiting_members: bool = False  # allow seated players to page their own filtered feed
     waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
     sheet_entries: str | None = None
     sheet_editor: str | None = None

@@ -3,7 +3,7 @@ from engine.storage.channel_links import linked_channel
 from engine.table import actions, audience, contracts, pings, recovery, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
-from engine.table.records import Action, Outcome, Request
+from engine.table.records import Action, Need, Outcome, Request
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 from eotebot import cards, changes, checks, sheet
@@ -135,12 +135,18 @@ def write(call):
                             (cid, str(linked_channel(tx, call.channel)[1]), call.channel, data["guild"])).lastrowid
         detail = number
     elif kind == "end":
+        if not call.confirmed:
+            cast = [list(r) for r in tx.execute(
+                "SELECT character_id,user_id FROM campaign_cast WHERE campaign_id=? AND status='active' "
+                "ORDER BY character_id", (cid,))]
+            terms = dict(cast=cast, slots=[r["test_id"] for r in entries(tx, number)])
+            return Outcome("needs", need=Need(("end",), render("enc_end_preview"), terms))
         tx.execute("UPDATE eote_encounters SET status='recovery',message=NULL WHERE encounter_id=?", (number,))
         tx.execute("INSERT INTO eote_recovery(encounter_id,character_id) "
                    "SELECT ?,character_id FROM campaign_cast WHERE campaign_id=? AND status='active'", (number, cid))
         notify = pings.recipients(actor, tx=tx, invited=tuple(n for n, in tx.execute(
             "SELECT character_id FROM eote_recovery WHERE encounter_id=?", (number,))))
-        detail = number
+        detail = Msg("enc_ended")
     elif kind == "withdraw":
         label = dict(choices(tx, cid, actor, kind, number)).get(choice)
         if not label:

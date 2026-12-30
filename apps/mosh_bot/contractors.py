@@ -178,6 +178,9 @@ def on_event(tx, event, it):
                          "WHERE event_id=? AND kind='contract_hire' AND hirer IS NOT NULL", (event,)).fetchone()
         if row:
             view.add_item(button("first", f"{event}:{row[0]}", render("contract_first")))
+    if not view.children and tx.execute("SELECT 1 FROM mosh_wages WHERE event_id=? AND (stage='unpaid' OR amount<due)",
+                                        (event,)).fetchone():
+        return receipt_posts.remember(view, it.client.db_path, event, kind="shortfall")
     if view.children:
         return receipt_posts.remember(view, it.client.db_path, event, kind="quote" if item else "salary")
 

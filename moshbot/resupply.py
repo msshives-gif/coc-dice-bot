@@ -76,7 +76,7 @@ def transition(call, row, fight, op, lines):
             new = "owed"
         elif fired is None:
             lines.append(render("eco_verify_fire", ship=n))
-    if old != new:
+    if old != new and (op != "end" or call.confirmed):
         economy.save(call, "resupply", new)
     if new != "ready":
         lines.append(render("eco_" + new))

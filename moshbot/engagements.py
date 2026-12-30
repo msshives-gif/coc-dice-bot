@@ -126,6 +126,45 @@ def audience(call, row):
     return pings.recipients(call.actor, tx=call.tx, invited=ships.aboard(call.tx, row)[0])
 
 
+def end_preview(call, row, fight, move, reminders):
+    """Quote both targets and the exact movement, without showing a sealed order."""
+    tx = call.tx
+    from moshbot import ship_hits
+    enemy = enemies.card(tx, fight["enemy_id"])
+    lines = [render("battle_end_ask", pair=summary(tx, fight))]
+    pending, earlier = [], []
+    for side in ("ship", "enemy"):
+        target = fight[side + "_id"]
+        rows = tx.execute("SELECT open_event,test_id FROM mosh_ship_hits JOIN mosh_engagements USING(open_event) "
+                          "WHERE campaign_id=? AND character_id=? AND status='pending' ORDER BY test_id",
+                          (fight["campaign_id"], target)).fetchall()
+        hits = [h for h in rows if h["open_event"] == fight["open_event"]]
+        prior = [h["test_id"] for h in rows if h["open_event"] != fight["open_event"]]
+        earlier.extend(prior)
+        pending.extend(h["test_id"] for h in hits)
+        rolls = ship_hits.numbers(tx, hits[:6]) + (" …" if len(hits) > 6 else "")
+        card = render("battle_own_" + side, ship=target)
+        lines.append(render("battle_end_hits", card=card, count=len(hits), rolls=rolls).rstrip())
+        lines.append(render("battle_end_prior", card=card, count=len(prior)))
+    if pending:
+        lines.append(render("battle_end_review"))
+    if earlier:
+        lines.append(render("battle_prior_review"))
+    motion = None
+    if move:
+        motion = [move[k] for k in ("seal_event", "controls_event", "crew_test", "enemy_test")]
+        if move["status"] == "sealed":
+            lines.append(render("battle_end_sealed"))
+        else:
+            checks = [render("battle_roll_" + side) for side in ("crew", "enemy") if not move[side + "_test"]]
+            if move["advantage"] == "choose":
+                checks.insert(0, render("battle_end_choice"))
+            lines.append(render("battle_end_revealed", checks=", ".join(checks)))
+    lines.extend(reminders)
+    return ship_moves.preview(row, "\n".join(lines), open_event=fight["open_event"], range_event=fight["range_event"],
+                              opponent_revision=enemy["revision"], motion=motion, pending=pending, earlier=earlier)
+
+
 def engage(call, row, data):
     tx, n, cid = call.tx, call.character, call.campaign
     op, band, opponent = data["operation"], data["band"], data["enemy"]
@@ -150,16 +189,18 @@ def engage(call, row, data):
                  warning(row, other), render("battle_next", ship=n)]
         notify = audience(call, row)
     else:
+        move = movement(tx, fight)
         lines.append(summary(tx, dict(fight, band=band) if op == "range" else fight))
-        if movement(tx, fight):
+        if move:
             lines.append(render("battle_void"))
-        if op == "range":
-            lines.append(render("battle_range", band=band))
-        else:
-            lines.append(render("battle_end"))
-            if upkeep.due(tx, n) and not ships.state(row):
-                lines.append(render("ship_due" if upkeep.installed() else "ship_report_manual", ship=n))
-    resupply.transition(call, row, fight, op, lines)
+        lines.append(render("battle_range", band=band) if op == "range" else render("battle_end"))
+    reminders = []
+    if op == "end" and upkeep.due(tx, n) and not ships.state(row):
+        reminders.append(render("ship_due" if upkeep.installed() else "ship_report_manual", ship=n))
+    resupply.transition(call, row, fight, op, reminders)
+    if op == "end" and not call.confirmed:
+        return end_preview(call, row, fight, move, reminders)
+    lines.extend(reminders)
     operation = "open_tracked" if op == "open" and economy.installed() else op
     event = ships.record(call, row, "engage", "\n".join(filter(None, lines)), operation=operation)
     if fight:

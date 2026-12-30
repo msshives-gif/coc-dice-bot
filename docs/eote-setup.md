@@ -198,6 +198,12 @@ can mute it. If the bot stops before posting, a ping can be lost. Check outstand
 requests and rolls with the GM after a restart. A missing alert never settles a question.
 Check `/gm panel` for applications and `/rolls` for recent checks.
 
+If the bot stops after saving End encounter but before posting, the recovery
+invitation and its pings can be missing. The bot does not resend them on restart.
+The GM can open `/cast encounter` and choose **Restore here** to publish the
+invitation. Tell the players directly. Pressing Confirm again reports “This was
+already saved.” It does not end the encounter again or ping the cast twice.
+
 ## At the table
 
 - Open `/sheet` to list your sheets. Give a name to create one, a sheet number to open one,
@@ -424,7 +430,8 @@ check, then edit strain on the card.
 Without spending data resolve remaining symbols manually. With the table installed, use **Spend advantage** as roller or a card’s GM, or **Spend threat** as campaign GM. Pick a price privately, including triumph or despair where offered. Give a count for strain or use **Other agreed spend** with a public description and both amounts, entering zero where unused. Confirm to update the post. Reopen it with `/rolls` in the original channel.
 Strain changes immediately. Recover only up to current strain. Rivals and groups take it as wounds and cannot recover strain. Only standard activations on successful attacks have fixed menu prices. Use **Other agreed spend** for manual conditions, exceptional activations and missing or changed activation terms. Apply effects yourselves. Use **Buy critical** for an eligible hit. After 15 minutes the buttons grey out on the next redraw. Settle late spends and exceptions at the table. Archive or transfer closes optional spending.
 
-After a restart, the private End encounter preview and the two-button choice for a repeated talent outside the installed list expire. Without trees this applies to every such choice. An old press reports that it is unavailable. Start again from the encounter post or Buy talent. Nothing was charged by the expired press.
+The private End encounter preview works after a restart. Confirm checks the current post, cast and initiative before ending play.
+The two-button choice for a repeated talent outside the installed list expires on restart. Without trees this applies to every such choice. An old press reports that it is unavailable. Start again from Buy talent. Nothing was charged by the expired press.
 
 ### Groups and recovery
 

@@ -564,6 +564,9 @@ CHINESE = {
     "rep_link_invalid": "问题链接已关闭。主机名、端口或链接字符无效。",
 }
 
+STANDALONE_WAITING = {"waiting_one": "Show item {first}"}
+
+
 # Journal games opt into these English catalogue rows with their report desk.
 TABLE_UTILITIES = {
     "rep_roll": "A roll number you can see in this channel (/rolls)",

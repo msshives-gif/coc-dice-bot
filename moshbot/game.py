@@ -30,8 +30,9 @@ GAME = Mothership(
     schema=Schema(("moshbot/schema", "engine/schema")),
     sheet_starts=("mosh", None, "build_name", "build_start", "build_entry"),
     creation_steps="moshbot.creation:creation_steps", step_view="moshbot.creation:step_view",
+    waiting_host="apps.mosh_bot.campaigns:waiting_host",
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
-                "sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help"),
+                "sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help", "waiting"),
     load_content="moshbot.content:load_content",
     commands=Commands(("apps.mosh_bot.campaigns:Campaign", "apps.mosh_bot.campaigns:Warden",
                        "apps.mosh_bot.contractors:Contractor", "apps.mosh_bot.horrors:Horror", "apps.mosh_bot.downtime:Credits",
@@ -43,7 +44,8 @@ GAME = Mothership(
                       decisions=("engine.discord.transfer:kinds", "engine.discord.campaign_confirmations:decision_kinds", "apps.mosh_bot.crew:kinds"),
                       dead_press="apps.mosh_bot.crew:dead_press", event_controls="apps.mosh_bot.crew:called",
                       post_controls="apps.mosh_bot.crew:controls", roll_controls="apps.mosh_bot.crew:private_controls"),
-    texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", escape_names=True, refusals={
+    texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", escape_names=True,
+                uncertain_post="delivery_uncertain", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable",
         "campaign_question_closed": "camp_closed", "campaign_request_replaced": "camp_replaced",

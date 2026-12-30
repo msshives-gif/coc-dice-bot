@@ -1,7 +1,7 @@
 """Campaign hires and authority. PSG 40–41 and WOM 48."""
 
 from engine.storage.channel_links import linked_channel
-from engine.table import audience, contracts as c, lifecycle, results
+from engine.table import audience, contracts as c, lifecycle, results, waiting_feed
 from engine.table.changes import valid_name
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
@@ -650,9 +650,12 @@ def page(tx, row, user, place, *, listing=False, reading=False):
 def waiting(tx, cid):
     for row in tx.execute(READ + "WHERE campaign_id=? AND status='serving' AND wounds<max_wounds ORDER BY character_id", (cid,)):
         if row["owed"]:
-            yield title(row) + " · " + render("contract_owed")
+            event, = tx.execute("SELECT max(event_id) FROM mosh_wages WHERE character_id=? "
+                                "AND (stage='unpaid' OR amount<due)", (row["character_id"],)).fetchone()
+            yield waiting_feed.on_event(tx, event, title(row) + " · " + render("contract_owed"), "shortfall")
         if item := wages.pending(tx, row["character_id"]):
-            yield title(row) + " · " + wages.summary(item, actions=True)
+            text = title(row) + " · " + wages.summary(item, actions=True)
+            yield waiting_feed.on_event(tx, item["event_id"], text, "quote")
 
 
 def warning(tx, cid, leaving):

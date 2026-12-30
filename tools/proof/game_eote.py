@@ -24,7 +24,7 @@ PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
-QUESTIONS = ("sheet/award//award/False/change:", "symbols/spend//symbols/False/",
+QUESTIONS = ("encounter/encounter//end/False/", "sheet/award//award/False/change:", "symbols/spend//symbols/False/",
              "sheet/train//advance/False/change:skills",
              "sheet/remove//advance/False/change:skills",
              "sheet/box//advance/False/change:trees", "sheet/box//advance/False/change:advancement",
@@ -351,7 +351,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 

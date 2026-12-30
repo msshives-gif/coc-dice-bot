@@ -1,12 +1,12 @@
 """Public attack entry and the campaign's eligible records."""
 from discord import app_commands
 
-from engine.discord import replies, rolls, sheet_command as entry
+from engine.discord import replies, rolls, sheet_command as entry, waiting
+from engine.errors import InvalidState
 from engine.discord.channels import at_channel
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.text.i18n import render
-from engine.text.post_text import split_message
 from eotebot import cards, healing, hits, sheet_rows
 from eotebot.campaigns import Roster, check_table
 from eotebot.content import content
@@ -49,10 +49,19 @@ async def pending(it, conflict):
         table = check_table(tx, it.channel_id, it.user.id)
         if not table.get("role"):
             return await replies.private(it, render("dest_member"))
-        text = "\n".join((*hits.waiting(tx, table["cid"], it.user.id),
-                          *healing.pending_list(tx, table["cid"], it.user.id)))
-    for part in split_message(text or render("fight_nothing")):
-        await replies.private(it, part)
+    embed, view = waiting_host(it, table["cid"], None, 0)
+    return await replies.private(it, "", view, embed=embed)
+
+
+def waiting_host(it, campaign, character, start):
+    def feed(tx, cid, character, viewer, lang):
+        table = check_table(tx, it.channel_id, viewer)
+        if not table.get("role") or table["cid"] != cid:
+            raise InvalidState(render("dest_member"))
+        yield from hits.waiting(tx, cid, viewer)
+        yield from healing.pending_list(tx, cid, viewer)
+
+    return waiting.listing(it, campaign, start, feed, title="fight_pending_title", empty="fight_nothing")
 
 
 async def actor(it, n, missing):

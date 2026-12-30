@@ -42,6 +42,7 @@ defaults the owner confirms for the game. Tick each item as covered, manual step
 - [ ] **The GM's tools.** Campaigns with linked channels, a cast, assistants, join requests; GM
   changes to a sheet signed in the channel; secret tests; NPC cards the GM rolls from; party-wide
   numbers kept with the campaign; a new-session command where one is needed.
+- [ ] **GM waiting list.** Show outstanding decisions, their age and links to public posts. Recheck access on every page.
 - [ ] **Visibility.** What the table, the GM and the player each see. A player who may not see a
   number does not see that it changed.
 - [ ] **Who is pinged.** The owner when someone else changes their sheet in a way they may see,
@@ -128,6 +129,24 @@ whoever holds the books compares the branch's added text with them for long word
 
 Keep separate launches working alongside the universal service. Replay every reference
 including its header. Review registration changes as in section 6.
+
+### Shared mechanisms
+
+- For GM cards, set `Game.made_variants`, `made_campaign` and `made_requires_gm` in the game description (`engine/game.py`).
+- For roll decisions, supply `Offer` through `engine/table/contracts.py::offers_for` and use `engine/table/pending.py::part` for named targets.
+- For work that blocks archiving or transfer, return `engine/table/recovery.py::Item` entries.
+- For handover, return `engine/table/housekeeping.py::Policy` from `Game.housekeeping` and apply transfers through `engine/table/transfer.py`.
+- For a preview, have the writer return `Outcome("needs", need=Need(...))` and pass a `preview` callback using `engine/table/action_preview.py::preview_input` to recheck terms under the write lock.
+- For stored Confirm and Cancel buttons, register the restart handler with `engine/discord/confirm.py::asks` and use `engine/discord/interactions.py::perform`.
+- For installed content, load and validate with `engine/storage/content.py`.
+- For a waiting list, enable `waiting`, set `Game.waiting_host` and feed `engine/table/console_text.py::Waiting` items to `engine/discord/waiting.py::panel` or `listing`. Set `Game.waiting_members` when players page their own filtered feed.
+- For public receipts, save and retrieve addresses with `engine/table/results.py::note_receipt` and `receipt_address`, then use `engine/discord/post_views.py::edit_at` for a locked edit.
+- For campaign end, departure or unlink, capture cleanup work in the `Screen` hooks in `engine/discord/campaign_screen.py`.
+- For link notices, use `engine/discord/campaign_confirmations.py::channel_messages` and pass the notice to `engine/discord/post_views.py::publish`.
+- For a sheet section’s List view, set `Section.layouts` and `Row.compact` in `engine/table/contracts.py`.
+- For Discord reads, use `engine/discord/tasks.py::bounded` for a deadline or `RequestLimit` to cap concurrent requests.
+
+### Installation and registration
 
 - **Two packages.** One for the rules and storage (like `imbot/`), which never imports Discord, and
   one for the Discord side (like `apps/im_bot/`). Neither imports another game's packages; what two

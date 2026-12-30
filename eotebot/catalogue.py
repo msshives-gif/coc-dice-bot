@@ -1,6 +1,6 @@
 """English words for typed sheets and checks. The installation supplies the tables."""
 
-from engine.text.neutral import FORM_MESSAGES, TABLE_UTILITIES
+from engine.text.neutral import FORM_MESSAGES, STANDALONE_WAITING, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
 from eotebot.catalogue_progress import PROGRESS
 
@@ -13,7 +13,7 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
-    **TABLE_UTILITIES, **FIGHTS, **RECOVERY, **PROGRESS,
+    **STANDALONE_WAITING, **TABLE_UTILITIES, **FIGHTS, **RECOVERY, **PROGRESS,
     "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
     "give_hold": "Destiny reservation. {action}",
     **CAMPAIGNS,

@@ -1,6 +1,6 @@
 """English interface. The installation supplies game lists and individual effects."""
 
-from engine.text.neutral import TABLE_UTILITIES
+from engine.text.neutral import STANDALONE_WAITING, TABLE_UTILITIES
 from moshbot.catalogue_pdf import PDF
 from moshbot.catalogue_economy import ECONOMY
 from moshbot.catalogue_battle import BATTLE
@@ -15,7 +15,9 @@ from moshbot.catalogue_downtime import DOWNTIME
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
-    **TABLE_UTILITIES,
+    **STANDALONE_WAITING, **TABLE_UTILITIES,
+    "delivery_uncertain": "I couldn’t confirm delivery. Check the channel before taking further action. "
+                          "Warden · check /warden waiting for pending ship hits.",
     "give_contract": "The hiring player’s rights move with the character for contractors {cards}. Other controllers stay in place.",
     "give_quotes": "The new player can review the open wage quotes for {cards}.",
     "roll_abandoned": "The host ended the outstanding choices on this roll during an account move.",
@@ -122,6 +124,7 @@ ENGLISH = {
     "crew_other": "Only other eligible crew members can accept this offer.",
     "crew_closed": "This effect is unavailable here or already taken. Only current eligible crew can accept it once.",
     "crew_from": "Roll #{number} · {effect}",
+    "crew_waiting_title": "Waiting for the crew or Warden",
     "crew_waiting": "Call #{key} · <@{user}> · {name} · {label} in <#{channel}> · /warden withdraw",
     "crew_none": "No called checks waiting.",
     "crew_settled": "Call #{key} · {label} · {state}.",

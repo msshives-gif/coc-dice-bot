@@ -3,7 +3,7 @@ from dataclasses import replace
 import time
 
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, campaign_events, pending, pings, recovery, results
+from engine.table import audience, campaign_events, pending, pings, recovery, results, waiting_feed
 from engine.table.console_text import mention
 from engine.table.contracts import revise
 from engine.table.journal import Line
@@ -136,7 +136,8 @@ def waiting(tx, cid, user):
             continue
         if due := opened(tx, test, now):
             name = escape_typed(shot.get("target_name", ""))
-            yield f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
+            text = f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
+            yield waiting_feed.on_roll(tx, test, text)
 
 
 def offers(tx, state):

@@ -669,8 +669,10 @@ class Actions(screens.Screens):
                 original_send = i.channel.send
 
                 async def failed_send(*args, **kw):
-                    if failure == "lost_reply":
+                    if failure in ("lost_reply", "accepted_503"):
                         await original_send(*args, **kw)
+                        if failure == "accepted_503":
+                            raise discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "After posting")
                         raise TimeoutError("Reply lost after posting")
                     if host:
                         host.sending()

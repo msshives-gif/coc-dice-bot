@@ -24,6 +24,22 @@ from engine.text.i18n import render
 log = logger(__name__)
 
 
+async def edit_at(it, channel, message, *, content=None, view=None) -> bool:
+    """Replace controls at a saved public address. Omitted text leaves the original body intact."""
+    try:
+        async with delivery.edit_lock(it.client.db_path, channel, message):
+            target = it.channel if str(it.channel_id) == str(channel) else None
+            if not hasattr(target, "get_partial_message"):
+                target = it.client.get_partial_messageable(int(channel))
+            if not hasattr(target, "get_partial_message") or str(target.id) != str(channel):
+                return False
+            fields = {} if content is None else dict(content=content, allowed_mentions=discord.AllowedMentions.none())
+            await target.get_partial_message(int(message)).edit(view=view, **fields)
+            return True
+    except (discord.HTTPException, OSError, LookupError):
+        return False
+
+
 # --- public lines in the campaign's channel ----------------------------------------
 
 async def _destination(interaction, targets, screen):
@@ -50,7 +66,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
             return False
         target, channel = await _destination(interaction, targets, screen)
         check = notifications.link_guard(interaction, channel, path=db_path, target=target, expected=targets[target])
-        # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
+        # Controls belong on the last part of a long post (send_parts).
         if channel is None:
             status = await announcer.post(interaction, text, view, signed=True, check=check, notify=notify)
             return status is delivery.Status.DELIVERED

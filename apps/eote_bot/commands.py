@@ -65,7 +65,7 @@ async def sheets(it, current: str):
 
 def register(bot):
     from engine.discord import sections
-    from apps.eote_bot import spending  # register the stored confirmation before a restart press
+    from apps.eote_bot import encounters, spending  # register the stored confirmations before a restart press
     sections.link("raise_stat", advancement.raise_stat)
     sections.link("specialise", advancement.specialise)
     sections.link("talent", advancement.talent)

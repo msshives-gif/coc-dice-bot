@@ -7,7 +7,7 @@ from discord import app_commands
 from apps.mosh_bot import pdf
 
 from engine.discord import (
-    announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheets,
+    announcer, campaign_commands, campaign_requests, decision_types, replies, rolls, sheets, waiting,
 )
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import NumberedSheetScreen, campaign_words
@@ -17,7 +17,7 @@ from engine.storage.channel_links import linked_channel, linked_to_campaign
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.campaigns import campaign_reference
-from engine.table.console_text import mention
+from engine.table.console_text import Waiting, mention
 from engine.table.contracts import Change
 from engine.table.roster import roster
 from engine.text import limits
@@ -35,6 +35,29 @@ from moshbot.content import content
 CAMPAIGN = "Defaults to the linked campaign. In an unlinked place, defaults to your only eligible campaign."
 SHEET = "Choose a character in this campaign’s cast."
 SheetID = app_commands.Range[int, 1]
+
+
+def waiting_host(it, campaign, character, start):
+    from apps.mosh_bot import battle
+
+    def feed(tx, cid, character, viewer, lang):
+        roster(tx).require_gm(viewer, cid)
+        for key, in campaigns.pending(tx, cid):
+            ask = decision_types.read_in(tx, key)
+            text = render("crew_waiting", key=key, user=ask.user, name=escape_typed(ask.name or "—"),
+                          label=ask.snapshot["label"], channel=ask.channel)
+            if ask.snapshot.get("note"):
+                text += "\n" + ask.snapshot["note"]
+            when, = tx.execute("SELECT asked_at FROM question_records WHERE question_id=?", (key,)).fetchone()
+            # The call's address is set only on the public receipt, never on a private reopening.
+            yield Waiting("crew_check", detail=text, asked_at=when, channel=ask.channel, public_post=ask.message)
+        yield from death.waiting(tx, cid)
+        yield from death.waiting_to_roll(tx, cid)
+        yield from ships.waiting(tx, cid)
+        yield from battle.waiting(tx, cid)
+        yield from contractors.waiting(tx, cid)
+
+    return waiting.listing(it, campaign, start, feed, title="crew_waiting_title", empty="crew_none", action=battle.press)
 
 
 class Campaign(CampaignCogBase, group_name="campaign", group_description="Start a campaign or play a character in one."):
@@ -262,24 +285,10 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     async def waiting(self, interaction, campaign: str = None):
         try:
             cid = self.resolve(interaction, campaign).id
-            with get_conn(self.db_path) as tx:
-                roster(tx).require_gm(interaction.user.id, cid)
-                lines = []
-                for key, in campaigns.pending(tx, cid):
-                    ask = decision_types.read_in(tx, key)
-                    lines.append(render("crew_waiting", key=key, user=ask.user, name=escape_typed(ask.name or "—"),
-                                        label=ask.snapshot["label"], channel=ask.channel))
-                    if ask.snapshot.get("note"):
-                        lines.append(ask.snapshot["note"])
-                lines.extend(death.waiting(tx, cid))
-                lines.extend(death.waiting_to_roll(tx, cid))
-                from apps.mosh_bot import battle
-                lines.extend(ships.waiting(tx, cid))
-                combat_view = battle.waiting(tx, cid, lines)
-                lines.extend(contractors.waiting(tx, cid))
+            embed, view = waiting_host(interaction, cid, None, 0)
         except CharacterError as exc:
             return await replies.reply_error(interaction, exc, self.db_path)
-        return await replies.private(interaction, "\n".join(lines) or render("crew_none"), view=combat_view)
+        return await replies.private(interaction, "", view, embed=embed)
 
     @announcer.command(name="withdraw", description="Withdraw one unanswered check. See /warden waiting for its number.")
     @app_commands.describe(call="The call number in /warden waiting.", campaign=CAMPAIGN)

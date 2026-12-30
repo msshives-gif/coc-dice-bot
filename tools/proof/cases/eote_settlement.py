@@ -5,6 +5,26 @@ from cases.eote_fights import card, equip, opening
 from cases.eote_table import messages, private, scalar
 
 
+async def long_list(g):
+    a, b = await pair(g)
+    weapon = await equip(g, a)
+    for _ in range(7):
+        await confirm(g, "attack", who="hero", weapon=weapon, target=b, feed=(4, 4, 1, 3))
+    page = await g.cmd("rolls", pending=True, who="peer")
+    assert messages(g).count("https://discord.com/channels/") == 6 and ":R>" in messages(g), messages(g)
+    return page
+
+
+async def pages(g):
+    page = await long_list(g)
+    more = await g.restart(page, "Show item 7", who="peer")
+    assert messages(g).count("https://discord.com/channels/") == 1 and "Bud" in messages(g), messages(g)
+    await g.press(more, "Show items 1–6", who="peer")
+    assert messages(g).count("https://discord.com/channels/") == 6
+    await g.cmd("rolls", pending=True, who=GM)
+    assert "Show item 7" in messages(g)
+
+
 async def expiry(g):
     post = await opening(g)
     await g.click(post.get("Pass critical"), "Pass critical", "hero", elapsed=902)
@@ -165,11 +185,14 @@ async def adjustments(g):
 
 
 def register(add):
-    from cases.eote_controls import attempt
+    from cases.eote_controls import attempt, then
 
     for fresh in (True, False):
         for caption in ("Confirm", "Cancel"):
             add(f"unlink.{caption}.{fresh}", attempt(unlink_prompt, caption, GM, fresh, None))
+        add(f"waiting.{fresh}", attempt(long_list, "Show item 7", "peer", fresh, None))
+        back = then(long_list, "Show item 7", "peer")
+        add(f"back.{fresh}", attempt(back, "Show items 1–6", "peer", fresh, None))
         add(f"pass.{fresh}", attempt(offer, "Pass critical", "hero", fresh, None))
         buy = "Buy critical (1–1)"
         add(f"buy.{fresh}", attempt(offer, buy, "hero", fresh, None))
@@ -178,6 +201,7 @@ def register(add):
         for name, key in (("save", "Apply 95 · Winter"), ("decline", "Decline injury · 95")):
             for fresh in (True, False):
                 add(f"{prefix}.{name}.{fresh}", attempt(reach, key, "peer", fresh, None))
+    add("pages", pages)
     add("guide", guide)
     add("expiry", expiry)
     add("pending", pending)

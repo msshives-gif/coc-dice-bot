@@ -9,8 +9,10 @@ BID = 6473
 
 def register(add):
     for case in (fight, courses, opposed, leaks, attacks, automatic, boundaries, closing, yard, absent_data,
-                 sealed_changes, recovery, loadouts, resume_orders, archived, corrections):
+                 sealed_changes, recovery, loadouts, resume_orders, archived, corrections, end_prompt, earlier_hits):
         add(case.__name__, case)
+    for failure in ("accepted_503", "lost_reply", "refused"):
+        add("end_notice." + failure, end_notice, failure)
 
 
 async def confirm(g, command, **data):
@@ -88,7 +90,7 @@ async def fight(g):
     await g.cmd("ship check", ship=ship, subject="battle", feed=[89])
     await apply(g, enemy, "Failure through Hull")
     assert scalar(g, "SELECT mdmg FROM mosh_ships") == 4, g.line
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     assert "after_battle" in str(g.line["messages"]), g.line
 
 
@@ -232,7 +234,7 @@ async def automatic(g):
     assert not g.line["dice"] and post.has("Apply hit"), g.line
     await apply(g, post, "Skip automatic failure")
     assert scalar(g, "SELECT mdmg FROM mosh_enemy_ships") == 3
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     await confirm(g, "ship retire", ship=card, reason="fled")
     await confirm(g, "ship enemy", name="Arrow", model="Bell Barge")
     other = scalar(g, "SELECT max(character_id) FROM mosh_enemy_ships")
@@ -328,7 +330,7 @@ async def closing(g):
     hit = await g.cmd("ship check", ship=card, subject="battle", who=WARDEN, feed=[23, 3])
     await move_sealed(g, card)
     preview = await g.cmd("ship move", ship=ship, course="maintain", fuel=0)
-    end = await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    end = await confirm(g, "ship engage", ship=ship, move="end")
     await g.restart(preview, "Confirm")
     await g.restart(hit, "Apply hit", who=WARDEN)
     assert "ended" in str(g.line["messages"])
@@ -355,7 +357,7 @@ async def yard(g):
     assert scalar(g, "SELECT mdmg FROM mosh_ships") == 5
     await confirm(g, "ship issue", ship=ship, move="dismiss_report")
     assert "waived" in str(g.line["messages"])
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     await adjust(g, ship, "mdmg", 1)
     await g.cmd("ship engage", ship=ship, move="open", enemy=card, band="near", who=WARDEN)
     assert not scalar(g, "SELECT count(*) FROM mosh_engagements WHERE end_event IS NULL")
@@ -409,7 +411,7 @@ async def recovery(g):
     assert page.get("Delete")[2].disabled
     await g.cmd("ship list", ship=ship, who=WARDEN)
     assert "/warden waiting" in str(g.line["messages"])
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     assert "Unapplied hits" in str(g.line["messages"]), g.line
     for n, title, reason in ((card, "Cedar", "fled"), (ship, "Rain", "lost")):
         assert not await g.autocomplete("ship retire", "ship", title, who=WARDEN)
@@ -438,7 +440,7 @@ async def recovery(g):
     void = await g.restart(fail, "Void mistaken hit", who=WARDEN)
     assert "3 MDMG before Hull" in str(g.line["messages"]) and "crew Stress" in str(g.line["messages"])
     await g.restart(void, "Confirm", who=WARDEN)
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     await confirm(g, "ship retire", ship=card, reason="fled")
 
 
@@ -450,7 +452,9 @@ async def loadouts(g):
             assert g.line["dice"] and not post.has("Apply hit")
             assert "defens" in str(g.line["messages"]).lower()
     assert scalar(g, "SELECT count(*) FROM mosh_ship_hits") == 0
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    # Keep the installed loadout fixture through the live press.
+    prompt = await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await g.press(prompt, "Confirm", who=WARDEN)
     wide = await make(g, condition=False)
     await board(g, wide)
     await g.cmd("ship engage", ship=wide, enemy=card, move="open", band="near", who=WARDEN)
@@ -504,6 +508,77 @@ async def resume_orders(g):
     assert scalar(g, "SELECT amount FROM mosh_ship_hits") == 2
 
 
+async def earlier_hits(g):
+    from engine.table import shown_ids
+
+    ship, enemy = await start(g)
+    await g.cmd("ship check", ship=ship, subject="battle", feed=[74])
+    await g.cmd("ship check", ship=enemy, subject="battle", who=WARDEN, feed=[74])
+    old = [shown_ids.shown(g.db, n) for n, in g.db.execute("SELECT test_id FROM mosh_ship_hits ORDER BY test_id")]
+    await confirm(g, "ship engage", ship=ship, move="end")
+    await g.cmd("ship engage", ship=ship, move="open", enemy=enemy, band="near", who=WARDEN)
+    ask = await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    text = str(g.line["messages"])
+    assert text.count("pending hits: 0") == text.count("earlier engagements in this campaign: 1") == 2
+    assert "/warden waiting" in text
+    waiting = await g.cmd("warden waiting", who=WARDEN)
+    void = await g.restart(waiting, f"Void own failure · ship #{ship} · #{old[0]}", who=WARDEN)
+    await g.restart(void, "Confirm", who=WARDEN)
+    again = await g.restart(ask, "Confirm", who=WARDEN)
+    assert again.has("Confirm") and "earlier engagements in this campaign: 0" in str(g.line["messages"])
+    assert scalar(g, "SELECT count(*) FROM mosh_engagements WHERE end_event IS NULL") == 1
+    await g.cmd("ship check", ship=ship, subject="battle", feed=[74])
+    new = shown_ids.shown(g.db, scalar(g, "SELECT max(test_id) FROM mosh_ship_hits"))
+    end = await confirm(g, "ship engage", ship=ship, move="end")
+    assert end.has(f"Apply hit #{new}") and not end.has(f"Apply hit #{old[1]}")
+    waiting = await g.cmd("warden waiting", who=WARDEN)
+    assert waiting.has(f"Apply hit #{old[1]}") and waiting.has(f"Apply hit #{new}")
+
+
+async def end_notice(g, failure):
+    ship, enemy = await start(g)
+    await g.cmd("ship check", ship=enemy, subject="battle", who=WARDEN, feed=[74])
+    ask = await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await g.perform(WARDEN, dict(press=g.address(*ask.get("Confirm")), channel_failure=failure))
+    notices = [m for m in g.line["messages"] if not m.get("private") and "Engagement ended." in (m.get("content") or "")]
+    assert len(notices) == 1 and "Apply hit" in str(notices[0]), g.line["messages"]
+    private = str([m for m in g.line["messages"] if m.get("private")])
+    if failure == "refused":
+        assert notices[0]["kind"] == "followup" and "confirm delivery" not in private
+    else:
+        assert notices[0]["kind"] == "channel" and "Check the channel" in private and "/warden waiting" in private
+    await g.restart(ask, "Confirm", who=WARDEN)
+    assert "already saved" in str(g.line["messages"]) and all(m.get("private") for m in g.line["messages"])
+
+
+async def end_prompt(g):
+    ship, enemy = await start(g)
+    order = await g.cmd("ship move", ship=enemy, course="pursue", fuel=1, who=WARDEN)
+    await g.click(order.get("Confirm"), "Confirm", WARDEN, elapsed=1250)
+    sealed = scalar(g, "SELECT created_at FROM events WHERE kind='enemy_seal'")
+    await g.cmd("warden waiting", who=WARDEN)
+    text = str(g.line["messages"])
+    assert f"<t:{sealed}:R>" in text and "[Opening post](https://" in text and "pursue" not in text, text
+    ask = await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    assert "sealed movement lapses" in str(g.line["messages"]) and "pursue" not in str(g.line["messages"])
+    await g.restart(ask, "Cancel", who=WARDEN)
+    await g.restart(ask, "Confirm", who=WARDEN)
+    assert scalar(g, "SELECT status FROM mosh_ship_movements") == "sealed"
+    ask = await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await move(g, ship, "evade", 6)
+    new = await g.restart(ask, "Confirm", who=WARDEN)
+    assert new.has("Confirm") and "fuel stays spent" in str(g.line["messages"])
+    assert scalar(g, "SELECT status FROM mosh_ship_movements") == "revealed"
+    await g.cmd("ship check", ship=ship, subject="battle", feed=[74])
+    await g.cmd("ship check", ship=enemy, subject="battle", who=WARDEN, feed=[74])
+    final = await g.press(new, "Confirm", who=WARDEN)
+    assert final.has("Confirm") and str(g.line["messages"]).count("pending hits: 1") == 2, g.line
+    assert not scalar(g, "SELECT end_event FROM mosh_engagements")
+    await g.restart(final, "Confirm", who=WARDEN)
+    assert scalar(g, "SELECT status FROM mosh_ship_movements") == "void"
+    assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='pending'") == 2
+
+
 async def corrections(g):
     from engine.table import shown_ids
     ship, enemy = await start(g)
@@ -519,10 +594,13 @@ async def corrections(g):
     await g.cmd("ship check", ship=ship, subject="battle", feed=[71])
     await g.restart(preview, "Confirm", who=WARDEN)
     assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='pending'") == 5
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     waiting = await g.cmd("warden waiting", who=WARDEN)
+    assert "https://discord.com/channels/" in str(g.line["messages"]) and ":R>" in str(g.line["messages"])
+    more = await g.restart(waiting, "Show items 7–8", who=WARDEN)
+    assert more.has("Show items 1–6")
     label = f"Void 3 own failures · ship #{ship} · from #{first}"
-    prompt = await g.restart(waiting, label, who=WARDEN)
+    prompt = await g.restart(more, label, who=WARDEN)
     await g.restart(prompt, "Confirm", who=WARDEN)
     assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='void'") == 3
     assert scalar(g, "SELECT count(*) FROM mosh_ship_hits WHERE status='pending' "

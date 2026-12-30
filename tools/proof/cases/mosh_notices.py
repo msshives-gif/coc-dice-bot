@@ -112,6 +112,12 @@ async def priority(g):
     assert not scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check' AND status='open'")
 
 
+def visible_text(g):
+    return "\n".join((m.get("content") or "") + "\n" + "\n".join(
+        e.get("title", "") + "\n" + e.get("description", "") + "\n" + "\n".join(f["value"] for f in e.get("fields", []))
+        for e in m["embeds"]) for m in g.line["messages"])
+
+
 async def names(g):
     install_death(g)
     tag = f"<@{g.uid('peer')}>"
@@ -125,7 +131,7 @@ async def names(g):
     await g.cmd("campaign join", sheet=str(n))
 
     def check():
-        text = "\n".join(str(m.get("content") or "") for m in g.line["messages"])
+        text = visible_text(g)
         assert tag not in text and tag.replace("@", "@\u200b") in text, text
         assert not any(g.uid("peer") in (m.get("mentions") or {}).get("users", []) for m in g.line["messages"])
 
@@ -187,9 +193,7 @@ async def typed(g):
     shown = "A\\_B\\\\C <@\u200b951234567890123456> <@\u200b&873> @\u200beveryone @\u200bhere <#\u200b965>"
 
     def check():
-        text = "\n".join((m.get("content") or "") + "\n" + "\n".join(
-            e.get("title", "") + "\n" + e.get("description", "") + "\n" + "\n".join(f["value"] for f in e.get("fields", []))
-            for e in m["embeds"]) for m in g.line["messages"])
+        text = visible_text(g)
         assert shown in text and name not in text, text
 
     await enter(g, name=name)

@@ -6,10 +6,11 @@ import sqlite3
 
 import discord
 
-from engine.discord import announcer, campaign_screen, confirm, controls, tasks, interactions, recovery, replies, rolls, sheets
+from engine.discord import announcer, campaign_screen, confirm, controls, tasks, interactions, post_views, recovery, replies, rolls, sheets
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import audience
+from engine.table import action_preview, audience
+from engine.table.records import Action
 from engine.text.i18n import render
 from eotebot import campaigns, encounters as rules, sheet
 from eotebot.content import content
@@ -52,12 +53,7 @@ async def retire(it, old, *, current=None):
     for item in view.children:
         item.disabled = True
     note = render("enc_retired", link=rules.jump(current)) if current else render("enc_closed")
-    try:
-        channel = (it.channel if old["channel"] == str(it.channel_id) else
-                   it.client.get_partial_messageable(int(old["channel"])))
-        await channel.get_partial_message(int(old["message"])).edit(
-            content=note, view=view, allowed_mentions=discord.AllowedMentions.none())
-    except (discord.HTTPException, OSError):
+    if not await post_views.edit_at(it, old["channel"], old["message"], content=note, view=view):
         await replies.private(it, render("enc_edit_failed"))
 
 
@@ -146,9 +142,7 @@ async def edit_order(it, number, old_post=None):
     address = old_post or row["message"]
     if not address or not old_post and row["channel"] != str(it.channel_id):
         return await replies.private(it, render("enc_refresh"))
-    try:
-        await it.channel.get_partial_message(int(address)).edit(**data)
-    except (discord.HTTPException, OSError):
+    if not await post_views.edit_at(it, it.channel_id, address, content=data["content"], view=data["view"]):
         await replies.private(it, render("enc_refresh"))
 
 
@@ -199,24 +193,7 @@ async def press(it, number, kind, choice=None, offset=0, post=None, revision=Non
             await retire(it, old, current=current)
         return
     if kind == "end":
-        view = sheets.Controls(it)
-        yes, no = confirm.buttons(render("action_confirm"), render("action_cancel"))
-        settled = False
-
-        async def answer(interaction, accept):
-            nonlocal settled
-            if settled:
-                return await replies.private(interaction, render("enc_changed"))
-            settled = True
-            if not accept:
-                return await replies.edit_private(interaction, render("action_cancelled"), None)
-            return await commit(interaction, cid, number, kind, post)
-
-        yes.callback = partial(answer, accept=True)
-        no.callback = partial(answer, accept=False)
-        view.add_item(yes)
-        view.add_item(no)
-        return await replies.private(it, render("enc_end_preview"), view)
+        return await end(it, cid, number, post)
     if not items or choice and choice not in dict(items):
         key = {"recover": "enc_lapsed", "withdraw": "enc_gone"}.get(kind, "enc_choose")
         return await replies.private(it, render(key))
@@ -235,6 +212,30 @@ async def press(it, number, kind, choice=None, offset=0, post=None, revision=Non
     await it.response.send_modal(Check(it, table, n, number, kind, post))
 
 
+async def end(it, cid, number, post, *, confirm_button=None):
+    action = Action("encounter", None, data=dict(kind="end", encounter=number, choice=None, post=post))
+    ask = confirm.Ask("encounter", dict(campaign=cid, encounter=number, post=post))
+
+    async def recovery_offer(interaction, outcome):
+        with get_conn(interaction.client.db_path) as tx:
+            row = rules.get(tx, number)
+        await replies.committed(interaction, publish(interaction, row, outcome.notify))
+        await edit_order(interaction, number, post)
+
+    async with _edits:
+        await interactions.perform(it, action, rules.write, campaign=cid, ask=ask, confirm=confirm_button,
+                                   preview=lambda ctx: action_preview.preview_input(ctx, rules.write, ctx.request.expect),
+                                   after=recovery_offer, continuation=partial(again, asked=ask))
+
+
+async def again(it, confirm, asked):
+    data = asked.terms
+    await end(it, data["campaign"], data["encounter"], data["post"], confirm_button=confirm)
+
+
+confirm.asks("encounter", "confirm", again)
+
+
 async def commit(it, cid, number, kind, post, choice=None, revision=None):
     async with _edits:
         result = rules.submit(it.client.db_path, it.id, it.user.id, it.channel_id, it.guild_id, cid, kind,
@@ -242,11 +243,6 @@ async def commit(it, cid, number, kind, post, choice=None, revision=None):
         if result.status != "done":
             note = "enc_repeat" if result.status == "replayed" else "enc_gone"
             return await replies.private(it, str(result.why or render(note)))
-        if kind == "end":
-            with get_conn(it.client.db_path) as tx:
-                row = rules.get(tx, number)
-            await replies.committed(it, publish(it, row, result.notify))
-            return await edit_order(it, number, post)
     await replies.committed(it, announce(it, result, number, kind))
 
 

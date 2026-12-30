@@ -9,7 +9,7 @@ from engine.discord import announcer, decisions, decision_types as dt, replies, 
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import audience, results, shown_ids
+from engine.table import audience, results, shown_ids, waiting_feed
 from engine.table.contracts import Change
 from engine.text.i18n import render
 from apps.mosh_bot import receipt_posts, ships as ui
@@ -94,6 +94,10 @@ def event_view(tx, event, it):
         view = motion_view(move)
     else:
         view = outstanding(tx, event)
+        if not view and tx.execute("SELECT 1 FROM mosh_engagements WHERE ? IN (open_event,range_event)",
+                                   (event,)).fetchone():
+            # Keep the public receipt for the waiting list even when there are no buttons.
+            view = announcer.View(timeout=900)
     if view:
         return receipt_posts.remember(view, it.client.db_path, event, kind="ship_combat")
 
@@ -112,19 +116,19 @@ def outstanding(tx, event, after=0):
     return view
 
 
-def waiting(tx, cid, lines, offset=0):
+def waiting(tx, cid):
     """Only called after the campaign Warden check. Never project a sealed bid."""
     if not enemies.settings() or not results.active(tx, cid):
         return
-    view = announcer.View(timeout=900)
     rows = tx.execute("SELECT g.*,NULL AS test_id,NULL AS character_id,NULL AS kind,NULL AS amount "
                       "FROM mosh_engagements g WHERE campaign_id=? AND end_event IS NULL "
                       "UNION ALL SELECT g.*,h.test_id,h.character_id,h.kind,h.amount "
                       "FROM mosh_engagements g JOIN mosh_ship_hits h USING(open_event) "
-                      "WHERE campaign_id=? AND status='pending' ORDER BY test_id,open_event LIMIT 9 OFFSET ?",
-                      (cid, cid, offset)).fetchall()
-    offered = set()
-    for row in rows[:8]:
+                      "WHERE campaign_id=? AND status='pending' ORDER BY test_id,open_event",
+                      (cid, cid))
+    corrections = {}
+    for row in rows:
+        actions = []
         n = row["ship_id"]
         label = engagements.summary(tx, row)
         if test := row["test_id"]:
@@ -134,8 +138,8 @@ def waiting(tx, cid, lines, offset=0):
                 card = render("battle_own_enemy" if target == row["enemy_id"] else "battle_own_ship", ship=target)
                 label += " · " + render("battle_own_target", card=card, amount=row["amount"])
                 scope = row["open_event"], row["character_id"]
-                if scope not in offered:
-                    offered.add(scope)
+                if scope not in corrections:
+                    corrections[scope] = None
                     group = ship_hits.own_hits(tx, row)
                     if group:
                         first = group[0]["test_id"]
@@ -143,28 +147,25 @@ def waiting(tx, cid, lines, offset=0):
                         title = render("battle_void_own" if multiple else "battle_void_single",
                                        count=len(group), card=card, roll=shown_ids.shown(tx, first))
                         action = "voidown" if multiple else "void"
-                        view.add_item(button(title, action + ("end" if row["end_event"] else ""), first))
-            lines.append(label + " · " + name)
-            view.add_item(button(name, "end" if row["end_event"] else "hit", test))
+                        suffix = "end" if row["end_event"] else ""
+                        corrections[scope] = (title, f"ship:fight:{action}{suffix}:{first}")
+                if corrections[scope]:
+                    actions.append(corrections[scope])
+            action = "end" if row["end_event"] else "hit"
+            actions.append((name, f"ship:fight:{action}:{test}"))
+            yield waiting_feed.on_roll(tx, results.recorded_test(tx, test), label + " · " + name, actions=tuple(actions))
         else:
             move = engagements.movement(tx, row)
-            lines.append(label + " · " + engagements.next_step(tx, row, move, "wait"))
+            label += " · " + engagements.next_step(tx, row, move, "wait")
             if move and move["status"] == "revealed" and not engagements.blocked_motion(tx, row, move):
-                view.add_item(button(render("battle_resume", ship=n), "resume", move["seal_event"]))
-    if len(rows) > 8:
-        view.add_item(button(render("battle_work_more"), "work", f"{cid}:{offset+8}"))
-    return view if view.children else None
-
-
-async def resume(it, cid, offset):
-    with get_conn(it.client.db_path) as tx:
-        if not enemies.authority(tx, cid, it.user.id):
-            return await replies.private(it, render("refuse_gm"))
-        if not results.active(tx, cid):
-            return await replies.private(it, render("camp_closed"))
-        lines = []
-        view = waiting(tx, cid, lines, offset)
-    return await replies.private(it, "\n".join(lines) or render("battle_reload"), view=view)
+                actions.append((render("battle_resume", ship=n), f"ship:fight:resume:{move['seal_event']}"))
+            opening = row["open_event"]
+            event = (move["controls_event"] or move["seal_event"]) if move else row["range_event"] or opening
+            # A sealed order is private. Only the opening announcement can stand in for it.
+            public = event != opening and (not move or move["status"] == "revealed")
+            yield waiting_feed.on_event(tx, event, label, "ship_combat" if public else None,
+                                        fallback=(opening, "ship_combat", render("battle_open_link")),
+                                        actions=tuple(actions))
 
 
 async def press(it, custom):
@@ -172,7 +173,10 @@ async def press(it, custom):
     if choice and max(int(choice[3]), int(choice[4])) < 2**63:
         key, selection = int(choice[3]), int(choice[4])
         if choice[1] == "work":
-            return await resume(it, key, selection)
+            # A range button from the old combat-only list opens the combined list.
+            from apps.mosh_bot.campaigns import waiting_host
+            embed, view = waiting_host(it, key, None, 0)
+            return await replies.private(it, "", view, embed=embed)
         return await impact(it, key, "end" if choice[2] else "hit",
                             **({"partner": selection} if choice[1] == "pair" else {"page": selection}))
     match = re.fullmatch(r"ship:fight:(bids|costs|crew|enemy|hit|void(?:own)?(?:end)?|end|more|resume):([1-9][0-9]{0,18})", custom)

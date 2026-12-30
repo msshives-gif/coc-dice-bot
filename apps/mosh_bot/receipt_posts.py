@@ -5,7 +5,7 @@ import sqlite3
 
 import discord
 
-from engine.discord import roll_posts, roll_address, rolls, tasks
+from engine.discord import post_views, roll_posts, rolls, tasks
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -38,11 +38,6 @@ async def refresh_post(it, channel, message, *, roll=None, closed=False, event=N
     """Best-effort cleanup after the receipt. A missing old post is not a delivery failure."""
     try:
         if roll is None:
-            if str(it.channel_id) == channel:
-                target = roll_address.public_message(it, channel, message)
-            else:
-                target = it.client.get_partial_messageable(int(channel)).get_partial_message(int(message))
-            fields = {}
             if event:
                 with get_conn(it.client.db_path) as tx:
                     row = tx.execute(warden.EVENTS + "AND e.event_id=?", (event,)).fetchone()
@@ -50,9 +45,8 @@ async def refresh_post(it, channel, message, *, roll=None, closed=False, event=N
                         text = warden.notice(tx, row, revealed={}, settled=True)
                         if closed:
                             text += "\n" + render("camp_closed")
-            if text:
-                fields.update(content=text, allowed_mentions=discord.AllowedMentions.none())
-            await target.edit(view=view, **fields)
+            if not await post_views.edit_at(it, channel, message, content=text or None, view=view):
+                raise LookupError("Receipt no longer editable")
         else:
             posts = roll_posts.Posts(it, rolls.press)
             posts.channel = channel

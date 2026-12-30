@@ -40,7 +40,7 @@ async def supplies(g):
     await g.cmd("ship check", ship=ship, subject="battle", feed=[12])
     assert "Pluck the red string" in screen(g) and scalar(g, "SELECT amount FROM mosh_ship_hits") == 2
     for stage in ("short", "empty"):
-        await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+        await confirm(g, "ship engage", ship=ship, move="end")
         if stage == "short":
             assert "resupply owed" in screen(g)
         await g.cmd("ship engage", ship=ship, move="open", enemy=enemy, band="near", who=WARDEN)
@@ -393,7 +393,7 @@ async def unlisted(g):
             break
         if state == "ready":
             await g.cmd("ship check", ship=ship, subject="battle", feed=[13])
-        await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+        await confirm(g, "ship engage", ship=ship, move="end")
         assert "move:resupply price:" in screen(g)
         if state == "short":
             for plus, feed in ((False, [14, 73]), (True, [14])):
@@ -409,7 +409,7 @@ async def unlisted(g):
     assert scalar(g, "SELECT resupply FROM mosh_ship_terms") == "ready"
     await g.cmd("ship engage", ship=ship, move="range", band="firing", who=WARDEN)
     assert " · firing" in screen(g) and " · near" not in screen(g)
-    await g.cmd("ship engage", ship=ship, move="end", who=WARDEN)
+    await confirm(g, "ship engage", ship=ship, move="end")
     for n, expected in ((ship, {"sold", "lost", "abandoned", "other"}),
                         (card, {"fled", "surrendered", "destroyed", "other"})):
         await g.autocomplete("ship retire", "reason", ship=n, who=WARDEN)

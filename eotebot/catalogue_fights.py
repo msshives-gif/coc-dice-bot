@@ -4,6 +4,7 @@ FIGHTS = {
     "fight_capped": "Wounds stop at twice the wound threshold. Only the remaining amount was applied.",
     "fight_filter": "List pending attacks and healing in the linked campaign.",
     "fight_filter_conflict": "Drop the roll number and code to list pending attacks and healing.",
+    "fight_pending_title": "Pending hits and treatments",
     "fight_nothing": "No open attack or healing decisions for you here.",
     "fight_closing": "These attacks have open card decisions · {numbers}. Confirm to record those decisions as unsettled at the end. Attackers also lose any open critical purchase against those cards. Player targets keep their choices.",
     "fight_unlink": "Unlink <#{channel}> from {campaign}?",

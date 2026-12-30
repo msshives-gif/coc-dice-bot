@@ -3,7 +3,7 @@ import json
 
 from engine.table import pings
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, campaign_events, contracts, recovery, results, shown_ids
+from engine.table import audience, campaign_events, contracts, recovery, results, shown_ids, waiting_feed
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Need, Outcome
@@ -87,9 +87,11 @@ def waiting_to_roll(tx, campaign):
         number = row["character_id"]
         # An earlier sealed result must be opened first. Its own line gives the channel.
         step = render("ship_ready") if existing_save(tx, number, campaign) else f"/vitals sheet:{number}"
-        if departure(tx, row):
+        carried = departure(tx, row)
+        if carried:
             step = render("death_carried") + " · " + step
-        yield render("death_recover", sheet=number, name=escape(row["name"]), step=f"<@{row['owner']}> · {step}")
+        text = render("death_recover", sheet=number, name=escape(row["name"]), step=f"<@{row['owner']}> · {step}")
+        yield waiting_feed.on_event(tx, row["event_id"], text, None if carried else "wound")
 
 
 def waiting(tx, campaign, leaving=None):
@@ -102,12 +104,14 @@ def waiting(tx, campaign, leaving=None):
         ORDER BY d.test_id""", (campaign, leaving, leaving)).fetchall()
     rows = [row for row in rows if not recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"])]
     shown = shown_ids.shown_many(tx, (row["test_id"] for row in rows))
-    return [render("death_pending", name=escape(row["name"]), number=shown[row["test_id"]],
-                    sheet=row["character_id"], channel=row["channel"]) for row in rows]
+    for row in rows:
+        text = render("death_pending", name=escape(row["name"]), number=shown[row["test_id"]],
+                      sheet=row["character_id"], channel=row["channel"])
+        yield waiting_feed.on_event(tx, row["seal_event"], text, "covered")
 
 
 def warning(tx, campaign, leaving):
-    lines = waiting(tx, campaign, leaving)
+    lines = [item.detail for item in waiting(tx, campaign, leaving)]
     if lines:
         lines.insert(0, render("death_leave" if leaving is not None else "death_end"))
     due = [row for row in unrolled(tx, campaign) if leaving is None or row["owner"] == str(leaving)]

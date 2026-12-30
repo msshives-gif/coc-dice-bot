@@ -2,7 +2,7 @@
 import json
 
 from engine.storage.channel_links import linked_channel, linked_to_campaign
-from engine.table import audience, contracts as c, results, shown_ids
+from engine.table import audience, contracts as c, results, shown_ids, waiting_feed
 from engine.table.changes import valid_name
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
@@ -613,8 +613,9 @@ def waiting(tx, cid):
                                  "AND o.status='open' ORDER BY o.test_id", (cid,)):
         roll = results.recorded_test(tx, test)
         linked = linked_to_campaign(tx, roll.channel, cid)
-        yield render("ship_wait" if linked else "ship_relink", roll=roll.shown, channel=roll.channel)
-        yield from crew.status_lines(tx, roll, crew.effects(roll)[0], history=True)
+        title = render("ship_wait" if linked else "ship_relink", roll=roll.shown, channel=roll.channel)
+        lines = crew.status_lines(tx, roll, crew.effects(roll)[0], history=True)
+        yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)))
 
 
 def open_calls(tx, cid):
