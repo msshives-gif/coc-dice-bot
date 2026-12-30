@@ -1,4 +1,4 @@
-"""Typed weapon rows and the injury register. Each belongs to the sheet through its stable number."""
+"""Weapon profiles and the two combat sections."""
 import json
 import re
 
@@ -9,51 +9,25 @@ from engine.table.outcomes import refuse, sheet_done
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 from eotebot.content import content
+from eotebot.sheet_rows import rows
 from eotebot.dice import short_name
 
 
 FIELDS = dict(weapon_name=45, weapon_skill=32, profile=48, qualities=180, weapon_note=80)
-TABLES = {
-    "weapons": ("weapon_id", "name skill damage adds rating band qualities note"),
-    "injuries": ("injury_id", "total code severity label effect test_id version"),
-}
-
-
-def storage():
-    for key, (_, columns) in TABLES.items():
-        yield c.Storage("eote_" + key, "character_id", tuple(columns.split()), True, True)
-
-
-def copy(tx, source, target):
-    maps = {"eote_weapons": {}, "eote_injuries": {}}
-    for number in rows(tx, source):
-        maps["eote_weapons"][number] = tx.execute(
-            "INSERT INTO eote_weapons(character_id,name,skill,damage,adds,rating,band,qualities,note) "
-            "SELECT ?,name,skill,damage,adds,rating,band,qualities,note FROM eote_weapons WHERE weapon_id=?",
-            (target, number)).lastrowid
-    for number in rows(tx, source, "injuries"):
-        maps["eote_injuries"][number] = tx.execute(
-            "INSERT INTO eote_injuries(character_id,total,code,severity,label,effect,test_id,version) "
-            "SELECT ?,total,code,severity,label,effect,test_id,version FROM eote_injuries WHERE injury_id=?",
-            (target, number)).lastrowid
-    return maps
-
-
-def rows(tx, n, key="weapons"):
-    pk, _ = TABLES[key]
-    return {r[pk]: dict(r) for r in tx.execute(
-        f"SELECT * FROM eote_{key} WHERE character_id=? ORDER BY {pk}", (n,))}
 
 
 def form():
     return c.Form("weapon", "section", tuple(
-        c.FormField(key, render("hint_" + key), required=i < 3, maximum=limit)
+        c.FormField(key, render("gear_hint" if key == "profile" and not content().gear else "hint_" + key),
+                    required=i < 3, maximum=limit)
         for i, (key, limit) in enumerate(FIELDS.items())))
 
 
 def inputs(row):
     tags = ", ".join(k + (f" {v}" if v else "") for k, v in json.loads(row["qualities"]).items())
     profile = f"{'+' if row['adds'] else ''}{row['damage']} {row['rating'] or '-'} {row['band']}"
+    if row.get("encumbrance"):
+        profile += f" {row['encumbrance']}"
     return dict(weapon_name=row["name"], weapon_skill=row["skill"], profile=profile,
                 qualities=tags, weapon_note=row["note"])
 
@@ -63,7 +37,7 @@ def values(tx, n, revision, keys, purpose):
         for key in FIELDS:
             if keys is None or key in keys:
                 yield c.Value(key, "", "", revision, ops={"set": c.Bounds()})
-    for number, row in rows(tx, n).items():
+    for number, row in rows(tx, n, "weapons").items():
         for key, value in inputs(row).items():
             if keys is None or key in keys:
                 ops = {"set": c.Bounds(), "clear": c.Bounds()} if purpose == "edit" else {}
@@ -84,6 +58,10 @@ def parse(fields, book):
         raise InvalidEdit("profile")
     plus, damage, rating, reach = match.groups()
     band = word(book.bands, reach)
+    load = 0
+    if not band and (suffix := re.fullmatch(r"(.+?)\s+([0-9]{1,9})", reach)):
+        band = word(book.bands, suffix[1])
+        load = int(suffix[2])
     close = book.skills[skill]["kind"] == "close"
     if not band or (close and book.bands[band]["order"]) or (not close and plus):
         raise InvalidEdit("profile")
@@ -96,8 +74,9 @@ def parse(fields, book):
                 raise InvalidEdit("qualities")
             qualities[key] = int(tag[2] or 0)
     row = dict(name=fields["weapon_name"], skill=skill, damage=int(damage), adds=int(bool(plus)),
-               rating=0 if rating == "-" else int(rating), band=band, qualities=json.dumps(qualities), note=fields.get("weapon_note", ""))
-    if len(inputs(row)["qualities"]) > FIELDS["qualities"]:
+               rating=0 if rating == "-" else int(rating), band=band, qualities=json.dumps(qualities), note=fields.get("weapon_note", ""),
+               encumbrance=load)
+    if any(len(v) > FIELDS[k] for k, v in inputs(row).items()):
         raise InvalidEdit("qualities")
     return row
 
@@ -108,7 +87,7 @@ def edit(call, fields):
         return refuse("fight_missing")
     tx, n = call.tx, call.character
     number = fields[0].row if fields else None
-    old = rows(tx, n).get(number)
+    old = rows(tx, n, "weapons").get(number)
     if number is not None and not old:
         return refuse("sheet_select")
     data = inputs(old) if old else {}
@@ -124,8 +103,8 @@ def edit(call, fields):
         sets = ",".join(key + "=?" for key in row)
         tx.execute(f"UPDATE eote_weapons SET {sets} WHERE weapon_id=?", (*row.values(), number))
     else:
-        number = tx.execute("INSERT INTO eote_weapons(character_id,name,skill,damage,adds,rating,band,qualities,note) "
-                            "VALUES(?,?,?,?,?,?,?,?,?)", (n, *row.values())).lastrowid
+        number = tx.execute("INSERT INTO eote_weapons(character_id,name,skill,damage,adds,rating,band,qualities,note,encumbrance) "
+                            "VALUES(?,?,?,?,?,?,?,?,?,?)", (n, *row.values())).lastrowid
     c.revise(tx, n)
     call.journal.event("equip", n, lines=tuple(Line(k, inputs(old)[k] if old else None, v, row=number)
                                                 for k, v in inputs(row).items()))
@@ -157,18 +136,22 @@ def describe(row):
         item = book.qualities[key]
         label = item["label"] + (f" {rank}" if rank else "")
         if item["active"]:
-            label += render("fight_active", cost=item["cost"])
+            if item["activation"] == "standard":
+                label += render("fight_active", cost=item["cost"])
+            else:
+                label += " · " + render("activation_" + item["activation"])
         tags.append(label)
     return render("fight_weapon", weapon=escape_typed(row["name"]), skill=book.skills[row["skill"]]["label"],
                   damage=("+" if row["adds"] else "") + str(row["damage"]), rating=row["rating"] or "-",
                   band=book.bands[row["band"]]["label"], tags=", ".join(tags) or "—",
-                  note=escape_typed(row["note"]))
+                  note=escape_typed(row["note"])) + (render("gear_weapon", n=row["encumbrance"])
+                                                        if row.get("encumbrance") else "")
 
 
 def sections(tx, n, *, group=False):
     if content().combat:
         yield c.Section("weapons", render("fight_weapons"), tuple(
-            c.Row(i, escape_typed(row["name"]), describe(row)) for i, row in rows(tx, n).items()),
+            c.Row(i, escape_typed(row["name"]), describe(row)) for i, row in rows(tx, n, "weapons").items()),
             form="weapon", add=render("fight_add"), remove=render("fight_remove"),
             heading=render("fight_weapons"), intro=render("fight_editor"), empty=render("fight_empty"))
     if group:

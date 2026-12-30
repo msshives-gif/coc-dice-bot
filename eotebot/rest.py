@@ -4,7 +4,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome, Version
 from engine.text.i18n import Msg, render
-from eotebot import sheet, weapons
+from eotebot import sheet, sheet_rows
 from eotebot.content import content
 
 
@@ -21,7 +21,7 @@ def sections(tx, row):
     if row["variant"] == "minion" or not row["finished"]:
         return
     book = content().recovery
-    injuries = weapons.rows(tx, row["character_id"], "injuries")
+    injuries = sheet_rows.rows(tx, row["character_id"], "injuries")
     title = render("rest_title")
     intro = [render("rest_rules" if book else "recovery_missing")]
     disabled = []

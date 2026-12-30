@@ -7,7 +7,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.text.i18n import render
 from engine.text.post_text import split_message
-from eotebot import cards, healing, hits, weapons
+from eotebot import cards, healing, hits, sheet_rows
 from eotebot.campaigns import Roster, check_table
 from eotebot.content import content
 from eotebot.dice import short_name
@@ -73,7 +73,7 @@ async def actors(it, current: str):
 def armed(tx, table, user, selected):
     for n, name in cards.actors(tx, table, user):
         if not selected or selected == n:
-            for i, row in weapons.rows(tx, n).items():
+            for i, row in sheet_rows.rows(tx, n, "weapons").items():
                 yield i, f"{row['name']} · {name} #{n}", row
 
 

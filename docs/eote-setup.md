@@ -108,6 +108,7 @@ and the role in `eotebot/combat_data.py`. For **injuries** supply continuous inc
 intervals from 1, a null final upper end, severity, kind and a brief effect in your own
 words. Use null severity only for a terminal result with no recovery difficulty.
 Keep the skills, bands and qualities referenced by saved weapons installed.
+Active qualities require `activation`. Use `standard` for a fixed cost on success. Mark exceptions `miss_only`, `miss_price`, `size`, `repeat` or `manual` for table settlement (pp. 155–157). Omit this field on passive qualities.
 
 The optional **recovery** object enables encounters, group cards, treatment and rest.
 Use the same stable keys as the skill and difficulty tables. Order does not matter.
@@ -127,9 +128,22 @@ Supply the complete object if you use it. The descriptions below cover every fie
 Use positive integers up to 20 for the amounts. Keep the combat tables for weapons
 and injury severities. Without recovery, existing ordinary checks still work.
 
+Add these three optional members independently. Use integers for amounts. A missing member disables its operations. Keep saved item keys installed.
+
+| Member and fields | Meaning |
+| --- | --- |
+| `advancement.skill`, `extra`, `skill_cap` | Multiplier for the new rank, flat non-career surcharge and draft cap (pp. 92–93, 300). |
+| `characteristic`, `characteristic_cap` | Multiplier for the new score and draft ceiling. Neither cap exceeds 5. |
+| `specialisation`, `outside`, `talents` | Multiplier for total paths after purchase, flat surcharge outside the career and five prices keyed by tree row strings `1` through `5`. Prices run from 1 to 9999. |
+| `gear.base`, `stat`, `affected`, `reduction` | Threshold constant, characteristic key, two penalised keys including that one, and worn discount (pp. 152, 168). |
+| Optional `gear.items` | Each object has `key`, `label`, `kind` (`item` or `armour`), `encumbrance`, `price` and `increase` to threshold. Armour also needs `soak` and `defence` for reminders. Enter zero for no cost or benefit (pp. 170–183). |
+| `spending` | One object per option on pp. 206–207. Give a stable `key`, short original `label`, `side` (`good` or `bad`), ordinary `cost`, `special` alternative (0–2), boolean `repeat` and `role`. Zero excludes that currency. At least one price must be positive. |
+| `condition` | Required for each option. Use `any` for strain, `damage` for criticals and `attack` for qualities. For story and reminder rows use `any`, `attack`, `target` (attack with recorded target), `ranged`, `close`, `hit` (success), `damage` (past soak) or `manual` for facts the bot cannot establish. |
+| Roles | Only `recover_strain` and `suffer_strain` repeat. Use `critical` and `quality` for weapon pricing, `reminder` or `story` for other options. |
+
 ## Official sheets
 
-Weapons and injuries stay in the bot. Export and import omit both sections.
+Export and import omit weapons, injuries, experience, credits, talents and gear.
 
 Put the publisher's blank fillable character PDF in `eote-data/character.pdf`. Merge the
 **sheet_forms** member from the private `eote-sheet-forms.json` into the top level of
@@ -172,8 +186,7 @@ as appropriate. The [invented example](../tests/eote_sheet_form.py) shows the st
   ranks from the left without gaps. Use Y or N for career status. The number after the
   mark preserves list order. With no mark, ticks count as non-career and an empty row
   is absent. Use N to keep an explicit non-career row at rank zero.
-- Review the private report and editor before Finish. Incorrect numbers and inconsistent
-  rows are named. Weapons, talents, motivations and obligations have no structured storage.
+- Review the private report and editor before Finish. The report names incorrect numbers and inconsistent rows. Keep Motivation and Obligation separately.
   Extra text, including appearance details, goes into notes under its field name when
   space permits. The report names populated unsupported controls and anything else
   left out. Long reports arrive as files.
@@ -193,7 +206,7 @@ The private reply gives the report number or tells you to retry. The limit is 1,
 characters and one report per person every 20 seconds per game database. The host can
 read your text, account and channel IDs, campaign role, sheet revision, wounds, strain and their thresholds,
 recent visible tests, open questions and delivery status. Campaign history is included
-for GMs and assistants. A missing or inaccessible test leaves the ticket unlinked.
+for GMs and assistants. New reports and share files omit the sheet’s earned experience, available experience and credits. A missing or inaccessible test leaves the ticket unlinked.
 
 On a universal host, use `python scripts/reports.py --game eote --db PATH list`.
 Replace `PATH` with this installation’s `EOTE_DB_PATH` (default `eote-data/eote.sqlite3`).
@@ -212,9 +225,11 @@ the saved file with `share` even with the link off.
 | Public attack | The targeted player. |
 | Player hit on a card awaiting Apply or Decline | The primary GM, once. Misses, fully soaked hits and attacks by a GM or assistant give no such alert. |
 | End encounter or withdraw initiative | Seated players receive the initial recovery invitation. Restoring a post sends no second alert. Withdrawal alerts the affected player. Redrawing the order sends no alert. |
-| Treatment | The named player patient receives the roll. Only GMs can target cards for treatment. A GM settling a player’s treatment alerts that player. |
+| Treatment | A player patient gets an alert only for an outstanding Apply or Decline choice. Failed, ineffective and self treatments send none. Only GMs can target cards for treatment. A GM settling a player’s treatment alerts that player. |
 | GM follow-up on an attack | One notice to the player for a GM marking damage, saving an injury or rolling a new injury against their sheet. A single action gives one notice even if it does both. Cards and self-actions stay silent. |
-| Cast adjustment | The owner whose wounds or strain someone else changes. A session or Destiny pool update alone alerts nobody. |
+| Experience award | Each recipient once, including a whole-cast award. |
+| GM spend causing strain | The player whose track changed, once. Card changes and reminders send none. |
+| Cast adjustment | The owner whose wounds, strain, available experience or credits someone else changes. A session or Destiny pool update alone alerts nobody. |
 | Destiny reservation | A GM reservation alerts the named player. A player reservation alerts only the primary GM. Withdrawal is silent. Spending a reserved point alerts its holder on publication. |
 | Named contest or answer | The invited owner or the person whose challenge was answered. An open invitation is silent. |
 | Public opposed or assisted check | The named participants can get an alert even when there is no button to press. |
@@ -265,6 +280,13 @@ Check `/gm panel` for applications and `/rolls` for recent checks.
   other places and saved rolls whose posts failed can leave gaps in your channel.
   An inaccessible roll gets the same private reply as an unknown one.
   A saved result keeps the old labels and faces. Open `/help` for check inputs and manual steps.
+
+### Advancement and gear
+
+In **Edit → Experience and credits**, enter starting experience from your species (pp. 43–53) and your balance. Start with 500 credits plus any agreed Obligation increase. Ask the GM before buying restricted goods. Keep the balance. After shopping, roll 1d100 and add the result to credits for play. You cannot use that roll for creation purchases (pp. 97–98).
+After a session a GM or assistant can preview `/cast award` with amount and public reason in a linked channel. Omit **sheet** for all active player sheets. Check every recipient before **Confirm**. Cards have no experience, credits or inventory.
+Take a skill at zero, set its career flag and select **Train**. In **Advancement** raise a characteristic before Finish, buy a specialisation or enter a talent, tree and row. Confirm the quoted cost. Set new career flags yourself. **Talents** lists purchases. Remove gives no refund. Agree corrections and edit the balance.
+Without gear rules, load is recorded only. Supply penalties manually. With gear rules, in **Gear** type a row with per-unit load and carrying bonus, or **Pick from list** and **Add and pay** or **Add without paying**. Select to edit quantity, mark worn armour or remove it. Enter armour separately in **Soak and defence**. Removing gear returns nothing. Agree any resale price and edit credits.
 
 ### Opposition, competition, help and fear
 
@@ -325,7 +347,7 @@ If a sheet or a seat changes, review the new preview or run the command again.
 2. Use `/gm invite` or have the player request entry with `/campaign join sheet`. The GM
    opens `/gm panel`, picks the application and approves or denies it. Only finished sheets
    can join. `/gm sheet` gives a private read without notes. In a linked place, use `/cast adjust`
-   for a signed change to wounds or strain. Review privately, then confirm to notify the owner.
+   for a signed change to wounds, strain, credits or available experience. Review privately, then confirm to notify the owner.
    The sheet keeps the signed entry and shows threshold warnings.
 3. Check Obligation by hand. Confirm `/gm session` to roll in player order, post the pip totals
    and replace any previous pool and reservations. Use `/destiny view` to see both sides,
@@ -362,12 +384,12 @@ NPC slots yourselves each round. Nobody has to pass control to the next player.
 Slots are historical even after departure. Withdraw any you want to discard
 before ending. Use **Second manoeuvre** to pay immediately. Each new press can cost again. Check your turn limit, other extra moves
 and injury effects yourself. Outside an encounter edit the sheet or use `/cast adjust`.
-**End encounter** closes the card and posts **Recover strain** for each seated player.
-Check pending hits first. Roll once per sheet with either offered skill. Confirm clears one strain per remaining
+**End encounter** asks first. Cancel leaves play open. Confirm closes the card and posts **Recover strain** for each seated player.
+Pending hits and treatments remain open. Check pending hits first. Roll once per sheet with either offered skill. Confirm clears one strain per remaining
 success, stopping at zero. Sleep, Archive or opening the next encounter ends an unused
 offer. Ending the campaign or unlinking that place closes the encounter and offers
-without starting another recovery. Old controls can still look active after unlink or
-`/gm end`, but refuse presses. For a nemesis agree whether to use an ordinary
+without starting another recovery. Superseded posts are disabled where Discord permits the edit.
+A stale press refuses privately and retries the edit. For a nemesis agree whether to use an ordinary
 check, then edit strain on the card.
 
 ### Fighting
@@ -375,7 +397,7 @@ check, then edit strain on the card.
 1. Open **Weapons** on your sheet. Choose **Add weapon** or select a row to edit or remove.
    Type its name and combat skill. In the next box enter damage, critical rating and reach,
    separated by spaces. For example, with the invented tables, `+4 2 nes` adds the close
-   damage characteristic and `6 2 rid` has fixed damage. Use the nearest band for close
+   damage characteristic and `6 2 rid 3` has fixed damage and optional encumbrance 3. Use the nearest band for close
    attacks. Separate qualities with commas and put a space before a required rank.
    The note appears on the public post. Find full words and abbreviations in **Fights**
    in `/help`. A key also works.
@@ -384,7 +406,7 @@ check, then edit strain on the card.
    outside the character limit and the cast. Its GMs can roll them on `/test`,
    `/gm test` and `/attack`, and choose them in **against**. Share only names,
    weapons and notes suitable for public use. Players see the name and number of
-   every finished card in the **target** suggestions of `/attack`, so finish a card
+   each finished card except a defeated group in the **target** suggestions of `/attack`, so finish a card
    when its name may be known. GMs see the kind and surviving group size. Your acting sheet
    is omitted. On an individual card, players can
    work out a card’s effective soak by subtracting the amount dealt from the public
@@ -416,6 +438,13 @@ check, then edit strain on the card.
    the attack and check the new total before accepting.
    The GM resolves the stated effects and any death. Treatment can remove an injury.
    For a manual correction the owner or card maker can remove it in **Injuries**. Archiving gives up your optional purchase.
+
+### Spending symbols
+
+Without spending data resolve remaining symbols manually. With the table installed, use **Spend advantage** as roller or a card’s GM, or **Spend threat** as campaign GM. Pick a price privately, including triumph or despair where offered. Give a count for strain or use **Other agreed spend** with a public description and both amounts, entering zero where unused. Confirm to update the post. Reopen it with `/rolls` in the original channel.
+Strain changes immediately. Recover only up to current strain. Rivals and groups take it as wounds and cannot recover strain. Only standard activations on successful attacks have fixed menu prices. Use **Other agreed spend** for manual conditions, exceptional activations and missing or changed activation terms. Apply effects yourselves. Use **Buy critical** for an eligible hit. Settle exceptions and anything after 15 minutes at the table. Archive or transfer closes optional spending.
+
+After a restart, the private End encounter preview and the choice between a paid talent rank and free access expire. An old press reports that it is unavailable. Start again from the encounter post or Buy talent. Nothing was charged by the expired press.
 
 ### Groups and recovery
 
@@ -474,6 +503,15 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 - Stay within two manoeuvres per turn. Check the cost on the encounter receipt (p. 200).
 
 ## How we read the rules
+
+- Creation ends at **Finish**. Multiply the new rank by the skill rate, then add the non-career surcharge. Caps are 2 in creation and 5 later. Direct score purchases stop at 5 and end with creation. Apply talent increases by editing the score (pp. 92–93, 300).
+- Count nonempty comma-separated names in Details plus the new one. Enter the free first choice there. Players declare career membership and mark additional career skills without adding ranks (pp. 35, 93, 300).
+- Check talent boxes once each, starting at the top or following links. Reaching the same name on a different tree offers a paid rank or free unranked access. The table verifies paths and effects (pp. 93, 128, 300).
+- We keep earned and available totals separately. Awards raise both, purchases and signed experience corrections affect only available. Unused points carry over. Check party Obligation before buying. Above 100, wait until below 100 (pp. 30, 43, 301).
+- Only listed rows and weapons count (pp. 152, 158, 168, 180, 183). We floor worn armour at zero per piece and add all threshold bonuses. Count small objects in tens, or twenties packed together, and enter carried creatures separately. Handle lifting at the table.
+- Threshold is five plus Brawn and bonuses. Each excess point adds a setback on Agility and Brawn checks before removals. At excess of at least Brawn, pay two strain for each manoeuvre with **Second manoeuvre** or edit strain (p. 152).
+- Combat menus cover public attacks and ordinary public skill rolls with a sheet or card during an open encounter, determined at roll time. For concealed checks, free pools, initiative, fear, care, rest, recovery and other checks agree remaining spends with the GM (pp. 23, 199, 205–207, 219–220, 298–300).
+- The GM spends negative symbols even for cards. Agree delegation separately. Only strain repeats in the menus. Check target, weapon, damage, activation prices and repeat exceptions at the table (pp. 155–157, 206–207). A triumph keeps its success and can replace the full advantage price for one trigger or activation. Critical purchases use advantage first. Older purchases without payment records close menu spending (pp. 155, 205–207, 390).
 
 - **Initiative** (pp. 198–199). Choose Cool for preparation and Vigilance for
   surprise or doubt. Compare remaining successes first, then remaining advantage.
@@ -602,7 +640,7 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 - Triumph contributes success and despair contributes failure. Cancel opposite counts in
   each pair. The special effects survive, even together. A tie on success fails. Resource
   pips stay separate (pp. 12–14, 23–24, 27).
-- Set wound and strain thresholds explicitly. Later score changes affect soak, leaving
+- After starting purchases, set wound threshold from species and Brawn, strain threshold from species and Willpower. Check soak before Finish (p. 94). Later score changes affect soak, leaving
   thresholds alone. Enter armour and talent soak as extra. Both defence fields start at 0
   (p. 31) and end at 4 under the [publisher's correction to p. 206](https://cdn.svc.asmodee.net/production-edge/uploads/2021/09/eote_errata_v20.pdf).
 - Before each session the GM checks Obligation (p. 41). On a trigger, lower each strain
@@ -638,14 +676,11 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 
 ## Manual steps and accepted limits
 
-The roller spends advantage and triumph. The GM normally spends threat and despair.
-Assign slots and track rounds yourselves. Handle extra hits, quality and talent
-activations, advantage or threat traded for strain, next-check dice, rerolls and
-other spends at the table. Track conditions, environmental damage, group healing
-and time in bacta or oil baths (rates on p. 220).
+Assign slots and track rounds yourselves. Resolve extra hits, quality effects, talent activations,
+next-check dice, rerolls, conditions, environmental damage, group healing and time in bacta or oil baths (p. 220).
 For manual wound changes, roll any consequent critical separately. Track Obligation,
-Motivation, experience and talents, purchases, encumbrance, attachments, vehicles and
-Force use yourselves. Enter final creation values and weapon profiles from your own
+Motivation, rarity, black-market checks, sales, attachments, hard points, modifications,
+vehicles and Force use yourselves (pp. 150–151, 187–195, 236). Enter final creation values and weapon profiles from your own
 materials. There is no History undo. Agree timing for multiple checks in one action and
 talent costs before rolling. For a manual spend the GM can correct the pool with a reason.
 A GM correction preserves reservations. Withdraw them first if they exceed the new totals.

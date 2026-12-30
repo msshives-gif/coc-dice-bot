@@ -11,7 +11,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import NUMBER, Outcome, Post, Throw, Version, in_time
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
-from eotebot import cards, changes, checks, minions, sheet, weapons
+from eotebot import cards, changes, checks, minions, sheet, spending, sheet_rows
 
 
 HIT = ("hit_apply", "hit_decline")
@@ -88,7 +88,8 @@ def opened(tx, test, now):
     current = parts(test)
     if not current or recovery.forfeited(tx, test.id) or abandoned(tx, test):
         return {}
-    if not test.character or not in_time(now, test.history[0].created_at + checks.WINDOW):
+    if not test.character or not in_time(now, test.history[0].created_at + checks.WINDOW) or (
+            0 in current and not spending.triggers(tx, test)[0]):
         current.pop(0, None)
     mask = closed_mask(tx, test) if card_parts(test, current) else 0
     return {p: kind for p, kind in current.items() if not mask & (1 << p)}
@@ -114,14 +115,16 @@ def closing(tx, cid, place=None):
     return closing
 
 
-def instructions(test, current):
+def instructions(tx, test, current):
     shot = attack(test)
     if 1 in current:
         yield render("fight_hit_due" if shot["variant"] == "eote" else "fight_card_due")
     if count := sum(kind == INJURY for kind in current.values()):
         yield render("fight_inj_due", count=count)
     if 0 in current:
-        yield render("fight_buy_due", count=shot["triggers"])
+        left = spending.remaining(test, spending.ledger(tx, test), "good")
+        yield render("fight_buy_due", count=spending.critical(left, shot["weapon"]["rating"])[0],
+                     budget=spending.budget("good", left))
 
 
 def waiting(tx, cid, user):
@@ -133,7 +136,7 @@ def waiting(tx, cid, user):
             continue
         if due := opened(tx, test, now):
             name = escape_typed(shot.get("target_name", ""))
-            yield f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(test, due))
+            yield f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
 
 
 def offers(tx, state):
@@ -155,12 +158,19 @@ def offers(tx, state):
         elif not found or abandoned(tx, test):
             why = Msg("fight_gone")
         if keys == BUY:
-            if not shot["triggers"]:
+            limit = spending.triggers(tx, test)[0]
+            if not limit:
                 continue
             until = test.history[0].created_at + checks.WINDOW
+            payments = spending.ledger(tx, test)
             for key in keys:
-                yield pending.part(tx, reads, test.id, n, key, render(key, count=shot["triggers"]),
-                                   until=until, unavailable=why, choice=NUMBER if key == "crit_buy" else None)
+                offer = pending.part(tx, reads, test.id, n, key, render(key, count=limit),
+                                     until=until, unavailable=why, choice=NUMBER if key == "crit_buy" else None)
+                # Keep pre-ledger buttons valid until a payment changes the quoted budget.
+                if payments and key == "crit_buy":
+                    budget = spending.balance(test.history[0].record["net"], payments, "good")
+                    offer = replace(offer, subjects=tuple(map(str, budget)))
+                yield offer
         elif keys == HIT:
             for key in keys:
                 yield pending.part(tx, reads, test.id, n, key, render(key), unavailable=why)
@@ -189,14 +199,14 @@ def offers(tx, state):
 
 def injury(call, shot, row, triggers=1):
     """pp. 157, 206, 215–218. One die for both interpretations of a threshold injury."""
-    existing = len(weapons.rows(call.tx, shot["target"], "injuries"))
+    existing = len(sheet_rows.rows(call.tx, shot["target"], "injuries"))
     die, = call.dice(1, 100)
     row.update(roll=die, existing=existing, triggers=triggers)
     row["choices"] = totals(shot, row, existing)
 
 
 def adjusted(tx, shot, row):
-    return totals(shot, row, len(weapons.rows(tx, shot["target"], "injuries")))
+    return totals(shot, row, len(sheet_rows.rows(tx, shot["target"], "injuries")))
 
 
 def totals(shot, row, existing):
@@ -261,8 +271,10 @@ def answer(call, about, key):
         action["part"] = 0
         if key == "crit_buy":
             count = call.action.number
-            if not count or not 1 <= count <= shot["triggers"]:
-                return refuse("fight_count", count=shot["triggers"])
+            limit, ordinary, special = spending.triggers(call.tx, test, count or 0)
+            if not count or not 1 <= count <= limit:
+                return refuse("fight_count", count=limit)
+            action.update(ordinary=ordinary, special=special)
             if shot["variant"] == "minion":
                 action.update(share_due=True, triggers=count)
             else:
@@ -306,7 +318,7 @@ def describe(tx, test, private, now):
     if hidden and private and "soak" in shot:
         yield render("fight_private", base=shot["base"], extra=shot["extra"], soak=shot["soak"])
     current = opened(tx, test, now) if shot.get("loss") else {}
-    yield from instructions(test, current)
+    yield from instructions(tx, test, current)
     if shot.get("loss") and card_parts(test, parts(test)) and closed_mask(tx, test):
         yield render("fight_unsettled")
     for entry in test.history[1:]:

@@ -9,7 +9,8 @@ def attempt(reach, key, owner, fresh, values, feed=()):
         caption = key(g) if callable(key) else key
         other = "peer" if owner != "peer" else "hero"
         if values:
-            form = await g.press(posts, caption, who=owner)
+            form = (await g.option(posts, g.r.MENU, who=owner) if caption is None else
+                    await g.press(posts, caption, who=owner))
             if not fresh:
                 for user in (other, owner, owner):
                     await g.fill(form, *values, who=user, feed=feed)

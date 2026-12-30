@@ -47,6 +47,13 @@ async def battle(g):
     await g.press(hit, "Apply hit", who=GM)
     assert "Group defeated" in messages(g), messages(g)
     assert not scalar(g, "SELECT count(*) FROM eote_injuries")
+    for who in ("hero", GM):
+        await g.autocomplete("attack", "target", sheet=a, who=who)
+        assert n not in [x.value for x in g.suggestions[g.n]]
+        await g.autocomplete("gm test", "sheet", who=who)
+        assert n not in [x.value for x in g.suggestions[g.n]]
+    await g.cmd("attack", weapon=weapon, target=n)
+    assert "already defeated" in messages(g), messages(g)
     rival = await card(g)
     await g.cmd("test", sheet=rival, subject="kit", against=against, who=GM)
     assert "Group defeated" in messages(g), messages(g)

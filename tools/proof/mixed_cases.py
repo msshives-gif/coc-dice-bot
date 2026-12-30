@@ -252,6 +252,15 @@ class Cases:
         await self.host.drain()
         assert self.check(req).private and not req.row["writes"]
 
+    async def foreign_spend(self):
+        from eote_press import spend
+        with launch.using(self.host.client.started["eote"]):
+            custom = spend(self.host.paths["eote"])["Spend advantage"]
+        press = (custom, next(self.ids["eote"]), [], [])
+        req = self.start("M21", "eote", press=press, room="im", guild=101)
+        await self.host.drain()
+        assert self.check(req).private and not req.row["writes"]
+
     async def arsenal(self):
         with launch.using(self.host.client.started["eote"]), closing(sqlite3.connect(self.host.paths["eote"])) as db:
             weapon, = db.execute("SELECT weapon_id FROM eote_weapons WHERE character_id=13").fetchone()
@@ -454,7 +463,7 @@ async def run(host):
                        ("M12", cases.fitted), ("M13", cases.refusals), ("M14", cases.suggestions),
                        ("M15", cases.old_commands), ("M16", cases.layout), ("M17", cases.foreign),
                        ("M18", cases.arsenal), ("M19", cases.encounter), ("M20", cases.patients),
-                       ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M21", cases.foreign_spend), ("M4", cases.identical), ("M5", cases.restart)):
         try:
             await test()
             print(case, "PASS")

@@ -72,7 +72,7 @@ def choices(tx, cid, actor, kind, number):
         return [(r["test_id"], label) for r, label in entry_labels(tx, number)]
     if kind != "recover" and audience.is_gm(tx, cid, actor):
         labels = {r["character_id"]: label for r, label in entry_labels(tx, number)} if kind == "move" else {}
-        return [(n, labels.get(n, f"#{n} · {name}")) for n, name in cards.listed(tx, cid, acting=True)]
+        return [(n, labels.get(n, f"#{n} · {name}")) for n, name in cards.listed(tx, cid)]
     if kind == "recover":
         return [(n, f"#{n} · {name}") for n, name in tx.execute(
             "SELECT character_id,name FROM eote_recovery JOIN live_characters USING(character_id) "
@@ -98,7 +98,7 @@ def access(tx, cid, actor, channel, kind, number=None, post=None):
         row = current(tx, cid)
         if not row or row["encounter_id"] != number or (
                 row["status"] != ("recovery" if kind == "recover" else "open")):
-            return refuse("enc_lapsed" if kind == "recover" else "enc_closed")
+            return refuse("enc_lapsed" if kind == "recover" else "enc_changed" if kind == "end" else "enc_closed")
         if row["channel"] != str(channel) or not post or row["message"] != post:
             return refuse("enc_replaced", link=jump(row))
 

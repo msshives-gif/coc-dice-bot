@@ -22,7 +22,8 @@ def fight(path, channel, cid):
         db.executemany("INSERT INTO eote_scores VALUES (13, ?, 3)", [(code,) for code in content().characteristics])
         db.execute("INSERT INTO eote_cards VALUES (13,?)", (cid,))
         db.execute("UPDATE eote_sheets SET wound_threshold=15,strain_threshold=15 WHERE character_id=12")
-        weapon = db.execute("INSERT INTO eote_weapons VALUES(NULL,13,'Loop','kite_mending',5,0,2,'nest','{}','')"
+        weapon = db.execute("INSERT INTO eote_weapons(character_id,name,skill,damage,adds,rating,"
+                            "band,qualities,note) VALUES(13,'Loop','kite_mending',5,0,2,'nest','{}','')"
                             ).lastrowid
         options = dict(check_table(db, channel, "7"), weapon=weapon, target=12)
 
@@ -69,4 +70,29 @@ def recovery(path, channel, cid):
         view = Card(encounters.get(db, opened.detail), empty=True)
         controls.prepare(view)
         buttons.update({b.label: b.custom_id for b in view.children if not b.disabled})
+    return buttons
+
+
+def spend(path):
+    from apps.eote_bot import spending
+    with closing(sqlite3.connect(path)) as db:
+        db.row_factory = sqlite3.Row
+        number, = db.execute("SELECT min(test_id) FROM tests WHERE character_id=13").fetchone()
+        state = results.position(db, About("test", number), int(time.time()))
+        buttons = []
+        spending.controls(db, state, Viewer("7"), "channel", buttons)
+        return {b.label: controls.stamped(b.custom_id) for b in buttons}
+
+
+async def progress(bot, path, view, message, reply, cid):
+    from apps.eote_bot.campaigns import change
+
+    buttons = spend(path)
+    buttons.update({b.label: b.custom_id for b in view.children
+                    if getattr(b, "label", None) in ("Advancement", "Talents", "Gear")})
+    it = message(bot, user=7, channel=85)
+    await change(it, "award", amount=6, reason="Festival")
+    prompt = reply(it)["view"]
+    buttons["Award"] = next(b.custom_id for b in prompt.children if b.label == "Confirm")
+    assert {"Spend advantage", "Advancement", "Gear", "Talents", "Award"} <= set(buttons), buttons.keys()
     return buttons

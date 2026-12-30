@@ -5,7 +5,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import Outcome, Post, Version
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
-from eotebot import cards, checks, encounters, rest, sheet, weapons
+from eotebot import cards, checks, encounters, rest, sheet, sheet_rows
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -112,7 +112,6 @@ def prepare(call, group, values, kind, options):
             checks.deny("care_patient")
         roster = Roster(tx)
         if player := roster.player(cid, target):
-            group.users.append(player)
             group.revisions["target_seat"] = roster.membership_revision(cid, player)
         elif cards.campaign(tx, target) != cid:
             checks.deny("care_patient")
@@ -127,7 +126,7 @@ def prepare(call, group, values, kind, options):
         checks.deny("rest_ineligible")
     if week and group.subject.key != book["rest"]:
         checks.deny("rest_choose")
-    saved = weapons.rows(tx, target, "injuries")
+    saved = sheet_rows.rows(tx, target, "injuries")
     item = saved.get(options.get("treat"))
     if (options.get("treat") or week) and not item:
         checks.deny("rest_choose")
@@ -144,7 +143,8 @@ def prepare(call, group, values, kind, options):
     group.notes.append(render("care_aim", name=escape_typed(row["name"]), subject=subject))
     if week:
         plan["nights"] = 7 * book["night"]
-        group.notes.append(render("rest_check", n=plan["nights"], extra=extra["label"] if extra else "—"))
+        if not call.confirmed:
+            group.notes.append(render("rest_check", n=plan["nights"], extra=extra["label"] if extra else "—"))
     else:
         review = history(call, plan, cid)
         if row["variant"] != "eote":
@@ -208,13 +208,18 @@ def resolve(call, record, plan, test):
     if kind == "initiative":
         return
     record["labels"]["recovery"] = plan
-    plan["summary"] = render("care_result", wounds=plan["heal"], strain=plan["relief"],
-                             injuries=", ".join(item["label"] for item in plan["removed"]) or "—")
     if kind == "care" and not effective:
         plan["summary"] = render("care_nothing")
         return
+    names = ", ".join(item["label"] for item in plan["removed"]) or "—"
     if plan.get("pending"):
+        plan["summary"] = render("care_result", wounds=plan["heal"], strain=plan["relief"], injuries=names)
         return
+    if kind == "week":
+        result = render("rest_removed", name=names) if success else render("rest_kept", name=plan["injury"]["label"])
+        plan["summary"] = render("rest_week_result", limit=plan["heal"], result=result)
+    elif kind == "care":
+        plan["summary"] = render("rest_self", name=names)
     row = sheet.sheet(call.tx, call.character)
     after = rest.healed(row, plan["heal"], plan["relief"], sleep=kind == "week")
     plan["receipt"] = rest.receipt(row, after)
@@ -250,7 +255,8 @@ def waiting(tx, test):
 def describe(tx, test, private):
     if not (plan := reading(test)):
         return
-    yield plan["summary"]
+    if plan.get("summary"):
+        yield plan["summary"]
     if waiting(tx, test):
         yield render("care_due")
     elif test.version > 1:
@@ -288,7 +294,7 @@ def answer(call, about, key):
     action = dict(key=key)
     apply_now = key == "heal_apply"
     if apply_now:
-        saved = weapons.rows(call.tx, n, "injuries")
+        saved = sheet_rows.rows(call.tx, n, "injuries")
         if any(saved.get(item["injury_id"]) != item for item in plan["removed"]):
             return refuse("care_gone")
         row = sheet.sheet(call.tx, n)

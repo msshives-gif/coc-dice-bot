@@ -23,13 +23,24 @@ PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
-QUESTIONS = (*(f"sheet/{k}//recovery/False/change:recovery" for k in ("stim", "patch", "day", "night", "week")),
+QUESTIONS = ("sheet/award//award/False/change:", "symbols/spend//symbols/False/",
+             "sheet/train//advance/False/change:skills",
+             *(f"sheet/{kind}//gear/False/change:gear" for kind in ("pay", "take")),
+             *(f"sheet/{kind}//advance/False/change:advancement" for kind in ("talent", "specialise", "raise_stat")),
+             *(f"sheet/{k}//recovery/False/change:recovery" for k in ("stim", "patch", "day", "night", "week")),
              "sheet/delete//delete/False/delete:", "sheet/finish//review/False/finish:",
              "roll/start_test//pool/False/channel", "roll/start_test//counts/False/channel",
              "roll/start_test//pool/True/invitation channel", "roll/start_test//counts/True/invitation channel",
              "roll/start_test//pool/True/invitation private", "roll/start_test//counts/True/invitation private",
              "sheet/counts//counts/False/change:", "sheet/gm//cast/False/change:")
 GREYED_PAIRS = (
+    (("engine.discord.sheets.change,section=advancement", "Raise characteristic"),
+     ("apps.eote_bot.advancement.raise_stat,section=advancement", "Raise characteristic")),
+    (("engine.discord.announcer._entry.<locals>.wrapped", "Recover strain here"),
+     ("apps.eote_bot.spending.menu.<locals>.choose", "Choose an option and its payment")),
+    *((("engine.discord.sheets.show,key=rows,section=" + section, label),
+       ("engine.discord.sheets.change,section=" + section, label))
+      for section, label in (("gear", "Remove item"), ("talents", "Remove talent"))),
     (("engine.discord.sheets.show,key=rows,section=recovery", "Week with check"),
      ("apps.eote_bot.recovery.weekly,section=recovery", "Week with check")),
     (("engine.discord.sheets.show,key=rows,section=weapons", "Remove weapon"),
@@ -43,7 +54,7 @@ GREYED_PAIRS = (
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup = adapter.randomness, adapter.Setup
-shift = partial(adapter.shift, sections_with_ids=("eote_skills", "eote_weapons", "eote_injuries"))
+shift = partial(adapter.shift, sections_with_ids=("eote_skills", "eote_weapons", "eote_injuries", "eote_talents", "eote_gear"))
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
 absent = partial(adapter.absent, adapter.TABLES | {"weapon": ("eote_weapons", "weapon_id"),
@@ -57,6 +68,8 @@ class Mixin(adapter.Mixin):
         from engine.table import results
         from engine.discord.controls import bare
         custom = bare(item.custom_id) if getattr(item, "custom_id", None) else ""
+        if custom.startswith("sp:") and custom.endswith(":bad"):
+            return "third"
         if custom.startswith("ec:"):
             return "third" if custom.endswith((":end", ":withdraw")) else "hero"
         if msg and not msg.flags.ephemeral and custom.startswith("jr:c:"):
@@ -117,14 +130,54 @@ def suggestion(ids, option, choice):
     return dict(label=ids.text(choice.name), value=value)
 
 
+def older_attack_writer():
+    from types import SimpleNamespace
+    from eotebot import rolls
+    current = rolls.attacks
+
+    def earlier_attack(record, attack):
+        rolls.attacks = current
+        current.resolve(record, attack)
+        record["labels"].pop("combat_check")
+        attack.pop("activation", None)
+
+    rolls.attacks = SimpleNamespace(prepare=current.prepare, resolve=earlier_attack)
+
+
 def prepare(g, instructions):
     if instructions and instructions[0][0] == "housekeeping":
         from cases._housekeeping import prepare
         return prepare(g, instructions[0][1])
+    if instructions and instructions[0][0] == "move_progress":
+        from engine.storage.one_tx import one_tx
+        from engine.table import transfer
+        from unittest.mock import patch
+        from uuid import UUID
+        n, = g.db.execute("SELECT min(character_id) FROM characters").fetchone()
+        with one_tx(getattr(g.db, "db", g.db)) as tx, patch.object(transfer, "uuid4", return_value=UUID(int=81)):
+            problems, _ = transfer.host_move(g.bot.db_path, tx, n, str(g.uid("peer")), close=True)
+            assert not problems, problems
+        return
+    if instructions and instructions[0][0] == "legacy_payment":
+        # Save the next purchase with the old writer's fields. Versions remain immutable.
+        from eotebot import hits
+        write = hits.injury
+
+        def earlier(call, shot, action, count):
+            hits.injury = write
+            write(call, shot, action, count)
+            for key in ("ordinary", "special"):
+                action.pop(key)
+
+        hits.injury = earlier
+        return
     # Only the selected offline installation may import the game's loader.
     from engine.config import settings
     from eotebot.content import load_content
     for op, in instructions:
+        if op == "earlier_attack":
+            older_attack_writer()
+            continue
         data = json.loads(g.r.fixture)
         if op in ("form", "missing_blank", "missing_map", "mismatch"):
             from eote_sheet_form import bindings, blank
@@ -152,7 +205,22 @@ def prepare(g, instructions):
                 raise AssertionError("Invalid skill was accepted")
             finally:
                 g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
-        elif op in ("without_recovery", "rename", "restore"):
+        elif op in ("single_dose", "without_items", "without_prices", "without_recovery", "rename", "restore",
+                    "no_menus", "reprice", "unusual"):
+            if op == "no_menus":
+                del data["spending"], data["gear"]
+            if op in ("reprice", "unusual"):
+                quality = next(q for q in data["combat"]["qualities"] if q["active"])
+                if op == "reprice":
+                    quality["cost"] = 1
+                else:
+                    quality["activation"] = "miss_only"
+            if op == "single_dose":
+                data["recovery"]["first"] = 5
+            if op == "without_items":
+                del data["gear"]["items"]
+            if op == "without_prices":
+                del data["advancement"]
             if op == "without_recovery":
                 del data["recovery"]
             if op == "rename":
@@ -167,10 +235,13 @@ def prepare(g, instructions):
 
 SCHEMA = journal.SCHEMA | {
     "eote_cards": ("card", "character_id campaign_id"),
-    "eote_weapons": ("weapon", "weapon_id character_id name skill damage adds rating band qualities note"),
+    "eote_weapons": ("weapon", "weapon_id character_id name skill damage adds rating band qualities note encumbrance"),
     "eote_injuries": ("injury", "injury_id character_id total code severity label effect test_id version"),
     "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
-                    "strain_threshold strain soak_extra ranged melee notes members stims patches"),
+                    "strain_threshold strain soak_extra ranged melee notes members stims patches earned experience credits"),
+    "eote_talents": ("talent", "talent_id character_id name tree tier paid"),
+    "eote_gear": ("gear", "gear_id character_id code name encumbrance quantity worn increase paid"),
+    "eote_spends": ("spend", "test_id sequence side code label quantity ordinary special"),
     "eote_encounters": ("encounter", "encounter_id campaign_id place channel guild message status"),
     "eote_initiative": ("initiative", "test_id encounter_id character_id name npc successes advantage withdrawn"),
     "eote_recovery": ("recovery", "encounter_id character_id test_id lapsed"),
@@ -178,10 +249,11 @@ SCHEMA = journal.SCHEMA | {
     "eote_scores": ("score", "character_id code score"),
     "eote_skills": ("skill", "skill_id character_id code rank career_skill"),
 }
-LINKS = journal.LINKS | {"skill_id": "skill", "weapon_id": "weapon", "injury_id": "injury", "encounter_id": "encounter"}
+LINKS = journal.LINKS | {"gear_id": "gear", "talent_id": "talent", "skill_id": "skill", "weapon_id": "weapon", "injury_id": "injury", "encounter_id": "encounter"}
 KNOWN = (("bug_reports", "report_id", "report"),
          ("campaign_records", "campaign_id", "campaign"), ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("question_records", "question_id", "question"), ("contests", "contest_id", "contest"),
+         ("eote_gear", "gear_id", "gear"), ("eote_talents", "talent_id", "talent"),
          ("eote_skills", "skill_id", "skill"), ("eote_weapons", "weapon_id", "weapon"),
          ("eote_injuries", "injury_id", "injury"), ("eote_encounters", "encounter_id", "encounter"))
 
@@ -189,8 +261,8 @@ KNOWN = (("bug_reports", "report_id", "report"),
 class Handles(journal.Handles):
     KNOWN = KNOWN
     NUMBER = re.compile(r"(#|report-|code:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
-    ROW_GROUPS = {"eote_skills": "skill", "eote_weapons": "weapon", "eote_injuries": "injury"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"test_id": "roll", "injury_id": "injury", "encounter_id": "encounter",
+    ROW_GROUPS = {"eote_gear": "gear", "eote_talents": "talent", "eote_skills": "skill", "eote_weapons": "weapon", "eote_injuries": "injury"}
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"test_id": "roll", "injury_id": "injury", "encounter_id": "encounter", "combat_encounter": "encounter",
                                              "treat": "injury", "bonus_injury": "injury", "encounter": "encounter",
                                              "weapon_id": "weapon", "character_id": "sheet", "weapon": "weapon", "target_seat": "event",
                                              "confirm_question": "question", "close_question": "question",
@@ -217,9 +289,15 @@ class Handles(journal.Handles):
     def nested(self, obj, key="", table=""):
         if isinstance(obj, dict) and obj.get("key") in ("open", "end", "withdraw") and obj.get("new") in self.numbers.get("encounter", {}):
             obj = dict(obj, new=self.get("encounter", obj["new"]))
+        if isinstance(obj, dict) and obj.get("row") and obj.get("section") == "skills":
+            obj = dict(obj, row=self.get("skill", obj["row"]))
         if isinstance(obj, dict) and obj.get("row"):
             if obj.get("key") in ("weapon_name", "weapon_skill", "profile", "qualities", "weapon_note"):
                 obj = dict(obj, row=self.get("weapon", obj["row"]))
+            if obj.get("key") in ("gear_name", "encumbrance", "quantity", "worn", "increase"):
+                obj = dict(obj, row=self.get("gear", obj["row"]))
+            if obj.get("key") == "talent":
+                obj = dict(obj, row=self.get("talent", obj["row"]))
             if obj.get("key") == "injury":
                 obj = dict(obj, row=self.get("injury", obj["row"]))
         if key == "button" and isinstance(obj, str) and obj.startswith("contest:") and ":answer:" in obj:
@@ -231,7 +309,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|award|pay|take|spend|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -255,7 +333,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights", "catalogue_recovery")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_fights", "catalogue_recovery", "catalogue_progress")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI

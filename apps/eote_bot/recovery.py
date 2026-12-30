@@ -8,7 +8,7 @@ from engine.discord.channels import at_channel
 from engine.storage.connection import get_conn
 from engine.table import audience, prompts
 from engine.text.i18n import render
-from eotebot import cards, checks, healing, sheet, weapons
+from eotebot import cards, checks, healing, sheet, sheet_rows
 from eotebot.campaigns import check_table, Roster
 from eotebot.content import content
 
@@ -59,7 +59,7 @@ def preview(it, view, saved, parts):
         return
     n = saved["character"] if week else options["target"]
     with get_conn(it.client.db_path) as tx:
-        items = weapons.rows(tx, n, "injuries")
+        items = sheet_rows.rows(tx, n, "injuries")
     key = "bonus_injury" if week else "treat"
     rows = [(i, item) for i, item in items.items() if item["severity"] and (not week or i != options["treat"])]
     if week and not rows:

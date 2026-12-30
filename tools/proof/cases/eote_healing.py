@@ -2,7 +2,7 @@
 from cases.eote_campaign import GM, cast, confirm
 from cases.eote_fights import card
 from cases.eote_checks import pair
-from cases.eote_encounters import lookup
+from cases.eote_encounters import end, lookup
 from cases.eote_hit_controls import saved, owed
 from cases.eote_table import edit, enter, messages, private, scalar
 
@@ -53,9 +53,12 @@ async def weekly(g):
     assert not scalar(g, "SELECT count(*) FROM eote_treatments WHERE closed=0")
 
 
-async def injuries(g):
-    post = await owed(g)
-    await g.press(post, "Apply 85 · Wilt", who="peer")
+async def injuries(g, single=False):
+    if single:
+        await saved(g)
+    else:
+        post = await owed(g)
+        await g.press(post, "Apply 85 · Wilt", who="peer")
     n = scalar(g, "SELECT max(character_id) FROM eote_injuries")
     page = await g.cmd("sheet", sheet=n, who="peer")
     section = await g.press(page, "Skills", who="peer")
@@ -104,7 +107,7 @@ async def during(g):
     await confirm(g, "test", "hero", subject="root_binding", target=n, feed=[3]*12)
     await g.cmd("test", subject="root_binding", target=n)
     assert "already treated" in messages(g), messages(g)
-    await g.press(post, "End encounter", who=GM)
+    await end(g, post)
     preview = await g.cmd("test", subject="root_binding", target=n)
     assert "Earlier treatment" in messages(g), messages(g)
     await g.press(preview, "Cancel")
@@ -132,7 +135,7 @@ async def moving(g):
     await confirm(g, "cast adjust", sheet=n, field="wounds", amount=2, reason="Fall")
     post = await g.cmd("cast encounter", who=GM)
     offer = await confirm(g, "test", subject="root_binding", sheet=npc, target=n, feed=[1]*3 + [3]*12)
-    await g.press(post, "End encounter", who=GM)
+    await end(g, post)
     await confirm(g, "campaign leave", "hero")
     await g.press(await listed(g, n), "Archive")
     assert "Apply" in messages(g), messages(g)
@@ -238,6 +241,11 @@ async def failure(g):
     preview = await g.press(rows, "Week with check", who="peer")
     await g.press(preview, "Confirm", who="peer", feed=[3]*12)
     assert scalar(g, "SELECT count(*) FROM eote_injuries") == 1
+    for history in (False, True):
+        if history:
+            await g.cmd("rolls", roll=scalar(g, "SELECT max(test_id) FROM tests"), who="peer")
+        assert messages(g).count("wound recovery limit") == 1 and "Seven nights" not in messages(g), messages(g)
+        assert "Injury kept" in messages(g)
     await lookup(g, "peer")
 
 
@@ -272,7 +280,68 @@ def extra(success):
     return run
 
 
+async def blockers(g, npc):
+    from cases.eote_fights import equip
+
+    n = await cast(g)
+    target = await card(g)
+    healer = await card(g, "nemesis")
+    if npc:
+        actor, patient, who, owner = n, target, "hero", GM
+        page = await g.cmd("sheet", sheet=target, who=GM)
+        await edit(g, page, "Wounds", "5", "2", who=GM)
+    else:
+        actor, patient, who, owner = target, n, GM, "hero"
+        await confirm(g, "cast adjust", sheet=n, field="wounds", amount=2, reason="Fall")
+    weapon = await equip(g, actor, who=who)
+    await confirm(g, "test", sheet=healer, subject="root_binding", target=patient, feed=[1]*3 + [3]*12)
+    for _ in range(7):
+        await confirm(g, "attack", who, sheet=actor, weapon=weapon, target=patient, feed=[4, 4, 1] + [3]*12)
+    page = await g.cmd("sheet", sheet=patient, who=owner)
+    assert page.get("Delete")[2].disabled
+    assert messages(g).count("Attack #") == 4
+    assert "and 3 more" in messages(g) and "Healing #" in messages(g), messages(g)
+
+
+async def alerts(g):
+    from cases._made import notified
+    from cases.eote_checks import quiet
+
+    a, b = await pair(g)
+    npc = await card(g)
+    await confirm(g, "cast adjust", sheet=b, field="wounds", amount=3, reason="Fall")
+    for sheet, actor in ((npc, GM), (a, "hero"), (b, "peer")):
+        await confirm(g, "test", actor, sheet=sheet, subject="root_binding", target=b, feed=[3]*12)
+        quiet(g)
+    await confirm(g, "test", sheet=npc, subject="root_binding", target=b, feed=[1]*3+[3]*12)
+    notified(g, "peer")
+
+
+async def single_dose(g):
+    from cases.eote_table import setup
+
+    setup(g, "single_dose")
+    rows = await hurt(g)
+    for _ in range(2):
+        rows = await g.press(await g.press(rows, "Stimpack"), "Confirm")
+    assert "one wound" in messages(g), messages(g)
+    setup(g, "restore")
+    await g.cmd("sheet")
+
+
+async def single_triumph(g):
+    ask = await injuries(g, single=True)
+    await g.press(ask, "Confirm", who="peer", feed=[1] + [3]*12)
+    assert not scalar(g, "SELECT count(*) FROM eote_injuries")
+    await lookup(g, "peer")
+
+
 def register(add):
+    add("single_dose", single_dose)
+    add("single_triumph", single_triumph)
+    add("alerts", alerts)
+    add("player-blockers", blockers, False)
+    add("card-blockers", blockers, True)
     add("stacked", stacked)
     add("archived_card", archived_card)
     add("unselected", extra(True))

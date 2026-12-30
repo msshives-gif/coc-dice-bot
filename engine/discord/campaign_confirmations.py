@@ -289,13 +289,14 @@ def _remove(call):
 def _unlink(call):
     svc, ask, lang = roster(call.tx), call.ask, call.lang
     place = _target(ask)
+    cleanup = screen().unlink_cleanup(call.tx, ask.campaign, place)
     svc.unlink_channel(call.presser, ask.campaign, place)
     reply = text("channel_unlinked", lang, channel=f"<#{place}>", campaign=svc.campaign(ask.campaign).name)
     parent = _data(ask).get("parent")
     if parent and (other := svc.campaign_for_channel(place, parent_id=parent)):
         reply += "\n" + text("channel_inherited", lang, channel=f"<#{place}>",
                              parent=f"<#{parent}>", campaign=other.name)
-    return decision_types.Outcome(reply, stored="unlink")
+    return decision_types.Outcome(reply, stored="unlink", after_commit=cleanup)
 
 
 def _end(call):

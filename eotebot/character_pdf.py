@@ -28,6 +28,8 @@ def values(tx, n, viewer):
     record = {v.key: v.now for v in sheet.visible(tx, n, viewer, "private", row)}
     notes = []
     record.pop("notes", None)
+    for key in sheet.FUNDS:
+        record.pop(key, None)
     if not sheet.visible_strain(tx, n, viewer):
         record.pop("strain")
         notes.append(Omission(sheet.label("strain"), "", "pdf_hidden"))

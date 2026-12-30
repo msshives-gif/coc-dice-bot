@@ -256,6 +256,28 @@ Check each upgraded database separately before going back across any migration.
   SELECT count(*) FROM eote_sheets WHERE stims<>0 OR patches<>0;
   ```
 
+- **EotE 103 adds advancement, inventory and combat payments.** Sheet funds and
+  weapon load default to zero. No backfill. Before restarting, update the installed
+  content file. This build requires `activation` on each active weapon quality and
+  `condition` on each spending row. If either field is missing, startup stops and
+  names the first row missing a field.
+
+  The 102 reader can start with its
+  matching old catalogue but ignores these tables and columns, loses their values
+  on Copy and can offer symbols already spent. Never resume play on that pairing.
+  Repair forward or reconcile later activity and restore a matched backup. Count
+  affected rows on a copy, including archived sheets. Check open posts as well.
+
+  ```sql
+  SELECT count(*) FROM eote_sheets WHERE earned<>0 OR experience<>0 OR credits<>0;
+  SELECT count(*) FROM eote_weapons WHERE encumbrance<>0;
+  SELECT count(*) FROM eote_talents;
+  SELECT count(*) FROM eote_gear;
+  SELECT count(*) FROM eote_spends;
+  SELECT count(*) FROM test_versions WHERE json_extract(record,'$.key')='crit_buy'
+    AND json_type(record,'$.ordinary') IS NOT NULL;
+  ```
+
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

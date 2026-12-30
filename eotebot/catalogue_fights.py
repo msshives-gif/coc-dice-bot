@@ -9,7 +9,7 @@ FIGHTS = {
     "fight_hit_due": "Target owner or eligible GM · Apply hit or Decline hit.",
     "fight_card_due": "Campaign GM · Apply hit or Decline hit on the card.",
     "fight_inj_due": "Target side · Apply or Decline each pending injury ({count}).",
-    "fight_buy_due": "Attacker · Buy critical (up to {count} triggers from unspent symbols) or Pass critical within 15 minutes of the attack.",
+    "fight_buy_due": "Attacker · Buy critical (trigger limit {count}) or Pass critical within 15 minutes. Available · {budget}. Spend advantage first, then triumph.",
     "fight_notice": "{player} · A GM resolved damage or rolled a critical for your sheet. See /rolls for attack #{number}.",
     "fight_accepted": "Stored {total} · {label}. Prior injuries counted · {count}. Weapon ranks · {ranks}.",
     "fight_owed": " · threshold",
@@ -39,7 +39,7 @@ FIGHTS = {
     "fight_clear": "No recorded injuries.",
     "fight_empty": "No weapons entered.",
     "fight_editor": "Use a combat skill. Enter damage, critical rating and band together. See /help → Fights.",
-    "fight_profile": "Check the weapon name, combat skill and profile in /help → Fights. Use +damage only for close weapons. Separate known qualities with commas and add ranks only where shown.",
+    "fight_profile": "Check the name and combat skill. Enter damage, rating and band, optionally followed by a whole encumbrance from 0 to nine digits. Use +damage only for close weapons. Separate known qualities with commas and add ranks only where shown.",
     "form_weapon": "Weapon",
     "form_rival": "Wounds",
     "field_weapon_name": "Weapon name",
@@ -49,7 +49,7 @@ FIGHTS = {
     "field_weapon_note": "Public note",
     "hint_weapon_name": "Give the weapon a short name.",
     "hint_weapon_skill": "Full name, key or abbreviation from /help → Fights.",
-    "hint_profile": "Use spaces. + adds the close damage characteristic. Use - for no critical rating.",
+    "hint_profile": "Damage critical reach [encumbrance]. + for close bonus, - for no rating.",
     "hint_qualities": "Comma separated. Put a space before a rank. See /help → Fights.",
     "hint_weapon_note": "Optional. Shown on attacks, with no automatic effect.",
     "fight_active": " (base cost {cost} advantage)",
@@ -72,8 +72,9 @@ FIGHTS = {
     "fight_convert": "Rival · strain goes to wounds.",
     "fight_miss": "Miss. No hit to apply.",
     "fight_untargeted": "At the table, subtract soak, mark damage and resolve criticals.",
-    "fight_pending": "Target owner or GM decides the hit and each injury. Attacker can buy up to {count} critical triggers within 15 minutes. Count only unspent symbols.",
-    "fight_manual": "Table · extra hits, other qualities, costs and remaining spends. Roller spends advantage and triumph. GM handles threat and despair.",
+    "fight_pending": "Target owner or GM decides the hit and each injury. Attacker · critical trigger limit {count} within 15 minutes. Count only unspent symbols.",
+    "fight_no_menu": "No spending table. Use Buy critical if offered. Settle all other symbols, strain and quality effects at the table.",
+    "fight_manual": "Roller · advantage and triumph. GM · threat and despair. Use installed spending menus within 15 minutes. Resolve extra hits, quality effects and further spends at the table.",
     "hit_apply": "Apply hit",
     "hit_decline": "Decline hit",
     "crit_buy": "Buy critical (1–{count})",
@@ -95,7 +96,7 @@ FIGHTS = {
     "inj_apply_done": "injury recorded",
     "inj_decline_done": "injury declined",
     "fight_pick": "Threshold injury · agree whether the weapon bonus applies, then apply one result.",
-    "fight_d100": "Critical · d100 {die} + 10 × ({existing} existing + {extra} extra triggers + {ranks} weapon ranks) = {total}",
+    "fight_d100": "Critical · d100 {die} + 10 × ({existing} existing + extra triggers {extra} + weapon ranks {ranks}) = {total}",
     "fight_death": "The GM resolves death at the table.",
     "fight_effect": "Apply stores the injury. Resolve effects, extra rolls and durations at the table.",
     "fight_settle": "Apply or Decline on target #{sheet}",
@@ -104,11 +105,11 @@ FIGHTS = {
     "fight_block": "Attack #{number}. {action} Open it with /rolls.",
     "fight_forfeit": "Lose the optional critical on attack #{number}.",
     "fight_help": "Fights",
-    "fight_play": "In /sheet → Weapons → Add weapon enter a name, skill, then damage rating band separated by spaces. Prefix damage with + to add {stat} on a close hit. Use {band} for close reach. Separate qualities with commas and put a space before each required rank. Notes are public.\n"
-                  "Use /attack with the weapon number, target and ranged distance. Check defence, adjustments and Destiny, then Confirm. Suggestions omit your acting sheet. A GM creates a rival, nemesis or minion group with /cast card. Only the maker edits it. Any campaign GM can settle its hits. When a hit gets through, players can work out a card’s effective soak by subtracting the amount dealt from the public damage total. Confirming unlink or end closes listed card decisions, including the attacker’s open critical purchase against a card. Player targets keep their choices.\n"
+    "fight_play": "In /sheet → Weapons → Add weapon enter a name, skill, then damage rating band and optional encumbrance separated by spaces. Prefix damage with + to add {stat} on a close hit. Use {band} for close reach. Separate qualities with commas and put a space before each required rank. Notes are public.\n"
+                  "Use /attack with the weapon number, target and ranged distance. Check defence, adjustments and Destiny, then Confirm. Suggestions omit your acting sheet. Cards have no experience or gear page. A GM creates a rival, nemesis or minion group with /cast card. Only the maker edits it. Any campaign GM can settle its hits. When a hit gets through, players can work out a card’s effective soak by subtracting the amount dealt from the public damage total. Confirming unlink or end closes listed card decisions, including the attacker’s open critical purchase against a card. Player targets keep their choices.\n"
                   "Use /rolls pending:true for your campaign attacks. Reopen by number in the original channel. The target owner or GM applies or declines each hit and injury. Decline hit skips only the track change. Pass critical gives up the purchase.\n"
                   "Buy critical within 15 minutes using one rating’s worth of advantage or one triumph per trigger. Extra triggers add 10 each. A wound threshold crossing rolls separately. For a single result, apply one injury and decline the other or pass before buying. Each reading assumes the displayed injury count. Apply recounts and adds 10 per prior injury. Remove healed injuries in /sheet.\n"
-                  "Already over threshold? Agree whether to roll a further injury by hand. Handle other spends, extra hits, effects and death at the table. See Encounters and recovery for group rules and healing.",
+                  "Already over threshold? Agree whether to roll a further injury by hand. Without spending menus, settle remaining symbols manually. Apply extra hits, non-strain effects and death at the table. See Encounters and recovery for group rules and healing.",
     "fight_prepare": "Before rolling · put - in place of a missing numeric critical rating. Advantage cannot buy a critical then. On a penetrating hit a triumph can still buy one. Pass and settle exceptions by hand.\n"
                      "Unarmed Brawl · +0 5 {band}, Disorient 1 and Knockdown. Add a Brawl weapon’s bonus and qualities, keeping higher ranks. Choose its rating or 5. For soaked strain make a second row with {stun}. For a switchable stun setting use that quality on a second row with reach capped at {short}. Active Stun adds unsoaked strain by hand.\n"
                      "Check ammunition, reloads and preparation first. Use 1 dif for Auto-fire and 1 dif per point short for Cumbersome. Add boo per Accurate rank or set per Inaccurate rank. Enter base damage with Superior +1 or Inferior −1. Count automatic advantage or threat by hand. If that changes purchases, pass and resolve them at the table. Against Cortosis armour use a profile without Pierce or Breach.\n"

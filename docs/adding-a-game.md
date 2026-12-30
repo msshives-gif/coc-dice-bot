@@ -264,6 +264,8 @@ including its header. Review registration changes as in section 6.
   and set its sheet table. Register `Campaign` and subclass `GMCommands` from
   `engine/discord/campaign_commands.py`. Give `TableScreen` the game's campaign words for the
   standard request panel and membership notices. Register `reopen_request` for old presses.
+  When end or unlink retires a public screen, capture its address in `end_cleanup` or
+  `unlink_cleanup` before the write. The callback runs after commit. Report failed edits privately.
   Use `campaign_start` in `engine/discord/help.py` for a role or draft based starting card.
   For a custom group or screen, follow `moshbot/game.py` for `campaign_roster`, `Commands.campaign_screen`
   and `campaign_answering`. In `engine/discord/campaign_screen.py`, use `NumberedSheetScreen`
@@ -400,6 +402,9 @@ including its header. Review registration changes as in section 6.
   A check started by a button also goes through `engine.discord.rolls.start`.
   Use the optional `Commands.roll_preview` hook for controls that change the preview.
   Requote through the same path and check all affected revisions under the lock.
+  Use `Commands.roll_controls` for additional menus on a result. Cover public and private copies,
+  the original channel and restart presses. If a choice only reads the test, reference its version
+  in the journal event and preserve any pending parts on that result.
   Use `Commands.roll_saved` to refresh a related public screen after publication.
   For a pending part on a named record use `engine.table.pending.part`. Supply
   `named_campaign` only where the current GM can share that action. Check the

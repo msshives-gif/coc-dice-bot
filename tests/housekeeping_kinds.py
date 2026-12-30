@@ -54,11 +54,21 @@ def fight_offers():
     """Test offers live on a reading. They have no question_records row to find by AST."""
     from types import SimpleNamespace as NS
     from engine.table import recovery
-    from eotebot import encounters, healing, hits
+    from eotebot import encounters, healing, hits, spending
 
     shot = dict(variant="eote", target=2, card=False)
     test = NS(id=3, shown=4, character=1, roller="101",
               history=[NS(created_at=100, record={"labels": {"attack": shot}})])
+    # Symbol menus are optional, including for a GM. Archive or transfer forfeits the
+    # whole window. Immediate awards and purchases have only normal Confirm questions.
+    test.visibility = "public"
+    test.campaign = None
+    from unittest.mock import Mock
+    db = Mock()
+    assert spending.eligible(test) and spending.closed(db, test, 1001) == "spend_late"
+    test.history[0].record["labels"]["combat_check"] = {"ownership": 0}
+    db.execute.return_value.fetchone.return_value = (1,)
+    assert spending.closed(db, test, 101) == "spend_closed"
     test.history[0].record["labels"]["recovery"] = shot
     for gm, who in ((None, "owner"), (5, "either")):
         item = healing.settlement(test, gm)

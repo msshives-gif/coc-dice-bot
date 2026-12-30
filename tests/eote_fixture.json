@@ -203,6 +203,7 @@
         "key": "flare",
         "label": "Flare",
         "active": true,
+        "activation": "standard",
         "cost": 3,
         "ranked": false,
         "role": "none"
@@ -246,5 +247,180 @@
         "effect": "Turn to ash."
       }
     ]
-  }
+  },
+  "advancement": {
+    "skill": 3,
+    "extra": 7,
+    "characteristic": 6,
+    "skill_cap": 2,
+    "characteristic_cap": 5,
+    "specialisation": 8,
+    "outside": 4,
+    "talents": {
+      "1": 2,
+      "2": 6,
+      "3": 9,
+      "4": 14,
+      "5": 21
+    }
+  },
+  "gear": {
+    "base": 4,
+    "stat": "root",
+    "affected": [
+      "root",
+      "drift"
+    ],
+    "reduction": 2,
+    "items": [
+      {
+        "key": "orb",
+        "label": "Cloud pearl",
+        "kind": "item",
+        "encumbrance": 2,
+        "price": 17,
+        "increase": 0
+      },
+      {
+        "key": "veil",
+        "label": "Dew veil",
+        "kind": "armour",
+        "encumbrance": 1,
+        "price": 41,
+        "increase": 0,
+        "soak": 2,
+        "defence": 1
+      },
+      {
+        "key": "lift",
+        "label": "Wind ring",
+        "kind": "item",
+        "encumbrance": 0,
+        "price": 13,
+        "increase": 3
+      }
+    ]
+  },
+  "spending": [
+    {
+      "key": "breathe",
+      "label": "Catch a breeze",
+      "role": "recover_strain",
+      "cost": 1,
+      "special": 1,
+      "side": "good",
+      "repeat": true,
+      "condition": "any"
+    },
+    {
+      "key": "rip",
+      "label": "Rip a seam",
+      "role": "critical",
+      "cost": 2,
+      "special": 1,
+      "side": "good",
+      "repeat": false,
+      "condition": "damage"
+    },
+    {
+      "key": "spark",
+      "label": "Light a spark",
+      "role": "quality",
+      "cost": 3,
+      "special": 1,
+      "side": "good",
+      "repeat": false,
+      "condition": "attack"
+    },
+    {
+      "key": "help",
+      "label": "Brighten a friend’s roll",
+      "role": "reminder",
+      "cost": 2,
+      "special": 1,
+      "side": "good",
+      "repeat": false,
+      "condition": "any"
+    },
+    {
+      "key": "rain",
+      "label": "Make rain",
+      "role": "story",
+      "cost": 0,
+      "special": 2,
+      "side": "good",
+      "repeat": false,
+      "condition": "any"
+    },
+    {
+      "key": "bend",
+      "label": "Bend under pressure",
+      "role": "suffer_strain",
+      "cost": 1,
+      "special": 1,
+      "side": "bad",
+      "repeat": true,
+      "condition": "any"
+    },
+    {
+      "key": "cloud",
+      "label": "Cloud the path",
+      "role": "reminder",
+      "cost": 2,
+      "special": 1,
+      "side": "bad",
+      "repeat": false,
+      "condition": "any"
+    },
+    {
+      "key": "hail",
+      "label": "Bring hail",
+      "role": "story",
+      "cost": 0,
+      "special": 1,
+      "side": "bad",
+      "repeat": false,
+      "condition": "any"
+    },
+    {
+      "key": "fray",
+      "label": "Fray a ribbon",
+      "role": "story",
+      "cost": 1,
+      "special": 0,
+      "side": "good",
+      "repeat": false,
+      "condition": "damage"
+    },
+    {
+      "key": "drizzle",
+      "label": "Raise a mist",
+      "role": "story",
+      "cost": 1,
+      "special": 0,
+      "side": "bad",
+      "repeat": false,
+      "condition": "ranged"
+    },
+    {
+      "key": "snag",
+      "label": "Snag a sleeve",
+      "role": "story",
+      "cost": 1,
+      "special": 0,
+      "side": "good",
+      "repeat": false,
+      "condition": "target"
+    },
+    {
+      "key": "cloak",
+      "label": "Unfasten a cloak",
+      "role": "story",
+      "cost": 1,
+      "special": 0,
+      "side": "good",
+      "repeat": false,
+      "condition": "manual"
+    }
+  ]
 }

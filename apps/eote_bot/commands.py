@@ -1,7 +1,7 @@
 """Discord supplies slash options. Shared screens handle edits, questions and history."""
 from discord import app_commands
 
-from apps.eote_bot import checks, combat, recovery
+from apps.eote_bot import advancement, checks, combat, recovery
 from engine.discord import replies, roll_options, rolls, sheet_command as entry
 from engine.discord.help import Help, Page, Topic, campaign_start
 from engine.storage.connection import get_conn
@@ -37,7 +37,8 @@ def guide():
                  Topic("fights", "fight_help", (Page("fight_play", params=combat.play),
                                                  Page("fight_prepare", params=combat.play),
                                                  Page("fight_words", params=combat.words))),
-                 Topic("recovery", "care_help", (Page("care_guide", params=recovery.words),))))
+                 Topic("recovery", "care_help", (Page("care_guide", params=recovery.words),)),
+                 Topic("progress", "progress_title", (Page("progress_help"),))))
 
 
 async def subjects(it, current: str):
@@ -64,6 +65,10 @@ async def sheets(it, current: str):
 
 def register(bot):
     from engine.discord import sections
+    from apps.eote_bot import spending  # register the stored confirmation before a restart press
+    sections.link("raise_stat", advancement.raise_stat)
+    sections.link("specialise", advancement.specialise)
+    sections.link("talent", advancement.talent)
     sections.link("weekly", recovery.weekly)
     combat.register(bot)
     rolls.register_history(bot, render("cmd_history"), render("opt_number"),

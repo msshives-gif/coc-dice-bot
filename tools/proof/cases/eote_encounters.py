@@ -5,6 +5,17 @@ from cases.eote_fights import card
 from cases.eote_table import messages, private, scalar
 
 
+def active(posts):
+    # Restore also edits an older copy with identical, disabled controls.
+    posts.views = [(v, m) for v, m in posts.views if any(not c.disabled for c in v.children)]
+    return posts
+
+
+def retired(g):
+    assert any(m["private"] and m.get("content") for m in g.line["messages"])
+    assert any(m["kind"] == "edit" and m.get("controls") for m in g.line["messages"]), messages(g)
+
+
 async def opening(g):
     await cast(g)
     return await g.cmd("cast encounter", who=GM)
@@ -25,6 +36,33 @@ async def lookup(g, who="hero"):
     await g.cmd("report", "Check the outcome", who=who, **g.shown(n))
 
 
+async def end(g, post):
+    prompt = await g.press(post, "End encounter", who=GM)
+    return await g.press(prompt, "Confirm", who=GM)
+
+
+async def competing(g):
+    post = await opening(g)
+    first = await g.press(post, "End encounter", who=GM)
+    await g.press(first, "Cancel", who=GM)
+    await g.press(first, "Confirm", who=GM)
+    assert scalar(g, "SELECT status FROM eote_encounters") == "open"
+    stale = await g.press(post, "End encounter", who=GM)
+    menu = await g.cmd("cast encounter", who=GM)
+    new = active(await g.press(menu, "Restore here", who=GM))
+    await g.press(stale, "Confirm", who=GM)
+    private(g)
+    second = await g.press(new, "End encounter", who=GM)
+    from cases.eote_campaign import person
+    await g.cmd("gm assistant", who=GM, player=person(g, "peer"), enabled=True)
+    prompt = await g.press(new, "End encounter", who="peer")
+    await g.press(prompt, "Confirm", who="peer")
+    await g.press(prompt, "Confirm", who="peer")
+    await g.press(second, "Confirm", who=GM)
+    private(g)
+    assert scalar(g, "SELECT count(*) FROM eote_recovery") == 1
+
+
 async def order(g):
     post = await opening(g)
     assert post.has("Roll initiative"), messages(g)
@@ -41,10 +79,10 @@ async def order(g):
     private(g)
     await g.press(post, "End encounter")
     private(g)
-    offer = await g.press(post, "End encounter", who=GM)
+    offer = await end(g, post)
     assert offer.has("Recover strain"), messages(g)
     await g.press(post, "Second manoeuvre")
-    private(g)
+    retired(g)
     await check(g, offer, recover=True)
     assert scalar(g, "SELECT strain FROM eote_sheets") < 3, messages(g)
     await lookup(g)
@@ -72,12 +110,12 @@ async def groups(g):
     await g.option(menu, g.r.MENU, who=GM)
     await check(g, post, "peer")
     assert scalar(g, "SELECT count(*) FROM eote_initiative WHERE withdrawn=0") == 4
-    await g.press(post, "End encounter", who=GM)
+    await end(g, post)
 
 
 async def lapse(g):
     post = await opening(g)
-    offer = await g.press(post, "End encounter", who=GM)
+    offer = await end(g, post)
     n = scalar(g, "SELECT character_id FROM characters")
     page = await g.cmd("sheet", sheet=n)
     rows = await g.press(page, "Recovery")
@@ -89,8 +127,8 @@ async def lapse(g):
         post = await g.press(post, "Open next encounter", who=GM)
         if i:
             await g.press(offer, "Recover strain")
-            private(g)
-        offer = await g.press(post, "End encounter", who=GM)
+            retired(g)
+        offer = await end(g, post)
     await check(g, offer, skill=1, recover=True)
 
 
@@ -103,7 +141,7 @@ def close(unlink):
             await confirm(g, "gm end")
         assert scalar(g, "SELECT status FROM eote_encounters") == "closed", messages(g)
         await g.press(post, "Second manoeuvre")
-        private(g)
+        retired(g)
     return run
 
 
@@ -111,7 +149,7 @@ async def stale(g):
     post = await opening(g)
     form = await g.press(post, "Roll initiative")
     preview = await g.fill(form, ("star_sewing",), "", ("Save Destiny",))
-    await g.press(post, "End encounter", who=GM)
+    await end(g, post)
     await g.restart(preview, "Confirm")
     assert not scalar(g, "SELECT count(*) FROM eote_initiative"), messages(g)
     assert "closed" in messages(g), messages(g)
@@ -142,19 +180,19 @@ async def restore(g):
     g.at(987)
     await g.cmd("gm channel", who=GM, campaign=str(scalar(g, "SELECT campaign_id FROM campaign_records")))
     menu = await g.cmd("cast encounter", who=GM)
-    current = await g.press(menu, "Restore here", who=GM)
+    current = active(await g.press(menu, "Restore here", who=GM))
     g.at(origin)
     await g.press(post, "Second manoeuvre")
-    private(g)
+    retired(g)
     assert scalar(g, "SELECT count(*) FROM eote_initiative") == 1
     g.at(987)
-    await g.press(current, "End encounter", who=GM)
+    await end(g, current)
     g.at(origin)
     menu = await g.cmd("cast encounter", who=GM)
-    offer = await g.press(menu, "Restore here", who=GM)
+    offer = active(await g.press(menu, "Restore here", who=GM))
     await check(g, offer, recover=True)
     menu = await g.cmd("cast encounter", who=GM)
-    restored = await g.press(menu, "Restore here", who=GM)
+    restored = active(await g.press(menu, "Restore here", who=GM))
     await g.press(restored, "Recover strain")
     private(g)
     assert scalar(g, "SELECT count(*) FROM eote_encounters") == 1
@@ -162,15 +200,30 @@ async def restore(g):
 
 async def lost(g):
     post = await opening(g)
-    button = post.get("End encounter")
-    await g.perform(GM, g.reader.ids.text(dict(press=g.address(*button), fail_public=True)), ())
+    button = (await g.press(post, "End encounter", who=GM)).get("Confirm")
+    await g.perform(GM, g.reader.ids.text(dict(press=g.address(*button), channel_failure="lost_reply")), ())
     assert "Restore here" in messages(g), messages(g)
     menu = await g.cmd("cast encounter", who=GM)
-    offer = await g.press(menu, "Restore here", who=GM)
+    offer = active(await g.press(menu, "Restore here", who=GM))
     await check(g, offer, recover=True)
 
 
+async def relief(g, successes):
+    post = await opening(g)
+    for _ in range(2):
+        await g.press(post, "Second manoeuvre")
+    offer = await end(g, post)
+    form = await g.press(offer, "Recover strain")
+    prompt = await g.fill(form, (g.form_choice(form, 0, 0),), "3 boo", (g.form_choice(form, 2, 0),))
+    await g.press(prompt, "Confirm", feed=[1]*successes + [3]*16)
+    assert scalar(g, "SELECT strain FROM eote_sheets") == 6 - successes
+    await lookup(g)
+
+
 def register(add):
+    for n in (0, 1, 3):
+        add(f"relief{n}", relief, n)
+    add("competing", competing)
     add("lost", lost)
     add("restore", restore)
     add("missing", missing)

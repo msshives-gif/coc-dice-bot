@@ -6,7 +6,7 @@ import sqlite3
 
 import discord
 
-from engine.discord import announcer, campaign_screen, controls, interactions, recovery, replies, rolls, sheets
+from engine.discord import announcer, campaign_screen, confirm, controls, tasks, interactions, recovery, replies, rolls, sheets
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import audience
@@ -45,7 +45,28 @@ def stamp(row):
     return row and (row["encounter_id"], row["status"], row["message"])
 
 
-async def publish(it, row, notify=()):
+async def retire(it, old, *, current=None):
+    if not old or not old["message"]:
+        return
+    view = Card(old, offer=old["status"] == "recovery")
+    for item in view.children:
+        item.disabled = True
+    note = render("enc_retired", link=rules.jump(current)) if current else render("enc_closed")
+    try:
+        channel = (it.channel if old["channel"] == str(it.channel_id) else
+                   it.client.get_partial_messageable(int(old["channel"])))
+        await channel.get_partial_message(int(old["message"])).edit(
+            content=note, view=view, allowed_mentions=discord.AllowedMentions.none())
+    except (discord.HTTPException, OSError):
+        await replies.private(it, render("enc_edit_failed"))
+
+
+def cleanup(tx, campaign, place=None):
+    if row := rules.current(tx, campaign, place):
+        return lambda it: tasks.schedule(retire(it, row))
+
+
+async def publish(it, row, notify=(), *, previous=None):
     """Move the live address only after Discord returns the post that holds the buttons."""
     offer = row["status"] == "recovery"
     number, cid = row["encounter_id"], row["campaign_id"]
@@ -62,7 +83,12 @@ async def publish(it, row, notify=()):
             if valid and stamp(rules.current(tx, cid)) == stamp(row):
                 tx.execute("UPDATE eote_encounters SET message=?,channel=?,guild=?,place=? WHERE encounter_id=?",
                            (str(message), str(it.channel_id), str(it.guild_id), str(table["linked"]), number))
-                return
+                current = rules.get(tx, number)
+            else:
+                current = None
+        if current:
+            return await retire(it, previous, current=current)
+        await retire(it, dict(row, channel=str(it.channel_id), message=str(message)))
     except (discord.HTTPException, OSError, sqlite3.Error):
         return await replies.private(it, render("enc_retry_offer" if offer else "enc_retry"))
     await replies.private(it, render("enc_changed"))
@@ -95,6 +121,7 @@ async def resume(it, cid, expected, restore_here=False):
             row = rules.current(tx, cid)
         if why or stamp(row) != expected:
             return await replies.private(it, str(why.why) if why else render("enc_changed"))
+        previous = row
         if not restore_here:
             result = rules.submit(it.client.db_path, it.id, it.user.id, it.channel_id, it.guild_id, cid, "open",
                                   row["encounter_id"] if row else None, post=row["message"] if row else None)
@@ -102,7 +129,7 @@ async def resume(it, cid, expected, restore_here=False):
                 return await replies.private(it, str(result.why or render("enc_changed")))
             with get_conn(it.client.db_path) as tx:
                 row = rules.get(tx, result.detail)
-        await replies.committed(it, publish(it, row))
+        await replies.committed(it, publish(it, row, previous=previous))
 
 
 async def redraw(it, number):
@@ -136,6 +163,9 @@ async def refresh(it, outcome):
 
 def restore(bot, it):
     code = controls.bare(it.data.get("custom_id", ""))
+    if code.startswith("sp:"):
+        from apps.eote_bot import spending
+        return spending.restore(it, code)
     match = re.fullmatch(r"ec:([1-9][0-9]{0,18}):(initiative|move|withdraw|end|recover)", code)
     if match and int(match[1]) < 2**63:
         return recovery.recover(it, press, int(match[1]), match[2])
@@ -145,11 +175,13 @@ def restore(bot, it):
 
 
 async def press(it, number, kind, choice=None, offset=0, post=None, revision=None):
+    original = post is None
     post = post or str(it.message.id)
     with get_conn(it.client.db_path) as tx:
         row = rules.get(tx, number)
         cid = row["campaign_id"] if row else None
         why = rules.access(tx, cid, it.user.id, it.channel_id, kind, number, post) if row else None
+        current = rules.current(tx, cid) if row else None
         if row and not why:
             items = rules.choices(tx, cid, it.user.id, kind, number)
             if kind == "move" and not choice:
@@ -160,9 +192,31 @@ async def press(it, number, kind, choice=None, offset=0, post=None, revision=Non
     if not row:
         return await replies.private(it, render("enc_closed"))
     if why:
-        return await replies.private(it, str(why.why))
+        await replies.private(it, str(why.why))
+        if original and (not current or current["message"] != post or current["encounter_id"] != number
+                         or current["status"] != ("recovery" if kind == "recover" else "open")):
+            old = dict(row, message=post, channel=str(it.channel_id), status="recovery" if kind == "recover" else "open")
+            await retire(it, old, current=current)
+        return
     if kind == "end":
-        return await commit(it, cid, number, kind, post)
+        view = sheets.Controls(it)
+        yes, no = confirm.buttons(render("action_confirm"), render("action_cancel"))
+        settled = False
+
+        async def answer(interaction, accept):
+            nonlocal settled
+            if settled:
+                return await replies.private(interaction, render("enc_changed"))
+            settled = True
+            if not accept:
+                return await replies.edit_private(interaction, render("action_cancelled"), None)
+            return await commit(interaction, cid, number, kind, post)
+
+        yes.callback = partial(answer, accept=True)
+        no.callback = partial(answer, accept=False)
+        view.add_item(yes)
+        view.add_item(no)
+        return await replies.private(it, render("enc_end_preview"), view)
     if not items or choice and choice not in dict(items):
         key = {"recover": "enc_lapsed", "withdraw": "enc_gone"}.get(kind, "enc_choose")
         return await replies.private(it, render(key))

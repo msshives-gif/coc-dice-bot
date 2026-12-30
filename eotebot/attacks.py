@@ -5,7 +5,7 @@ from engine.storage.channel_links import linked_channel
 from engine.table import housekeeping
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
-from eotebot import cards, checks, sheet, weapons
+from eotebot import cards, checks, sheet, sheet_rows, weapons
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -17,7 +17,7 @@ def prepare(call, group, options, values):
         checks.deny("fight_missing")
     tx, n, target = call.tx, call.character, group.target
     number = options["weapon"]
-    weapon = weapons.rows(tx, n).get(number)
+    weapon = sheet_rows.rows(tx, n, "weapons").get(number)
     if not weapon or weapon["skill"] != group.subject.key:
         checks.deny("fight_choose")
     skill = book.skills[weapon["skill"]]
@@ -55,6 +55,9 @@ def prepare(call, group, options, values):
     tags = {book.qualities[k]["role"]: v or 1 for k, v in json.loads(weapon["qualities"]).items()}
     attack = dict(weapon=weapon, bonus=bonus, stat=data.characteristics[book.damage], target=target,
                   tags=tags, ranged=skill["kind"] == "ranged", distance=band["key"], card=actor["variant"] in cards.KINDS)
+    if weapon["qualities"] != "{}":
+        from eotebot import spending
+        attack["activation"] = spending.activation_digest(attack)
     if target:
         if target == n:
             checks.deny("fight_self")
@@ -123,5 +126,5 @@ def resolve(record, attack):
             lines.append(render("fight_untargeted"))
     else:
         lines.append(render("fight_miss"))
-    lines.append(render("fight_manual"))
+    lines.append(render("fight_manual" if content().spending else "fight_no_menu"))
     record["labels"].update(attack=attack, spending="\n".join(lines))

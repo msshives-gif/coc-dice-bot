@@ -141,6 +141,9 @@ def verify_table(tx, request, options):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
+    if action.kind == "spend":
+        from eotebot import spending
+        return spending.scope(tx, request)
     if action.kind == "encounter":
         from eotebot import encounters
         return encounters.scope(tx, request)
@@ -163,6 +166,9 @@ def event_scope(tx, request):
             if action.character is not None or not audience.role(tx, cid, request.actor):
                 raise authority.Cancel(refuse("dest_member"))
             return campaign_actions.linked_scope(tx, request, gm=False, test=True, place="dest_link")
+    if action.kind == "award":
+        from eotebot import advancement
+        return advancement.scope(tx, request)
     if action.kind == "gm":
         if action.character is None:
             raise authority.Cancel(refuse("cast_target"))

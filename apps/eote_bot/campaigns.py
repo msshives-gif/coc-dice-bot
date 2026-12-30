@@ -25,6 +25,8 @@ Total = app_commands.Range[int, 0, 999]
 class CampaignScreen(TableScreen):
     words = campaign_words(CAMPAIGNS)
 
+    end_cleanup = unlink_cleanup = staticmethod(encounters.cleanup)
+
     def unlink_terms(self, tx, campaign, place):
         decisions = hits.closing(tx, campaign, place)
         terms = {"decisions": [[f"#{n}", mask] for n, mask in decisions.items()]} if decisions else {}
@@ -57,11 +59,12 @@ async def change(it, operation, *, character=None, **data):
         link = linked_channel(tx, it.channel_id)
     if not link:
         return await replies.private(it, render("dest_link"))
-    move = Change("gm" if character else "counts", character, (), "", dict(data, operation=operation))
+    kind = "award" if operation == "award" else "gm" if character else "counts"
+    move = Change(kind, character, (), "", dict(data, operation=operation))
     return await sheets.change(it, move, command=True, campaign=link[0])
 
 
-class Cast(CampaignCogBase, group_name="cast", group_description="Open encounters, make cards and sign cast changes."):
+class Cast(CampaignCogBase, group_name="cast", group_description="Open encounters, make cards, award experience and sign cast changes."):
     @announcer.command(name="encounter", description="Open an encounter in this linked channel.")
     async def encounter(self, interaction):
         await encounters.open_card(interaction)
@@ -74,8 +77,15 @@ class Cast(CampaignCogBase, group_name="cast", group_description="Open encounter
             return await replies.private(interaction, render("fight_missing"))
         return await sheets.start(interaction, name, kind, limit=None)
 
-    @announcer.command(name="adjust", description="Preview a signed change to wounds or strain.")
-    async def adjust(self, interaction, sheet: SheetID, field: Literal["wounds", "strain"],
+    @announcer.command(name="award", description="Award experience to every active player or just one sheet.")
+    async def award(self, interaction, amount: app_commands.Range[int, 1, 999999999], reason: Reason,
+                    sheet: SheetID = None):
+        await change(interaction, "award", character=sheet, amount=amount, reason=reason)
+
+    award.autocomplete("sheet")(GMCommands.linked_cast)
+
+    @announcer.command(name="adjust", description="Sign a change to wounds, strain, available experience or credits.")
+    async def adjust(self, interaction, sheet: SheetID, field: Literal["wounds", "strain", "experience", "credits"],
                      amount: app_commands.Range[int, -999999999, 999999999], reason: Reason):
         await change(interaction, "adjust", character=sheet, field=field, amount=amount, reason=reason)
 

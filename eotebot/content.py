@@ -8,7 +8,7 @@ from engine.forms import mapped
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, read_json, reference, require
 
-from eotebot import combat_data, form_map
+from eotebot import combat_data, form_map, progress_data
 from eotebot.dice import ROLES, RULES, SYMBOLS, digest
 
 
@@ -30,6 +30,9 @@ class Content:
     invalid_forms: tuple = ()
     combat: combat_data.Combat | None = None
     recovery: dict | None = None
+    advancement: dict | None = None
+    gear: dict | None = None
+    spending: dict | None = None
 
 
 catalogue = InstalledContent("EOTE_CONTENT_FILE", "eote-content.json", "Missing dice and sheet data")
@@ -172,7 +175,7 @@ def recovery_table(row, skills, levels):
 
 
 def validate(data, *, source="", log=None):
-    checks.fields(data, (*FIELDS, "sheet_forms", "combat", "recovery"), "root", required=FIELDS, indexed=True)
+    checks.fields(data, (*FIELDS, "sheet_forms", "combat", "recovery", *progress_data.MEMBERS), "root", required=FIELDS, indexed=True)
     roles, kinds, labels = {}, {}, {}
     spellings = {}
     for path, key, row in rows(data, "dice", len(ROLES)):
@@ -211,6 +214,12 @@ def validate(data, *, source="", log=None):
         book = replace(book, combat=combat_data.validate(data["combat"], skills, difficulties, characteristics, soak))
     if "recovery" in data:
         book = replace(book, recovery=recovery_table(data["recovery"], skills, difficulties))
+    if "advancement" in data:
+        book = replace(book, advancement=progress_data.advancement(data["advancement"]))
+    if "gear" in data:
+        book = replace(book, gear=progress_data.gear(data["gear"], characteristics))
+    if "spending" in data:
+        book = replace(book, spending=progress_data.spending(data["spending"]))
     if "sheet_forms" not in data:
         return book
     tables, invalid = mapped.load_maps(
@@ -222,7 +231,9 @@ def validate(data, *, source="", log=None):
 def read_file(path, *, log=None):
     def known(where, key):
         if where == "root":
-            return key in FIELDS or key in ("sheet_forms", "combat", "recovery")
+            return key in FIELDS or key in ("sheet_forms", "combat", "recovery", *progress_data.MEMBERS)
+        if where.split(".")[1].split("[")[0] in progress_data.MEMBERS:
+            return progress_data.known(where, key)
         if where == "root.recovery":
             return key in RECOVERY
         if where.startswith("root.combat"):
@@ -260,4 +271,6 @@ def load_content(conn, settings, log):
     check_saved(conn, path, "SELECT DISTINCT code FROM eote_skills", data.skills,
                 "root.skills lacks a saved code")
     combat_data.saved(conn, path, data)
+    check_saved(conn, path, "SELECT DISTINCT code FROM eote_gear WHERE code IS NOT NULL",
+                (data.gear or {}).get("items", {}), "root.gear.items lacks a saved code")
     catalogue.install(data)

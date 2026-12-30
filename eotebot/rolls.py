@@ -11,7 +11,7 @@ from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed, split_message
 
-from eotebot import attacks, cards, checks, destiny, dice, encounters, fear, healing, hits, sheet
+from eotebot import attacks, cards, checks, destiny, dice, encounters, fear, gear, healing, hits, sheet, spending as spends
 from eotebot.campaigns import Roster
 from eotebot.content import content
 
@@ -188,6 +188,11 @@ def start_test(call, subject, options, contest, replaces):
     difficulty = data.difficulties.get(values["difficulty"])
     if call.character and not difficulty and "negative" not in values:
         return refuse("roll_level")
+    if data.gear and call.character and not made and subject.kind == "skill":
+        values["load"] = gear.penalty(call.tx, call.character, subject.key)
+        if values["load"] > 2 * dice.LIMIT:
+            return refuse("gear_heavy")
+        group.revisions["carrying"] = data.gear["digest"]
     reason = values["reason"]
     if reason is not None and not plain(reason):
         return refuse("roll_label")
@@ -211,6 +216,12 @@ def start_test(call, subject, options, contest, replaces):
         return refuse("roll_size", limit=dice.LIMIT, n=len(plan.slots))
     labels = dice.labels_for(data, plan, subject, difficulty, escape_typed(reason) if reason else "")
     labels["intro"].extend(group.notes)
+    if not secret and not afraid and not plan_data and call.character and subject.kind == "skill":
+        combat = spends.mark(call, group, attack)
+        if combat:
+            labels["combat_check"] = combat
+            if data.spending and not attack:
+                labels["spending"] = render("spend_help")
     if contest:
         labels["level"] = difficulty
     participants = tuple(dict.fromkeys((*group.users, *(quote.holders if quote else ()))))
@@ -230,6 +241,9 @@ def start_test(call, subject, options, contest, replaces):
         labels["intro"].append(render("fight_card_fear"))
     if not call.confirmed:
         lines = list(labels["intro"])
+        if (call.character and not made and not data.gear and subject.kind == "skill"
+                and gear.has_load(call.tx, call.character)):
+            lines.append(render("gear_recorded"))
         if afraid:
             details = fear.preview(sheet.sheet(call.tx, call.character), plan, group, values.get("stagger"), secret or bool(made))
             if details is None:
@@ -256,6 +270,10 @@ def start_test(call, subject, options, contest, replaces):
         cost = fear.resolve(record, values.get("stagger"), secret or bool(made), row)
     if plan_data:
         healing.resolve(call, record, plan_data, test)
+        if plan_data.get("pending") and plan_data["variant"] == "eote":
+            patient = sheet.sheet(call.tx, plan_data["target"])["owner"]
+            participants = tuple(dict.fromkeys((*participants, patient)))
+            record["labels"]["users"] = " ".join(map(mention, participants))
     version = call.journal.reading(test, record, (), (), source="thrown")
     if plan_data:
         healing.finish(call, test, version, plan_data)
@@ -362,7 +380,7 @@ def show_result(tx, position, viewer, place, size):
         lines = [checks.verdict(pair)]
         users, details = [], []
         for test, result in zip(position.histories, pair.sides):
-            card = single(test, result, size, joined=True)
+            card = single(test, result, size, joined=True, tx=tx, now=position.now)
             lines.append(f"**#{test.shown} · {card.title}**")
             lines.extend(card.lines)
             details.extend(card.fields)
@@ -406,7 +424,8 @@ def single(test, result, size, *, joined=False, private=False, tx=None, now=None
         if attack := labels.get("attack"):
             old = render("fight_pending", count=attack.get("triggers", 0))
             spending = "\n".join(line for line in spending.splitlines() if line != old)
-        tail = (spending, *hits.describe(tx, test, private, now), *healing.describe(tx, test, private), mention(test.roller))
+        tail = (spending, *hits.describe(tx, test, private, now), *healing.describe(tx, test, private),
+                *spends.describe(tx, test, now), mention(test.roller))
         if test.visibility == "concealed":
             tail = (*tail, render("secret_final"))
         lines = (*body, summary, *tail)

@@ -8,9 +8,10 @@ from eotebot.dice import digest, short_name
 FIELDS = {
     "skills": "key kind short engaged",
     "bands": "key label order difficulty short",
-    "qualities": "key label ranked active cost role short",
+    "qualities": "key label ranked active cost role short activation",
     "injuries": "key label low high severity kind effect",
 }
+ACTIVATIONS = ("standard", "miss_only", "miss_price", "size", "repeat", "manual")
 MEMBERS = (*FIELDS, "close", "damage")
 ROLES = ("pierce", "breach", "vicious", "stun_damage", "none")
 
@@ -44,7 +45,7 @@ def known(where, key):
 def rows(raw, name, cap):
     path = "root.combat." + name
     fields = FIELDS[name].split()
-    required = [field for field in fields if name == "skills" or field != "short"]
+    required = [field for field in fields if name == "skills" or field not in ("short", "activation")]
     names = {}
     for i, row in enumerate(checks.entries(raw[name], path, cap=cap)):
         here = f"{path}[{i}]"
@@ -100,8 +101,11 @@ def validate(raw, skills, levels, stats, soak):
         active = checks.boolean(row["active"], here + ".active")
         ranked = checks.boolean(row["ranked"], here + ".ranked")
         if active:
+            require("activation" in row, here + ".activation", "missing field")
+            reference(row["activation"], ACTIVATIONS, here + ".activation", "unknown activation rule")
             checks.integer(row["cost"], here + ".cost", 1, 20)
         else:
+            require("activation" not in row, here + ".activation", "passive quality with activation")
             require(row["cost"] is None, here, "passive quality with cost")
         if role != "none":
             require(not active and ranked == (role != "stun_damage") and role not in roles,

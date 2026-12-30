@@ -182,6 +182,10 @@ class Screen:
         """Capture public controls to retire after this character leaves or is removed."""
         return None
 
+    def unlink_cleanup(self, tx, campaign, place):
+        """Capture public controls affected by removing this link."""
+        return None
+
     def end_cleanup(self, tx, campaign):
         """Capture any public controls to retire after the archive commits."""
         return None

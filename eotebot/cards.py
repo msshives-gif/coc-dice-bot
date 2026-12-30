@@ -83,14 +83,14 @@ def scope(tx, request):
     return c.EventScope("anyone", events, may=audience.GM, versions=(c.TestPermit(a.test, version + 1),))
 
 
-def listed(tx, cid, *, names_only=False, acting=False):
+def listed(tx, cid, *, names_only=False):
     from eotebot import minions
     items = []
     for row in tx.execute(
             "SELECT character_id,name,variant,members,wounds,wound_threshold FROM live_characters "
             "JOIN eote_cards USING(character_id) JOIN eote_sheets USING(character_id) "
             "WHERE campaign_id=? AND finished=1 ORDER BY character_id", (cid,)):
-        if acting and row["variant"] == "minion" and not minions.standing(row):
+        if row["variant"] == "minion" and not minions.standing(row):
             continue
         name = row["name"]
         if not names_only:
@@ -105,4 +105,4 @@ def actors(tx, table, user):
     yield from tx.execute("SELECT character_id,name FROM live_characters JOIN eote_sheets USING(character_id) "
                           "WHERE owner=? AND variant='eote' AND finished=1 ORDER BY character_id", (str(user),))
     if table.get("role") in audience.gm_roles():
-        yield from listed(tx, table["cid"], acting=True)
+        yield from listed(tx, table["cid"])

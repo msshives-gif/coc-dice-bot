@@ -99,6 +99,8 @@ def build(data, subject, options, upgrades=()):
         plan.add(kinds["difficulty"], n, render("why_difficulty"))
     if n := options.get("defence"):
         plan.add(kinds["setback"], n, render("fight_defence"))
+    if n := options.get("load"):
+        plan.add(kinds["setback"], n, render("gear_penalty"))
     if options.get("aid"):
         plan.add(kinds["boost"], 1, render("help_boost"))
     for role in ("boost", "setback"):

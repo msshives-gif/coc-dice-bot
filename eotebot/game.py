@@ -28,10 +28,11 @@ GAME = Game(
                       cast_actions=True, recent_cast_rolls=True,
                       campaign_screen="apps.eote_bot.campaigns:CampaignScreen",
                       decisions=("engine.discord.transfer:kinds", "engine.discord.campaign_confirmations:decision_kinds",),
+                      roll_controls="apps.eote_bot.spending:controls",
                       roll_preview="apps.eote_bot.recovery:preview", roll_saved="apps.eote_bot.encounters:refresh",
                       dead_press="apps.eote_bot.encounters:restore"),
     texts=Texts({"en": "English"}, "eotebot.catalogue:ENTRIES", escape_names=True,
-                singular={"fight_provisional": "fight_provisional_one"},
+                singular={"rest_dose": "rest_dose_one", "fight_provisional": "fight_provisional_one"},
                 uncertain_post="delivery_uncertain", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable", "campaign_question_closed": "camp_closed",

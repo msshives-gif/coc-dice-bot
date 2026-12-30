@@ -9,7 +9,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
 
-from eotebot import cards, minions, sheet, weapons
+from eotebot import cards, minions, sheet, sheet_rows, weapons
 from eotebot.content import content
 
 
@@ -61,7 +61,7 @@ def copy_sheet(call, source, target):
             "INSERT INTO eote_skills(character_id,code,rank,career_skill) VALUES(?,?,?,?)",
             (target, key, skill["rank"], skill["career_skill"])).lastrowid
     call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
-    return sheet_done(target, rows={"eote_skills": rows, **{k: v for k, v in weapons.copy(tx, source, target).items() if v}})
+    return sheet_done(target, rows={"eote_skills": rows, **{k: v for k, v in sheet_rows.copy(tx, source, target).items() if v}})
 
 
 def forget_sheet(call, character):
@@ -95,9 +95,14 @@ def edit(call, change):
     form = change.data.get("form")
     if form == "weapon":
         return weapons.edit(call, change.fields)
+    if form == "gear":
+        from eotebot import gear
+        return gear.edit(call, change.fields)
     allowed = sheet.forms().get(form, ())
     row = sheet.sheet(tx, character)
     numbers = sheet.scores(tx, character)
+    if form == "funds" and row["variant"] != "eote":
+        return refuse("sheet_invalid")
     if row["variant"] == "minion":
         if not content().recovery:
             return refuse("recovery_missing")
@@ -153,6 +158,9 @@ def edit(call, change):
         if skill:
             tx.execute("UPDATE eote_skills SET rank=?,career_skill=? WHERE character_id=? AND skill_id=?",
                        (skill["rank"], skill["career_skill"], character, skill["skill_id"]))
+        elif form == "funds":
+            tx.execute("UPDATE eote_sheets SET earned=?,experience=?,credits=? WHERE character_id=?",
+                       (*[row[k] for k in sheet.FUNDS], character))
         elif form in ("first", "second"):
             save_scores(tx, character, numbers)
         else:
@@ -166,6 +174,9 @@ def edit(call, change):
 
 def make_change(call, change):
     tx, character = call.tx, call.character
+    from eotebot import advancement, gear
+    if change.kind == "award":
+        return advancement.award(call, change.data)
     if change.kind == "counts":
         from eotebot import destiny
         return destiny.change(call, change.data)
@@ -178,7 +189,12 @@ def make_change(call, change):
         return rest.change(call, change.kind)
     if change.kind == "edit":
         return edit(call, change)
-    if change.kind == "remove" and change.data.get("section") in weapons.TABLES:
+    section = change.data.get("section")
+    if section == "gear":
+        return gear.change(call, change)
+    if section in ("advancement", "talents") or change.kind == "train":
+        return advancement.change(call, change)
+    if change.kind == "remove" and section in ("weapons", "injuries"):
         return weapons.remove(call, change)
     if change.data.get("section") != "skills":
         return refuse("sheet_invalid")
@@ -215,7 +231,7 @@ def tell(tx, result, viewer, place):
 
 
 def write_track(call, field, value):
-    if field not in ("wounds", "strain"):
+    if field not in ("wounds", "strain", "experience", "credits"):
         raise ValueError("Unknown track")
     call.tx.execute(f"UPDATE eote_sheets SET {field}=? WHERE character_id=?", (value, call.character))
     revise(call.tx, call.character)
@@ -225,7 +241,7 @@ def adjust(call, data):
     from eotebot.destiny import valid_reason
 
     field, amount, reason = data["field"], data["amount"], data["reason"]
-    if field not in ("wounds", "strain") or type(amount) is not int or not amount:
+    if field not in ("wounds", "strain", "experience", "credits") or type(amount) is not int or not amount:
         return refuse("cast_amount")
     if not valid_reason(reason):
         return refuse("dest_reason")
@@ -238,7 +254,7 @@ def adjust(call, data):
     row[field] = new
     body = render("cast_adjust", owner=row["owner"], name=escape_typed(row["name"]), field=sheet.label(field),
                   old=old, new=new, reason=escape_typed(reason))
-    text = "\n".join((body, *sheet.warnings(row)))
+    text = body if field in sheet.FUNDS else "\n".join((body, *sheet.warnings(row)))
     if not call.confirmed:
         return Outcome("needs", need=Need(("cast",), text, {"revision": row["revision"]}))
     write_track(call, field, new)

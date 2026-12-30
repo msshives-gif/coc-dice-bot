@@ -2,7 +2,7 @@
 from cases.eote_campaign import GM, cast, confirm
 from cases.eote_checks import pair
 from cases.eote_controls import attempt, then
-from cases.eote_encounters import check, opening
+from cases.eote_encounters import check, end, opening
 from cases.eote_fights import card
 from cases.eote_healing import hurt, injuries
 from cases.eote_hit_controls import saved
@@ -70,19 +70,21 @@ def register(add):
         return await g.cmd("cast encounter", who=GM)
 
     async def next_menu(g):
-        await g.press(await opening(g), "End encounter", who=GM)
+        await end(g, await opening(g))
         return await g.cmd("cast encounter", who=GM)
 
     control("restore", restore_menu, "Restore here", GM)
     control("restore_offer", next_menu, "Restore here", GM)
     control("next", next_menu, "Open next encounter", GM)
     control("end", opening, "End encounter", GM)
+    for key in ("Confirm", "Cancel"):
+        control("ending." + key, then(opening, "End encounter", GM), key, GM)
     control("withdraw", ranked, "Withdraw initiative", GM)
     control("move", opening, "Second manoeuvre")
     for i, (reach, key) in enumerate(((adversary, "Roll initiative"), (adversary, "Second manoeuvre"),
                                       (ranked, "Withdraw initiative"))):
         control(f"choose{i}", then(reach, key, GM), None, GM)
     for name, key, reach, skill in (("start", "Roll initiative", opening, "star_sewing"),
-                                    ("strain", "Recover strain", then(opening, "End encounter", GM), "dream_keeping")):
+                                    ("strain", "Recover strain", then(then(opening, "End encounter", GM), "Confirm", GM), "dream_keeping")):
         control(name, reach, key)
         control(name + ".form", reach, key, values=((skill,), "1 boo", ("Save Destiny",)))

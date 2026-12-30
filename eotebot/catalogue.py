@@ -2,6 +2,7 @@
 
 from engine.text.neutral import FORM_MESSAGES, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
+from eotebot.catalogue_progress import PROGRESS
 
 from eotebot.catalogue_fights import FIGHTS
 from eotebot.catalogue_recovery import RECOVERY
@@ -12,7 +13,7 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
-    **TABLE_UTILITIES, **FIGHTS, **RECOVERY,
+    **TABLE_UTILITIES, **FIGHTS, **RECOVERY, **PROGRESS,
     "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
     "give_hold": "Destiny reservation. {action}",
     **CAMPAIGNS,
@@ -40,7 +41,7 @@ ENGLISH = {
     "pdf_control": "Not taken · unsupported control character",
     "pdf_soak_label": "Soak",
     "pdf_checked": "Checked",
-    "pdf_history": "Weapons, injuries, history, signed changes, completion status and campaign membership",
+    "pdf_history": "Weapons, injuries, experience, credits, gear, talents, history, signed changes, completion status and campaign membership",
     "pdf_local": "Stay in Discord. An import always creates a new draft.",
     "pdf_hidden": "Omitted · depends on a result you cannot read",
     "pdf_invalid": "Not taken · check the format or limits in Edit",
@@ -157,7 +158,7 @@ ENGLISH = {
                             "Settle concealed costs and later effects at the table.",
     "cast_missing": "GM, choose a cast character with sheet, or supply your own dice with pool.",
     "cast_log": "Signed changes",
-    "cast_amount": "GM, choose wounds or strain and enter a nonzero signed change.",
+    "cast_amount": "GM, choose wounds, strain, experience or credits and enter a nonzero signed change.",
     "cast_signature": "Campaign #{campaign} · <@{actor}> · <t:{when}:f>",
     "cast_adjust": "<@{owner}> · **{name}** · {field} {old} → {new} · {reason}",
     "secret_confirm": "Review {n} dice privately. Confirm conceals the result until a GM uses Reveal.",
@@ -226,7 +227,7 @@ ENGLISH = {
     "help_play": "On /sheet choose Manage sheets to archive or restore outside a cast. {give} Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
                  "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
     "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. Get a private copy with /gm pdf. The primary GM can use "
-                   "assistant, channel, rename, end and /destiny responders. /cast adjust signs wounds or strain. /gm test hides "
+                   "assistant, channel, rename, end and /destiny responders. /cast award gives experience to one or all. /cast adjust signs wounds, strain, available experience or credits. /gm test hides "
                    "a cast skill or your own typed pool. Reveal shows the opposition and help and alerts the owners. "
                    "You can oppose them with dark. For a player’s light upgrade, agree it by hand, enter "
                    "1 upa in adjustments and record the flip with /destiny set. Archiving locks hidden checks and the pool. "
@@ -270,9 +271,8 @@ ENGLISH = {
                  "spends and applicable reservations.",
     "help_manual": "At the table",
     "help_table": "See Fights for attacks, injuries and GM cards. Agree eligibility, defence sources, other spends, "
-                  "conditions, talents, rerolls, Force use, gear, Motivation and guided creation. "
-                  "No history undo. Creation limits, career costs and "
-                  "advancement are manual.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
+                  "conditions, talent effects, rerolls, Force use, Motivation and guided creation. "
+                  "No history undo. See Advancement for purchases, gear and combat spends.\n" + OBLIGATION + "\nSheets take characteristics 1–6 and ranks 0–5. "
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "
                   "Build the full pool by hand with /test pool and account for any difference in soak.",
     "form_details": "Details",
@@ -295,6 +295,8 @@ ENGLISH = {
     "field_soak_extra": "Extra soak",
     "field_rank": "Rank",
     "field_career_skill": "Career skill",
+    "hint_positive": "Enter a whole number of at least 1.",
+    "hint_nonnegative": "Enter zero or a positive whole number.",
     "hint_flag": "Enter 1 for a career skill or 0 otherwise.",
     "hint_number": "Whole number from {low} to {high}.",
     "hint_wounds": "From zero to twice your wound threshold.",
