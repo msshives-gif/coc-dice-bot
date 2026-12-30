@@ -5,7 +5,7 @@ See sanity_news for the wording and game_day_views for a new day and recovery.""
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import List, Optional, Tuple
 from weakref import WeakValueDictionary
 
@@ -297,7 +297,7 @@ class SanityButtons:
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
         from apps.discord_bot.play.rolls.followup_checks import post_check_roll
-        news = self.news
+        news = replace(self.news, user_id=b.question.current_player(self.news.user_id))
         # a Keeper or assistant may press it for the player (as the CON buttons), not the player's hero
         keeper = str(interaction.user.id) != str(news.user_id) and self._keeper(interaction)
         try:

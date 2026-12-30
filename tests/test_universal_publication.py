@@ -260,8 +260,11 @@ async def ownership(c, base, servers, wire):
         with base._responses(client) as calls:
             client._connection.parse_interaction_create(packet)
             await base._drain()
-        (game, line, private), = calls
-        assert private and game is (client.started[key] if key else None)
+        # Creating a linked campaign also posts one public link notice from the same game.
+        (game, line, private), = [call for call in calls if call[2]]
+        notices = [call for call in calls if not call[2]]
+        assert game is (client.started[key] if key else None)
+        assert len(notices) <= 1 and all(sender is game for sender, _, _ in notices)
         return line
 
     async def create(client, channel, *, perms=0, link=True, parent=None, refused=False):

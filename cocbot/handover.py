@@ -9,7 +9,7 @@ from engine.table.records import About, Viewer
 from engine.text.i18n import Msg, utc_epoch
 from cocbot import combat, combat_damage
 from cocbot.campaigns import standing
-from cocbot.campaigns.questions import PARTIAL_DAMAGE_HOURS
+from cocbot.campaigns.questions import PARTIAL_DAMAGE_HOURS, PLAYER_ROLLS
 from cocbot.pulp import psychic, runs
 from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService
@@ -26,16 +26,13 @@ def unrolled(tx, roll):
 def older_hits(tx, n, owner, now):
     svc = RollService(tx)
     rows = tx.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND user_id=? "
-                      "AND utc_epoch(created_at)<?",
+                      "AND utc_epoch(created_at)<? ORDER BY roll_id",
                       (n, owner, now - PARTIAL_DAMAGE_HOURS * 3600))
     for rid, in rows:
         roll = svc._get(rid)
-        if roll and not standing.roll_campaign(roll) and not roll.replaced_by and unrolled(tx, roll):
+        if (roll and not standing.roll_campaign(roll) and not roll.replaced_by
+                and not recovery.forfeited(tx, rid) and unrolled(tx, roll)):
             yield roll
-
-
-def host_checks(tx, n, owner, now):
-    return dict(review_old_damage=sum(1 for _ in older_hits(tx, n, owner, now)))
 
 
 def end_personal_run(tx, run, event):
@@ -181,16 +178,21 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
     # roll for the investigator. Optional menus close even if their author
     # was the Keeper. Live costs, roll choices and runs are checked above.
     items = pending(tx, n, owner, campaign, now)
+    hits = []
     if archiving:
         items = archive_choices(tx, n, owner, now, items)
-    return Policy(collection_checked=True, archive_ends_build=True, question=question, host_checks=host_checks,
+    else:
+        hits = [f"#{r.shown}" for r in older_hits(tx, n, owner, now)]
+    return Policy(collection_checked=True, archive_ends_build=True, question=question,
+                  reviews=dict(review_old_damage=len(hits)),
+                  notes=(Msg("give_old_damage", rolls=", ".join(hits)),) if hits else (),
                   imported_contest_until=imported_contest_until,
                   blockers=tuple(items),
+                  follows=PLAYER_ROLLS,
                   retained=(
                       "rejoin", "keeper.adjust", "keeper.change", "keeper.condition", "campaign.luck",
                       "damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto",
                       "damage.hits", "damage.zero", "typed.zero", "npc", "fatal.rule", "wake", "rest",
-                      "con.major", "con.wound", "con.hourly", "con.dying", "con.standard", "int",
                       "roll.bout", "bout", "recovery", "san.talent", "mythos", "san.bout", "loss", "table.mark"),
                   personal=(
                       "sheet.skill", "sheet.resources", "sheet.characteristics", "sheet.age", "sheet.undo_age",

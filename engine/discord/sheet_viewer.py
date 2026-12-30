@@ -21,6 +21,7 @@ class Place(NamedTuple):
     editor: int = 0
     origin: str = ""
     defer_private: bool = False
+    compact: bool = False
 
     @property
     def code(self):
@@ -110,13 +111,13 @@ def _pages(tx, viewer):
     return sheet_page.checked(contracts.sheet_view(tx, viewer.character, "", viewer, _place(viewer)))[0].pages or ("",)
 
 
-def _find(tx, viewer, code, window, row, editor=False, origin=""):
+def _find(tx, viewer, code, window, row, editor=False, origin="", compact=False):
     """The place a restored ID names, wherever its page is now. An ambiguous code finds nothing."""
     found = []
     for index, key in enumerate(_pages(tx, viewer)):
         for section in _view_page(tx, viewer, index)[0].sections:
             place = Place(key, section.key, window, row, origin=origin if origin in dict(section.hosts) else "",
-                          defer_private=section.defer_private)
+                          defer_private=section.defer_private, compact=compact)
             if place.code == code:
                 found.append(place._replace(editor=index) if editor else place)
     return found[0] if len(found) == 1 else None

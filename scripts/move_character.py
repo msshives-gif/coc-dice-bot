@@ -83,6 +83,8 @@ def main():
         print(f"{count} x {problem}", file=sys.stderr)
     if counts:
         print(" ".join(f"{key}={value}" for key, value in counts.items()))
+    if not args.dry_run and not problems and counts.get("abandoned_fumble"):
+        print("Each listed Fumble is recorded as abandoned on transfer, including any awaiting No answer.")
     return int(bool(problems))
 
 

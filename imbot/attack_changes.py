@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from engine.table import pending, pings
 from engine.storage.channel_links import linked_channel
-from engine.table import audience, results
+from engine.table import audience, recovery, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Offer, Outcome, Subject, Version, in_time, number_choice
@@ -488,6 +488,12 @@ def _may_fumble(attack, test, reading):
     return test.id == attack.first or attacks.is_melee_answer(attack.kind or "")
 
 
+def pending_fumble(tx, attack, test, detail):
+    """The same eligibility applies to a potential No answer and a decided attack."""
+    return (_may_fumble(attack, test, detail)
+            and not recovery.abandoned(tx, test.character, "fumble", test.id))
+
+
 def _card_correction(tx, attack, position, fate, closed, visible, maker):
     """Keep the maker on a withdrawn control, including when the form outlives its deadline."""
     if not visible and not maker:
@@ -545,7 +551,8 @@ def test_offers(tx, position, viewer, place, visible, fate):
                         out.append(Offer((), None, position.reads, f"location_{i}",
                                          render("attack_pick_location", name=location), "roller"))
     # A deleted card has no maker left to act. Never hand its Fumble back to the GM who rolled.
-    if attack.decided and (not defence or holders) and (card_defence or not rolled) and _may_fumble(attack, test, detail):
+    if (attack.decided and (not defence or holders) and (card_defence or not rolled)
+            and pending_fumble(tx, attack, test, detail)):
         offer = Offer((), None, position.reads, "fumble", render("offer_fumble"), "roller")
         if attack.record.get("card") and test.id == attack.first:
             offer = replace(offer, may=audience.NAMED_OR_GM, sheet=test.character)

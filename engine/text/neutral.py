@@ -27,8 +27,8 @@ CAMPAIGN_REFUSALS = {
         "You have no active campaign for this action.",
         "你没有可执行此操作的进行中的团。"),
     "refuse_campaign_choose": (
-        "You have more than one campaign. Choose which one to use.",
-        "你有多个团，请选择一个。"),
+        "You have more than one campaign. Choose one with the `campaign:` option.",
+        "你有多个团，请用 `campaign:` 选项指定一个。"),
     "refuse_campaign_gm_join": (
         "You’re a GM of this campaign, so you can’t join it as a player.",
         "你是本团的主持人，不能以玩家身份加入。"),

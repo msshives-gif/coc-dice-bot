@@ -24,6 +24,16 @@ from imbot.game import GAME as IM
 from moshbot.game import GAME as MOSH
 
 
+def give(path, n):
+    issued = transfer.issue(path, n, "101", "202", 42, 501)
+    assert issued.status == "done", issued
+    review = transfer.answer(path, issued.detail, "202", "501", "accept", "preview", "en")
+    assert review.status == "needs", review
+    result = transfer.answer(path, issued.detail, "202", "501", review.detail.code(), "give" + str(n), "en")
+    assert result.status == "done", result
+    return result.detail
+
+
 def exercise(db, path, game):
     counter = 0
 
@@ -84,10 +94,7 @@ def exercise(db, path, game):
                 assert "Personal task #" in outcome.detail
                 assert db.execute("SELECT state FROM im_tasks WHERE character_id=?", (n,)).fetchone()[0] == "cancelled"
             verify()
-        key = transfer.issue(path, n, "101", "202", 42, 501).detail
-        review = transfer.answer(path, key, "202", "501", "accept", "preview", "en")
-        result = transfer.answer(path, key, "202", "501", review.detail.code(), "give" + str(n), "en")
-        assert result.status == "done", result
+        give(path, n)
         verify()
         from scripts.move_character import move
         errors, counts = move(SimpleNamespace(db=path, character=n, to="303", close_open_work=False, abandon_open_work=False, dry_run=True))
@@ -170,6 +177,28 @@ def toggle(tx, path, n, owner="101", kind="archive", *, now=None, tag=""):
     rev, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (n,)).fetchone()
     req = Request(f"{kind}{n}-{rev}-{tag}", owner, "501", Action("sheet." + kind, n, data=dict(revision=rev)))
     return actions.run(path, req, housekeeping.toggle, inside=tx, clock=lambda: now or int(time.time()))
+
+
+def fumble_review(path, sheet):
+    notes = []
+    issue = transfer.issue(path, sheet, "101", "202", 42, 501, notes=notes)
+    assert issue.status == "done" and any("Fumble" in note for note in notes), (issue, notes)
+    plan = transfer.answer(path, issue.detail, "202", "501", "accept", "preview", "en").detail
+    assert "Fumble" in plan.receipt("en", preview=True)
+    return issue.detail, plan
+
+
+def give_fumble(db, path, sheet, test):
+    key, plan = fumble_review(path, sheet)
+    assert plan.unfinished[0].record == test
+    assert transfer.answer(path, key, "202", "501", plan.code(), "early", "en").status == "refused"
+    assert transfer.answer(path, key, "202", "501", f"leave_{test}", "wrong", "en").status == "refused"
+    about = About("test", test)
+    offers = results.offers_for(db, about, Viewer("101", sheet), "private", int(time.time()), "501")
+    req = Request("finish-fumble", "101", "501", Action("roll", sheet))
+    out = actions.answer(path, req, about, next(o for o in offers if o.key == "fumble"),
+                         place="private", dice=lambda n, s: [1] * n)
+    assert out.status == "done", out
 
 
 def attacks(db, path, weapons):
@@ -322,7 +351,9 @@ def attacks(db, path, weapons):
     assert answer.status == "done", answer
     with one_tx(db, dry=True) as tx:
         errors, receipt = transfer.host_move(path, tx, a, "202")
-        assert not errors and receipt["review_fumble"] == 1 and not receipt["review_unanswered"], receipt
+        assert not errors and receipt["review_fumble"] == receipt["abandoned_fumble"] == 1
+        assert recovery.abandoned(tx, a, "fumble", strike.tests[0])
+    give_fumble(db, path, a, strike.tests[0])
 
     # No answer must really settle the invitation. Let the new reading's
     # joint window lapse before archiving both sheets.
@@ -335,12 +366,61 @@ def attacks(db, path, weapons):
     offers = results.offers_for(db, about, Viewer("101"), "channel", when, "501")
     button = next(o for o in offers if o.key == results.UNANSWERED)
     assert button.label in housekeeping.inspect(db, a, "101", when).blocks[0]
-    settled = actions.answer(path, request("no-answer", sheet=None), about, button, clock=lambda: when)
+    with one_tx(db, dry=True) as tx:
+        errors, receipt = transfer.host_move(path, tx, a, "202", close=True)
+        assert not errors and receipt["review_unanswered"] == receipt["abandoned_fumble"] == 1
+        assert recovery.abandoned(tx, a, "fumble", strike.tests[0])
+    key, plan = fumble_review(path, a)
+    leave = f"leave_{strike.tests[0]}"
+    assert "No answer" in plan.unfinished[0].refusal
+    assert transfer.answer(path, key, "101", "501", leave, "before", "en").status == "refused"
+    out = actions.answer(path, request("settle", sheet=None), about, button, clock=lambda: when)
+    assert out.status == "done", out
+    key, plan = fumble_review(path, a)
+    assert transfer.answer(path, key, "101", "501", leave, "skip", "en").status == "done"
+    assert recovery.abandoned(db, a, "fumble", strike.tests[0])
+    assert not any(o.key == "fumble" for o in results.offers_for(
+        db, About("test", strike.tests[0]), Viewer("101", a), "private", when, "501"))
+    faces = iter([9, 7, 2, 4, 6, 8])
+    strike = actions.start_test(path, request("plain"), "Spark", dict(weapon=blade, target=b),
+                                dice=lambda n, s: [next(faces) for _ in range(n)], contest="named", clock=lambda: when + 1)
+    cid, until = db.execute("SELECT contest_id,until FROM contests ORDER BY contest_id DESC").fetchone()
+    when = until + PROFILE["R24"] + 1
+    about = About("contest", cid)
+    button = next(o for o in results.offers_for(db, about, Viewer("101"), "channel", when, "501")
+                  if o.key == results.UNANSWERED)
+    give(path, a)
+    old = actions.answer(path, request("old-starter", sheet=None), about, button, clock=lambda: when)
+    assert old.status == "refused", old
+    settled = actions.answer(path, request("no-answer", "202", None), about, button, clock=lambda: when)
     assert settled.status == "done", settled
     with one_tx(db, dry=True) as tx:
-        for n, owner in ((a, "101"), (b, "404")):
+        for n, owner in ((a, "202"), (b, "404")):
             out = toggle(tx, path, n, owner, now=when + PROFILE["R24"] + 1)
             assert out.status == "done", out
+
+    # A campaign alone does not delegate a player's No answer to the GM.
+    table = campaigns.create(db, "Market", "303")
+    campaigns.link(db, table, "502", "42", "303")
+    campaigns.set_person(db, table, "303", IM.campaign_gm_role, "active")
+    for n, who in ((a, "202"), (b, "404")):
+        campaigns.set_person(db, table, who, IM.campaign_player_role, "active")
+        campaigns.activate(db, table, n, who)
+    db.commit()
+    target = replace(request("target", "404", b), channel="502", in_place=True)
+    assert actions.start_test(path, target, "Spark", {}, dice=lambda n, s: [5, 5], clock=lambda: when).status == "done"
+    attack = replace(request("seated", "202"), channel="502", in_place=True)
+    out = actions.start_test(path, attack, "Spark", dict(weapon=blade, target=b),
+                             dice=lambda n, s: [2] * n, contest="named", clock=lambda: when + 10)
+    assert out.status == "done", out
+    cid, until = db.execute("SELECT contest_id,until FROM contests ORDER BY contest_id DESC").fetchone()
+    match = results.contest(db, cid, until + PROFILE["R24"] + 1)
+    assert not results.may_settle(db, match, "303")
+    with one_tx(db, dry=True) as tx:
+        assert not transfer.host_move(path, tx, a, "101")[0]
+        assert results.may_settle(tx, match, "303")
+        campaigns.unlink(tx, table, "502")
+        assert not results.may_settle(tx, match, "303") and results.may_settle(tx, match, "101")
 
 
 def campaign_work(db, path, game):
@@ -401,6 +481,76 @@ def campaign_work(db, path, game):
     with one_tx(db, dry=True) as tx:
         out = toggle(tx, path, n)
         assert out.status == "done", out
+
+
+def give_hire(tx, path):
+    from engine.table.records import Subject
+    from moshbot import accounts, contractors
+
+    n = tx.execute("INSERT INTO characters(owner,name,variant) VALUES ('101','Lark','mosh')").lastrowid
+    tx.execute("INSERT INTO mosh_sheets(character_id,finished,stress,minimum) VALUES (?,1,2,2)", (n,))
+    cid = campaigns.create(tx, "Bay", "303")
+    campaigns.link(tx, cid, "501", "42", "303")
+    campaigns.set_person(tx, cid, "101", "player", "active")
+    campaigns.activate(tx, cid, n, "101")
+    accounts.store(tx, n, dict(accounts.account(tx, n), credits=12))
+
+    def hire(table, name):
+        k = tx.execute("INSERT INTO characters(owner,name,variant) VALUES ('101',?,'contractor')", (name,)).lastrowid
+        tx.execute("INSERT INTO mosh_contractors(character_id,campaign_id,hirer,occupation,salary,combat,instinct,"
+                   "loyalty,max_wounds,beneficiary) VALUES (?,?,?,'Scout',5,30,40,50,1,'303')", (k, table, n))
+        tx.execute("INSERT INTO mosh_contract_terms(character_id,supplied) VALUES (?,0)", (k,))
+        return k
+
+    card = hire(cid, "Elm")
+
+    def pay(who, **data):
+        req = Request("pay-" + who, who, "501", Action("contractor", card, data=dict(data=data)), campaign=cid)
+        return actions.run(path, req, lambda call: contractors.change(call, data))
+
+    tx.commit()
+    quote = pay("101", move="pay")
+    assert quote.status == "done", quote
+    from engine.table import audience
+    other = campaigns.create(tx, "Old", "303")
+    tx.execute("UPDATE mosh_contractors SET wounds=1,controller='101' WHERE character_id=?", (card,))
+    tx.commit()
+    for state in ("serving", "dismissed"):
+        with one_tx(tx, dry=True) as trial:
+            trial.execute("UPDATE mosh_contractors SET campaign_id=?,controller='303',status=?,wounds=0 "
+                          "WHERE character_id=?", (other, state, card))
+            plan = transfer.plan(trial, n, "101", "202", int(time.time()))
+            assert not any(note.code in ("give_quotes", "give_contract") for note in plan.notes)
+            errors, counts = transfer.host_move(path, trial, n, "202")
+            assert not errors and counts["review_wage_quotes"] == 1
+            moved = contractors.card(trial, card)
+            assert moved["owner"] == "202" and moved["controller"] == "303"
+            assert not audience.sheet_access(trial, "202", card)
+            assert not contractors.page(trial, moved, "202", "private").lines
+            assert not contractors.motive(trial, moved, "202")
+    remote = hire(other, "Pine")
+    tx.execute("INSERT INTO mosh_motivations(character_id,note,shown) VALUES (?,'Test note',1)", (remote,))
+    tx.commit()
+    assert audience.sheet_access(tx, "101", remote)
+    assert "Test note" in contractors.motive(tx, contractors.card(tx, remote), "101")
+    given = give(path, n)
+    assert not any(note.code == "give_contract" for note in given.notes)
+    hidden = contractors.card(tx, remote)
+    assert hidden["owner"] == "202" and not audience.sheet_access(tx, "202", remote)
+    assert not contractors.page(tx, hidden, "202", "private").lines
+    assert not contractors.motive(tx, hidden, "202")
+    moved = contractors.card(tx, card)
+    assert moved["controller"] == "202"
+    assert contractors.unavailable(tx, "501", "101", moved).code == "contract_left"
+    tx.execute("UPDATE mosh_contractors SET wounds=0 WHERE character_id=?", (card,))
+    tx.commit()
+    paid = pay("202", move="accept", event=quote.events[0])
+    assert paid.status == "done" and accounts.account(tx, n)["credits"] == 7, paid
+    req = Request("use", "202", "501", Action("roll", card), campaign=cid)
+    options = dict(attack_id=None, secret=False, advantage=False, disadvantage=False)
+    out = actions.start_test(path, req, Subject("contractor", "combat", "Combat", 0, {}),
+                             options, dice=lambda count, sides: [12])
+    assert out.status == "done", out
 
 
 def panic(db, path):
@@ -526,6 +676,7 @@ def main(folder):
                 campaign_work(db, path, game)
             if game.key == "mosh":
                 panic(db, path)
+                give_hire(db, path)
 
 
 if __name__ == "__main__":

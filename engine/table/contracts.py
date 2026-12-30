@@ -99,6 +99,7 @@ class Row:
     # Actions, "remove" or row links shown but not pressable right now. Display only: a press that still
     # arrives (a copy drawn before, after a restart) reaches the game, whose own check answers it.
     greyed: tuple[str, ...] = ()
+    compact: tuple[str, ...] = ()  # standalone alternative to the row list and selected detail
 
 
 @dataclass(frozen=True)
@@ -146,6 +147,8 @@ class Section:
     # Each host returns the picker to the same Place including its origin.
     hosts: tuple[tuple[str, str], ...] = ()
     defer_private: bool = False  # reserve a private response before a section write or its confirmation
+    layouts: tuple[str, str] | None = None  # buttons for compact and standard detail, including read-only views
+    stale_change: str = ""  # explanation before a positional list when a write lost its selection
 
 
 @dataclass(frozen=True)

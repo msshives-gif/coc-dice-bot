@@ -14,7 +14,7 @@ from engine.discord.decision_types import Choice, Drawn, Kind, read_in
 from engine.storage.connection import get_conn
 from engine.table import actions, audience, housekeeping, transfer
 from engine.table.records import Action, Request
-from engine.text import limits
+from engine.text import limits, preferences
 from engine.text.i18n import LANGS, localize, render
 
 
@@ -96,7 +96,10 @@ def draw(ask, viewer, lang):
         return Drawn(render("give_disabled", lang), ())
     keys = ("accept", "decline", "withdraw")
     if viewer is not None:
-        keys = ("withdraw",) if str(viewer) == ask.snapshot["owner"] else ("accept", "decline")
+        if str(viewer) == ask.snapshot["owner"]:
+            keys = ("review_work", "withdraw") if ask.snapshot.get("review") else ("withdraw",)
+        else:
+            keys = ("accept", "decline")
     return Drawn(render("give_post", lang, n=ask.character, sheet=ask.snapshot["name"],
                         old=ask.snapshot["owner"], new=ask.user, until=ask.snapshot["until"]),
                  tuple(Choice(key, render("give_" + key, lang))
@@ -217,6 +220,11 @@ async def linked_membership(it, path, character, owner, guild, receiver):
     return None
 
 
+def recipient_language(path, user, fallback):
+    with get_conn(path) as tx:
+        return preferences.get_language(tx, user) if preferences.has_language(tx, user) else fallback
+
+
 async def offer(it, character, receiver):
     if not settings.DISCORD_GIVE:
         return await disabled(it)
@@ -228,25 +236,49 @@ async def offer(it, character, receiver):
     await replies.defer_private(it)
     if why := await membership(it, it.guild_id, receiver):
         return await replies.private(it, render(why, lang))
-    verified = await linked_membership(it, path, character, str(it.user.id), it.guild_id, receiver)
-    replaced = []
-    result = transfer.issue(path, character, str(it.user.id), str(receiver.id), it.guild_id, it.channel_id,
-                            replaced=replaced, verified=verified)
+    sender = str(it.user.id)
+    verified = await linked_membership(it, path, character, sender, it.guild_id, receiver)
+    replaced, notes = [], []
+    result = transfer.issue(path, character, sender, str(receiver.id), it.guild_id, it.channel_id,
+                            replaced=replaced, verified=verified, notes=notes)
     for key in replaced:
         await grey(it, path, key, lang)
     if result.status != "done":
-        return await replies.private(it, localize(result.why, lang))
+        text = localize(result.why, lang)
+        if (getattr(result.why, "code", None) == "give_removed"
+                and transfer.claim_refusal(path, result.why, character, sender)):
+            other = recipient_language(path, receiver.id, lang)
+            try:
+                await receiver.send(render("give_blocked", other, old=sender, n=character) + "\n" + localize(result.why, other),
+                                    allowed_mentions=discord.AllowedMentions.none())
+            except Exception as exc:
+                tasks.propagate(exc)
+                text += "\n" + render("give_party_dm_failed", lang)
+        return await replies.private(it, text)
     ask = decisions.read(path, result.detail)
     from engine.discord import decision_posts
     notifications.pending(it, result.notify)
+    extra = "".join("\n" + localize(note, lang) for note in notes)
     try:
         await decision_posts.publish(it, path, ask, lang, None, None, notify=result.notify, guard=guard)
         # A replacement can commit while Discord is delivering the first post.
         await grey(it, path, ask.key, lang)
     except Exception as exc:
         tasks.propagate(exc)
-        return await replies.private(it, notifications.failure(it, lang, render("give_failed", lang)))
-    return await replies.private(it, render("give_sent", lang, new=ask.user))
+        return await replies.private(it, notifications.failure(it, lang, render("give_failed", lang)) + extra)
+    sent = render("give_sent", lang, new=ask.user) + extra
+    if ask.snapshot.get("review"):
+        return await review_buttons(it, path, ask, lang, sent, [Choice("review_work", render("give_review_work", lang))])
+    return await replies.private(it, sent)
+
+
+async def review_buttons(it, path, ask, lang, text, buttons):
+    view = sheets.Controls(it)
+    for button in buttons:
+        callback = partial(decisions._live, path=path, key=ask.key, choice=button.key, view=view)
+        view.add_item(decisions.choice_button(button, decisions.custom_id(ask.key, button.key), lang,
+                                              audience.ACTOR, callback))
+    return await replies.private(it, text, view)
 
 
 async def press(it, path, ask, choice, lang):
@@ -255,9 +287,9 @@ async def press(it, path, ask, choice, lang):
     await replies.defer_private(it)
     actor = str(it.user.id)
     verified = member_error = None
-    if choice.startswith("ok_") and not controls.on_message(it, decisions.custom_id(ask.key, choice)):
-        return await replies.private(it, render("give_again", lang))
-    if choice not in ("accept", "decline", "withdraw") and not choice.startswith("ok_"):
+    if choice.startswith(("ok_", "leave_")) and not controls.on_message(it, decisions.custom_id(ask.key, choice)):
+        return await replies.private(it, render("give_review_again" if choice.startswith("leave_") else "give_again", lang))
+    if choice not in ("accept", "decline", "withdraw", "review_work") and not choice.startswith(("ok_", "leave_")):
         return await replies.private(it, render("action_gone", lang))
     if ask.status == "open" and actor == ask.user and choice not in ("decline", "withdraw"):
         member_error = await membership(it, ask.snapshot["guild"], it.user)
@@ -269,18 +301,46 @@ async def press(it, path, ask, choice, lang):
     updated = await grey(it, path, ask.key, lang)
     warning = "" if updated else "\n" + render("give_grey_failed", lang)
     if result.status == "refused":
+        if (getattr(result.why, "code", None) == "give_removed"
+                and transfer.claim_refusal(path, result.why, ask.character, ask.snapshot["owner"], ask.key)):
+            text = localize(result.why, lang)
+            party = ask.snapshot["owner"] if actor == ask.user else ask.user
+            other = recipient_language(path, party, lang)
+            try:
+                await message_party(it, party, settlement(ask, other) + "\n" + localize(result.why, other))
+            except Exception as exc:
+                tasks.propagate(exc)
+                text += "\n" + render("give_party_dm_failed", lang)
+            return await replies.private(it, text + warning)
         return await replies.private(it, localize(result.why, lang) + warning)
     if result.status == "needs":
         p = result.detail
-        view = sheets.Controls(it)
-        button = Choice(p.code(), render("give_confirm", lang), "danger")
-        callback = partial(decisions._live, path=path, key=ask.key, choice=button.key, view=view)
-        view.add_item(decisions.choice_button(button, decisions.custom_id(ask.key, button.key), lang,
-                                              audience.ACTOR, callback))
-        return await replies.private(it, p.receipt(lang, preview=True), view)
+        if actor == ask.snapshot["owner"]:
+            if not p.unfinished:
+                return await replies.private(it, render("give_clear", lang))
+            buttons = [Choice(f"leave_{item.record}", localize(item.forfeit, lang), "danger")
+                       for item in p.unfinished if item.forfeit]
+            text = "\n".join(localize(item.refusal, lang) for item in p.unfinished)
+            if not buttons:
+                return await replies.private(it, text)
+            # A Discord view holds 25 buttons. Every test gets its own choice.
+            for start in range(0, len(buttons), 25):
+                heading = text if not start else render("give_review_work", lang)
+                await review_buttons(it, path, ask, lang, heading, buttons[start:start + 25])
+            return
+        text = p.receipt(lang, preview=True)
+        if p.unfinished:
+            return await replies.private(it, text)
+        return await review_buttons(it, path, ask, lang, text, [Choice(p.code(), render("give_confirm", lang), "danger")])
     if result.status != "done":
         return await replies.private(it, render("give_accepted" if result.status == "replayed" else "give_changed", lang))
     await deliver(it, path, ask, result, lang, warning)
+
+
+async def message_party(it, user, direct):
+    recipient = it.client.get_user(int(user)) or await it.client.fetch_user(int(user))
+    for part in replies.split_message(direct):
+        await recipient.send(part, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def deliver(it, path, ask, result, lang, warning):
@@ -293,9 +353,7 @@ async def deliver(it, path, ask, result, lang, warning):
         if actor == ask.user:
             direct = text if moved else settlement(ask, lang) + "\n" + text
             try:
-                owner = it.client.get_user(int(ask.snapshot["owner"])) or await it.client.fetch_user(int(ask.snapshot["owner"]))
-                for part in replies.split_message(direct):
-                    await owner.send(part, allowed_mentions=discord.AllowedMentions.none())
+                await message_party(it, ask.snapshot["owner"], direct)
             except Exception as exc:
                 tasks.propagate(exc)
                 text += "\n" + render("give_dm_failed", lang)

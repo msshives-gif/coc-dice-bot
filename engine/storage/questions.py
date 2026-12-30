@@ -19,6 +19,28 @@ def ask(tx, kind, snapshot, audience, *, user=None, campaign=None, character=Non
          episode, channel, message)).lastrowid
 
 
+def mark_notified(tx, key, kind):
+    """Only the first caller can claim a refusal notice for this open offer."""
+    return tx.execute("""
+        UPDATE question_records SET snapshot=json_set(snapshot,'$.notified',1)
+        WHERE question_id=? AND kind=? AND status='open' AND json_type(snapshot,'$.notified') IS NULL
+    """, (key, kind)).rowcount
+
+
+def record_refusal(tx, kind, character, sender, campaign, receiver, decision):
+    """Keep a closed delivery receipt without taking or superseding an open question."""
+    return tx.execute("""
+        INSERT INTO question_records(kind,character_id,campaign_id,user_id,event_id,audience,
+                                     answered_by,snapshot,status,answer,ended_at)
+        SELECT :kind,:sheet,:campaign,:receiver,:event,'actor',:sender,'{}','stale','blocked',
+               strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE NOT EXISTS (SELECT 1 FROM question_records
+            WHERE kind=:kind AND character_id=:sheet AND campaign_id=:campaign AND user_id=:receiver
+              AND event_id IS :event AND answered_by=:sender)
+    """, dict(kind=kind, sheet=character, campaign=campaign, receiver=receiver,
+              event=decision, sender=sender)).rowcount
+
+
 def successor(tx, key, snapshot):
     """Replace just the terms. Preserve the subject, audience and location of the retired decision."""
     row = tx.execute(

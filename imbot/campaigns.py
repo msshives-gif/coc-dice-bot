@@ -68,8 +68,27 @@ class Roster(CampaignRoster):
 def unanswered_by(tx, match):
     """After expiry the target can also close an unanswered attack from a card."""
     attack = attack_records.of_contest(tx, match.id)
-    if not attack or not attack.record.get("card"):
+    if not attack:
         return None
+    if not attack.record.get("card"):
+        if match.state != "expired":
+            return None  # During defence there is no No answer decision to assign.
+        subject, _ = results.test_subject(tx, attack.first)
+        # Delegation is a consequence of a move, never of opening at a table.
+        # Receipt order distinguishes a round trip from a move before the attack,
+        # including commands recorded in the same second.
+        if not subject.owner or not tx.execute("""
+                SELECT 1 FROM tests t JOIN receipts opened ON opened.request=t.request
+                JOIN events e ON e.character_id=t.character_id AND e.kind='sheet.transfer'
+                JOIN receipts moved ON moved.request=e.request
+                WHERE t.test_id=? AND moved.rowid>opened.rowid LIMIT 1
+                """, (attack.first,)).fetchone():
+            return None
+        cid = subject.campaign
+        if cid and not (results.active(tx, cid) and linked_to_campaign(tx, match.channel, cid)):
+            cid = None
+        rule = Msg("give_attack_closer" if cid else "give_attack_owner", who=f"<@{subject.owner}>")
+        return audience.About(match.channel, cid, people=(subject.owner,)), rule
     maker, _ = results.holder(tx, attack.attacker)
     target, _ = results.holder(tx, attack.target)
     cid = named_campaign(tx, attack.attacker, attack.first, key="unanswered")

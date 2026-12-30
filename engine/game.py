@@ -287,6 +287,7 @@ class Game:
     # Variants of a record its maker answers for rather than a player (a combatant card): never anyone's "only
     # sheet", outside the sheet limit, marked where records are listed, and refusals name its maker.
     made_variants: tuple[str, ...] = ()
+    made_owner_access: str | None = None  # (connection, character, owner) -> whether ownership grants access
     made_requires_gm: bool = False  # even the maker needs a current role to open this card
     made_campaign: str | None = None  # (connection, character) -> original campaign ID, including archives, or None
     held_sheet: str | None = None  # (connection, user, character, campaign) -> past GM access shown by game records
@@ -404,6 +405,7 @@ class Game:
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
             ("commands.posted", commands.posted), ("commands.fresh_recipients", commands.fresh_recipients),
             ("commands.has_open_question", commands.has_open_question),
+            ("made_owner_access", self.made_owner_access),
             ("made_campaign", self.made_campaign), ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),
             ("mark_changes", self.mark_changes), ("loggers", self.loggers),
         ):

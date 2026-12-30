@@ -37,7 +37,10 @@ does not guarantee access to individual channels.
 
 The recipient takes the active seat and player membership. Their invitation or request
 for that table is replaced. A GM, assistant or seated player there cannot take it.
-The GM must invite a removed player back first. The recipient keeps any existing
+A player removal, assistant removal or denied request bars a return through Give
+until the GM invites or admits that person again. A fresh request alone cannot
+reverse that decision. A player who left voluntarily can receive the seat
+after requesting to rejoin or receiving an invitation. The recipient keeps any existing
 selection in each scope. Other selections follow the sheet. Pending joins close.
 Settle open decisions before archiving or giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
@@ -233,11 +236,15 @@ in **Details**. Separate multiple names with commas.
 - With trees installed, **Buy specialisation** quotes the price and highlights which
   bonus skills it will mark. **Mark career skills** also checks your career and every
   listed tree. Confirm to mark missing flags. New skills start at zero.
-- Open **Talent trees** and select a name. The GM can inspect the same grid.
-  A hash marks a held box, a plus a purchase you can make and a dot a later choice.
-  An exclamation mark means the entry opens no path. An equals sign marks a free
-  repeat already in effect. Recording it is optional. Short labels distinguish
-  different talents. **Buy talent here** lists full names and prices. You can also
+- Open **Talent trees** and select a name. On a phone, press **List view** to read
+  one box at a time in row order. For example, “via 1B” points to the second box
+  in the top row. Longer lists of links appear underneath. **Grid view** switches
+  back. The GM can inspect both layouts on a read-only sheet.
+  **Reachable** counts paid choices with an open path. **Affordable** counts those
+  you can pay for now (`+`). A `~` means you need more XP. A dot marks a box out
+  of reach and `!` means the entry opens no path. A `#` marks a held box. An `=`
+  marks a free repeat already in effect. Recording it is optional and it stays
+  out of both counts. **Buy talent here** lists full names and prices. You can also
   start with **Buy talent** in Advancement. Check the box and balance before confirming.
 - **Talents** shows each entry and any problems. For an unmatched entry on a
   listed tree, use **Place on tree** to select a vacant matching box. Compare
@@ -305,7 +312,9 @@ If a sheet or a seat changes, review the new preview or run the command again.
 
 ### Campaigns and sessions
 
-1. The primary GM runs `/campaign create` in the playing channel. See `/campaign info` for the
+1. The primary GM runs `/campaign create` in the playing channel. By default the bot links
+   this channel and publicly posts the campaign name and number here. Set
+   `link_channel:False` to skip both. See `/campaign info` for the
    cast and linked places. Use `/gm channel` for links, `/gm rename` for the name and
    `/gm assistant` for another GM. An assistant can invite, review, remove, sign and roll.
 2. Use `/gm invite` or have the player request entry with `/campaign join sheet`. The GM

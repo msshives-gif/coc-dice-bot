@@ -91,6 +91,9 @@ async def shared(g):
                 assert ("rank 1 → 2" if number == 1 else "Free") in messages(g)
             await accept(g, prompt)
     assert scalar(g, "SELECT sum(paid) FROM eote_talents") == 6
+    rows = await section(g, "Talents")
+    options = rows.get(g.r.MENU)[2].options
+    assert [o.description for o in options if "Moss" in o.label] == ["Spindle", "Bobbin"]
     form = await select(g, await menu(g), "Loom")
     await g.fill(form, "Hush", "Spindle", "1")
     assert "choose the box" in messages(g)
@@ -237,13 +240,21 @@ async def audience(g):
     page = await g.cmd("gm sheet", sheet=n, who=GM)
     rows = await g.press(page, "Talent trees", who=GM)
     view = await g.option(rows, g.r.MENU, who=GM)
-    assert not view.has("Buy talent here") and "+Moss" in messages(g)
+    assert not view.has("Buy talent here") and "~Moss" in messages(g)
+    compact = await g.press(view, "List view", who=GM)
+    check_list(g)
+    assert not compact.has("Buy talent here") and "Only you" in messages(g)
+    compact = await g.restart(compact, "Grid view", who=GM)
+    check_list(g)
+    assert not compact.has("Buy talent here") and "Only you" in messages(g)
+    grid = await g.press(compact, "Grid view", who=GM)
+    assert not grid.has("Buy talent here") and "~Moss" in messages(g)
     await details(g, "Spindle, Bobbin, Dapple, Glaze, Bud, Mist, Quilt, Fern, " + "X"*44)
     post = await section(g, "Talent trees")
     for index in range(9):
         await g.option(post, g.r.MENU, index)
     await drawing(g)
-    assert "+Moss" in messages(g)
+    assert "~Moss" in messages(g)
     assert max(len(m.get("content", "")) for m in g.line["messages"]) < 2000
 
 
@@ -281,6 +292,10 @@ async def choices(g):
         await accept(g, await box(g, number))
     await menu(g)
     assert "Every reachable box" in messages(g)
+    compact = await g.press(await drawing(g), "List view")
+    await g.press(compact, "Buy talent here")
+    check_list(g)
+    assert "Every reachable box" in messages(g)
 
 
 async def legacy(g):
@@ -299,7 +314,75 @@ async def legacy(g):
         await talent(g, i)
     assert "Another entry" in messages(g) and "No such box" in messages(g) and "No vacant" in messages(g)
     await g.option(await g.cmd("help"), g.r.MENU, 10)
-    assert "Place on tree" in messages(g)
+    assert all(word in messages(g) for word in ("Place on tree", "Talent trees", "Buy talent here"))
+
+
+def check_list(g):
+    text = g.line["messages"][-1]["content"]
+    assert "Pip" in text.splitlines()[0], text
+    assert max(map(len, text.splitlines())) <= 34, text
+    lines = [line for line in text.split("```")[1].strip().splitlines() if not line.startswith("    links ")]
+    assert [line[:2] for line in lines] == [f"{r}{c}" for r in range(1, 6) for c in "ABCD"]
+
+
+async def phone(g):
+    await start(g, "Spindle, Bobbin, Dapple, Glaze, Loom")
+    for i in range(4):
+        await g.press(await drawing(g, i), "List view")
+        check_list(g)
+    assert not (await drawing(g, 4)).has("List view")
+    await funds(g, "2")
+    bought = await accept(g, await box(g, 2, "Bobbin"))
+    assert bought.has("List view") and "#Cinder" in messages(g)
+    narrow = await g.press(bought, "List view")
+    check_list(g)
+    assert "reachable 4 · affordable 0" in messages(g) and "~Thorn 6 XP via 1B" in messages(g)
+    narrow = await g.restart(narrow, "Buy talent here")
+    check_list(g)
+    assert narrow.has("Grid view") and "Bobbin" in messages(g)
+    options = await g.press(narrow, "Buy talent here")
+    check_list(g)
+    choice = options.get(g.r.MENU)[2].options[-1]
+    assert "rank 1" in choice.description and "Cinder" in choice.description
+    await select(g, options, "Row 2 · column 2")
+    assert "exceeds" in messages(g)
+
+
+async def path_changed(g):
+    await start(g)
+    await accept(g, await box(g, 2))
+    menu = await g.press(await drawing(g), "Buy talent here")
+    prompt = await select(g, menu, "Row 2 · column 2")
+    await accept(g, await g.press(await talent(g), "Remove talent"))
+    rows = await accept(g, prompt)
+    assert rows.has(g.r.MENU) and "No talent bought. No XP spent." in messages(g)
+    assert "path" in messages(g) and "Quill" in messages(g)
+    assert scalar(g, "SELECT count(*) FROM eote_talents") == 0
+    assert scalar(g, "SELECT experience FROM eote_sheets") == 298
+
+
+async def reordered(g):
+    await start(g, "Spindle, Bobbin")
+    prompt = await box(g, 1, "Bobbin")
+    await details(g, "Bobbin, Spindle")
+    await accept(g, await accept(g, prompt))
+    assert "▸ #1 Bobbin" in messages(g) and "#Moss" in messages(g)
+    compact = await g.press(await drawing(g), "List view")
+    prompt = await select(g, await g.press(compact, "Buy talent here"), "Row 1 · column 2")
+    await details(g, "Spindle, Bobbin")
+    saved = await g.restart(await accept(g, prompt), "Confirm")
+    assert saved.has("Grid view") and "Bobbin" in messages(g) and "#Cinder" in messages(g)
+    assert scalar(g, "SELECT count(*) FROM eote_talents WHERE spec='bobbin'") == 2
+    await details(g, "Spindle, Loom")
+    prompt = await g.fill(await select(g, await menu(g), "Loom"), "Wisp", "loom", "1")
+    await details(g, "LOOM, Spindle")
+    await accept(g, await accept(g, prompt))
+    assert "▸ #1 LOOM" in messages(g)
+    prompt = await box(g, 1, "Spindle")
+    await details(g, "Loom")
+    await accept(g, prompt)
+    assert "tree is no longer on the sheet" in messages(g)
+    assert scalar(g, "SELECT experience FROM eote_sheets") == 294
 
 
 async def many(g):
@@ -322,6 +405,11 @@ async def typed_prompt(g):
     return await g.fill(await g.press(await typed_here(g), "Buy talent here"), "Cinder", "Loom", "1")
 
 
+async def manual_prompt(g):
+    await start(g, "Loom")
+    return await purchase(g, "Buy talent", "Wisp", "Loom", "1")
+
+
 def register(add):
     for case in (path, shared, passage, already_marked, blocked, place, specs, mark, audience, carry, choices, legacy):
         add(case.__name__, case)
@@ -332,6 +420,12 @@ def register(add):
 
     rows = then(start, "Talent trees")
     selected = then(rows, None)
+    add("phone", phone)
+    add("path_changed", path_changed)
+    add("reordered", reordered)
+    control("narrow", selected, "List view")
+    control("grid", then(selected, "List view"), "Grid view")
+    control("manual", manual_prompt, "Confirm")
     advance = then(start, "Advancement")
     boxes = then(advance, "Buy talent")
     here = then(selected, "Buy talent here")

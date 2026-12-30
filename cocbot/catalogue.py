@@ -2928,6 +2928,8 @@ CATALOG: Dict[str, tuple] = {
                       "检定 #{number} 可能影响其他玩家。{action}"),
     "give_roll_control": ("`/rolls roll:{number}`", "`/rolls roll:{number}`"),
     "give_damage": ("Damage for hit #{number} is unrolled. {action}", "命中 #{number} 还没掷伤害。{action}"),
+    "give_old_damage": ("Neither player can roll personal damage for {rolls} while someone other than the original roller holds the sheet.",
+                        "个人命中 {rolls} 尚未掷伤害。只要角色卡不在原掷骰者手中，双方都无法掷这些伤害。"),
     "give_psychic": ("Unpaid psychic cost for #{number}. {action}", "#{number} 的灵能消耗未结清。{action}"),
     "give_cost": ("Psychic cost on #{number}. {action}", "#{number} 的灵能消耗。{action}"),
     "give_talent": ("Talent choice on #{number}. {action}", "#{number} 的天赋选择。{action}"),

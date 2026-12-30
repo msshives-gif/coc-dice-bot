@@ -307,7 +307,8 @@ def sheet_view(tx, character, page, viewer, place):
             lines.append(render("ship_aboard", ship=ship["character_id"], name=escape_typed(ship["name"]))
                          if content().ships else render("ship_off"))
         fields.extend(downtime.fields(tx, character))
-        if hires := contractors.hired(tx, character):
+        if hires := [k for k in contractors.hired(tx, character)
+                     if contractors.visible(tx, k, viewer.user)]:
             sections += (contractors.section("hires", render("contract_title"), map(contractors.summary, hires)),)
         if owner:
             sections += (accounts.ledger(tx, character),)

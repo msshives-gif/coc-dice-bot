@@ -12,6 +12,12 @@ CAMPAIGNS = {
     "give_fight": "Combat is in progress. {action}",
     "give_attack": "Attack #{number} against sheet #{sheet} awaits a decision. {action}",
     "give_attack_window": "The rollers can still change attack #{number} on its post. {action}",
+    "give_attack_owner": "Only the attacking sheet’s current owner {who} can press No answer.",
+    "give_attack_closer": "The attacking sheet’s current owner {who} or a campaign GM can press No answer.",
+    "give_attack_moves": "The new owner can press No answer for attack #{number} in <#{channel}>.",
+    "give_before_fumble": "Attack #{number} can expose a Fumble. First use No answer on /rolls number:{number} in <#{channel}>. {action} If the channel is unavailable, ask the host to move the sheet and record the Fumble as unrolled.",
+    "give_fumble": "Fumble #{number} awaits the giver. {action} Use /rolls number:{number} in <#{channel}>, or permanently leave it unrolled via Offers sent > Review open choices. If the channel is unavailable, the host can also move the sheet and record it as unrolled.",
+    "give_leave_fumble": "Leave Fumble #{number} unrolled",
     "give_unanswered": ("Attack #{number} in <#{channel}> blocks Archive with no time limit. "
                         "{action} Open the private roll copy with /rolls number:{number}."),
     "give_task_place": "The opener must still own the finished sheet, have no campaign seat for it and use the original unlinked channel. Ask the host if that is impossible.",

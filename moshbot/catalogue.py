@@ -16,7 +16,8 @@ NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
     **TABLE_UTILITIES,
-    "give_contract": "Control of serving contractors this character hired and the old owner controls moves too.",
+    "give_contract": "The hiring player’s rights move with the character for contractors {cards}. Other controllers stay in place.",
+    "give_quotes": "The new player can review the open wage quotes for {cards}.",
     "roll_abandoned": "The host ended the outstanding choices on this roll during an account move.",
     "give_panic": "Required follow-up on #{number} in <#{channel}>. {action}",
     "give_sealed": "Sealed roll #{number} in <#{channel}>. {action} If the channel is inaccessible, ask the host. Abandoning it during a move keeps it sealed.",

@@ -147,7 +147,14 @@ including its header. Review registration changes as in section 6.
 - **Housekeeping.** Keep Discord Give off unless the host sets the game’s prefixed
   `DISCORD_GIVE` to `1`. Register the shared decision and supply `Game.housekeeping` beside
   `forget_sheet`. Check game-specific blockers for archive and transfer, identify questions
-  that close or explicitly follow the sheet and block unknown work. Declare additional
+  that close or explicitly follow the sheet and block unknown work. Put transfer checks in
+  the shared policy returned by the game. Supply player notices as localizable messages in
+  `notes` and host counts in `reviews`. Use `unfinished` for choices that need an explicit
+  giver decision but are automatically abandoned by a host move. Offer `forfeit` only
+  when the owner may leave that particular choice unresolved. Check the signed record
+  before offering it again. Apply carry-overs in the same hook with `apply=True`.
+  Use `Game.made_owner_access` for restrictions on a card owner's access.
+  The GM read path uses `made_campaign` independently. Declare additional
   roll participants in `Game.roll_sheets`. Preserve valid draft stamps on revision changes.
   Use `live_characters` for play and selection. Set `Game.live_sheet_limit` for the shared
   collection and `archive_in_editor` for a custom archive writer. Document storage and deletion differences.

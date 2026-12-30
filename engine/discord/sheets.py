@@ -32,11 +32,11 @@ from engine.discord.sheet_questions import _finish_terms, _ask
 _BATCH = 18  # buttons a page of the list or the editor, with room for the arrows and View sheet
 # The same opt-in gates the incoming ID and the destination returned by restore_screen.
 SCREENS = {"list": "sheet_list", "page": "sheet_view", "edit": "sheet_edit", "form": "sheet_edit", "rows": "sheet_view"}
-# A tab's own ID names the page it opens, so a press after a restart opens that page ("tab" draws a "page"). A
-# GM's read-only page and its tabs also name the campaign it was opened for. A positional choice ends in .r<revision>.
+# A tab's own ID names the page it opens, so a press after a restart opens that page ("tab" draws a "page").
+# A GM's page includes the campaign. A positional choice carries .r<revision>, compact rows a trailing .c.
 _TAG = re.compile(r"screen:j(list|page|tab|edit|form|rows|open|sec):([1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18}):"
                   r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7})(?:\.(0|[1-9][0-9]{0,18})\.(0|[1-9][0-9]{0,18})"
-                  r"(?:\.([1-9][0-9]{0,18}))?|\.([1-9][0-9]{0,18}))?(?:\.r([0-9]{1,19}))?:[0-9a-f]{1,32}")
+                  r"(?:\.([1-9][0-9]{0,18}))?|\.([1-9][0-9]{0,18}))?(?:\.r([0-9]{1,19}))?(\.c)?:[0-9a-f]{1,32}")
 TAB = "screen:jtab:"
 
 
@@ -416,7 +416,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
                     **({"campaign": campaign} if campaign is not None else {}),
                     **({"token": token} if token else {}),
                     "screen": {k: v for k, v in screen._asdict().items()
-                               if k not in ("editor", "origin", "defer_private") or v} if screen else None,
+                               if k not in ("editor", "origin", "defer_private", "compact") or v} if screen else None,
                     "command": command}, danger=change.kind == "remove", asked=asked, attach_report=attach_report)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
                          campaign=campaign, announce=announce, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))

@@ -151,6 +151,12 @@ class Question(StoredQuestion):
         self.tag()
         return self
 
+    def current_player(self, original):
+        """A live CON or INT button can outlast the player named when it was drawn."""
+        with get_conn(self.question_db) as conn:
+            row = store.get(conn, self.question_id)
+        return row["user_id"] if row and row["status"] == "open" and row["user_id"] else str(original)
+
     async def present(self, interaction, text, *, edit=False, followup=False, check=None, **options):
         """Keep the exact question, including the channel of a private or edited reply."""
         private = options.get("ephemeral") or edit and replies.on_private_control(interaction)

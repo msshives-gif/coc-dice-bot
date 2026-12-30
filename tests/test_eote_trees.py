@@ -12,8 +12,8 @@ def test_paths_and_old_entries():
                 down=[[0, 1, 1, 1], *[[1, 1, 1, 1] for _ in range(3)]])
     tables = dict(careers={"stream": dict(label="Stream")}, specialisations={"flume": tree},
                   talents={k: dict(label=k.title(), ranked=k != "foam") for k in ("wave", "foam", "mist")})
-    book = SimpleNamespace(trees=tables, advancement={"talents": {"1": 2, "2": 7}})
-    row = dict(specialisations="FLUME", career="Stream")
+    book = SimpleNamespace(trees=tables, advancement={"talents": {"1": 2, "2": 7, "3": 9, "4": 14, "5": 21}})
+    row = dict(specialisations="FLUME", career="Stream", experience=2)
 
     def model(*items):
         return Sheet(book, row, dict(enumerate(items, 1)))
@@ -26,6 +26,7 @@ def test_paths_and_old_entries():
     top = model(start, typed("Mist", 1))
     assert top.boxes == {1: 2} and top.choices(2) == [3, 4, 7, 8, 11, 12, 15, 16, 19, 20]
     assert top.drawings["flume"].open == {1, 3, 4, 6}
+    assert top.drawings["flume"].affordable == {1, 3, 4}
     link = typed("WAVE", 2)
     path = model(start, link)
     assert 5 in path.drawings["flume"].open

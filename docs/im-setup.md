@@ -104,14 +104,26 @@ does not guarantee access to individual channels.
 
 The recipient takes the active seat and player membership. Their invitation or request
 for that table is replaced. A GM, assistant or seated player there cannot take it.
-The GM must invite a removed player back first. The recipient keeps any existing
+A player removal, assistant removal or denied request bars a return through Give
+until the GM invites or admits that person again. A fresh request alone cannot
+reverse that decision. A player who left voluntarily can receive the seat
+after requesting to rejoin or receiving an invitation. The recipient keeps any existing
 selection in each scope. Other selections follow the sheet. Pending joins close.
 Archive gives up your personal Fate and roll choices and cancels solo extended tasks.
 The private result lists their numbers. Restore cannot undo that choice. Resolve attacks
 and shared rolls first. An expired attack invitation blocks Archive with no time limit.
-The attacker settles it with **No answer** on their private roll copy (`/rolls number:N`).
-For an attack from a card, the card's maker, a GM of its campaign or the target's
-player can do this under the [card permissions](#attacks-at-the-table).
+Only the starter can use **No answer** on a player attack until the attacking
+sheet changes hands. Then the current owner can settle it, as can the original
+campaign's GM and assistants while that campaign is active and linked there.
+Attacks from cards retain their [card permissions](#attacks-at-the-table).
+
+Both players see outstanding Fumbles in the private Give review. If an expired
+attack could expose one, the starter must use **No answer** first. The giver can
+roll a Fumble from `/rolls number:N` in its original channel or use **Offers sent**
+and **Review open choices** to leave that numbered Fumble unrolled. This records
+a permanent choice, even if the offer is withdrawn. The receiver can then press
+**Accept** again. If the channel is gone, a host move records outstanding Fumbles
+as unrolled, including any still waiting for **No answer**.
 Settle open decisions before giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
 personal work blocks the change. Finish or cancel personal extended tasks in their original channels. Wait for
@@ -130,6 +142,7 @@ You can play without joining a campaign. Everyone can open Campaigns in `/help`.
 A GM or assistant also sees Running a campaign.
 
 1. Use `/campaign create name:` in a channel or thread. You become the primary GM.
+   By default the bot links this place and publicly posts the campaign name and number here.
    Set `link_channel` to False to start without a link. Until you link a place, there
    are no public announcements. Give invited players the campaign number and tell
    them to add `campaign:<number>` to `/campaign join`. The campaign keeps a copy of
@@ -1336,8 +1349,9 @@ and reconcile any changes before resuming.
   weapon (or unarmed), each with or without a held shield, and against fire from outside the target's Zone brace a
   shield. The target's player answers for a sheet. A card's maker or a GM of its linked campaign answers for it. Anyone else is
   told privately who can. The target can choose **No defence** to decline. The answer writes only the answering test.
-  When nobody answers in time, the attacker records the timeout with **No answer**
-  from their private copy (`/rolls number:N`), where it shows greyed until then.
+  When nobody answers in time, the starter records the timeout with **No answer**
+  from their private copy (`/rolls number:N`). If the attacking sheet has since
+  moved, its current owner or a GM of the still active, linked campaign can do so.
   For a card attack its maker, a current GM of its linked campaign or the target's player can
   record the timeout. A former GM gains no rights from having started the roll. An unaware
   target makes no answer.

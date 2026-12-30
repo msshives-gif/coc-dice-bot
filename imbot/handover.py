@@ -47,13 +47,27 @@ def attacks(tx, n):
             yield attack
 
 
-def pending_attack(tx, n, now, archiving):
+def pending_attack(tx, n, owner, now, archiving, reviews, notes, unfinished):
     for attack in attacks(tx, n):
         test = attack.first
         if not attack.decided:
-            if archiving and (item := unanswered(tx, attack, now)):
-                yield item
+            if item := unanswered(tx, attack, now):
+                if archiving:
+                    yield item
+                else:
+                    reviews["review_unanswered"] += 1
+                    if attack.attacker == n:
+                        state = results.position(tx, About("test", test), now)
+                        if (not attack.record.get("card") and state.test.roller == owner
+                                and attack_changes.pending_fumble(tx, attack, state.test, state.result.detail)):
+                            unfinished.append(Item("fumble", test, NEVER, "owner", render("answer_unanswered"),
+                                                   "give_before_fumble", f"Fumble #{item.details['number']}",
+                                                   settler_id=owner, details=item.details))
+                        else:
+                            notes.append(Msg("give_attack_moves", **item.details))
             continue
+        if not archiving:
+            unfinished.extend(fumbles(tx, attack, n, owner, now))
         if attack_records.defeated(tx, attack.target):
             continue
         state = results.position(tx, About("test", test), now)
@@ -76,20 +90,20 @@ def pending_attack(tx, n, now, archiving):
                        "wait", "expiry", "give_attack_window", details=dict(number=number))
 
 
-def host_checks(tx, n, owner, now):
-    pending = fumbles = 0
-    for attack in attacks(tx, n):
-        if not attack.decided:
-            pending += int(unanswered(tx, attack, now) is not None)
+def fumbles(tx, attack, n, owner, now):
+    for number in (attack.first, attack.second):
+        if not number:
             continue
-        for number in (attack.first, attack.second):
-            if not number:
-                continue
-            test = results.recorded_test(tx, number)
-            if test.character == n and test.roller == owner:
-                offers = results.offers_for(tx, About("test", number), Viewer(owner, n), "private", now, test.channel)
-                fumbles += int(any(o.key == "fumble" for o in offers))
-    return dict(review_unanswered=pending, review_fumble=fumbles)
+        test = results.recorded_test(tx, number)
+        if test.character != n or test.roller != owner:
+            continue
+        offers = results.offers_for(tx, About("test", number), Viewer(owner, n), "private", now, test.channel)
+        for offer in offers:
+            if offer.key == "fumble" and offer.may == "roller":
+                shown = shown_ids.shown(tx, number)
+                yield Item("fumble", number, NEVER, "owner", offer.label, "give_fumble",
+                           f"Fumble #{shown}", settler_id=owner, details=dict(number=shown, channel=test.channel),
+                           forfeit=Msg("give_leave_fumble", number=shown))
 
 
 def end_fight(now, tx, campaign, event):
@@ -122,7 +136,11 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
         blocks.append(Item("fight", campaign, NEVER, "gm", "/gm superiority · " + render("sup_do_end"),
                            "give_fight", f"campaign #{campaign} combat (Superiority reset to zero)",
                            partial(end_fight, now)))
-    blocks.extend(pending_attack(tx, n, now, archiving))
+    reviews = dict(review_unanswered=0, review_fumble=0)
+    notes = []
+    unfinished = []
+    blocks.extend(pending_attack(tx, n, owner, now, archiving, reviews, notes, unfinished))
+    reviews["review_fumble"] = len(unfinished)
     for test, channel, contest, cid in tx.execute(
             "SELECT test_id,channel,contest_id,campaign_id FROM tests t WHERE character_id=:n AND roller=:owner "
             "AND (last_roll_or_choice_at>=:start OR EXISTS (SELECT 1 FROM tests other "
@@ -146,5 +164,7 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
                 break
     waiting, = tx.execute("SELECT count(*) FROM im_influence_requests WHERE character_id=? AND status='waiting'",
                           (n,)).fetchone()
-    return Policy(notes=("give_influence",) if waiting else (), personal=("talent_request",), releases=waiting,
-                  blockers=tuple(blocks), host_checks=host_checks)
+    if waiting:
+        notes.append(Msg("give_influence"))
+    return Policy(notes=tuple(notes), personal=("talent_request",), releases=waiting,
+                  blockers=tuple(blocks), reviews=reviews, unfinished=tuple(unfinished))

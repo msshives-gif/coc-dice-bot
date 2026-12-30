@@ -576,8 +576,9 @@ async def campaign_save(c, base):
         with base._responses(c) as calls:
             c._connection.parse_interaction_create(base._payload(None, 2, name="campaign", channel=84, options=options))
             await base._drain()
-        (game, line, private), = calls
-        assert game is first and private
+        (game, line, private), = [call for call in calls if call[2]]
+        create.notices = [call for call in calls if not call[2]]
+        assert game is first and all(sender is first for sender, _, _ in create.notices)
         return line
 
     before = base._snapshot(c)
@@ -585,8 +586,10 @@ async def campaign_save(c, base):
         with patch.object(CampaignRoster, "set_rules", side_effect=sqlite3.OperationalError("database is locked")) as save:
             assert await create() == "The database is busy. Please try again in a moment."
             save.assert_called_once()
+            assert not create.notices  # A refused creation posts nothing in the channel.
         assert base._snapshot(c) == before
         assert "Demo" in await create()
+        assert len(create.notices) == 1 and "Demo" in create.notices[0][1]  # The public link notice.
 
         from engine.discord import announcer
         from engine.storage.connection import get_conn

@@ -49,6 +49,7 @@ Type `/` in Discord and pick a command to see its options. `/language` switches 
 ## Start, join or leave a campaign
 
 - Start with `/campaign create name:<name>` in your play channel. You become Keeper and Keeper tools appear in the `/help` menu.
+  By default the bot links this channel and publicly posts the campaign name and number here. Set `link_channel:False` to skip both.
 - Join with a finished investigator who plays nowhere else. The ruleset and any experience package must be allowed.
 - In the campaign channel, use `/campaign join` and fill in `character:` with your investigatorâ€™s name. An invitation lets you in at once. Otherwise the Keeper reviews your request. On a single-game server the option is `investigator:`.
 - `/campaign leave`: your investigator keeps its values.
@@ -113,7 +114,7 @@ Under a roll, where they apply:
 
 ## Set up a campaign
 
-- In your play channel: `/campaign create name:<name> ruleset:<Standard Call of Cthulhu 7e or Pulp Cthulhu>`. This links the channel (`link_channel:False` to skip).
+- In your play channel, run `/campaign create name:<name> ruleset:<Standard Call of Cthulhu 7e or Pulp Cthulhu>`. This links the channel and publicly posts the campaign name and number here. Use `link_channel:False` to skip both.
 - Link more places: `/keeper channel link:True target:#channel` (a channel, forum or thread in this server; without `target:` it is the place you are in). `link:False` unlinks.
 - Threads under a linked channel belong to its campaign. The bot cannot post into a forum itself, so keep a text channel linked too.
 - `/help` shows you the Keeper's tools once you run a campaign.
@@ -196,7 +197,7 @@ Private. Shows the roster and what is waiting on you. **Inspect an investigatorâ
 
 ## Before session one
 
-1. `/campaign create` in the play channel, with the ruleset you want.
+1. Run `/campaign create` in the play channel with your ruleset. It links the channel and publicly posts the campaign name and number unless you set `link_channel:False`.
 2. `/keeper rules`: set `luck_spending`, `improvement` and anything else you house-rule.
 3. `/keeper invite user:@name` for each player; they make investigators and `/campaign join`.
 4. For secret rolls, make a private channel per player (them, you, the bot) and `/keeper channel link:True` in it.

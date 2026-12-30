@@ -22,7 +22,7 @@ def _entries(tx, viewer):
     owned = {str(number): (name, variant) for number, name, variant in tx.execute(
         "SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id", (viewer.user,))}
     game = launch.current()
-    if game.made_requires_gm:
+    if game.made_requires_gm or game.made_owner_access:
         owned = {k: pair for k, pair in owned.items()
                  if not contracts.made(pair[1]) or audience.sheet_access(tx, viewer.user, int(k))}
     if not game.sheet_entries:

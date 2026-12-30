@@ -112,7 +112,7 @@ class Inventory(inventory.Inventory):
                                   "engine.storage.history.append_change")
         if path == "engine/storage/history.py" and target in ("append", "append_change"):
             history_call = True
-        if history_call and (path, owner) == ("engine/table/housekeeping.py", "settle_archive"):
+        if history_call and (path, owner) == ("engine/table/housekeeping.py", "forfeit"):
             self.event(n.args[5], aliases, stem, owner, loc, scopes)
         elif history_call and (path, owner) not in HISTORY_ROUTES:
             raise ValueError("unclassified History writer")

@@ -161,9 +161,22 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
     return key
 
 
+PLAYER_ROLLS = ("con.major", "con.wound", "con.hourly", "con.dying", "con.standard", "int")
+
+
 def get(conn, key):
     row = conn.execute("SELECT * FROM questions WHERE question_id=?", (key,)).fetchone()
-    return dict(row, snapshot=json.loads(row["snapshot"])) if row else None
+    if not row:
+        return None
+    q = dict(row, snapshot=json.loads(row["snapshot"]))
+    # A released host move left these open questions addressed to the previous
+    # player. Resolve on every read, including the one under the answer lock.
+    if (q["status"] == "open" and q["kind"] in PLAYER_ROLLS
+            and q["campaign_id"] and q["investigator_id"]):
+        seat = Membership(conn).participant(q["campaign_id"], q["investigator_id"])
+        if seat and seat.status == "active":
+            q["user_id"] = str(seat.user_id)
+    return q
 
 
 def party_group(conn, q):

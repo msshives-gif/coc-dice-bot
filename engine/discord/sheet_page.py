@@ -57,18 +57,21 @@ def checked(page):
     texts = (*content, *page.pages,
              *(t for s in page.sections for t in (s.key, s.title, s.empty, s.add, s.remove, s.pick, s.pick_label,
                                                   s.full, s.heading, s.intro, s.footer, s.blocked, s.host, s.token)),
-             *(t for row in rows for t in (row.label, row.line, row.brief, *row.detail)),
+             *(t for row in rows for t in (row.label, row.line, row.brief, *row.detail, *row.compact)),
              *(t for row in rows for pair in row.actions for t in pair), *(t for pair in pairs for t in pair))
     if (not _text(texts)
             or not all(isinstance(s.edits, tuple) and isinstance(s.buttons, tuple) for s in page.sections)
             or not all(isinstance(pair, tuple) and len(pair) == 2 for pair in pairs)
             or not all(isinstance(s.form, (str, type(None))) for s in page.sections)
             or not all(isinstance(row, contracts.Row) and type(row.id) is int and 0 < row.id < 2**63
-                       and isinstance(row.detail, tuple) and isinstance(row.actions, tuple)
+                       and isinstance(row.detail, tuple) and isinstance(row.compact, tuple) and isinstance(row.actions, tuple)
                        and all(len(pair) == 2 for pair in row.actions)
                        for row in rows)):
         raise TypeError("sheet_view must return a Page of text")
     for section in page.sections:
+        if (not _text((section.stale_change,)) or section.layouts is not None and
+                (section.heading or len(section.layouts) != 2 or not _text(section.layouts))):
+            raise TypeError("Invalid section layouts or change notice")
         if (section.pick and section.host or section.token and type(section.revision) is not int
                 or len({row.id for row in section.rows}) != len(section.rows)
                 or any(not _text((key, title)) or type(selected) is not bool for key, title, selected in section.links)):

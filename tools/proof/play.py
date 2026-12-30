@@ -30,6 +30,13 @@ def result(row):
     return {k: v for k, v in row.items() if k not in ("coverage", "numbers")}
 
 
+def input_controls(message):
+    """Descriptions are compared as output. They do not identify a press or a choice."""
+    return [dict(control, options=[{k: v for k, v in option.items() if k != "description"}
+                                   for option in control["options"]])
+            if control.get("options") else control for control in message.get("controls", ())]
+
+
 async def replay(g, steps, check):
     r = g.r
     g.option_labels = check.option_labels
@@ -75,7 +82,7 @@ async def replay(g, steps, check):
             # Pair the controls in order only if every original control is still present.
             left = [m for m in prior if m.get("controls")]
             right = [m for m in current if m.get("controls")]
-            if left and [m["controls"] for m in left] == [m["controls"] for m in right]:
+            if left and list(map(input_controls, left)) == list(map(input_controls, right)):
                 prior, current = left, right
         if len(prior) > 1 and len(current) == 1 and current[0].get("private"):
             # Without a public notice, the sole private screen can move to the first slot.
@@ -84,7 +91,8 @@ async def replay(g, steps, check):
                 prior = private
         for old, new in zip(prior, current):
             if ("edition" in old and "edition" in new and old.get("controls")
-                    and all(old.get(k) == new.get(k) for k in ("controls", "channel", "to", "private"))
+                    and all(old.get(k) == new.get(k) for k in ("channel", "to", "private"))
+                    and input_controls(old) == input_controls(new)
                     and (g.input_addresses or old["post"] != new["post"] or (old["kind"] == "followup" and new["kind"] == "edit"
                                                 and not old["private"])
                          or (old["kind"] == "edit_message" and new["kind"] == "send_message"

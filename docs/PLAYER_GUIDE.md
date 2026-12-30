@@ -33,12 +33,19 @@ does not guarantee access to individual channels.
 
 The recipient takes the active seat and player membership. Their invitation or request
 for that table is replaced. A Keeper, assistant or seated player there cannot take it.
-The Keeper must invite a removed player back first. The recipient keeps any existing
+A player removal, assistant removal or denied request bars a return through Give
+until the Keeper invites or admits that person again. A fresh request alone cannot
+reverse that decision. A player who left voluntarily can receive the seat
+after requesting to rejoin or receiving an invitation. The recipient keeps any existing
 selection in each scope. Other selections follow the sheet. Pending joins close.
 Settle open decisions before giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
 personal work blocks the change. Settle damage, psychic costs and fights first. Finish Luck, Push and Tick choices
 or wait for their windows to close. Open personal sheet forms close.
+Pending CON and INT questions follow the investigator. Personal damage blocks
+transfer for 24 hours. After that, neither player can roll that damage while
+someone else holds the sheet. The original roller can use it again if the sheet returns.
+Check the roll numbers in the private notice before accepting.
 Past events, rolls, posts and roll codes stay with their original accounts.
 After a transfer the bot tries to DM the previous owner and to notify the Keeper
 and previous owner in linked channels. The sheet list shows the latest settled

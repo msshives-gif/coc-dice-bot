@@ -1,6 +1,7 @@
 """A reading of one sheet against the current drawings (pp. 35, 93, 128, 300)."""
 from collections import Counter, deque
 from dataclasses import replace
+from textwrap import wrap
 
 from engine.table import contracts as c
 from engine.text import limits
@@ -22,6 +23,10 @@ def tier(box):
 
 def position(box):
     return render("tree_position", tier=tier(box), column=(box - 1) % 4 + 1)
+
+
+def short_position(box):
+    return f"{tier(box)}{'ABCD'[(box - 1) % 4]}"
 
 
 def links(tree):
@@ -63,6 +68,19 @@ class Drawing:
         self.orphans = valid - self.path
         self.blocked = self.held.keys() - valid
         self.open = {b for b in self.graph if b not in self.held and (b <= 4 or self.graph[b] & self.path)}
+        self.reachable = self.open - self.free
+        self.affordable = {b for b in self.reachable if sheet.price(self.codes[b], tier(b)) <= sheet.experience}
+
+    def mark(self, box):
+        if box in self.orphans or box in self.blocked:
+            return "!"
+        if box in self.held:
+            return "#"
+        if box in self.free:
+            return "="
+        if box in self.open:
+            return "+" if box in self.affordable else "~"
+        return "."
 
     def match(self, number, code, row):
         candidates = [b for b, key in self.codes.items() if key == code and tier(b) == row]
@@ -85,6 +103,7 @@ class Sheet:
         self.specs = self.tables["specialisations"]
         self.careers = self.tables["careers"]
         self.prices = book.advancement
+        self.experience = row["experience"]
         self.career = lookup(self.careers, row["career"])
         self.listed = [(name, lookup(self.specs, name)) for name in names(row)]
         self.drawings = {key: Drawing(self.specs[key]) for _, key in self.listed if key}
@@ -172,24 +191,26 @@ class Sheet:
                 note = render("tree_free")
             elif self.talents[code]["ranked"]:
                 note = render("tree_next", price=price, rank=self.ranks[code] + 1)
-            elif box <= 4:
-                note = render("tree_top", price=price)
+            else:
+                note = render("tree_box_cost", price=price)
+            if box <= 4:
+                note = render("tree_top", cost=note)
             else:
                 parent = min(drawing.graph[box] & drawing.path)
-                note = render("tree_join", price=price, name=self.talents[drawing.codes[parent]]["label"],
-                              position=position(parent))
+                prefix = render("tree_join", cost=note, position=position(parent), name="")
+                name = self.talents[drawing.codes[parent]]["label"]
+                note = prefix + limits.fit(name, limits.OPTION_TEXT - len(prefix), separators=())
             yield str(box), self.box_label(key, box), note
 
     def grid(self, key, room=limits.MESSAGE - 160):
-        # Owner question 1. Nine monospaced lines, 52 columns. Check wrapping on a phone.
+        # Nine monospaced lines, 52 columns.
         drawing = self.drawings[key]
         labels = limits.distinct([self.talents[code]["label"] for code in drawing.codes.values()], 10)
         lines = ["```"]
         for i in range(5):
             line, below = f"{i+1} ", "  "
             for box in range(4*i + 1, 4*i + 5):
-                mark = ("!" if box in drawing.orphans or box in drawing.blocked else "#" if box in drawing.held
-                        else "=" if box in drawing.free else "+" if box in drawing.open else ".")
+                mark = drawing.mark(box)
                 line += (mark + labels[box - 1]).ljust(13 if box % 4 else 11, "-" if box+1 in drawing.graph[box] else " ")
                 below += ("|" if box+4 in drawing.graph[box] else " ").ljust(13)
             lines.append(line)
@@ -197,16 +218,66 @@ class Sheet:
                 lines.append(below.rstrip() or " ")
         lines.extend(("```", render("tree_legend"),
                       " · ".join(render("tree_cost", tier=r, price=self.prices["talents"][str(r)]) for r in range(1, 6))))
+        return self.warnings(key, lines, room)
+
+    def summary(self, key, gap=" · "):
+        drawing = self.drawings[key]
+        return render("tree_summary", career=self.careers[drawing.tree["career"]]["label"], gap=gap,
+                      held=len(drawing.path | drawing.orphans), count=len(drawing.reachable),
+                      affordable=len(drawing.affordable))
+
+    def narrow(self, key):
+        drawing = self.drawings[key]
+        held, counts = self.summary(key, "\n").splitlines()
+        lines = [*wrap(drawing.tree["label"], limits.NARROW), *wrap(held, limits.NARROW), counts,
+                 render("tree_columns"), "```"]
+        boxes, rooms = [], {}
+        for box, code in drawing.codes.items():
+            neighbours = drawing.graph[box]
+            if box <= 4:
+                link = render("tree_start")
+            elif box in drawing.reachable:
+                link = render("tree_via", links=short_position(min(neighbours & drawing.path)))
+            else:
+                link = render("tree_links", links=" ".join(map(short_position, sorted(neighbours))))
+            cost = (self.entries[drawing.held[box]]["paid"] if box in drawing.held
+                    else self.price(code, tier(box)))
+            start = f"{short_position(box)} {drawing.mark(box)}"
+            price = " " + render("tree_price", price=cost)
+            room = limits.NARROW - len(start + price)
+            if room - len(link) - 1 < 12:
+                end = price + "\n    " + link
+            else:
+                end = price + " " + link
+                room -= len(link) + 1
+            name = self.talents[code]["label"]
+            rooms[name] = min(room, rooms.get(name, room))
+            boxes.append((start, name, end))
+        # Keep repeated names consistent. A shortened suffix can itself match a third name.
+        labels = limits.apart(list(rooms), list(rooms.values()), separators=())
+        if len(set(labels)) != len(labels):
+            labels = limits.distinct(list(rooms), min(rooms.values()), separators=())
+        short = dict(zip(rooms, labels))
+        lines.extend(start + short[name] + end for start, name, end in boxes)
+        lines.extend(("```", render("tree_legend")))
+        return self.warnings(key, lines, limits.MESSAGE - 300, narrow=True)
+
+    def warnings(self, key, lines, room, *, narrow=False):
+        drawing = self.drawings[key]
+
+        def add(text):
+            lines.extend(wrap(text, limits.NARROW) if narrow else [text])
+
         if key == self.listed[0][1] and self.career and self.specs[key]["career"] != self.career:
-            lines.append(render("tree_first"))
+            add(render("tree_first"))
         for box, n in sorted(drawing.held.items()):
             for flag in self.flags(n):
                 line = f"{position(box)} · {flag}"
                 # Every warning also appears in full beside its entry on the paged card.
                 if len("\n".join(lines)) + len(line) + 80 > room:
-                    lines.append(render("tree_more_flags"))
+                    add(render("tree_more_flags"))
                     return lines
-                lines.append(line)
+                add(line)
         return lines
 
     def sections(self):
@@ -215,10 +286,8 @@ class Sheet:
         compact = len(self.listed) > 12
         for i, (name, key) in enumerate(self.listed, 1):
             if key:
-                drawing = self.drawings[key]
-                line = render("tree_summary", career=self.careers[drawing.tree["career"]]["label"],
-                              held=len(drawing.path | drawing.orphans), count=len(drawing.open - drawing.free))
-                rows.append(c.Row(i, drawing.tree["label"], line, brief=line))
+                line = self.summary(key)
+                rows.append(c.Row(i, self.specs[key]["label"], line, brief=line))
             else:
                 rows.append(c.Row(i, escape_typed(name), render("tree_typed")))
         if compact or sum(len(r.label) + len(r.line) + 8 for r in rows) > 820:
@@ -227,8 +296,10 @@ class Sheet:
         for i, (_, key) in enumerate(self.listed):
             summary = () if rows[i].line else (rows[i].brief,)
             detail = tuple(self.grid(key, room - 110)) if key else ()
-            rows[i] = replace(rows[i], detail=summary + detail)
+            narrow = tuple(self.narrow(key)) if key else ()
+            rows[i] = replace(rows[i], detail=summary + detail, compact=narrow)
         yield c.Section("trees", render("tree_title"), tuple(rows), positional=True, empty=render("advance_first"),
+                        layouts=(render("tree_list"), render("tree_grid")), stale_change=render("tree_stale"),
                         links=(("tree_buy", render("tree_here"), True),))
         rows = []
         for n, item in self.entries.items():
@@ -244,7 +315,8 @@ class Sheet:
                 if self.sources[n] in self.drawings and self.codes[n] and not self.choices(n):
                     parts.append(render("tree_no_place"))
             parts.extend(self.flags(n))
-            rows.append(c.Row(n, label, " · ".join(parts), greyed=() if self.choices(n) else ("place",)))
+            rows.append(c.Row(n, label, " · ".join(parts), brief=item["tree"],
+                              greyed=() if self.choices(n) else ("place",)))
         title = render("advance_talents")
         yield c.Section("talents", title, tuple(rows), heading=title, intro=render("tree_checked"),
                         empty=render("advance_empty"), remove=render("advance_remove"),

@@ -23,6 +23,8 @@ from engine.table.roster import primary_role, roster
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, render
 
+CREATE_LINK = "Link this channel or thread and publicly post the campaign name and number here (default yes)."
+
 
 def _all_roles():
     return (*audience.gm_roles(), launch.current().campaign_player_role)
@@ -189,9 +191,16 @@ async def create(cog, interaction, name, link_channel=True, **settings):
             extra = screen().created(svc, camp.id, ctx.lang)
     except CharacterError as e:
         return await replies.reply_error(interaction, e, ctx.db_path)
-    linked = text("created_channel", ctx.lang) if link_channel and interaction.guild_id else ""
-    reply = text("created", ctx.lang, name=camp.name, id=camp.id, channel=linked)
-    await replies.private(interaction, reply + ("\n" + extra if extra else ""))
+    linked = link_channel and interaction.guild_id
+    channel = text("created_channel", ctx.lang) if linked else ""
+    reply = text("created", ctx.lang, name=camp.name, id=camp.id, channel=channel)
+    if extra:
+        reply += "\n" + extra
+    if not linked:
+        return await replies.private(interaction, reply)
+    forum = getattr(getattr(interaction, "channel", None), "type", None) in FORUMS
+    await _channel_receipt(interaction, ctx, camp, ctx.channel_id, link=True, changed=True, forum=forum,
+                           created=reply)
 
 
 async def info(cog, interaction):
@@ -408,8 +417,17 @@ async def channel(cog, interaction, link, campaign=None, target=None):
         else:
             await replies.reply_error(interaction, e, ctx.db_path)
         return
-    reply, post = channel_messages(camp, place, ctx.lang, link=link, changed=changed, forum=forum,
-                                   parent=parent, inherited=inherited)
+    await _channel_receipt(interaction, ctx, camp, place, link=link, changed=changed, forum=forum,
+                           parent=parent, inherited=inherited)
+
+
+async def _channel_receipt(interaction, ctx, camp, place, *, link, changed, forum,
+                           parent=None, inherited=None, created=None):
+    receipt, post = channel_messages(camp, place, ctx.lang, link=link, changed=changed, forum=forum,
+                                     parent=parent, inherited=inherited)
+    reply = created or receipt
+    if created and forum:
+        reply += "\n" + text("channel_forum", ctx.lang, channel=f"<#{place}>")
     await replies.private(interaction, reply)
     if post:
         def unposted(warning):
@@ -454,7 +472,7 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     parse_campaign = staticmethod(campaign_reference)
 
     @announcer.command(name="create", description="Start a campaign here as its GM.")
-    @app_commands.describe(name="Campaign name.", link_channel="Link this channel or thread. Defaults to True.")
+    @app_commands.describe(name="Campaign name.", link_channel=CREATE_LINK)
     async def create(self, interaction, name: str, link_channel: bool = True):
         await create(self, interaction, name, link_channel)
 

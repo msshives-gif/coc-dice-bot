@@ -1,19 +1,23 @@
 """Owner inputs for priced changes. Selected rows return to their original section."""
 from functools import partial
+from textwrap import fill
 
 from engine.discord import announcer, confirm, pick_controls, replies, sheets
 from engine.storage.connection import get_conn
 from engine.table import audience, contracts
 from engine.table.records import Outcome
+from engine.text import limits
 from engine.text.i18n import render
 from eotebot import advancement, sheet, trees
 from eotebot.content import content
 
 
 async def submit(it, kind, character, place, revision, **data):
-    if place.section == "trees":
-        data["tree_row"] = place.row
-    change = contracts.Change(kind, character, (), "", dict(section=place.section, **data))
+    section = place.section
+    if "tree_row" in data:
+        # Cancel can return to the quoted position. A successful write resolves its own destination.
+        place = place._replace(section="trees", row=data.pop("tree_row"))
+    change = contracts.Change(kind, character, (), "", dict(section=section, **data))
     return await sheets.change(it, change, revision=revision, screen=place)
 
 
@@ -122,13 +126,20 @@ class Selection:
     async def boxes(self, it, key):
         if not key:
             return await self.typed(it, "talent")
-        text = "\n".join((self.state.specs[key]["label"], *self.state.grid(key)))
+        if self.place.compact:
+            text = "\n".join(self.row.compact)
+        else:
+            text = "\n".join((self.state.specs[key]["label"], *self.state.grid(key)))
         options = list(self.state.options(key))
         if not options:
-            return await replies.private(it, text + "\n" + render("tree_done"))
+            done = render("tree_done")
+            if self.place.compact:
+                done = fill(done, limits.NARROW)
+            return await replies.private(it, text + "\n" + done)
 
         async def selected(interaction, box):
-            await self.submit(interaction, "box", spec=key, box=int(box))
+            row = next(i for i, (_, spec) in enumerate(self.state.listed, 1) if spec == key)
+            await self.submit(interaction, "box", spec=key, box=int(box), tree_row=row)
 
         await self.menu(it, options, render("tree_select"), selected, text)
 
@@ -183,6 +194,9 @@ class Purchase(announcer.Modal):
                 return await replies.private(it, render("advance_stale"))
             if isinstance(terms, Outcome):
                 return await replies.private(it, str(terms.why))
+            if content().trees:
+                data["tree_row"] = next(i for i, name in enumerate(trees.names(row), 1)
+                                        if name.casefold() == data["tree"].casefold())
             price, label, free = terms
             if free:
                 return await self.alternatives(it, row, data, label, price)

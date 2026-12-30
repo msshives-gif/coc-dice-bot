@@ -380,6 +380,10 @@ class Actions(screens.Screens):
             raise ValueError("unexpected scripted input " + label)
         return await self.perform(who, dict(restart=True))
 
+    def input_address(self, address):
+        target = self.input_addresses.get((address["post"], address["edition"]))
+        return dict(address, post=target[0], edition=target[1]) if target else address
+
     async def perform(self, who, action, feed=()):
         r = self.r
         host = getattr(r, "host", None)
@@ -505,9 +509,7 @@ class Actions(screens.Screens):
                 menu = (self.scenario, *source, address["index"])
                 choices = [dict(c, label=self.option_labels.get((*menu, c["index"], c["label"]), c["label"]))
                            for c in choices]
-            if source in self.input_addresses:
-                post, edition = self.input_addresses[source]
-                address = dict(address, post=post, edition=edition)
+            address = self.input_address(address)
             view, msg, item = self.locate(address, normalize)
             self.last_target = self.identify(item, {"press": "pressed", "submit": "submitted", "dead": "retried"}[mode])
             if self.recording and self.game.ACTIONS:
@@ -689,7 +691,8 @@ class Actions(screens.Screens):
                         return await pending(*args, **kw)
                     sent = True
                     form = "submit" in other
-                    view, post, item = self.locate(other["submit" if form else "press"], normalize)
+                    target = self.input_address(other["submit" if form else "press"])
+                    view, post, item = self.locate(target, normalize)
                     who = other["actor"]
                     click = r.play.it(self.uid(who), self.ch, next(self.ids), post)
                     click.client, click.channel = self.bot, i.channel

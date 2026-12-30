@@ -394,7 +394,9 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             body = render(ask.stale_key, lang)
         if result.why in ("out_of_date", "remove_changed", "editor_changed") and redraw:
             screen, view = redraw(it, result)
-            if (view is None and screen == render("action_gone", lang)
+            if getattr(view, "selection_changed", False) and getattr(view, "stale_change", ""):
+                body = view.stale_change + "\n" + screen
+            elif (view is None and screen == render("action_gone", lang)
                     or getattr(view, "selection_changed", False)):
                 body = screen  # the redraw already explains what changed and how to proceed
             else:

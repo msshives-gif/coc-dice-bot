@@ -1,6 +1,7 @@
 """Shared replies and buttons that close after one successful press."""
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Optional
 import logging
 
@@ -48,8 +49,15 @@ class PlayFollowupView(Question, OwnedView):
         with get_conn(self.ctx.db_path) as conn:
             return audience.is_gm(conn, self.keeper_campaign, interaction.user.id)
 
+    def refresh_player(self):
+        if getattr(self, "waiting_kind", "") and self.waiting_kind.startswith("con."):
+            player = self.current_player(self.ctx.owner_id)
+            if player != str(self.ctx.owner_id):
+                self.ctx = replace(self.ctx, owner_id=int(player))
+
     async def interaction_check(self, interaction: discord.Interaction) -> bool:  # type: ignore[override]
         if self.keeper_campaign is None:
+            self.refresh_player()
             return await super().interaction_check(interaction)
         return True                             # the button itself answers who may press (run)
 
@@ -92,6 +100,7 @@ class PlayFollowupView(Question, OwnedView):
                               style=discord.ButtonStyle.primary)
 
         async def run(interaction: discord.Interaction) -> None:
+            self.refresh_player()
             keeper = False
             if self.keeper_campaign is not None:        # the player, or a Keeper or assistant: one read of the role
                 about = audience.About(campaign=self.keeper_campaign, actor=self.ctx.owner_id, name=self.refusal_name)

@@ -41,7 +41,7 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     parse_campaign = staticmethod(campaign_reference)
 
     @announcer.command(name="create", description="Start a campaign here as its Warden.")
-    @app_commands.describe(name="Campaign name.", link_channel="Link this channel or thread. Defaults to True.")
+    @app_commands.describe(name="Campaign name.", link_channel=campaign_commands.CREATE_LINK)
     async def create(self, interaction, name: str, link_channel: bool = True):
         await campaign_commands.create(self, interaction, name, link_channel)
 

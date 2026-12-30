@@ -810,6 +810,11 @@ back. It prints counts by kind. Settle the work below with the GM before proceed
 The two flags are independent. Rehearse with the applicable flags, check the counts
 and remove `--dry-run` only when ready.
 
+Both routes refuse a receiver still marked removed. Host recovery checks the current
+roster. A new request can replace a removed membership. Discord Give also checks
+the GM's decisions, so a new request works after a voluntary departure but cannot
+undo removal of a player or assistant, or denial of a request.
+
 - `--close-open-work` acknowledges routine cancellations and releases, including
   offers, replaced invitations or requests, personal prompts and waiting Influence.
 - `--abandon-open-work` ends **all** eligible obligations on this character in the
@@ -817,7 +822,7 @@ and remove `--dry-run` only when ready.
   History reason for the GM to adjudicate. No automatic roll, award or charge occurs.
   A personal prompt associated with a payment may require both flags.
 
-Archive alone lets an owner give up optional personal choices. The same transaction
+Archive lets an owner give up optional personal choices. The same transaction
 logs `sheet.forfeit` with the original test reference for discarded roll controls,
 ends personal runs or tasks in their own tables and closes personal confirmations.
 Restore never reopens those actions. The transfer checks below still apply to host moves
@@ -833,7 +838,7 @@ with the GM before abandoning work, especially a fight or a hit on another sheet
 | --- | --- | --- |
 | All | Players can answer a contest or the opener can answer a confirmation or attack prompt. Otherwise wait for the stored deadline. | The owner can stop sharing a build. The host stops sharing and keeps the draft. |
 | Call of Cthulhu | The roller has 30 minutes from the original roll for Luck, Push, Tick, a talent or a psychic cost, including a rolled amount awaiting payment or CON. An unpaid cost stays on record after expiry and needs manual settlement. The roller or campaign Keeper can roll damage for a hit. That block lasts 24 hours. Either can end a talent run, including a waiting one, before three quiet hours elapse. | The Keeper can still rule on a waiting shot or Dodge after the run expires. Abandoning closes the ruling without choosing a result. |
-| Imperium Maledictum | Rollers can change a reading during the Fate window. A miss stops blocking both sheets after the later side’s last roll or choice plus that window. | The opener needs a finished, unseated sheet in the original unlinked channel for `/extended edit`. An actionable unanswered attack also prevents Archive until its authorized starter or card handler settles it. Each affected player or authorized GM can settle an outstanding hit. The host cancels the task and closes pending hits on either side without damage. **Abandoning a fight ends combat for the whole campaign and resets Superiority to zero**, as with the GM’s End combat action in `/gm superiority`. |
+| Imperium Maledictum | Rollers can change a reading during the Fate window. A miss stops blocking both sheets after the later side’s last roll or choice plus that window. | The opener needs a finished, unseated sheet in the original unlinked channel for `/extended edit`. An actionable unanswered attack prevents Archive until an authorized closer settles it. The end of a timed window does not dispose of a Fumble. Each affected player or authorized GM can settle an outstanding hit. The host cancels the task and closes pending hits on either side without damage. **Abandoning a fight ends combat for the whole campaign and resets Superiority to zero**, as with the GM’s End combat action in `/gm superiority`. |
 | Mothership | No extra timed blocks. | The roller can finish Panic, overflow, choice, draw or relief on the latest public test in each channel. A campaign member or Warden can check vitals in the original channel while the character is seated. Restore the link or seat if needed. Solo saves belong to the owner. Abandoned saves stay sealed. A campaign that ended has no available reveal and no block. |
 | Edge of the Empire | No extra timed blocks. | The spender can use `/destiny withdraw`. The host releases reservations by the departing player or targeting this sheet, keeping the balances. |
 
@@ -843,19 +848,24 @@ The transaction signs History as a host move. Verify the seat and selections,
 restart the service and check the GM panel. Tell the players directly. The tool
 sends no messages and cannot edit old offer posts. Their buttons check storage.
 
-After a host move, review these cases with the GM. Compare the dry run’s advisory
-counts with the table’s records. Neither flag resolves these cases.
+The same transfer policy supplies the host counts and the Discord decisions.
 
 - IM `review_unanswered` counts expired attacks involving either sheet that still
-  offer No answer. Agree the outcome if only the old starter could settle it,
-  and warn them against using the old button.
-- IM `review_fumble` counts attack readings with a Fumble available to the old
-  roller. Check equipment and adjudicate any choice lost in the move.
+  offer **No answer**. Only the starter can settle a player attack until the
+  attacking sheet moves. After a move its owner and the GM roles of the original
+  active campaign still linked there can settle. Cards keep their own permissions.
+- IM `review_fumble` counts available roller-only Fumbles and those a timeout
+  would expose. A host move automatically signs each as abandoned, with no
+  equipment change. Give requires **No answer** first where applicable. Then
+  the giver must roll or sign a separate permanent choice for that test.
+  The receiver cannot settle a Fumble.
 - CoC `review_old_damage` counts personal hits past the 24-hour wait with unrolled
-  damage. Neither account can use those choices after the move. Settle them at the table.
-- Mothership `review_contractor_payer` counts serving hires made by the old owner
-  for this character. Check each payer and any pending quotes (`review_wage_quotes`)
-  with the Warden. Moving the seat can prevent payment through the hiring sheet.
+  damage. Only the original roller can use them, and only while holding the sheet.
+- Mothership `review_contractor_payer` counts all the hiring player's cards
+  moving with the character, including dismissed and dead hires. Open quotes
+  count under `review_wage_quotes`. A separate controller keeps their role.
+  Inheriting a card gives access only with a current seat in its campaign.
+  Original makers and campaign Wardens retain their archive access.
 
 `investigators` and `active_investigators` are read-only views. Change the name or
 variant (ruleset) in `characters` by `character_id`, and other sheet fields in

@@ -25,6 +25,29 @@ def card(tx, n):
     return tx.execute(READ + "WHERE character_id=?", (n,)).fetchone()
 
 
+def visible(tx, row, user):
+    """Only rights inherited through a transfer require a current seat.
+    The hire signature survives even if the hiring character is later deleted.
+    """
+    if row["owner"] != str(user) or audience.is_gm(tx, row["campaign_id"], user):
+        return True
+    maker = tx.execute("SELECT actor FROM events WHERE character_id=? AND kind='contract_hire'",
+                       (row["character_id"],)).fetchone()
+    if maker:
+        inherited = maker[0] != row["owner"]
+    else:
+        # Older cards without a hire signature need evidence of a transfer.
+        inherited = tx.execute(
+            "SELECT 1 FROM events WHERE character_id=? AND kind='sheet.transfer' "
+            "AND json_extract(lines,'$[0].new')=? LIMIT 1", (row["hirer"], row["owner"])).fetchone()
+    return not inherited or audience.seated(tx, row["campaign_id"], user)
+
+
+def owner_access(tx, character, user):
+    row = card(tx, character)
+    return row is None or visible(tx, row, user)
+
+
 def membership(tx, channel, actor):
     link = linked_channel(tx, channel)
     if link and results.active(tx, link[0]) and audience.role(tx, link[0], actor):
@@ -32,8 +55,8 @@ def membership(tx, channel, actor):
 
 
 def ended(tx, cid, user, row=None):
-    if audience.is_gm(tx, cid, user) or (row["owner"] == str(user) if row else tx.execute(
-            READ + "WHERE campaign_id=? AND owner=? LIMIT 1", (cid, str(user))).fetchone()):
+    cards = (row,) if row else tx.execute(READ + "WHERE campaign_id=? AND owner=?", (cid, str(user)))
+    if audience.is_gm(tx, cid, user) or any(k["owner"] == str(user) and visible(tx, k, user) for k in cards):
         return Msg("contract_ended", campaign=cid)
     return Msg("contract_ended_private")
 
@@ -45,7 +68,9 @@ def unavailable(tx, channel, actor, row=None):
         cid = row["campaign_id"]
         if not results.active(tx, cid):
             return ended(tx, cid, actor, row)
-        if row["owner"] == str(actor) and not audience.role(tx, cid, actor):
+        if not audience.role(tx, cid, actor) and (row["owner"] == str(actor) or tx.execute(
+                "SELECT 1 FROM events WHERE campaign_id=? AND kind='sheet.transfer' "
+                "AND json_extract(lines,'$[0].old')=? LIMIT 1", (cid, str(actor))).fetchone()):
             return Msg("contract_left")
     link = linked_channel(tx, channel)
     if not link and (cid := lifecycle.ended_here(tx, channel)):
@@ -73,7 +98,7 @@ def redirect(tx, n, user, channel, *, copy=False):
     if not n or not (row := card(tx, n)):
         return
     cid = row["campaign_id"]
-    if membership(tx, channel, user) != cid or not content().contractors:
+    if membership(tx, channel, user) != cid or not content().contractors or not visible(tx, row, user):
         return unavailable(tx, channel, user, row)
     if status(row) != "serving":
         return inactive(row, audience.is_gm(tx, cid, user))
@@ -111,7 +136,7 @@ def scope(tx, request):
     if not content().contractors:
         campaigns.deny("contract_off")
     if (not cid or request.in_place or action.test or action.contest or not row or row["campaign_id"] != cid
-            or membership(tx, request.channel, actor) != cid):
+            or membership(tx, request.channel, actor) != cid or not visible(tx, row, actor)):
         why = unavailable(tx, request.channel, actor, row)
         campaigns.deny(why.code, **why.params)
     gm = audience.is_gm(tx, cid, actor)
@@ -534,6 +559,8 @@ def display(tx, test, result, size):
 
 
 def motive(tx, row, user):
+    if not visible(tx, row, user):
+        return ""
     gm = audience.is_gm(tx, row["campaign_id"], user)
     item = tx.execute("SELECT * FROM mosh_motivations WHERE character_id=?", (row["character_id"],)).fetchone()
     if not item:
@@ -557,6 +584,9 @@ def page(tx, row, user, place, *, listing=False, reading=False):
     state = state_label(row)
     cid, user = row["campaign_id"], str(user)
     active = results.active(tx, cid)
+    if not visible(tx, row, user):
+        why = Msg("contract_left") if active else ended(tx, cid, user, row)
+        return c.Page("", (), (), why, ())
     member = active and audience.role(tx, cid, user)
     gm = member in audience.gm_roles()
     serving = active and status(row) == "serving"

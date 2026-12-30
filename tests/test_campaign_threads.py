@@ -476,6 +476,32 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.assertEqual(play.text_of(again), inherited)
         self.assertEqual(svc.campaign_for_channel(TABLE).id, self.cid)
 
+    def test_create_announces_only_a_new_link_still_held_after_the_private_reply(self):
+        command = self.campaign_cog.app_command.get_command("create")
+        for name, link in (("Loose", False), ("Scene", True), ("Moved", True)):
+            it = self.scene(KEEPER, LOUNGE)
+            if name == "Moved":
+                send = it.response.send_message
+
+                async def unlink(*args, **kwargs):
+                    result = await send(*args, **kwargs)
+                    svc = CampaignService(self.reader)
+                    svc.unlink_channel(KEEPER, svc.campaign_for_channel(SCENE).id, SCENE)
+                    return result
+
+                it.response.send_message = unlink
+            self.arun(command.callback(self.campaign_cog, it, name, link))
+            self.assertTrue(it.response.calls[0][2]["ephemeral"])
+            posts = [(args, kw) for args, kw in it.followup.calls if not kw.get("ephemeral")]
+            if name == "Scene":
+                (args, kw), = posts
+                self.assertIn("/campaign join", args[0])
+                self.assertEqual(kw["allowed_mentions"].to_dict(), {"parse": []})
+                svc = CampaignService(self.reader)
+                svc.unlink_channel(KEEPER, svc.campaign_for_channel(SCENE).id, SCENE)
+            else:
+                self.assertFalse(posts)
+
     def test_unlink_notice_stops_if_the_thread_is_reclaimed_during_the_receipt(self):
         svc = CampaignService(self.reader)
         svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)

@@ -89,7 +89,7 @@ def sections(tx, row):
         name = escape_typed(item["name"])
         line = render("advance_row", name=name, tree=escape_typed(item["tree"]), tier=item["tier"],
                       rank=max(1, ranks[key]), paid=item["paid"])
-        rows.append(c.Row(number, name, line))
+        rows.append(c.Row(number, name, line, brief=item["tree"]))
     title = render("advance_talents")
     yield c.Section("talents", title, tuple(rows), heading=title, intro=render("advance_links"),
                     empty=render("advance_empty"), remove=render("advance_remove"))
@@ -172,6 +172,8 @@ def rank_step(state, code, price):
 
 def box_terms(state, data, placing):
     key, box, number = data.get("spec"), data.get("box"), data.get("row")
+    if not placing and key in state.specs and key not in state.drawings:
+        return refuse("tree_removed")
     if key not in state.drawings or type(box) != int or not 1 <= box <= 20:
         return refuse("advance_box")
     drawing = state.drawings[key]
@@ -259,6 +261,8 @@ def talent_terms(tx, row, data):
     name, tier = data["name"], data["tier"]
     if content().trees and trees.lookup(content().trees["specialisations"], data["tree"]):
         return refuse("tree_installed" if tree else "tree_not_listed")
+    if not tree and "section" in data:
+        return refuse("tree_removed")
     if not tree or not name or tier not in book["talents"]:
         return refuse("advance_box")
     owned = [item for item in sheet_rows.rows(tx, row["character_id"], "talents").values()
@@ -382,8 +386,13 @@ def change(call, change):
         if not added:
             return Outcome("done", detail=Msg("tree_bonus_marked", name=state.specs[data["spec"]]["label"]))
         return Outcome("done", detail=Msg("tree_marked", skills=skill_names(added)))
-    if kind in ("box", "talent") and data.get("tree_row"):
-        return Outcome("done", redraw=(f'row:{data["tree_row"]}', f'revision:{row["revision"] + 1}'))
+    if kind in ("box", "talent") and content().trees:
+        # Details can reorder the trees between the original quote and a new confirmation.
+        if kind == "box":
+            target = next((i for i, (_, key) in enumerate(state.listed, 1) if key == data["spec"]), 0)
+        else:
+            target = next((i for i, name in enumerate(names(row), 1) if name.casefold() == data["tree"].casefold()), 0)
+        return Outcome("done", redraw=(f'row:{target}', f'revision:{row["revision"] + 1}'))
     if kind == "raise_stat":
         return Outcome("done", detail=Msg("advance_raised"))
     if kind == "specialise":

@@ -22,6 +22,14 @@ from tests import test_keeper_adjust as table
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def enable_give(case):
+    from dataclasses import replace
+    from engine import config
+
+    enabled = replace(config.settings_for(config.current()), DISCORD_GIVE=True)
+    case.enterContext(patch.dict(config._settings, coc=enabled))
+
+
 def test_deadline_required():
     import pytest
     with pytest.raises(TypeError):
@@ -55,6 +63,39 @@ class CampaignControlTests(table.KeeperAdjustBase):
     def setUp(self):
         from tests.test_psychic_power_costs import psychic_campaigns
         super().setUp(seed=psychic_campaigns)
+
+    def test_open_con_and_int_follow_the_investigator(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
+        from tests.test_roll_followups import Message
+
+        async def recovered(control, user):
+            return recover(self.db, int(user), table.TABLE, "en", custom=bare(control.custom_id))
+
+        enable_give(self)
+        self.put(hp=10, luck=50, san=45)
+        dying, sanity = self.adjust(hp="-12", san="-6")[2]["view"].parts
+        new = "404"
+        key = transfer.issue(self.db, self.ada_id, str(table.ALICE), new, table.GUILD, table.TABLE).detail
+        plan = transfer.answer(self.db, key, new, str(table.TABLE), "accept", "preview", "en").detail
+        assert transfer.answer(self.db, key, new, str(table.TABLE), plan.code(), "give", "en").status == "done"
+        rows = self.reader.execute("SELECT user_id FROM question_records WHERE status='open' "
+                                   "AND character_id=?", (self.ada_id,)).fetchall()
+        assert [row[0] for row in rows] == [new, new]
+        # Released host moves left the addressee and snapshot on the old player.
+        self.reader.execute("UPDATE question_records SET user_id=? WHERE status='open' AND character_id=?",
+                            (str(table.ALICE), self.ada_id))
+        self.reader.commit()
+        for button, dice, expected in ((dying.con_button, (0, 3), "holds on this round"),
+                                       (sanity.buttons.int_button, (3, 2, 7), "temporarily insane")):
+            assert not self.arun(recovered(button, table.ALICE))[0]
+            for actor in (new, table.KEEPER):
+                view, why = self.arun(recovered(button, actor))
+                assert view, why
+            table.play.feed(*dice)
+            it = table.play.it(int(new), table.TABLE, message=Message())
+            self.arun(button.callback(it))
+            assert it.followup.calls and expected in it.followup.calls[-1][0][0], it.response.calls
 
     def test_help_uses_the_published_join_option(self):
         from engine.discord import help, recovery
@@ -155,6 +196,123 @@ class CampaignControlTests(table.KeeperAdjustBase):
 
 
 class TransferTests(play.Base):
+    def enable_give(self):
+        from engine.storage.connection import using_connection
+
+        enable_give(self)
+        self.enterContext(using_connection(":memory:", self.conn))
+
+    def test_request_cannot_erase_a_gm_decision(self):
+        self.enable_give()
+        path, cid, user = ":memory:", self.camp.id, "404"
+        sheet = self.inv.create(user, "Bob", ruleset="pulp").id
+        self.inv.set_characteristics(user, sheet, play.FULL)
+        self.inv.finalize(user, sheet)
+
+        def issue():
+            return transfer.issue(path, self.ada.id, play.ALICE, user, play.GUILD, play.CH)
+
+        assert self.camps.join(user, cid, sheet) == "requested"
+        key = issue().detail
+        review = transfer.answer(path, key, user, "5001", "accept", "preview", "en")
+        self.camps.deny(play.KEEPER, cid, user)
+        self.camps.join(user, cid, sheet)
+        denied = transfer.answer(path, key, user, "5001", review.detail.code(), "confirm", "en")
+        assert denied.status == "refused" and denied.why.code == "give_removed", denied
+        self.check_refusal_messages(key, user)
+        self.camps.approve(play.KEEPER, cid, user)
+        self.camps.remove_player(play.KEEPER, cid, user)
+        self.camps.join(user, cid, sheet)
+        assert issue().why.code == "give_removed"
+        housekeeping.cancel_requests(self.conn, sheet, user)
+        self.conn.commit()
+        assert issue().why.code == "give_removed"
+        self.camps.invite(play.KEEPER, cid, user)
+        assert issue().status == "done"
+
+    def check_refusal_messages(self, key, user):
+        from engine.discord import transfer as screen
+        from engine.text.i18n import render
+        from engine.text.preferences import set_language
+
+        path = ":memory:"
+        ask = screen.decisions.read(path, key)
+        guild = SimpleNamespace(id=play.GUILD)
+        sender = SimpleNamespace(id=int(play.ALICE), guild=guild, send=AsyncMock())
+        receiver = SimpleNamespace(id=int(user), guild=guild, send=AsyncMock())
+        it = SimpleNamespace(client=SimpleNamespace(db_path=path, get_user=lambda uid: sender),
+                             guild_id=play.GUILD, user=sender, channel_id=play.CH, id=534)
+        set_language(self.conn, play.ALICE, "en")
+        set_language(self.conn, user, "zh")
+        self.conn.commit()
+        reply = AsyncMock()
+        with (patch.multiple(screen.replies, private=reply, defer_private=AsyncMock(), language=lambda *a: "en"),
+              patch.object(screen, "grey", AsyncMock(return_value=True))):
+            for _ in range(2):
+                asyncio.run(screen.offer(it, self.ada.id, receiver))
+            it.user = receiver
+            for _ in range(2):
+                asyncio.run(screen.press(it, path, ask, "accept", "zh"))
+        for party, lang in ((receiver, "zh"), (sender, "en")):
+            party.send.assert_awaited_once()
+            assert render("give_removed", lang) in party.send.await_args.args[0]
+        assert reply.await_count == 4
+
+    def test_assistant_removal_and_voluntary_return(self):
+        from engine.storage.one_tx import one_tx
+
+        self.enable_give()
+        path, cid, user = ":memory:", self.camp.id, "404"
+        sheet = self.inv.create(user, "Bob", ruleset="pulp").id
+        self.inv.set_characteristics(user, sheet, play.FULL)
+        self.inv.finalize(user, sheet)
+
+        def issue():
+            return transfer.issue(path, self.ada.id, play.ALICE, user, play.GUILD, play.CH)
+
+        for enabled in (True, False):
+            self.camps.set_assistant(play.KEEPER, cid, user, enabled)
+        self.camps.join(user, cid, sheet)
+        assert issue().status == "refused"
+        with one_tx(self.conn, dry=True) as trial:
+            assert not transfer.host_move(path, trial, self.ada.id, user, close=True)[0]
+        self.camps.approve(play.KEEPER, cid, user)
+        self.camps.leave(user, cid)
+        with one_tx(self.conn, dry=True) as trial:
+            errors, _ = transfer.host_move(path, trial, self.ada.id, user, close=True)
+            assert errors[0].code == "give_removed"
+        assert issue().why.code == "give_removed"
+        self.camps.join(user, cid, sheet)
+        key = issue().detail
+        review = transfer.answer(path, key, user, "5001", "accept", "preview", "en")
+        assert transfer.answer(path, key, user, "5001", review.detail.code(), "confirm", "en").status == "done"
+
+    def test_personal_damage_lapse_on_both_receipts(self):
+        from cocbot import combat_pick
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.rolls.service import RollService
+
+        self.enable_give()
+        path, user = ":memory:", "404"
+        play.d100(5)
+        check = plan_check(self.conn, play.ALICE, play.GUILD, "999", "Brawl")
+        hit = RollService(self.conn).roll_check(check, play.ALICE, guild_id=play.GUILD, channel_id="999",
+                                               pick=combat_pick.resolve(self.conn, check, "Unarmed"))
+        with patch("time.time", return_value=time.time() + 25 * 3600):
+            key = transfer.issue(path, self.ada.id, play.ALICE, user, play.GUILD, play.CH).detail
+            review = transfer.answer(path, key, user, "5001", "accept", "preview", "en").detail
+            result = transfer.answer(path, key, user, "5001", review.code(), "confirm", "en")
+        saved, = self.conn.execute("SELECT json_extract(snapshot,'$.receipt') FROM question_records "
+                                   "WHERE question_id=?", (key,)).fetchone()
+        for text in (review.receipt("en", preview=True), result.detail.receipt("en"), saved):
+            assert "damage" in text and f"#{hit.shown}" in text and "while" in text, text
+        from engine.storage.one_tx import one_tx
+        from cocbot import combat_damage
+        with one_tx(self.conn) as tx:
+            assert not transfer.host_move(path, tx, self.ada.id, str(play.ALICE))[0]
+        assert combat_damage.roll_damage(self.conn, play.ALICE, hit.id, combat_damage.PICK_KEY)[1]
+        assert "伤害" in review.receipt("zh", preview=True)
+
     def test_give_off(self):
         from tests.housekeeping_kinds import check_give_switch
         asyncio.run(check_give_switch(self.conn, ":memory:", self.ada.id, play.ALICE))
@@ -316,10 +474,8 @@ class TransferTests(play.Base):
         member = SimpleNamespace(id=404, bot=False, guild=SimpleNamespace(id=other))
         guild = SimpleNamespace(fetch_member=AsyncMock(return_value=member))
         client = SimpleNamespace(get_guild={play.GUILD: guild}.get)
-        from dataclasses import replace
-        from engine import config
-        enabled = replace(config.settings_for(config.current()), DISCORD_GIVE=True)
-        with patch.dict(config._settings, coc=enabled), using_connection(path, self.conn):
+        enable_give(self)
+        with using_connection(path, self.conn):
             denied = transfer.issue(path, n, old, receiver, other, play.CH2)
             assert denied.why.code == "give_link_member"
             verified = asyncio.run(screen.linked_membership(SimpleNamespace(client=client), path, n, old, other, member))

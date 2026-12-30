@@ -130,7 +130,8 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
 
 ### Campaigns and the Keeper Console
 
-* **/campaign create** makes a campaign and links the channel; a server can host several campaigns
+* **/campaign create** makes a campaign. By default it links the channel and publicly posts
+  the campaign name and number here. Use `link_channel:False` to skip both. A server can host several campaigns
 * Threads under a linked channel count too. Rolls and replies stay in the thread
 * Keepers invite players (**/keeper invite**) or approve their requests; players join with one of
   their own ready investigators (**/campaign join**). The investigator stays owned by the player
@@ -442,7 +443,7 @@ They are written for Pulp Cthulhu and say where standard 7e differs.
 ```
 
 ```
-/campaign create name:Masks         create a campaign in this channel; you are its Keeper
+/campaign create name:Masks         become Keeper and post the campaign name and number here
 /keeper invite user:@Alice          invite a player (or approve their request)
 /campaign join investigator:Ada     join this channel's campaign
 /keeper panel                       private Keeper Console

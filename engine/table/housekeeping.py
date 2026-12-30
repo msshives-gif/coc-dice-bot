@@ -1,6 +1,6 @@
 """Sheet availability and the things an owner must settle before putting a sheet away."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from engine.config import settings
@@ -17,14 +17,17 @@ OFFER = "sheet.give"
 @dataclass(frozen=True)
 class Policy:
     ineligible: str = ""
-    notes: tuple[str, ...] = ()
+    notes: tuple[Msg, ...] = ()
     personal: tuple[str, ...] = ()  # Close these on archive or transfer.
     follows: tuple[str, ...] = ()
     retained: tuple[str, ...] = ()  # An independent actor keeps these.
     collection_checked: bool = False
     blockers: tuple[recovery.Item, ...] = ()
     imported_contest_until: Callable | None = None
-    host_checks: Callable | None = None
+    # Reviewable during Give. A signed choice must precede transfer. Host
+    # recovery signs these separately from its optional blanket abandonment.
+    unfinished: tuple[recovery.Item, ...] = ()
+    reviews: dict[str, int] = field(default_factory=dict)
     seal: Callable | None = None
     question: Callable | None = None
     releases: int = 0
@@ -33,7 +36,9 @@ class Policy:
     def __post_init__(self):
         if self.ineligible not in ("", "give_archived", "give_name", "give_full"):
             raise ValueError("Only sheet eligibility belongs outside the work scan")
-        if not all(isinstance(item, recovery.Item) for item in self.blockers):
+        if not all(isinstance(note, Msg) for note in self.notes):
+            raise TypeError("Transfer notes must be localizable messages")
+        if not all(isinstance(item, recovery.Item) for item in self.blockers + self.unfinished):
             raise TypeError("Every blocker must be a recovery.Item")
 
 
@@ -165,16 +170,19 @@ def inspect(tx, n, owner, now, policy=None):
     return Work(tuple(items), tuple(closes), tuple(follows), tuple(errors), tuple(forfeits))
 
 
+def forfeit(tx, n, actor, item, reason):
+    # A run or task has its own end record. Immutable tests use the indexed
+    # reference so restoring a sheet cannot bring a discarded roll back.
+    event = history.append(tx, None, n, actor, "owner", "sheet.forfeit", item.kind,
+                           item.record, reason, ref=None if item.finish else item.record)
+    if item.finish:
+        item.finish(tx, item.record, event)
+
+
 def settle_archive(tx, n, actor, work):
     for item in work.forfeits:
-        if item.kind == "confirm":
-            continue  # Its own question is closed below.
-        # A run or task has its own end record. Immutable tests use the indexed
-        # reference so restoring a sheet cannot bring a discarded roll back.
-        event = history.append(tx, None, n, actor, "owner", "sheet.forfeit", item.kind,
-                               item.record, "archived", ref=None if item.finish else item.record)
-        if item.finish:
-            item.finish(tx, item.record, event)
+        if item.kind != "confirm":  # Its own question is closed below.
+            forfeit(tx, n, actor, item, "archived")
     cancel_requests(tx, n, actor)
     close_offer(tx, n, actor, "archived")
     for key, _ in work.closes:

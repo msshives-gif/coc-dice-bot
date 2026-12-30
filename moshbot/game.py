@@ -20,7 +20,7 @@ GAME = Mothership(
     data_dir="mosh-data", db_default="mosh-data/mosh.sqlite3", first_migration="001_mosh_sheet.sql",
     made_variants=("horror", "contractor", "ship", "enemy"), default_variant="mosh",
     touches="moshbot.engagements:touches",
-    made_campaign="moshbot.sheet:made_campaign",
+    made_campaign="moshbot.sheet:made_campaign", made_owner_access="moshbot.contractors:owner_access",
     variants={"enemy": "enemy_title", "ship": "ship_title", "mosh": "mosh_title", "horror": "horror_title", "contractor": "contract_single"},
     roles={"warden": "role_warden", "assistant": "role_assistant", "player": "role_player"},
     campaign_gm_role="warden", gm_roles=("warden", "assistant"), campaign_assistant_role="assistant",

@@ -26,6 +26,8 @@ def tag(view, it, key, character, index, place=None, campaign=None, *, opened=No
         suffix = f".{campaign}" if campaign is not None else ""
         if opened is not None:
             suffix += f".r{opened}"
+        if place.compact:
+            suffix += ".c"
         hints = (f"{builds.owner(it.user.id)}.{place.code}.{window}.{row}{suffix}" for window, row in
                  ((place.window, place.row), (place.window, 0), (0, 0)))
         # Never lose a read-only scope. A hint too long even without the row expires privately.

@@ -37,7 +37,10 @@ does not guarantee access to individual channels.
 
 The recipient takes the active seat and player membership. Their invitation or request
 for that table is replaced. A Warden, assistant or seated player there cannot take it.
-The Warden must invite a removed player back first. The recipient keeps any existing
+A player removal, assistant removal or denied request bars a return through Give
+until the Warden invites or admits that person again. A fresh request alone cannot
+reverse that decision. A player who left voluntarily can receive the seat
+after requesting to rejoin or receiving an invitation. The recipient keeps any existing
 selection in each scope. Other selections follow the sheet. Pending joins close.
 Settle open decisions before archiving or giving. Before confirmation the
 private review lists questions that will move or close. Other unresolved
@@ -49,7 +52,11 @@ and previous owner in linked channels. The sheet list shows the latest settled
 offer. The Warden panel shows the five latest moves, including host moves.
 Host moves stay in the campaign event log without a DM or a channel post.
 
-Release a sealed Death Save first. Open crew checks follow the character. A ship berth follows the character. Control of serving contractors hired by this character moves only if the previous owner held it.
+Release a sealed Death Save first. Open crew checks and ship berths follow the character.
+The new player takes over the hiring player's cards and control, even for dismissed
+or dead contractors. A separate controller keeps that role. The receipt lists serving
+hires and open quotes only at the table whose seat moves. The receiver needs
+a current seat at a card's table to use the inherited rights.
 
 ## Setup
 
@@ -543,7 +550,8 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
 
 Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
 
-- `/campaign create` normally links this place. The creator is the primary Warden.
+- By default `/campaign create` links this place and publicly posts the campaign name
+  and number here. Set `link_channel:False` to skip both. The creator is the primary Warden.
   Use `/campaign info` here for the roster and session number. The primary manages
   `/warden assistant`, `/warden channel`, `/warden rename` and `/warden end`.
   An assistant can run play and admit or remove players. Neither Warden plays a
@@ -1209,12 +1217,12 @@ Solo players keep contractors in Notes.
   if its maximum could take Loyalty past 99. Agree a correction by hand if needed.
 - Before leaving or ending play, settle pay and transfer control or use
   `/contractor dismiss`. Cards remain in the campaign when a hirer dies or leaves.
-  Former members can read their own cards through `/sheet`. Ask the Warden
-  to manage the card or invite the maker back.
-  Ending closes open quotes without payment. The maker and the campaign's
-  Wardens can still read archived cards. Use `/contractor list campaign:N`
-  with the old campaign number if another campaign uses the same channel.
-  You can also give the card number directly.
+  Former members can read cards they made through `/sheet`. Ask the Warden
+  to manage a card or invite its maker back. Receiving the hiring character
+  grants access to an inherited card only with a current seat at its table.
+  Ending closes open quotes without payment. Original makers who still own
+  their cards and campaign Wardens can read archived cards. Use
+  `/contractor list campaign:N` if a different table uses the channel.
   For a replacement start `/sheet name:<name> guided:True`,
   roll fresh character stats including Combat, choose skills and dismiss the
   original card (PSG 41). Nothing converts automatically.

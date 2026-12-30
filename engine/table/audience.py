@@ -158,6 +158,16 @@ def previous_holder(tx, test, user):
     """, (test, str(user))).fetchone() is not None
 
 
+def seated(tx, campaign, user):
+    """A current GM role or a player with an active character at a live table."""
+    held = role(tx, campaign, user)
+    if not held or campaigns.record(tx, campaign)[2] != "active":
+        return False
+    return held in gm_roles() or tx.execute(
+        "SELECT 1 FROM campaign_cast WHERE campaign_id=? AND user_id=? AND status='active'",
+        (campaign, str(user))).fetchone() is not None
+
+
 def sheet_access(db, user, character, campaign=None, *, gm_page=False) -> Access | None:
     """The owner edits. A GM may read the named campaign's active cast and the records made there.
     Only a GM page can use the made-record grant, including in an archive. It stays read-only
@@ -171,6 +181,10 @@ def sheet_access(db, user, character, campaign=None, *, gm_page=False) -> Access
         own = may(tx, OWNER, About(owner=row[0]), user)
         if own and not gm_page:
             game = launch.current()
+            if game.made_owner_access and row[1] in game.made_variants:
+                allowed = game.resolve_target("made_owner_access", game.made_owner_access)
+                if not allowed(tx, character, user):
+                    return None
             if game.made_requires_gm and row[1] in game.made_variants:
                 origin = game.resolve_target("made_campaign", game.made_campaign)(tx, character)
                 if not is_gm(tx, origin, user):

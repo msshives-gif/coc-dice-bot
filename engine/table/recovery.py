@@ -28,7 +28,7 @@ class Item:
     finish: Callable | None = None
     details: dict = field(default_factory=dict, kw_only=True)
     settler_id: str | None = field(default=None, kw_only=True)
-    # An optional, owner-only decision. Give and operator recovery still use the normal deadline.
+    # Label for a permanent owner-only choice, when available.
     forfeit: Msg | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
@@ -63,7 +63,8 @@ class Item:
 
 def forfeited(tx, test):
     """An archive permanently ended the owner's optional controls on this reading."""
-    return tx.execute("SELECT 1 FROM events WHERE kind='sheet.forfeit' AND ref=? AND campaign_id IS NULL",
+    return tx.execute("SELECT 1 FROM events WHERE kind='sheet.forfeit' AND ref=? AND campaign_id IS NULL "
+                      "AND json_extract(lines,'$[0].new')='archived'",
                       (test,)).fetchone() is not None
 
 
@@ -74,8 +75,11 @@ def abandoned(tx, character, kind, record):
         WHERE e.character_id=? AND e.kind='sheet.transfer' AND e.actor='host'
           AND json_extract(l.value,'$.key')='abandoned'
           AND json_extract(l.value,'$.old')=? AND json_extract(l.value,'$.row')=?
+        UNION ALL
+        SELECT event_id FROM events WHERE character_id=? AND kind='sheet.forfeit' AND ref=?
+          AND json_extract(lines,'$[0].key')=? AND json_extract(lines,'$[0].new')='give'
         LIMIT 1
-    """, (character, kind, record)).fetchone()
+    """, (character, kind, record, character, record, kind)).fetchone()
 
 
 def end_build(tx, character, event):

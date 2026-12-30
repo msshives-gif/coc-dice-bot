@@ -1,5 +1,7 @@
 """One shared sheet section, its selected row, forms, list and links to other owner screens."""
+from dataclasses import replace
 from functools import partial
+from textwrap import wrap
 
 from engine import launch
 from engine.storage import builds
@@ -48,6 +50,9 @@ def draw(tx, it, viewer, place, lang, opened=None):
         place = place._replace(row=0)
     rows = section.rows
     selected = next((row for row in rows if row.id == place.row), None)
+    alternate = section.layouts and selected and selected.compact
+    if not alternate:
+        place = place._replace(compact=False)
     if section.heading:
         card = contracts.Page(section.heading, (), (), section.footer if forms else "", (), tone=page.tone,
                               more=page.more)
@@ -70,11 +75,17 @@ def draw(tx, it, viewer, place, lang, opened=None):
         lines.append(render("sheets_changed", lang))
     view = sheets.Controls(it)
     view.selection_changed = changed
+    if changed:
+        view.stale_change = localize(section.stale_change, lang)
     if section.heading:
         body = [section.intro, *(numbered[row.id] for row in shown)]
         if not shown:
             body.append(section.empty)
         view.card = sheet_page.card(card, [line for line in body if line])
+    elif here.compact:
+        lines = [*wrap(page.title, limits.NARROW), *wrap(lines[0], limits.NARROW), *selected.compact]
+        # A linked picker that repeats this layout also needs the sheet identity.
+        selected = replace(selected, compact=tuple(lines))
     else:
         lines.extend((page.title, f"**{section.title}**"))
         for row in shown:
@@ -156,6 +167,9 @@ def draw(tx, it, viewer, place, lang, opened=None):
         view.add(render("sheets_next", lang), partial(move, place=here._replace(window=window+1, row=0)))
     view.add(render("sheets_view", lang), partial(sheets.show, character=character, place=here, campaign=viewer.campaign,
                                                   opener=view.user))
+    if alternate:
+        title = section.layouts[here.compact]
+        view.add(localize(title, lang), partial(move, place=here._replace(compact=not here.compact)))
     text = "\n".join(localize(line, lang) for line in lines if line)
     return text, sheet_navigation.tag(view, it, "sec" if section.heading else "rows", character, 0, here,
                              viewer.campaign, opened=binding)

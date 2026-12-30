@@ -19,7 +19,7 @@ _CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", valu
 
 class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Campaigns: create, join, leave"):
     @announcer.command(name="create", description="Create a campaign; you become its Keeper")
-    @app_commands.describe(name="Campaign name", link_channel="Link this channel to the campaign (default: yes)",
+    @app_commands.describe(name="Campaign name", link_channel=campaign_commands.CREATE_LINK,
                            ruleset="Standard 7e or Pulp Cthulhu (default: the bot's default; /keeper rules changes it)")
     @app_commands.choices(ruleset=_CREATE_RULESETS)
     async def create(self, interaction: discord.Interaction, name: str, link_channel: bool = True,

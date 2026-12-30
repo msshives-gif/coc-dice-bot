@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from cocbot.db import question_records
-from engine.table import shown_ids
+from engine.table import audience, shown_ids
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.sanity_day import (
@@ -33,7 +33,10 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: boo
     """Refusals of "Roll INT" before anything is rolled: the loss's player only, once per loss, while they play.
     keeper: a Keeper or assistant of the campaign presses it for the player (the caller checked
     the role; the roll is still the investigator's)."""
-    if not keeper and str(user_id) != news.user_id:
+    # A recovered loss still names the player at the time of the event.
+    p = CampaignService(conn).participant(news.campaign_id, news.investigator_id)
+    player = str(p.user_id) if p and p.status == "active" else news.user_id
+    if str(user_id) != player and not (keeper and audience.is_gm(conn, news.campaign_id, user_id)):
         raise InvalidState(Msg("s2_int_not_yours", name=news.name))
     # an ended campaign, a hero gone
     require(conn, news.campaign_id, news.investigator_id)
@@ -46,7 +49,6 @@ def check_int(conn: sqlite3.Connection, user_id: object, news: News, keeper: boo
     left = shock_loss(conn, news.event_id)
     if left < INT_LOSS:
         raise InvalidState(Msg("s2_int_reduced", name=news.name, loss=left))
-    p = CampaignService(conn).participant(news.campaign_id, news.investigator_id)
     if p is None or p.status != "active":
         raise InvalidState(Msg("rs3_left", name=news.name))
     # Sanity 0 now: no INT roll

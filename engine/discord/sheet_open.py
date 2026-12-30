@@ -5,6 +5,7 @@ engine/discord/sheets.py's; who may see it is read again at every press (engine/
 from __future__ import annotations
 
 from functools import partial
+from textwrap import fill
 
 import discord
 
@@ -19,6 +20,7 @@ from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
 from engine.table import audience, contracts, prompts, receipts
 from engine.table.records import Action
+from engine.text import limits
 from engine.text.i18n import render
 
 
@@ -109,6 +111,8 @@ async def restore(it, custom):
     if not match:
         return await replies.private(it, render("action_gone", lang))
     entrance = match[1] == "open"
+    if match[11] and match[1] != "rows":
+        return await replies.private(it, render("action_gone", lang))
     screen = "rows" if entrance or match[1] == "sec" else match[1]
     if screen == "list":
         from engine.discord import transfer
@@ -137,11 +141,13 @@ async def restore(it, custom):
             or (modal and screen not in ("form", "rows")) or (not modal and screen == "form")
             or max(window, row, int(values[0]) if picked else 0) >= 2**63):
         return await replies.private(it, render("action_gone", lang))
-    hint = (index, window, int(values[0]) if picked else row) if screen == "rows" else True
-    if screen == "rows" and not campaign and screen_tags.marked(custom, sheet_navigation.EDITOR_ORIGIN):
-        hint = (*hint, True)
-    elif screen == "rows" and not campaign and screen_tags.marked(custom, ""):
-        hint = (*hint, False, custom.rsplit(":", 1)[1][:4])
+    hint = True
+    if screen == "rows":
+        editor = not campaign and screen_tags.marked(custom, sheet_navigation.EDITOR_ORIGIN)
+        origin = ""
+        if not editor and not campaign and screen_tags.marked(custom, ""):
+            origin = custom.rsplit(":", 1)[1][:4]
+        hint = (index, window, int(values[0]) if picked else row, editor, origin, bool(match[11]))
     if await sheet_viewer.allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
         # A GM can navigate a section, but cannot submit its form or reopen an editor.
         # Reject these before looking for a saved answer to any submission.
@@ -170,7 +176,8 @@ async def restore(it, custom):
         if modal and view is not None:
             text = render("sheets_unsaved", lang) + "\n" + text
         elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
-            text = render("action_again", lang) + "\n" + text
+            retry = render("action_again", lang)
+            text = text + "\n" + fill(retry, limits.NARROW) if match[11] else retry + "\n" + text
         elif screen == "edit" and view and not text:
             text = "\n".join(filter(None, (render("action_again", lang), text)))
         return await replies.private(it, text, view)

@@ -292,36 +292,41 @@ def tell(tx, result, viewer, place):
     return (Msg("sheet_saved"),) if place == "private" else ()
 
 
-def host_checks(tx, n, owner, now):
-    from moshbot import wages
-
-    hires = tx.execute("SELECT c.character_id FROM mosh_contractors c JOIN characters USING(character_id) "
-                       "WHERE c.hirer=? AND c.status='serving' AND owner=?", (n, owner)).fetchall()
-    return dict(review_contractor_payer=len(hires),
-                review_wage_quotes=sum(wages.pending(tx, card) is not None for card, in hires))
-
-
 def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=None):
-    """Berths identify a character. Only the hiring player's own delegation follows that character."""
+    """Move the hiring player's rights while preserving third-party controllers and signed history."""
     from engine.table.housekeeping import Policy
+    from moshbot import wages
 
     if revisions:
         before, after = revisions
         tx.execute("UPDATE mosh_drafts SET revision=? WHERE character_id=? AND manual=0 AND revision=? "
                    "AND EXISTS (SELECT 1 FROM mosh_sheets WHERE character_id=? AND finished=0)", (after, n, before, n))
         return
-    handlers = tuple(i for i, in tx.execute("SELECT character_id FROM mosh_contractors WHERE hirer=? "
-                                            "AND controller=? AND status='serving'", (n, old)))
+    hires = tx.execute("""
+        SELECT k.character_id, c.owner, k.controller, k.campaign_id,
+               k.status='serving' AND k.wounds<k.max_wounds
+        FROM mosh_contractors k JOIN characters c USING(character_id)
+        WHERE k.hirer=? AND (c.owner=? OR k.controller=?) ORDER BY k.character_id
+    """, (n, old, old)).fetchall()
     if apply:
-        for contractor in handlers:
-            tx.execute("UPDATE mosh_contractors SET controller=? WHERE character_id=?", (new, contractor))
+        for contractor, owner, controller, _, _ in hires:
+            if owner == old:
+                tx.execute("UPDATE characters SET owner=? WHERE character_id=?", (new, contractor))
+            if controller == old:
+                tx.execute("UPDATE mosh_contractors SET controller=? WHERE character_id=?", (new, contractor))
             revise(tx, contractor)
         return
     notes = []
-    if handlers:
-        notes.append("give_contract")
+    payers = [i for i, owner, _, _, _ in hires if owner == old]
+    quotes = [i for i in payers if wages.pending(tx, i)]
+    visible = [i for i, _, _, cid, serving in hires if cid == campaign and serving]
+    if visible:
+        notes.append(Msg("give_contract", cards=", ".join(f"#{i}" for i in visible)))
+    visible_quotes = [i for i in quotes if i in visible]
+    if visible_quotes:
+        notes.append(Msg("give_quotes", cards=", ".join(f"#{i}" for i in visible_quotes)))
     if tx.execute("SELECT 1 FROM mosh_ship_crew WHERE character_id=?", (n,)).fetchone():
-        notes.append("give_berth")
+        notes.append(Msg("give_berth"))
     from engine.table import recovery, results, shown_ids
     from moshbot.rolls import obligations, unfinished
 
@@ -334,4 +339,4 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
                 blocks.append(recovery.Item(kind, test, recovery.NEVER, "owner", control, "give_panic",
                                             f"{label} #{number}", details=dict(number=number, channel=channel)))
     return Policy(notes=tuple(notes), follows=("crew_check",), personal=("ship_reading",), blockers=tuple(blocks),
-                  seal=death.seal_item, host_checks=host_checks)
+                  seal=death.seal_item, reviews=dict(review_contractor_payer=len(payers), review_wage_quotes=len(quotes)))

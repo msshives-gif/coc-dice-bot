@@ -9,7 +9,8 @@ from engine.text.i18n import render
 
 def owned(it, sheet):
     with get_conn(it.client.db_path) as tx:
-        if contracts.current().made_requires_gm and not audience.sheet_access(tx, it.user.id, sheet):
+        game = contracts.current()
+        if (game.made_requires_gm or game.made_owner_access) and not audience.sheet_access(tx, it.user.id, sheet):
             return False
         return tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=?",
                           (sheet, str(it.user.id))).fetchone() is not None
@@ -48,7 +49,8 @@ async def owned_choices(it, current: str, label=None):
     with get_conn(it.client.db_path) as tx:
         rows = tx.execute("SELECT character_id, name, variant FROM live_characters WHERE owner=? ORDER BY character_id",
                           (str(it.user.id),))
-        if contracts.current().made_requires_gm:
+        game = contracts.current()
+        if game.made_requires_gm or game.made_owner_access:
             rows = [(n, name, variant) for n, name, variant in rows if not contracts.made(variant)
                     or audience.sheet_access(tx, it.user.id, n)]
         return sheet_choices(rows, current, label)

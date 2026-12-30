@@ -59,7 +59,7 @@ async def attacks(it, current: str):
     n = getattr(getattr(it, "namespace", None), "card", None)
     with get_conn(it.client.db_path) as tx:
         row = n and service.card(tx, n)
-        if not row or row["campaign_id"] != available(tx, it):
+        if not row or row["campaign_id"] != available(tx, it) or not service.visible(tx, row, it.user.id):
             return []
         return combat.choices(((cards.weapon_line(w), w["attack_id"]) for w in cards.weapons(tx, n, True)), current)
 
@@ -108,16 +108,17 @@ def roster(tx, it, campaign=None):
     if not cid or (active != cid and results.active(tx, cid)):
         return []
     rows = tx.execute(service.READ + "WHERE campaign_id=? ORDER BY character_id", (cid,))
-    if active == cid or audience.is_gm(tx, cid, it.user.id):
+    if audience.is_gm(tx, cid, it.user.id):
         return rows.fetchall()
-    return [row for row in rows if row["owner"] == str(it.user.id)]
+    return [row for row in rows if (active == cid or row["owner"] == str(it.user.id))
+            and service.visible(tx, row, it.user.id)]
 
 
 async def change(it, card, move, **values):
     with get_conn(it.client.db_path) as tx:
         cid = available(tx, it)
         row = service.card(tx, card)
-        if not cid or not row or cid != row["campaign_id"]:
+        if not cid or not row or cid != row["campaign_id"] or not service.visible(tx, row, it.user.id):
             await replies.private(it, missing(tx, it, row, card))
             return
         if move == "pay" and values.get("amount") is not None and (quote := wages.pending(tx, card)):
@@ -131,7 +132,7 @@ async def roll(it, card, key, secret, advantage, disadvantage, attack=None, dama
     with get_conn(it.client.db_path) as tx:
         cid = available(tx, it)
         row = service.card(tx, card)
-        if not cid or not row or cid != row["campaign_id"]:
+        if not cid or not row or cid != row["campaign_id"] or not service.visible(tx, row, it.user.id):
             return await replies.private(it, missing(tx, it, row, card))
     subject = Subject("contractor", key, render("contract_" + key), 0, {})
     options = dict(attack_id=attack, secret=secret, advantage=advantage, disadvantage=disadvantage,
@@ -273,7 +274,7 @@ async def listing(it, card=None, campaign=None, index=None):
             cid = row["campaign_id"]
             manager = user == row["owner"] or audience.is_gm(tx, cid, user)
             active = results.active(tx, cid)
-            if (active and available(tx, it) != cid) or (not active and not manager):
+            if (active and available(tx, it) != cid) or (not active and not manager) or not service.visible(tx, row, user):
                 return await replies.private(it, missing(tx, it, row, card))
             page = service.page(tx, row, user, "private", listing=True)
             if index:
