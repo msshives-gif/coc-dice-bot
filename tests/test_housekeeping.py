@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 import json
 import random
+import re
 from pathlib import Path
 import sys
 import time
@@ -70,6 +71,30 @@ class CampaignControlTests(table.KeeperAdjustBase):
         enabled = {str(table.GUILD): ("coc", "im")}
         with patch.multiple(self.bot, create=True, server_games=enabled, started={"coc", "im"}, failed=set()):
             self.assertIn("/campaign join character:", campaigns())
+
+            # Read the actual invitation in an unlinked channel and submit its two
+            # numbers as printed. The investigator and campaign are different records.
+            from cocbot.campaigns.service import CampaignService
+            svc = CampaignService(self.reader)
+            svc.invite(table.KEEPER, self.lamp, table.DORA)
+            empty = self.it(table.DORA, table.LAMP_CH)
+            empty.client = self.bot
+            self.arun(self.bot.tree.get_command("help").callback(empty))
+            before = empty.response.calls[0][2]["embed"].description
+            self.assertIn(f"/character create campaign:{self.lamp}", before)
+            self.assertNotRegex(before, r"/campaign join [^`]*character:\d+")
+            svc.leave(table.BOB, self.lamp)
+            svc.invite(table.KEEPER, self.lamp, table.BOB)
+            start = self.it(table.BOB, table.LOUNGE)
+            start.client = self.bot
+            self.arun(self.bot.tree.get_command("help").callback(start))
+            body = start.response.calls[0][2]["embed"].description
+            route, = re.findall(r"/campaign join character:(\d+) campaign:(\d+)", body)
+            self.assertNotEqual(*route)
+            join = self.it(table.BOB, table.LOUNGE)
+            join.client = self.bot
+            self.arun(self.campaign_cog.join.callback(self.campaign_cog, join, *route))
+            self.assertEqual(svc.seat(self.lamp, table.BOB).character_id, self.bob_id)
 
     def test_settle_cost_before_archiving(self):
         from apps.discord_bot.play.rolls.roll_views import roll_view

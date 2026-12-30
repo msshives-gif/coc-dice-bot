@@ -227,7 +227,8 @@ class CopyTests(unittest.TestCase):
 class JoinAtFinishTests(unittest.TestCase):
     def test_the_join_button_at_finish_joins_the_channels_campaign(self):
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.campaigns.join_views import JoinOfferView
+        from apps.discord_bot.campaigns.join_views import JoinOfferView, offer_join
+        from engine.storage.connection import get_conn
         from apps.discord_bot.sheet.editor import render_panel
         from tests.fakes import fake_interaction, visible_reply
         with tempfile.TemporaryDirectory() as tmp:
@@ -261,6 +262,21 @@ class JoinAtFinishTests(unittest.TestCase):
                 press = fake_interaction(int(ALICE))
                 loop.run_until_complete(button.callback(press))
                 self.assertIn("joined", press.response.calls[0][2]["content"])
+                # A second investigator can't take Ada's seat, but the campaign
+                # they were made for is still a valid destination.
+                with get_conn(db) as conn:
+                    other = CampaignService(conn).create(KEEPER, "Other")
+                    inv = InvestigatorService(conn)
+                    second = inv.create(ALICE, "Opal", creation_campaign_id=other.id)
+                    inv.set_characteristics(ALICE, second.id, FULL)
+                    inv.finalize(ALICE, second.id)
+                follow = fake_interaction(int(ALICE))
+                loop.run_until_complete(offer_join(follow, ctx, second.id))
+                _, args, kwargs = visible_reply(follow)
+                self.assertEqual([b.label for b in kwargs["view"].children], ["Join Other"])
+                self.assertIn("already play", args[0])
+                self.assertNotIn(f"campaign:{camp.id}`", args[0])
+                self.assertIn(f"campaign:{other.id}`", args[0])
             finally:
                 loop.close()
             conn = sqlite3.connect(db)

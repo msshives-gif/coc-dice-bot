@@ -23,6 +23,7 @@ from engine.discord.controls import bare, on_message
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
+from apps.discord_bot.keeper import party_status
 from apps.discord_bot.recovery import contest_ids, sheet_ids
 from apps.discord_bot.play.rolls.comparisons import RULINGS
 from apps.discord_bot.posts.questions import Receipt
@@ -123,6 +124,9 @@ async def reply(client, interaction, *, at=None) -> None:
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
     pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
     custom = raw.split(":")
+    if component and not private and custom[0] in ("screen", "question"):
+        if receipt := party_status.finished_receipt(client.db_path, interaction, raw, lang):
+            return await replies.private(interaction, receipt, allowed_mentions=discord.AllowedMentions.none())
     if component and private and custom[0] == "weapon" and len(custom) == 4 and on_message(interaction, raw):
         # These buttons died with their view. Only point to work that was actually saved.
         from cocbot.combat import damage_by_key

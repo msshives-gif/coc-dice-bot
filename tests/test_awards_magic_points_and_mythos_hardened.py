@@ -40,6 +40,16 @@ class PartyAwardsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT investigator_id, actor_user_id FROM campaign_events WHERE field='luck' "
                                 "ORDER BY event_id"), [(self.erin_id, str(KEEPER)), (self.ada_id, str(ALICE))])
 
+    def _ada_rolls_then_keeper_picks_erin(self, post, ada_dice, erin_dice):
+        play.feed(*ada_dice)
+        self.arun(post.roll_button.callback(play.it(ALICE, TABLE, message=Message())))
+        keeper = play.it(KEEPER, TABLE, message=Message())
+        self.arun(post.roll_button.callback(keeper))
+        pick = keeper.response.calls[0][2]["view"].select
+        pick._values = [str(rs.ERIN)]
+        play.feed(*erin_dice)
+        self.arun(pick.callback(play.it(KEEPER, TABLE)))
+
     def test_luck_awards_stop_at_99_and_a_keeper_can_claim_for_an_absent_player(self):
         self.put(luck=97)
         panel = self.keeper_cmd("party", play.it(KEEPER, TABLE), "Luck")[2]["view"]
@@ -52,9 +62,7 @@ class PartyAwardsTests(rs.KeeperAdjustBase):
         prompt = play.it(KEEPER, TABLE)
         self.arun(panel.all_button.callback(prompt))
         post = prompt.response.calls[0][2]["view"]
-        for uid, die in ((ALICE, 5), (KEEPER, 3)):
-            play.feed(die)
-            self.arun(post.roll_button.callback(play.it(uid, TABLE, message=Message())))
+        self._ada_rolls_then_keeper_picks_erin(post, (5,), (3,))
         self.assertEqual(self.q("SELECT actor_user_id, new_value FROM campaign_events WHERE field='luck' "
                                 "ORDER BY event_id"), [(str(ALICE), "99"), (str(KEEPER), "53")])
 
@@ -121,9 +129,7 @@ class PartyAwardsTests(rs.KeeperAdjustBase):
         p = play.it(KEEPER, TABLE)
         self.arun(view._prompt_all(p))
         post = p.response.calls[0][2]["view"]
-        for uid, dice in ((ALICE, (9, 8)), (KEEPER, (3, 4))):
-            play.feed(*dice)
-            self.arun(post.roll_button.callback(play.it(uid, TABLE, message=Message())))
+        self._ada_rolls_then_keeper_picks_erin(post, (9, 8), (3, 4))
         self.assertEqual((self.san(self.ada_id), self.san(self.erin_id)), (99, 57))
         self.assertIn("**2** gained", post.text())
         self.assertEqual(self.q("SELECT count(*) FROM rolls"), [(0,)])

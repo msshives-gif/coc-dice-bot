@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from itertools import combinations
 import logging
+import re
 
 from engine.discord.command_sets import MAX_CHARACTERS, command_size
 
@@ -90,6 +91,15 @@ def register_join(commands, tree):
 def shared_join(client, enabled):
     # A second enabled game need not offer campaigns itself.
     return sum(key in client.started or key in client.failed for key in enabled) > 1
+
+
+def join_text(interaction, text):
+    """Use the published character option without renaming the campaign option."""
+    client = getattr(interaction, "client", None)
+    enabled = getattr(client, "server_games", {}).get(str(getattr(interaction, "guild_id", None)), ())
+    if enabled and shared_join(client, enabled):
+        return re.sub(r"/campaign join (?!campaign:)[a-z_]+:", f"/campaign join {JOIN_OPTION}:", text)
+    return text
 
 
 def snapshot(client, key, only=None):

@@ -328,13 +328,15 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
     missing = False
     if close_first:
         extra = (dict(content=render("fx12b_swap_old", p.lang), allowed_mentions=discord.AllowedMentions.none())
-                 if kind == "swap" else {})
+                 if private and kind == "swap" else {})
         missing = not await contests.retire(it, p.db_path, pressed, pressed=True,
                                             view=getattr(group, "joined", group), **extra)
         if not it.response.is_done():
             await it.response.defer()
         send = None
     cleared = close_first and not private and (not prior.address or str(getattr(pressed, "id", None)) == prior.address)
+    if cleared and prior.message is None:
+        prior.message = pressed
     if cleared and kind == "swap":
         missing |= not await lower.close(it, p.db_path)
 
@@ -373,10 +375,16 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
             text = render("opposed_saved", p.lang, first=out.first.shown, second=out.second.shown)
             # A pressed card we cleared ourselves is no longer held by its old view.
             await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
-                                  content=text, allowed_mentions=discord.AllowedMentions.none())
+                                  embed=discord.Embed(description=text))
         elif editing:
             if prior.view:
                 prior.view.stop()
+        elif prior.message is not None:
+            # Comparisons are text posts. An embed leaves the original verdict and
+            # any receipt intact even on a full-length or partial Discord message.
+            note = render("opposed_superseded", p.lang, first=out.first.shown, second=out.second.shown)
+            missing |= not await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
+                                                 embed=discord.Embed(description=note))
         elif not cleared:
             missing |= not await prior.close(it, p.db_path)
     if missing:

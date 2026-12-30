@@ -71,7 +71,13 @@ def _start(conn, asker) -> Start:
     cards = []
     if s.invitation:
         name, number = s.invitation
-        cards.append(("help_start_invited", {"name": escape_markdown(name), "number": number}))
+        params = {"name": escape_markdown(name), "number": number}
+        if s.ready:
+            cards.append(("help_start_invited_ready", dict(params, hero=names["ready"], investigator=s.ready_id)))
+        elif s.draft:
+            cards.append(("help_start_invited_draft", dict(params, hero=names["draft"], investigator=s.draft_id)))
+        else:
+            cards.append(("help_start_invited_full" if s.full else "help_start_invited", params))
     if s.runs_here:
         cards.append(("help_start_keeper", {"campaign": names["campaign"]}))
     elif keeper and not cards:
@@ -85,19 +91,25 @@ def _start(conn, asker) -> Start:
         if s.shared_channel:
             name = Msg("help_draft_shared", name=name, channel=s.shared_channel)
         cards.append((key, {"name": name, "number": s.draft_id}))
-    if not s.playing and not s.runs_here:
+    if not s.playing and not s.runs_here and not s.invitation:
         if s.ready:
             params = {"name": names["ready"], "number": s.ready_id}
             cards.append(("help_start_join", dict(params, campaign=names["campaign"])) if s.campaign
                          else ("help_start_ready", params))
         elif s.blocked:
             cards.append(("help_start_blocked", {"campaign": names["campaign"]}))
+    # Keep the current table's controls first when the invitation belongs elsewhere.
+    if s.invitation and (s.playing or s.runs_here):
+        return Start(*cards[1], *cards[0], flags=_flags(s))
     also = [("help_also" + key[len("help_start"):], params) for key, params in cards[1:]]
     if s.runs_any and (not keeper or s.invitation):
         also.append(("help_also_keeper", {}))
     card, params = cards[0] if cards else ("help_start_new", {})
-    flags = frozenset({"gm"} if s.runs_any else ()) | frozenset({"pulp"} if s.pulp_here or s.pulp_owned else ())
-    return Start(card, params, *(also[0] if also else ("", {})), flags=flags)
+    return Start(card, params, *(also[0] if also else ("", {})), flags=_flags(s))
+
+
+def _flags(s):
+    return frozenset({"gm"} if s.runs_any else ()) | frozenset({"pulp"} if s.pulp_here or s.pulp_owned else ())
 
 
 def help_page() -> Help:

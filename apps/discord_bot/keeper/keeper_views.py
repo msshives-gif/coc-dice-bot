@@ -39,6 +39,7 @@ from engine.text.variant_text import notes_text
 from engine.text.i18n import label, localize, localized_names, render
 from engine.storage.one_tx import one_tx
 from engine.table import audience
+from apps.discord_bot.keeper import party_status
 from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name, waiting_feed
 from cocbot.ui.quick_adjust_text import armour_note
 
@@ -63,7 +64,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
     view = tag(DetailView(ctx, campaign_id, entry), "console", investigator_id, campaign_id)
     return waiting.panel(to_embed(screen), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
                          lang=ctx.lang, campaign=campaign_id, character=investigator_id, start=start,
-                         feed=waiting_feed, row=2)
+                         feed=party_status.feed(ctx.db_path, waiting_feed), row=2)
 
 
 # --- generic confirmation ----------------------------------------------------------------

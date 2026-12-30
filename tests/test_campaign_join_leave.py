@@ -49,6 +49,17 @@ class CampaignJoinLeaveTests(unittest.TestCase):
         with self.assertRaises(NotFound):
             join_id(ALICE, f"Pulp Run (#{camp})")
         self.assertEqual(join_id(ALICE, str(camp)), camp)
+        # The Keeper also plays elsewhere. An ambiguous player choice still
+        # needs the invited campaigns' numbers, even if this table shares the name.
+        first = self.camps.create(ALICE, "Pulp Run").id
+        second = self.camps.create(BOB, "Pulp Run").id
+        self.camps.invite(ALICE, first, KEEPER)
+        self.assertEqual(join_id(KEEPER, "Pulp Run"), first)
+        self.camps.invite(BOB, second, KEEPER)
+        with self.assertRaises(NotFound) as choices:
+            join_id(KEEPER, "Pulp Run")
+        for number in (first, second):
+            self.assertIn(f"(#{number})", str(choices.exception))
         notes = [n for n in self.camps.join_warnings(camp, ada) if n.code == "cs_k_join_low_hp"]
         self.assertEqual(len(notes), 1)
         self.assertIn("/keeper low_hp", notes[0])

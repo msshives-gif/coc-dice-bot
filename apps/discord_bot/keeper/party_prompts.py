@@ -21,6 +21,7 @@ from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
 from engine.discord.screen_tags import tag
+from apps.discord_bot.keeper import party_status
 
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, award, readout
@@ -93,6 +94,7 @@ class PromptView(QuestionView):
         self.prompted: Dict[str, Row] = {r.user_id: r for r in rows}
         self.down, self.cannot = down, cannot
         self.rolled: Dict[str, Optional[int]] = {}      # user id -> the roll (None: being rolled now)
+        self.rolled_by: Dict[str, str] = {}
         self.asking: Dict[str, discord.ui.View] = {}    # user id -> the weapon question open for their roll
         self.message = None
         self.earlier_messages: list = []                # the post's parts before the one with Roll
@@ -138,9 +140,9 @@ class PromptView(QuestionView):
         first.children = (self.roll_button,)
         first.tag()
 
-    def _shown(self, number):
-        with get_conn(self.db_path) as tx:
-            return shown_ids.shown(tx, number)
+    def on_held(self):
+        if type(self) is PromptView:
+            party_status.posted(self)
 
     def _sync_answers(self, saved=None):
         """Another copy of the prompt may have recorded rolls since this one was shown."""
@@ -153,6 +155,7 @@ class PromptView(QuestionView):
             if q["status"] == "answered":
                 data = q["snapshot"]["data"]
                 self.rolled[uid] = data.get("result", 0)
+                self.rolled_by[uid] = q["answered_by"]
                 if data.get("given"):
                     by = None if uid == q["answered_by"] else mention(q["answered_by"])
                     self.results[uid] = award_line(Award(**data["given"]), self.lang, by)
@@ -213,8 +216,7 @@ class PromptView(QuestionView):
                 return render("b15r_not_prompted", lang, people=_names(self.prompted.values(), lang))
             row = self.prompted[uid]
             if uid in self.rolled:
-                r = self.rolled[uid]
-                return render("b15r_rolling", lang) if r is None else render("b15r_already", lang, roll=self._shown(r))
+                return party_status.receipt(self, uid, lang)
             if self._asking(uid):
                 return render("fx15p_pick_open", lang, name=row.name)
             here = svc.campaign_for_channel(self._channel)
@@ -232,6 +234,7 @@ class PromptView(QuestionView):
                                      (view.prompt.ask.snapshot["group"],)).fetchone()
                     if row and row[0]:
                         self.rolled[uid] = row[0]
+                        self.rolled_by[uid] = view.prompt.ask.user
 
     def _asking(self, uid: str) -> bool:
         """A weapon question for uid's roll on this prompt is open (asked at their press or a Keeper's)."""
@@ -263,6 +266,7 @@ class PromptView(QuestionView):
         if roll is None or int(roll.investigator_id or 0) != int(row.investigator_id):
             return
         self.rolled[uid] = int(roll.id)
+        self.rolled_by[uid] = str(interaction.user.id)
         if self.loss:
             with get_conn(self.db_path) as conn:
                 store.revise(conn, self.questions[uid].question_id, result=int(roll.id))
@@ -324,6 +328,7 @@ class PromptView(QuestionView):
         if str(self._channel) != str(interaction.channel_id):
             return await replies.refuse(interaction, "wrong_channel", self.db_path)
         self._sync_slots()
+        self._sync_answers()
         why = self._regroup(interaction, lang)
         if why is not None:
             await replies.private(interaction, f"⚠️ {why}")
@@ -375,18 +380,21 @@ class PromptView(QuestionView):
 
     # --- a Keeper's press rolls for an absent player ---
     async def _keeper_press(self, interaction: discord.Interaction) -> None:
-        """A Keeper's Roll: the roll of the one prompted player who has not rolled (several: a private question which
-        one). It is the investigator's own roll, made at the Keeper's press as a Keeper-pressed CON roll is
+        """A Keeper chooses a target on any multi-person prompt, even if only one player remains.
+        It is the investigator's own roll, made at the Keeper's press as a Keeper-pressed CON roll is
         (followup_checks.keeper_roll_for_player: posted in the open naming the Keeper, Luck and Push the player's), and counts as
         that player's one roll for the prompt."""
         lang = replies.language(self.db_path, interaction)
         self._sync_answers()
         waiting = [u for u in self.prompted if u not in self.rolled]
         if not waiting:
+            if type(self) is PromptView:
+                text = "\n".join(party_status.receipt(self, u, lang) for u in self.prompted)
+                return await replies.private(interaction, text, allowed_mentions=discord.AllowedMentions.none())
             await replies.private(interaction, f"⚠️ {render('b15j_k_none_left', lang)}")
             return
         prompt = SimpleNamespace(message=getattr(interaction, "message", None) or self.message)
-        if len(waiting) == 1:
+        if len(self.prompted) == 1:
             await self._keeper_roll(interaction, waiting[0], prompt, lang)
             return
         await replies.private(interaction, render("b15j_k_which", lang),
@@ -399,8 +407,7 @@ class PromptView(QuestionView):
             return refusals.text("gm_only", lang)
         row = self.prompted[uid]
         if uid in self.rolled:                          # rolled (or being rolled) since the Keeper pressed
-            r = self.rolled[uid]
-            return render("b15r_rolling", lang) if r is None else render("b15j_k_already", lang, name=row.name, roll=self._shown(r))
+            return party_status.receipt(self, uid, lang)
         if self._asking(uid):
             return render("fx15p_pick_open", lang, name=row.name)
         with get_conn(self.db_path) as conn:            # the player's investigator still plays here, as for their press
@@ -473,7 +480,7 @@ class PromptView(QuestionView):
         self._sync_slots()
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
         if everyone:
-            self.stop()
+            party_status.completed(self)
         target = getattr(interaction, "message", None) or self.message
         if target is None:
             return
@@ -669,12 +676,18 @@ class KeeperWhichView(QuestionView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
-        if not values:
+        if not values or values[0] not in {option.value for option in self.select.options}:
             return await replies.refuse(interaction, "gone", self.prompt_view.db_path)
+        uid = str(values[0])
+        self.prompt_view._sync_slots()
+        self.prompt_view._sync_answers()
         if self.used:
+            if uid in self.prompt_view.rolled and self.prompt_view._is_keeper(str(interaction.user.id)):
+                why = self.prompt_view._keeper_refusal(interaction.user.id, uid, self.lang)
+                return await replies.private(interaction, why, allowed_mentions=discord.AllowedMentions.none())
             await replies.refuse(interaction, "used", self.prompt_view.db_path)
             return
         self.used = True
         self.stop()
-        await self.prompt_view._keeper_roll(interaction, str(values[0]), self.prompt,
+        await self.prompt_view._keeper_roll(interaction, uid, self.prompt,
                                             replies.language(self.prompt_view.db_path, interaction))

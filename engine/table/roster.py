@@ -206,12 +206,12 @@ class CampaignRoster(Membership):
         camp = self.campaign(campaign_id)
         if camp is None or camp.status != "active":
             raise NotFound(refusals.message("campaign_missing"))
-        character = self._available(character, owner=True)
-        if character is None:
-            raise InvalidState(refusals.message("join_needs_ready"))
         m = self.member(campaign_id, actor_id)
         if m and m.status == "active" and m.role in audience.gm_roles():
             raise InvalidState(refusals.message("campaign_gm_join"))
+        character = self._available(character, owner=True)
+        if character is None:
+            raise InvalidState(refusals.message("join_needs_ready"))
         self._check_join(campaign_id, actor_id, character, named=True)
         if m and m.status in ("invited", "active"):
             return self._activate(campaign_id, actor_id, character, actor_id, expect_rev)

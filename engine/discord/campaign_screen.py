@@ -13,7 +13,7 @@ from engine.storage import builds
 from engine.table import audience, campaign_actions
 from engine.table.campaigns import is_campaign_number
 from engine.table.console_text import mention
-from engine.text import limits
+from engine.text import limits, refusals
 from engine.text.i18n import Msg, render
 from engine.text.post_text import display_name, escape_typed
 
@@ -82,11 +82,21 @@ class Screen:
         """Characters offered by join autocomplete."""
         raise NotImplementedError
 
+    def join_number(self, svc, user, number):
+        """Give the role refusal before a game's sheet lookup can reject a draft."""
+        if svc.role_of(number, user) in audience.gm_roles() and svc.campaign(number).status == "active":
+            raise NotFound(refusals.message("campaign_gm_join"))
+        return number
+
+    def _join_choices_error(self, campaigns):
+        choices = ", ".join(f"{self.display_name(c.name, markdown=True)} (#{c.id})" for c, _ in campaigns)
+        return NotFound(Msg("campaign_join_choices", campaigns=choices))
+
     def join_id(self, svc, user, value, parse_campaign):
         """Only the game's parser can turn a spelling such as #7 into a number."""
         ref = parse_campaign(value).strip()
         if is_campaign_number(ref):
-            return int(ref)
+            return self.join_number(svc, user, int(ref))
         player = launch.current().campaign_player_role
         mine = svc.list_for(user, (player,), statuses=("invited", "requested"))
         # A displayed number may also be a literal part of another campaign's name.
@@ -106,6 +116,8 @@ class Screen:
                 if literal - {number}:
                     raise NotFound(Msg("campaign_join_ambiguous"))
                 return number
+            if len(literal) > 1:
+                raise self._join_choices_error((c, role) for c, role in mine + seats if c.id in literal)
             if len(literal) == 1 and not any(c.name.strip().casefold() == base for c, _ in mine + seats):
                 return literal.pop()
         else:
@@ -114,12 +126,16 @@ class Screen:
                 if len(matches) == 1:
                     return matches.pop()
                 if matches:
-                    mine = group
-                    break
+                    raise self._join_choices_error((c, role) for c, role in group if c.id in matches)
+        # A GM won't be offered a player invitation. Only match their own active
+        # campaigns, after giving an actual player choice precedence.
+        for camp, _ in svc.list_for(user, audience.gm_roles()):
+            title = camp.name.strip().casefold()
+            if name in (title, f"#{camp.id}") or (shown and number == camp.id and shown[1].strip() == title):
+                raise NotFound(refusals.message("campaign_gm_join"))
         if not mine:
             raise NotFound(Msg("campaign_join_none"))
-        choices = ", ".join(f"{self.display_name(c.name, markdown=True)} (#{c.id})" for c, _ in mine)
-        raise NotFound(Msg("campaign_join_choices", campaigns=choices))
+        raise self._join_choices_error(mine)
 
     def join_choices(self, svc, interaction, parse_campaign):
         value = getattr(getattr(interaction, "namespace", None), "campaign", None)

@@ -246,7 +246,7 @@ async def join(cog, interaction, character, campaign=None):
                 here = svc.campaign_for_channel(ctx.channel_id)
                 if here is None:
                     raise NotFound(Msg(key("info_none")))
-                cid = here.id
+                cid = screen().join_number(svc, interaction.user.id, here.id)
             option = getattr(interaction, "extras", {}).get("join_option")
             chosen = screen().find(svc, interaction.user.id, character)
             option = None

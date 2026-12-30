@@ -458,10 +458,10 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         with get_conn(bot.db_path) as conn:
             svc = CampaignService(conn)
             svc.set_rules(KEEPER, self.cid, allow_other_ruleset=True)
-            svc.invite(KEEPER, self.cid, BOB)
             ready = await self._follow(BOB, LOUNGE)
             self.assertIn("Bob", ready["character select"][1][0])
             self.assertIn("Bob", str(ready["check"][2]["embed"].to_dict()))
+            svc.invite(KEEPER, self.cid, BOB)
             await self._follow(BOB, TABLE)
             self.assertEqual(svc.role_of(self.cid, BOB), "player")
             # The same affordable miss with spending on and explicitly off, even in a Pulp campaign.

@@ -2,6 +2,7 @@
 
 Masks (Pulp) at TABLE with Ada (Alice) and Erin; Erin is marked Dying. Expected values by hand from the dice fed in.
 """
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -260,7 +261,29 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.assertEqual([u.id for u in kw["allowed_mentions"].users], [ALICE])
         post = kw["view"]
         self.assertIn("not for you", play.text_of(self.press(post, ERIN).response.calls[0]))
-        kept = self.press(post, KEEPER, 3, 1, 2)
+        # The second press arrives while the first success is still being sent.
+        kept, late = (play.it(uid, TABLE, message=Message()) for uid in (KEEPER, ALICE))
+        send = kept.response.send_message
+
+        async def overlap(*args, **kwargs):
+            await asyncio.sleep(0)
+            return await send(*args, **kwargs)
+
+        async def race():
+            from apps.discord_bot.keeper.roster_views import render_roster
+            message = Message()
+            message.id, message.channel = 872, SimpleNamespace(id=TABLE)
+            hold(post, message)
+            self.assertIn("/872)", render_roster(view.ctx, self.cid)[0].description)
+            kept.response.send_message = overlap
+            await asyncio.gather(post.roll_button.callback(kept), post.roll_button.callback(late))
+            self.assertNotIn("/872)", render_roster(view.ctx, self.cid)[0].description)
+
+        play.feed(3, 1, 2)
+        self.arun(race())
+        self.assertTrue(late.response.calls[0][2]["ephemeral"])
+        self.assertIn(str(KEEPER), play.text_of(late.response.calls[0]))
+        self.assertIn("#1", play.text_of(late.response.calls[0]))
         kind, args, kw = kept.response.calls[0]
         self.assertNotIn("ephemeral", kw)
         self.assertEqual([u.id for u in kw["allowed_mentions"].users], [ALICE])

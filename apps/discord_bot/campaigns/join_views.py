@@ -4,8 +4,9 @@ from __future__ import annotations
 from typing import Optional
 
 import discord
+from discord.utils import escape_markdown
 
-from engine.discord import replies
+from engine.discord import merged, replies
 from engine.discord.campaign_commands import join_action
 from engine.discord.campaign_screen import press
 from apps.discord_bot.posts.panels import Ctx, OwnedView
@@ -17,23 +18,30 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, render
+from engine.text.i18n import Msg, label, render
 from engine.table import audience
 
 
-def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Investigator) -> list:
-    """The campaigns the Finish message offers to join: in a channel of an active campaign whose Keeper (or
-    assistant) the player is not, with an investigator in no campaign: that campaign, then the one the draft
-    was made for when it is another active one the player does not run. Elsewhere: none."""
+def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Investigator):
+    """Check each Finish destination independently. Joining rechecks under the write lock."""
     svc = CampaignService(conn)
     here = svc.campaign_for_channel(channel_id)
     if here is None or playing_campaign(conn, inv.id) is not None:
-        return []
+        return
     found = [here]
     made_for = svc.campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
     if made_for is not None and made_for.status == "active" and made_for.id != here.id:
         found.append(made_for)
-    return [c for c in found if not audience.is_gm(svc.conn, c.id, user_id)]
+    for camp in found:
+        if audience.is_gm(conn, camp.id, user_id):
+            yield camp, Msg("keepers_do_not_join")
+            continue
+        try:
+            svc._check_join(camp.id, user_id, inv, named=True)
+        except CharacterError as exc:
+            yield camp, exc.args[0]
+        else:
+            yield camp, None
 
 
 class JoinOfferView(Question, OwnedView):
@@ -71,7 +79,16 @@ async def offer_join(interaction: discord.Interaction, ctx: Ctx, investigator_id
     """After Finish has answered: in a campaign's channel, a follow-up offering to join it (join_offers)."""
     with get_conn(ctx.db_path) as conn:
         inv = InvestigatorService(conn).get(ctx.owner_id, investigator_id)
-        offers = join_offers(conn, ctx.owner_id, ctx.channel_id, inv)
-    if offers:
-        await replies.private(interaction, render("un_join_offer", ctx.lang, name=inv.name),
-                              view=JoinOfferView(ctx, inv.id, offers))
+        destinations = list(join_offers(conn, ctx.owner_id, ctx.channel_id, inv))
+    if destinations:
+        lines = [render("un_join_offer", ctx.lang, name=escape_markdown(inv.name))]
+        offers = []
+        for camp, reason in destinations:
+            name = escape_markdown(camp.name)
+            if reason:
+                lines.append(render("join_offer_blocked", ctx.lang, campaign=name, reason=reason))
+                continue
+            offers.append(camp)
+            lines.append(render("join_offer_command", ctx.lang, campaign=name, number=inv.id, target=camp.id))
+        await replies.private(interaction, merged.join_text(interaction, "\n".join(lines)),
+                              view=JoinOfferView(ctx, inv.id, offers) if offers else None)

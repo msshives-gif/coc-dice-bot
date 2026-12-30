@@ -144,6 +144,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 keys = [r["question_id"] for r in group if r["status"] == "open" and
                         store.allowed(conn, r, user, channel)][:1]
                 if not keys:
+                    from apps.discord_bot.keeper.party_status import saved_receipt
+                    if line := saved_receipt(conn, group, user, channel, lang):
+                        return None, Receipt(line)
                     return None, render("screen_party_closed", lang)
         else:
             keys = [r[0] for r in conn.execute("SELECT question_id FROM questions q WHERE roll_id=? AND "

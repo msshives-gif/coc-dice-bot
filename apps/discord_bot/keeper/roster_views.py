@@ -14,6 +14,7 @@ from engine.discord.campaign_requests import render_request, request_list
 from engine.discord.screen_tags import tag
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
+from apps.discord_bot.keeper import party_status
 from cocbot.ui.keeper_text import roster_screen, waiting_feed
 from engine.text.i18n import label
 
@@ -43,7 +44,7 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
     from engine.discord import transfer
     return waiting.panel(transfer.panel(ctx, campaign_id, to_embed(screen)), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
                          lang=ctx.lang, campaign=campaign_id, start=start,
-                         feed=waiting_feed, row=2)
+                         feed=party_status.feed(ctx.db_path, waiting_feed), row=2)
 
 
 # --- roster --------------------------------------------------------------------------------

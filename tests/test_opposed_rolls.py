@@ -244,9 +244,10 @@ class OpposedRollsTests(unittest.TestCase):
             self.assertEqual(opposed.answered(RollService(c), 1).winner.id, 2)
             self.assertEqual(c.execute("SELECT count(*) FROM payments").fetchone()[0], 2)
             self.assertFalse(results.post_context(c, 2, str(LOUNGE)).get("swap"))
+        self.assertNotIn("content", latest.edits[-1])
         self.assertIsNone(latest.edits[-1]["view"])
         for word in ("#1", "#2", "/rolls roll:2"):
-            self.assertIn(word, latest.edits[-1]["content"])
+            self.assertIn(word, latest.edits[-1]["embed"].description)
 
     def test_restart_deleted_comparison_reposts_damage(self):
         from engine.table import results

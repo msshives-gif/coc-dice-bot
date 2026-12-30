@@ -273,10 +273,7 @@ async def open_page(it, topic: str | None = None, page: int = 0):
     embed, view = draw(declared, lang, start, topic, page)
     # The native option name remains correct in single-game installations.
     from engine.discord import merged
-    enabled = getattr(it.client, "server_games", {}).get(str(it.guild_id), ())
-    if enabled and merged.shared_join(it.client, enabled):
-        embed.description = re.sub(r"/campaign join [a-z_]+:", f"/campaign join {merged.JOIN_OPTION}:",
-                                   embed.description)
+    embed.description = merged.join_text(it, embed.description)
     sheet_receipts.private_only()
     await replies.in_place(it, None, view, embed=embed)
 

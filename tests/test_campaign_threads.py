@@ -187,7 +187,7 @@ class ThreadTests(rs.KeeperAdjustBase):
     def test_party_loss_from_old_button_and_link_to_thread_post(self):
         from apps.discord_bot.recovery.dead_buttons import reply
         panel = self.keeper_cmd("party", self.scene(KEEPER), "SAN")[2]["view"]
-        panel.loss, panel.picked = "0/2", [self.ada_id]
+        panel.loss, panel.picked = "0/2", [self.ada_id, self.erin_id]
         post = self.press(panel.picked_button, self.scene(KEEPER))[2]["view"]
         msg = Message()
         msg.flags = discord.MessageFlags()
@@ -202,9 +202,28 @@ class ThreadTests(rs.KeeperAdjustBase):
         press.data = {"custom_id": bare(post.roll_button.custom_id)}
         self.arun(reply(self.bot, press))
         again = press.response.calls[0][2]["view"]
+        custom = again.roll_button.custom_id
+        msg.components = [discord.ActionRow(row) for row in again.to_components()]
+
+        def keeper_picker():
+            recovered = self.dead(self.scene(KEEPER, message=msg), custom)[1]["view"]
+            return self.press(recovered.roll_button, self.scene(KEEPER, message=msg))[2]["view"]
+
+        stale = keeper_picker()
         play.feed(0, 8)
         self.press(again.roll_button, self.scene(message=msg))
         self.assertEqual(self.values()[2], 43)
+        # A timeout stops dispatch but the partially answered view is still reachable.
+        hold(again, msg)
+        again.stop()
+        self.assertEqual([o.label for o in keeper_picker().select.options], ["Erin"])
+        stale.select._values = [str(ALICE)]
+        answer = self.press(stale.select, self.scene(KEEPER))
+        self.assertTrue(answer[2]["ephemeral"])
+        self.assertIn(str(ALICE), play.text_of(answer))
+        self.assertIn("#1", play.text_of(answer))
+        receipt, _ = self.dead(self.scene(message=msg), custom)
+        self.assertIn("#1", receipt)
         self.assertEqual(self.q("SELECT channel_id,campaign_id FROM rolls"), [(str(SCENE), self.cid)])
 
     def test_party_reminder_follows_the_prompts_effective_link(self):
