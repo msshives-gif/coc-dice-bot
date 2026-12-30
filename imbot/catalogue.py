@@ -161,7 +161,7 @@ ENGLISH = {
     "im_start_play": "Roll for {name} in {campaign} with `/test sheet:{number} subject:<skill>`. "
                      "Only tests with this sheet in a linked place count for the campaign.",
     "im_start_gm": "Review requests in `/gm panel`. Use `/gm session` to start a session and `/gm award` to give XP. "
-                   "See Running a campaign below.",
+                   "Injuries, conditions, corruption and influence moved to `/cast`. See Running a campaign below.",
     "im_also_draft": "Resume {name} with `/sheet sheet:{number}`.",
     "im_also_join": "Bring {name} to {campaign} with `/campaign join sheet:{number}`.",
     "im_also_blocked": "Your finished sheets play elsewhere. Finish a new sheet for {campaign} or copy one with `/sheet`.",

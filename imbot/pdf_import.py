@@ -276,7 +276,8 @@ class Import:
         if self.history:
             self.note("advances", "", "sheetpdf_history")
         for key, reason in (("xp_free", "xp"), ("xp_spent", "xp"), ("corruption", "corr"), ("patron", "link")):
-            if value := self.take(key):
+            value = self.take(key)
+            if value and (key == "patron" or _number(value) != 0):
                 self.note(key, value, "sheetpdf_" + reason)
         viewer = Viewing(self.call.actor, self.call.character, access=audience.EDIT)
         _, actual, _ = character_pdf.projection(self.call.tx, self.call.character, viewer, self.table)

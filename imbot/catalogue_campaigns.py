@@ -152,7 +152,7 @@ CAMPAIGNS = {
     "cast_pending": "Pending · {name}’s player or a campaign GM can apply or decline this part.",
     "cast_pending_wear": "Pending · {name}’s player or a campaign GM picks the armour worn down and applies it, or declines.",
     "cast_tie": "A tie at equal skill. The GM decides who wins.",
-    "cast_tie_sheet": "A GM can record damage with /gm damage. Once settled, {name}’s player or a GM can close this part.",
+    "cast_tie_sheet": "A GM can record damage with /cast damage. Once settled, {name}’s player or a GM can close this part.",
     "cast_tie_card": "Once settled by hand, {name}’s maker or a campaign GM can close this part.",
     "cast_card": "Only the maker or a GM in the campaign where this card was made can use it here.",
     "cast_cards": "Your cards and cards you manage here",
@@ -182,10 +182,10 @@ CAMPAIGNS = {
     "cast_blocked": "{sheet} · {why} Nothing changed.",
     "cast_scores": "Ask the sheet’s owner to enter {which} so I can check the maximum and any Critical Wound.",
     "cast_fumble": "Conditions to check before recording anything · {which}. Nothing was added. "
-                   "GM, use `/gm condition sheet:{sheet} campaign:{campaign}`. "
+                   "GM, use `/cast condition sheet:{sheet} campaign:{campaign}`. "
                    "Owner, use `/condition add sheet:{sheet}`. Only one of you should add each condition.",
     "cast_remains": "Still on the sheet · {conditions}. Remove only what treatment ended. "
-                    "GM, use `/gm remove-condition sheet:{sheet} campaign:{campaign}`. "
+                    "GM, use `/cast remove-condition sheet:{sheet} campaign:{campaign}`. "
                     "Owner, use `/condition remove sheet:{sheet}`.",
     "cast_over": "{wounds} Wounds are above the maximum of {maximum}. The next Damage or healing counts from "
                  "{maximum}. GM, ask the owner to check the score. Only the owner can correct Wounds under Edit.",
@@ -218,8 +218,8 @@ CAMPAIGNS = {
         "a channel, thread or whole forum, /gm rename to change the name and /gm end to archive the campaign. "
         "Read a sheet with /gm sheet or get a private copy with /gm pdf. For /gm award choose one sheet or set everyone to True for the whole cast. "
         "Review the recipients before confirming. Reverse an award with /gm take-back "
-        "and start a session with /gm session. For injuries and mishaps use /gm damage, /gm critical, /gm heal, "
-        "/gm treat, /gm condition, /gm remove-condition and /gm fumble. Review talent requests with /gm talents."
+        "and start a session with /gm session. For injuries and mishaps use /cast damage, /cast critical, /cast heal, "
+        "/cast treat, /cast condition, /cast remove-condition and /cast fumble. Review talent requests with /gm talents."
     ),
     "camp_help_more_text": (
         "Make a card with /combatant new. Use /combatant profile for one name and total per line. "
@@ -300,6 +300,12 @@ CAMPAIGNS = {
     "camp_assistant_added": "{user} is now an assistant GM of **{campaign}**.",
     "camp_assistant_removed": "{user} is no longer an assistant GM of **{campaign}**.",
     "camp_channel_linked": "Linked {channel} to **{campaign}**.",
+    "camp_channel_notice": "The GM linked this channel to **{campaign}** (#{id}). Tests here count when you use your character in this campaign. Join with `/campaign join`.",
+    "camp_channel_unlinked_notice": "This channel is no longer linked to **{campaign}** (#{id}). Tests here no longer count for that campaign.",
+    "camp_channel_still_linked": "The direct link to **{campaign}** (#{id}) was removed. Tests here still count when you use your character in that campaign.",
+    "camp_channel_forum": "No notice was posted in {channel}. A forum only accepts messages inside its posts.",
+    "camp_channel_unverified": "Change saved. No notice was posted in {channel} because I couldn’t verify the channel’s current link.",
+    "camp_channel_unposted": "I couldn't post the channel notice in {channel}.",
     "camp_channel_unlinked": "Unlinked {channel} from **{campaign}**.",
     "camp_channel_inherited": "{channel} belongs to **{campaign}** through {parent}.",
     "camp_renamed": "Renamed **{old}** to **{new}**.",

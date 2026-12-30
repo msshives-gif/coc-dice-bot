@@ -1,4 +1,7 @@
 """Messages for the installed character and party forms."""
+UNAVAILABLE = ("The official form is unavailable on this server. Ask the host to check it. "
+               "You can still use /sheet to view or edit your character and /campaign info to see the campaign.")
+
 SHEET_PDF = {
     "sheetpdf_help": "Official PDFs",
     "sheetpdf_guide": (
@@ -12,7 +15,7 @@ SHEET_PDF = {
     "sheetpdf_busy": "Both PDF slots are busy. Try again shortly.",
     "sheetpdf_waiting": "Waiting for a PDF slot. Your copy will arrive here.",
     "sheetpdf_changed": "The sheet or your access changed. Request a fresh copy.",
-    "sheetpdf_ready": "{name} · Your private PDF is attached.",
+    "sheetpdf_ready": "Private PDF · {name}",
     "sheetpdf_fit": "Check these boxes before printing. The full values are editable.\n{boxes}",
     "sheetpdf_spill": "See the attached notes before printing.",
     "sheetpdf_select": "Select one of your own characters with /sheet or give its number to /pdf export.",
@@ -23,10 +26,10 @@ SHEET_PDF = {
     "sheetpdf_size": "Attach a PDF no larger than 8 MiB.",
     "sheetpdf_fetch": "I couldn't download the file. Attach it again.",
     "sheetpdf_not_pdf": "That file isn't a PDF. Attach a filled character PDF.",
-    "sheetpdf_failed": "I couldn't fill the PDF. Ask the operator to check the installation.",
-    "sheetpdf_uninstalled": "Ask the operator to add sheet_forms.{kind} to {file} in {folder}.",
-    "sheetpdf_bad_map": "Ask the operator to check sheet_forms.{kind} in {file} in {folder} against the catalogue.",
-    "sheetpdf_missing": "Ask the operator to check {file} in {folder} with the PDF installation check.",
+    "sheetpdf_failed": UNAVAILABLE,
+    "sheetpdf_uninstalled": UNAVAILABLE,
+    "sheetpdf_bad_map": UNAVAILABLE,
+    "sheetpdf_missing": UNAVAILABLE,
     "sheetpdf_bad_value": "Check {box}. Enter plain text up to {limit} characters.",
     "sheetpdf_name": "Fill {box} with a name of 1 to 70 printable characters and try again.",
     "sheetpdf_created": "Created draft #{sheet}. Review it in the editor before Finish.\n{notes}",

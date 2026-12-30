@@ -18,7 +18,7 @@ from typing import Dict, Optional, Tuple
 from cocbot import event_kinds as ek, specializations as specs
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
-from cocbot.characters.models import STATUS_READY, Investigator
+from cocbot.characters.models import STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.characters.draft_rules import SKILL_MAX
 from cocbot.characters.collection import playing_campaign, touch
 from engine.errors import InvalidState, NotFound, ValidationError
@@ -86,7 +86,7 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, ea
         return Msg("sw_p_own_twin", name=specs.display_names(conn, *pending), own=inv.own_language)
     if own_language_twins(conn, inv, [key]):      # Language (English) for an English speaker: one language,
         return own_twin_msg(conn, inv, key)       # one score (Language (Own) is ticked and developed instead)
-    if inv.status == STATUS_READY:                # imports copy the paper ticks onto a draft
+    if inv.status == STATUS_READY or earned:     # preview the gates on a draft, but allow paper imports
         why = gate_refusal(conn, inv, key, earned=earned)
         if why is not None:
             return Msg("fx17a2_refused", why=why)
@@ -300,6 +300,20 @@ def _named_again(conn, roll):
             pass
 
 
+def draft_tick(conn, roll, key, inv=None, *, history=False):
+    """Explain this skill as it stands now, including ticks copied from paper."""
+    if roll.investigator_id is None:
+        return None
+    inv = inv or repo.get(conn, roll.investigator_id)
+    if (not inv or inv.status != STATUS_DRAFT or str(inv.owner_user_id) != str(roll.user_id)
+            or outcome(roll).malfunction is not None or not _side_ok(conn, roll)):
+        return None
+    if key in ticks(conn, inv.id):
+        return Msg("tick_earned_marked")
+    return holding_refusal(conn, inv, key, earned=True) or Msg(
+        "tick_earned_draft" if history else "tick_draft", name=inv.name)
+
+
 def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
     """[(skill key, why: a Msg)] for each subject whose own result earns a tick on this roll but that the
     investigator cannot hold now (holding_refusal), so the Tick press says which and why instead of dropping it."""
@@ -317,8 +331,10 @@ def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
     kept = set(tick_keys(conn, roll))
     out = []
     for key in earned:
-        why = None if key in kept else holding_refusal(conn, inv, key, earned=True)
-        if why is not None:
+        if key in kept:
+            continue
+        why = draft_tick(conn, roll, key, inv) or holding_refusal(conn, inv, key, earned=True)
+        if why is not None and why.code != "tick_earned_marked":
             out.append((key, why))
     return out
 

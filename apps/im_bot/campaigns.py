@@ -76,10 +76,43 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     leave.autocomplete("campaign")(CampaignCogBase.member_campaigns)
 
 
-class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign and its players."):
+class _GMBase(CampaignCogBase):
     linked_refusal = "camp_linked_role"
     parse_campaign = staticmethod(campaign_reference)
 
+    async def _act(self, it, campaign, operation, sheet=None, reason="", **data):
+        try:
+            cid = self.resolve(it, campaign).id
+            with get_conn(self.db_path) as tx:
+                roster(tx).require_gm(it.user.id, cid)
+                linked = linked_to_campaign(tx, it.channel_id, cid)
+        except CharacterError as exc:
+            return await replies.reply_error(it, exc, self.db_path)
+        if operation == "corruption":
+            return await corruption.post(it, sheet, campaign=cid, explicit=campaign is not None, **data)
+        change = Change("gm", sheet, (), reason, dict(data, operation=operation, linked=linked,
+                                                     explicit=campaign is not None))
+        await sheets.change(it, change, command=True, campaign=cid)
+
+    @at_channel(1)
+    async def cast_choices(self, interaction, current: str):
+        try:
+            cid = self.resolve(interaction, interaction.namespace.campaign).id
+            with get_conn(self.db_path) as tx:
+                roster(tx).require_gm(interaction.user.id, cid)
+                rows = cast.sheets(tx, cid)
+        except CharacterError:
+            return []
+        return self._choices(rows, current)
+
+    @staticmethod
+    def _choices(rows, current):
+        return [app_commands.Choice(name=f"#{n} · {name}"[:100], value=n)
+                for n, name, owner, player, finished, variant in rows
+                if owner == player and finished and variant == "im" and current.casefold() in f"{n} {name}".casefold()][:25]
+
+
+class GM(_GMBase, group_name="gm", group_description="Manage a campaign and its players."):
     @announcer.command(name="panel", description="Review requests to join your campaign.")
     @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
     async def panel(self, interaction, player: discord.User = None, campaign: str = None):
@@ -117,20 +150,6 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     @app_commands.describe(campaign=CAMPAIGN)
     async def end(self, interaction, campaign: str = None):
         await campaign_commands.end(self, interaction, campaign)
-
-    async def _act(self, it, campaign, operation, sheet=None, reason="", **data):
-        try:
-            cid = self.resolve(it, campaign).id
-            with get_conn(self.db_path) as tx:
-                roster(tx).require_gm(it.user.id, cid)
-                linked = linked_to_campaign(tx, it.channel_id, cid)
-        except CharacterError as exc:
-            return await replies.reply_error(it, exc, self.db_path)
-        if operation == "corruption":
-            return await corruption.post(it, sheet, campaign=cid, explicit=campaign is not None, **data)
-        change = Change("gm", sheet, (), reason, dict(data, operation=operation, linked=linked,
-                                                     explicit=campaign is not None))
-        await sheets.change(it, change, command=True, campaign=cid)
 
     @announcer.command(name="superiority", description=CAMPAIGNS["sup_command"])
     @app_commands.describe(amount=CAMPAIGNS["sup_input"], campaign=CAMPAIGN)
@@ -172,47 +191,6 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     @app_commands.describe(campaign=CAMPAIGN)
     async def session(self, interaction, campaign: str = None):
         await self._act(interaction, campaign, "session")
-
-    @announcer.command(name="damage", description="Apply damage to a cast member after Armour and any force field.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="Damage remaining.",
-                           location="Where it struck. Omit to roll if needed.", critical_hit="Was it a Critical Hit?")
-    async def damage(self, interaction, sheet: SheetID, amount: Amount, location: str = None,
-                     critical_hit: bool = False, campaign: str = None):
-        await self._act(interaction, campaign, "damage", sheet, amount=amount, location=location, critical=critical_hit)
-
-    @announcer.command(name="critical", description="Roll a Critical Wound for a cast member.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, location="Where it struck. Omit to roll.",
-                           add="Added to the severity roll.")
-    async def critical(self, interaction, sheet: SheetID, location: str = None, add: Amount = 0, campaign: str = None):
-        await self._act(interaction, campaign, "critical", sheet, location=location, add=add)
-
-    @announcer.command(name="heal", description="Heal a cast member’s Wounds.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="Wounds healed.")
-    async def heal(self, interaction, sheet: SheetID, amount: app_commands.Range[int, 1, AMOUNT_LIMIT],
-                   campaign: str = None):
-        await self._act(interaction, campaign, "heal", sheet, amount=amount)
-
-    @announcer.command(name="treat", description="Mark a cast member’s Critical Wound treated.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, critical="Critical Wound number on that sheet.")
-    async def treat(self, interaction, sheet: SheetID, critical: SheetID, campaign: str = None):
-        await self._act(interaction, campaign, "treat", sheet, row=critical)
-
-    @announcer.command(name="condition", description="Give a cast member a condition or set its step.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, name="The condition.", step="Set this step instead.",
-                           source="What caused it.", until="When it ends.")
-    async def condition(self, interaction, sheet: SheetID, name: str, step: str = None, source: str = None,
-                        until: str = None, campaign: str = None):
-        await self._act(interaction, campaign, "condition", sheet, name=name, grade=step, source=source, until=until)
-
-    @announcer.command(name="remove-condition", description="Remove a condition from a cast member.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, name="The condition.")
-    async def remove_condition(self, interaction, sheet: SheetID, name: str, campaign: str = None):
-        await self._act(interaction, campaign, "uncondition", sheet, name=name)
-
-    @announcer.command(name="fumble", description="Roll a Fumble for a cast member.")
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
-    async def fumble(self, interaction, sheet: SheetID, campaign: str = None):
-        await self._act(interaction, campaign, "fumble", sheet)
 
     @announcer.command(name="test", description=render("npc_secret_hint"))
     @app_commands.describe(sheet=render("npc_secret_card"), subject="Characteristic, skill or specialisation on this sheet.",
@@ -265,22 +243,91 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                     choices.append(app_commands.Choice(name=f"#{n} · {name}"[:100], value=n))
             return choices[:25]
 
-    @at_channel(1)
-    async def cast_choices(self, interaction, current: str):
+    @announcer.command(name="talents", description="Review a waiting talent purchase. Defaults to the oldest.")
+    @app_commands.describe(request="Request number from the post.", campaign=CAMPAIGN)
+    async def talents(self, interaction, request: SheetID = None, campaign: str = None):
         try:
-            cid = self.resolve(interaction, interaction.namespace.campaign).id
-            with get_conn(self.db_path) as tx:
-                roster(tx).require_gm(interaction.user.id, cid)
-                rows = cast.sheets(tx, cid)
-        except CharacterError:
-            return []
-        return GM._choices(rows, current)
+            cid = self.resolve(interaction, campaign).id
+            await show_request(interaction, request, cid)
+        except CharacterError as exc:
+            await replies.reply_error(interaction, exc, self.db_path)
 
-    @staticmethod
-    def _choices(rows, current):
-        return [app_commands.Choice(name=f"#{n} · {name}"[:100], value=n)
-                for n, name, owner, player, finished, variant in rows
-                if owner == player and finished and variant == "im" and current.casefold() in f"{n} {name}".casefold()][:25]
+    @announcer.command(name="mission", description=STANDING["standing_mission_command"])
+    @app_commands.describe(campaign=CAMPAIGN, mission=STANDING["standing_mission_hint"])
+    async def mission(self, interaction, mission: str, campaign: str = None):
+        await self._act(interaction, campaign, "standing_mission", mission=mission)
+
+    targeted = (view_sheet, export, award, take_back)
+    for cmd in targeted:
+        cmd.autocomplete("sheet")(_GMBase.cast_choices)
+    for cmd in (panel, talents, invite, remove, session, mission, set_superiority, *targeted):
+        cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
+    for cmd in (assistant, channel, rename, end):
+        cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
+    del cmd, targeted
+
+
+class Cast(_GMBase, group_name="cast", group_description="Change a cast member’s sheet as a GM."):
+    @announcer.command(name="damage", description="Apply damage to a cast member after Armour and any force field.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="Damage remaining.",
+                           location="Where it struck. Omit to roll if needed.", critical_hit="Was it a Critical Hit?")
+    async def damage(self, interaction, sheet: SheetID, amount: Amount, location: str = None,
+                     critical_hit: bool = False, campaign: str = None):
+        await self._act(interaction, campaign, "damage", sheet, amount=amount, location=location, critical=critical_hit)
+
+    @announcer.command(name="critical", description="Roll a Critical Wound for a cast member.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, location="Where it struck. Omit to roll.",
+                           add="Added to the severity roll.")
+    async def critical(self, interaction, sheet: SheetID, location: str = None, add: Amount = 0, campaign: str = None):
+        await self._act(interaction, campaign, "critical", sheet, location=location, add=add)
+
+    @announcer.command(name="heal", description="Heal a cast member’s Wounds.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="Wounds healed.")
+    async def heal(self, interaction, sheet: SheetID, amount: app_commands.Range[int, 1, AMOUNT_LIMIT],
+                   campaign: str = None):
+        await self._act(interaction, campaign, "heal", sheet, amount=amount)
+
+    @announcer.command(name="treat", description="Mark a cast member’s Critical Wound treated.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, critical="Critical Wound number on that sheet.")
+    async def treat(self, interaction, sheet: SheetID, critical: SheetID, campaign: str = None):
+        await self._act(interaction, campaign, "treat", sheet, row=critical)
+
+    @announcer.command(name="condition", description="Give a cast member a condition or set its step.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, name="The condition.", step="Set this step instead.",
+                           source="What caused it.", until="When it ends.")
+    async def condition(self, interaction, sheet: SheetID, name: str, step: str = None, source: str = None,
+                        until: str = None, campaign: str = None):
+        await self._act(interaction, campaign, "condition", sheet, name=name, grade=step, source=source, until=until)
+
+    @announcer.command(name="remove-condition", description="Remove a condition from a cast member.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, name="The condition.")
+    async def remove_condition(self, interaction, sheet: SheetID, name: str, campaign: str = None):
+        await self._act(interaction, campaign, "uncondition", sheet, name=name)
+
+    @announcer.command(name="fumble", description="Roll a Fumble for a cast member.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
+    async def fumble(self, interaction, sheet: SheetID, campaign: str = None):
+        await self._act(interaction, campaign, "fumble", sheet)
+
+    @announcer.command(name="influence", description=STANDING["standing_gm_command"])
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, checked=STANDING["standing_checked_hint"],
+                           faction=STANDING["standing_faction_hint"],
+                           contact=STANDING["standing_contact_hint"], rating=STANDING["standing_rating_hint"],
+                           temporary=STANDING["standing_temp_hint"], remove=STANDING["standing_remove_hint"])
+    async def change_influence(self, interaction, sheet: SheetID, faction: str = None, rating: int = None,
+                               contact: str = None, temporary: int = None, remove: bool = False,
+                               campaign: str = None, checked: bool = False):
+        await self._act(interaction, campaign, "standing", sheet, faction=faction, rating=rating, contact=contact,
+                        temporary=temporary, remove=remove, checked=checked)
+
+    @announcer.command(name="corruption", description=corruption.description)
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, **corruption.describe, **corruption.row_help)
+    async def exposure(self, interaction, sheet: SheetID, amount: corruption.Amount = None,
+                       modifier: app_commands.Range[int, -MODIFIER_LIMIT, MODIFIER_LIMIT] = 0, campaign: str = None,
+                       correction: bool = False, kind: str = None, name: str = None, summary: str = None,
+                       row: SheetID = None, remove: bool = False):
+        await self._act(interaction, campaign, "corruption", sheet, amount=amount, modifier=modifier,
+                        correction=correction, kind=kind, name=name, summary=summary, row=row, remove=remove)
 
     @damage.autocomplete("location")
     @critical.autocomplete("location")
@@ -296,49 +343,10 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     async def grades(self, interaction, current: str):
         return _matching(content().grades, current)
 
-    @announcer.command(name="talents", description="Review a waiting talent purchase. Defaults to the oldest.")
-    @app_commands.describe(request="Request number from the post.", campaign=CAMPAIGN)
-    async def talents(self, interaction, request: SheetID = None, campaign: str = None):
-        try:
-            cid = self.resolve(interaction, campaign).id
-            await show_request(interaction, request, cid)
-        except CharacterError as exc:
-            await replies.reply_error(interaction, exc, self.db_path)
-
-    @announcer.command(name="influence", description=STANDING["standing_gm_command"])
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, checked=STANDING["standing_checked_hint"],
-                           faction=STANDING["standing_faction_hint"],
-                           contact=STANDING["standing_contact_hint"], rating=STANDING["standing_rating_hint"],
-                           temporary=STANDING["standing_temp_hint"], remove=STANDING["standing_remove_hint"])
-    async def change_influence(self, interaction, sheet: SheetID, faction: str = None, rating: int = None,
-                               contact: str = None, temporary: int = None, remove: bool = False,
-                               campaign: str = None, checked: bool = False):
-        await self._act(interaction, campaign, "standing", sheet, faction=faction, rating=rating, contact=contact,
-                        temporary=temporary, remove=remove, checked=checked)
-
-    @announcer.command(name="mission", description=STANDING["standing_mission_command"])
-    @app_commands.describe(campaign=CAMPAIGN, mission=STANDING["standing_mission_hint"])
-    async def mission(self, interaction, mission: str, campaign: str = None):
-        await self._act(interaction, campaign, "standing_mission", mission=mission)
-
-    @announcer.command(name="corruption", description=corruption.description)
-    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, **corruption.describe, **corruption.row_help)
-    async def exposure(self, interaction, sheet: SheetID, amount: corruption.Amount = None,
-                       modifier: app_commands.Range[int, -MODIFIER_LIMIT, MODIFIER_LIMIT] = 0, campaign: str = None,
-                       correction: bool = False, kind: str = None, name: str = None, summary: str = None,
-                       row: SheetID = None, remove: bool = False):
-        await self._act(interaction, campaign, "corruption", sheet, amount=amount, modifier=modifier,
-                        correction=correction, kind=kind, name=name, summary=summary, row=row, remove=remove)
-
-    targeted = (change_influence, view_sheet, export, award, take_back, damage, critical, heal, treat,
-                condition, remove_condition, fumble, exposure)
-    for cmd in targeted:
-        cmd.autocomplete("sheet")(cast_choices)
-    for cmd in (panel, talents, invite, remove, session, mission, set_superiority, *targeted):
+    for cmd in (damage, critical, heal, treat, condition, remove_condition, fumble, change_influence, exposure):
+        cmd.autocomplete("sheet")(_GMBase.cast_choices)
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
-    for cmd in (assistant, channel, rename, end):
-        cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
-    del cmd, targeted
+    del cmd
 
 
 async def recover_requests(bot):

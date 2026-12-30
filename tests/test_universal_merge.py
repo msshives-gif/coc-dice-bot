@@ -115,8 +115,12 @@ def real(client):
                         assert set(layout.leaves[command].own) == set(sources)
                     for command in extra:
                         assert set(layout.leaves[command].own) == {"im"}
+                elif name == "cast":
+                    assert len(layout.root["options"]) == 13
+                    assert set(layout.leaves["cast damage"].own) == {"im"}
+                    assert set(layout.leaves["cast encounter"].own) == {"eote"}
                 elif name == "gm":
-                    assert len(layout.root["options"]) == 25
+                    assert len(layout.root["options"]) == 16
                     assert len(layout.leaves["gm test"].declared) == 15
                     assert set(layout.leaves["gm session"].own) == {"im", "eote"}
                     award = next(s for s in layout.root["options"] if s["name"] == "award")

@@ -73,7 +73,31 @@ def _off_leaf(client, it, enabled, path):
     if matches:
         title = client.titles.get(matches[0]) if len(matches) == 1 else None
         return Refusal("disabled", title)
-    return Refusal(client.publisher.unavailable(str(it.guild_id)))
+    fallback = Refusal(client.publisher.unavailable(str(it.guild_id)))
+    if path.count(" ") == 1 and it.type is discord.InteractionType.application_command:
+        it.extras["missing_leaf"] = path.split()[1]
+    return fallback
+
+
+async def _suggest_group(client, it, fallback):
+    """Suggest a unique current path in the selected game, without invoking a stale command."""
+    try:
+        # Resolving the channel reads campaign databases. Only do it for a possible hint.
+        name = it.extras["missing_leaf"]
+        suggestions = {}
+        for key in client.started.keys() & client.server_games.get(str(it.guild_id), ()):
+            paths = [leaf.qualified_name for root in client.game_commands[key].roots.values()
+                     if isinstance(root, app_commands.Group) for leaf in root.walk_commands()
+                     if isinstance(leaf, app_commands.Command) and leaf.name == name]
+            if len(paths) == 1:
+                suggestions[key] = paths[0]
+        if suggestions:
+            game = await resolver.resolve(client, it, client.started)
+            if not isinstance(game, Refusal) and game.key in suggestions:
+                return await game_free.reply(it, "other_group", game.title, path=suggestions[game.key])
+    except (Exception, SystemExit) as exc:
+        failure(it, exc)
+    await game_free.reply(it, fallback.reason, fallback.title, **(fallback.fields or {}))
 
 
 def command(client, it) -> Refusal | tuple[str, ...]:
@@ -352,7 +376,9 @@ class UniversalTree(announcer.Tree):
                 _autocomplete_types(self.client, interaction.data)
             with response_watch.running("routing"):
                 selected = command(self.client, interaction)
-            if isinstance(selected, Refusal):
+            if isinstance(selected, Refusal) and "missing_leaf" in interaction.extras:
+                tasks.schedule(_suggest_group(self.client, interaction, selected))
+            elif isinstance(selected, Refusal):
                 game_free.schedule(interaction, *selected)
             else:
                 tasks.schedule(self._route(interaction, selected))

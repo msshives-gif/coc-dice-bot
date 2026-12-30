@@ -46,6 +46,9 @@ _LINES = {
         "Someone with Manage Server can switch it on so the GM can unlink or end the campaign, then switch it off again.",
         "{campaign} 是 {title} 的战役。此服务器未启用 {title}。"
         "请有“管理服务器”权限的人先启用游戏，等主持人解除关联或结束战役后再停用游戏。"),
+    "other_group": (
+        "That command is unavailable here. In {title}, use /{path}.",
+        "此处无法使用该命令。在 {title} 中请使用 /{path}。"),
     "unreadable": (
         "{title} could not be checked just now. Try again in a moment.",
         "暂时无法检查 {title}。请稍后再试。"),

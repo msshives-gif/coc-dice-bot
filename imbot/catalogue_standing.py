@@ -94,7 +94,7 @@ STANDING = {
     ),
     "help_standing_gm": "GM · Influence",
     "help_standing_gm_text": (
-        "Use `/gm sheet` to check personal rows and `/gm influence sheet:1 faction:Hill rating:-2` to set or remove one. Confirmations are private. "
+        "Use `/gm sheet` to check personal rows and `/cast influence sheet:1 faction:Hill rating:-2` to set or remove one. Confirmations are private. "
         "Signed changes go to the sheet and to this channel if linked. On `/gm test influence:` choose influence before the secret roll. "
         "At mission end judge attribution and adjust individual contacts by hand. Then use `/gm mission mission:Dusk` once with a unique "
         "name. Check the proposed losses across the cast before confirming. Positive consolidation, fumbles, unusual gains, "

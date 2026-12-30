@@ -7,6 +7,7 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.characters.check_target import CheckTargetError
 from engine.rolling import dice
 from cocbot.mechanics.checks import SuccessLevel
+from cocbot.rolls.improvement import unheld
 from cocbot.ui.roll_text import detail_fields, recent_line, result_lines
 from tests.helpers import SeqRandom
 import tests.test_keeper_discord as kd
@@ -42,6 +43,15 @@ class CheckResultsTests(tr.Base):
             self.assertFalse(r.improvement_eligible, skill)
             self.assertIn("never earns one", improvement_line(r))
         self.assertTrue(self.check(ALICE, "Spot Hidden", 10).improvement_eligible)            # control
+        self.inv.select(ALICE, self.inv.create(ALICE, "Lark").id, GUILD)
+        draft = self.check(ALICE, "Spot Hidden", 10)
+        why, = [str(reason) for _, reason in unheld(self.conn, draft)]
+        history = dict(detail_fields(draft, [], None, "en", None, conn=self.conn))["📈"]
+        self.assertTrue(all("Lark" in line and "draft" in line for line in (why, history)))
+        family = self.check(ALICE, "Art/Craft", 1)
+        reason, = [str(why) for _, why in unheld(self.conn, family)]
+        history = dict(detail_fields(family, [], None, "en", None, conn=self.conn))["📈"]
+        self.assertTrue(all("specialization" in line and "draft" not in line for line in (reason, history)))
 
     def test_typed_dice_refused_before_sanity_and_luck(self):
         from engine.errors import InvalidState

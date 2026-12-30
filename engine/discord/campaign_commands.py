@@ -8,9 +8,9 @@ from discord.ext import commands
 from engine import launch
 from engine.table import pings
 from engine.discord import announcer, campaign_requests, replies, rolls, sheet_open
-from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove, confirm_unlink
+from engine.discord.campaign_confirmations import channel_messages, confirm_end, confirm_leave, confirm_remove, confirm_unlink
 from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
-from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel, gm_mention, post_channels, primary_gm_id
+from engine.discord.channels import FORUMS, LINKABLE, THREADS, LinkTarget, at_channel, gm_mention, post_channels, primary_gm_id
 from engine.discord.post_views import announce, publish
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
@@ -214,19 +214,23 @@ async def info(cog, interaction):
             (camp.id, launch.current().campaign_assistant_role))]
         playing = screen().playing(svc, camp.id, interaction.user.id, role)
         channels = [f"<#{c}>" for c in links]
-    tail = "\n" + text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
-    if playing:
-        tail += "\n" + text("info_playing", ctx.lang, name=playing)
+    places = text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
+    tail = "\n" + text("info_playing", ctx.lang, name=playing) if playing else ""
+    overflow = [notice] if notice else []
+    if len(body) + 1 + len(places) + len(tail) <= limits.DESCRIPTION:
+        tail = "\n" + places + tail
+    else:
+        overflow.append(places)
     if assistants:
         line = render("campaign_assistants", ctx.lang, users=", ".join(assistants))
         if len(body) + 1 + len(line) + len(tail) <= limits.DESCRIPTION:
             body += "\n" + line
         else:
-            notice = f"{notice}\n{line}" if notice else line
+            overflow.append(line)
     embed = discord.Embed(title=text("info_title", ctx.lang, name=camp.name)[:limits.TITLE], description=body + tail,
                           color=discord.Color.dark_purple())
-    if notice:
-        return await replies.private(interaction, notice, embed=embed)
+    if overflow:
+        return await replies.private(interaction, "\n".join(overflow), embed=embed)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
@@ -369,31 +373,33 @@ async def channel(cog, interaction, link, campaign=None, target=None):
             return
         place = target.id
         parent = target.parent_id if target.type in THREADS else None
+    forum = getattr(target or getattr(interaction, "channel", None), "type", None) in FORUMS
     inherited = None
-    removed = False
+    changed = False
     try:
         camp = cog.resolve(interaction, campaign, (primary_role(),))
         with get_conn(cog.db_path) as conn:
             svc = roster(conn)
             if link:
-                svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id,
-                                 parent_id=parent, manage_channels=_manages_channel(interaction, target))
+                changed = svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id,
+                                           parent_id=parent, manage_channels=_manages_channel(interaction, target))
             else:
                 try:
                     with svc.transaction():
                         review = screen().unlink_terms and screen().unlink_terms(conn, camp.id, place)
                         if not review:
                             svc.unlink_channel(interaction.user.id, camp.id, place)
-                            removed = True
+                            if parent:
+                                inherited = svc.campaign_for_channel(place, parent_id=parent)
+                            changed = True
                     if review:
-                        return await confirm_unlink(interaction, ctx, camp, place, parent)
+                        return await confirm_unlink(interaction, ctx, camp, place, parent, forum=forum)
                 except NotFound as error:
                     # An inherited-only link belongs to the parent. Never delete it here.
                     effective = linked_channel(conn, place, parent)
                     if (getattr(error.args[0], "code", None) != refusals.key("channel_not_linked") or not effective
                             or effective[0] != camp.id or effective[1] != str(parent)):
                         raise
-                if parent:
                     inherited = svc.campaign_for_channel(place, parent_id=parent)
     except CharacterError as e:
         if target is not None:
@@ -402,14 +408,15 @@ async def channel(cog, interaction, link, campaign=None, target=None):
         else:
             await replies.reply_error(interaction, e, ctx.db_path)
         return
-    lines = []
-    if link or removed:
-        code = "channel_linked" if link else "channel_unlinked"
-        lines.append(text(code, ctx.lang, channel=f"<#{place}>", campaign=camp.name))
-    if inherited:
-        lines.append(text("channel_inherited", ctx.lang, channel=f"<#{place}>",
-                         parent=f"<#{parent}>", campaign=inherited.name))
-    await replies.private(interaction, "\n".join(lines))
+    reply, post = channel_messages(camp, place, ctx.lang, link=link, changed=changed, forum=forum,
+                                   parent=parent, inherited=inherited)
+    await replies.private(interaction, reply)
+    if post:
+        def unposted(warning):
+            return reply + "\n" + text(warning, ctx.lang, channel=f"<#{place}>")
+
+        await publish(interaction, ctx.db_path, camp.id, post.targets, post.text, ctx.lang, post.prior_links,
+                      unposted=unposted if link else None, notice=post.notice)
 
 
 async def rename(cog, interaction, name, campaign=None):

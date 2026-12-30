@@ -125,9 +125,14 @@ async def routes(c):
         assert "at most 60 characters" in await send("test", 85, subject="x" * 61)
         assert "guided" in await send("sheet", 85, guided=False)
     with patch.dict(c.server_games, {"81": {"im", "eote"}}), patch.dict(c.channel_games, {"85": "eote"}):
+        assert "has no /cast damage" in await send("cast damage", 85, sheet=1, amount=2)
+        assert "has no /cast encounter" in await send("cast encounter", 82)
+        with observe(second, "cast damage"):
+            ns, params = await send("cast damage", 82, second, sheet=1, amount=2)
+            assert ns == dict(sheet=1, amount=2) and params["sheet"] == 1 and params["amount"] == 2
         for path, options in (("gm test", dict(subject="Cloud", adjustments="1 boo")),
                               ("test", dict(subject="Wind", adjustments="2 set")),
-                              ("gm session", {}), ("campaign info", {})):
+                              ("gm session", {}), ("cast encounter", {}), ("campaign info", {})):
             with observe(fourth, path):
                 ns, params = await send(path, 85, fourth, **options)
                 assert ns == options and all(params[k] == v for k, v in options.items())
@@ -217,7 +222,10 @@ async def failed_upgrade(c, base, send, observe):
 
     saved = merged.snapshot(c, "im")
     gm = next(root for root in saved["roots"] if root["name"] == "gm")
-    # The previous group had two awards and no GM export.
+    # Cast changes used to share the GM group with two awards and no GM export.
+    cast = next(root for root in saved["roots"] if root["name"] == "cast")
+    saved["roots"].remove(cast)
+    gm["options"].extend(cast["options"])
     award = next(o for o in gm["options"] if o["name"] == "award")
     group = dict(award, name="award-all", options=[o for o in award["options"] if o["name"] in
                                                   ("amount", "reason", "campaign")])

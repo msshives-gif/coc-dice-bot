@@ -59,7 +59,7 @@ CORRUPTION = {
     "corr_at": "At the {kind} limit. One more puts the character under GM control.",
     "corr_over": "Over the limit. GM takes control. Make a new character.",
     "corr_absent": "Corruption tables not installed. Use the book for tests and draws, then record results by hand.",
-    "corr_due": "Over threshold. GM chooses when to test next adventure. Resume with /wound corruption or /gm corruption.",
+    "corr_due": "Over threshold. GM chooses when to test next adventure. Resume with /wound corruption or /cast corruption.",
     "corr_wait": "Above threshold. Test again on the next gain.",
     "corr_missing": "Fill in the missing scores to check the threshold and limits.",
     "corr_immune": "Immune to Corruption gains.",
@@ -69,13 +69,13 @@ CORRUPTION = {
     "corr_exposure_only": "Resistance talents apply only to exposure tests.",
     "corr_remind": "Apply by hand · {entries}",
     "corr_manual": "Apply row effects by hand, except automatic extra Corruption on a gain. GM decides timing.",
-    "corr_pending": "Pending · {stage}. Resume with /wound corruption or /gm corruption.",
+    "corr_pending": "Pending · {stage}. Resume with /wound corruption or /cast corruption.",
     "corr_exposure": "exposure",
     "corr_draw": "table roll",
     "corr_keep": "rolled result",
     "corr_denied": "Only the sheet owner or a current GM for this cast member can act.",
-    "corr_late": "That choice has changed. Resume with /wound corruption or /gm corruption.",
-    "corr_expired": "These controls expired. The sheet owner can reopen with /wound corruption without an amount. A GM can use /gm corruption.",
+    "corr_late": "That choice has changed. Resume with /wound corruption or /cast corruption.",
+    "corr_expired": "These controls expired. The sheet owner can reopen with /wound corruption without an amount. A GM can use /cast corruption.",
     "corr_applied": "This Corruption test has already been applied.",
     "corr_done": "This Corruption decision is finished. Nothing is waiting.",
     "corr_invalid": "Use Mutation or Malignancy, a unique name (up to 60 characters) and a summary (up to 300).",
@@ -85,7 +85,7 @@ CORRUPTION = {
     "corr_written": "{kind} · {name} — {summary}",
     "corr_edited": "Replaced {old} with {entry}",
     "corr_owner": "**{name}** · {change}",
-    "corr_busy": "Finish the Corruption {decision} first. Resume with /wound corruption without an amount. A GM can finish or cancel it with /gm corruption.",
+    "corr_busy": "Finish the Corruption {decision} first. Resume with /wound corruption without an amount. A GM can finish or cancel it with /cast corruption.",
     "corr_threshold_test": "threshold test #{id}",
     "corr_exposure_test": "exposure test #{id}",
     "corr_held_draw": "draw with a held loss",
@@ -131,7 +131,7 @@ CORRUPTION = {
     "help_corr": "Corruption",
     "help_corr_text": (
         "Use `/wound corruption` with a positive exposure or a negative GM-agreed loss. "
-        "GMs use `/gm corruption` on a cast sheet. Omit the amount to resume, including after a restart. "
+        "GMs use `/cast corruption` on a cast sheet. Omit the amount to resume, including after a restart. "
         "The GM chooses the resistance test. Take full skips it. Adjust the roll before Apply Corruption. "
         "Correction uses a signed amount without a gain. Above threshold, wait for the GM next adventure. "
         "On failure roll for the result. Check with the owner before keeping a Mutation. "

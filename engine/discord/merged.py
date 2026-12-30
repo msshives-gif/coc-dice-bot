@@ -14,6 +14,7 @@ DESCRIPTIONS = {
     "expr": "Dice and whole numbers joined by + or - (2d6+1). Use db for the damage bonus where available.",
     "rolls": "Look up your rolls in this channel's game.",
     "campaign": "Create, join or manage a campaign.",
+    "cast": "Manage the campaign’s cast and encounters.",
     "gm": "Manage a campaign and its players.",
     "gm session": "Start a new session for this campaign.",
     "pdf import": "Attach a filled character PDF to make a new draft.",

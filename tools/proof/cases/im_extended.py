@@ -276,7 +276,11 @@ async def ending(g):
     task = await theatre(g)
     await strike(g, task)
     await g.cmd("gm channel", link=False, who=GM)
-    assert g.shows("Still open") and g.shows("Repair the bell") and channel(g) == "[]"
+    notice, = [m for m in g.line["messages"] if not m["private"]]
+    assert notice["channel"] == g.ch and notice["mentions"] == {"parse": []}
+    assert "no longer linked" in notice["content"]
+    assert g.shows("Still open") and g.shows("Repair the bell")
+    assert "Still open" not in channel(g) and "Repair the bell" not in channel(g)
     await g.cmd("gm channel", link=True, who=GM)
     await bell(g)
     await g.press(await g.cmd("campaign leave"), "Confirm")

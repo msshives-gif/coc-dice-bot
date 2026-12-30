@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from engine import launch
 from engine.table import pings
 from engine.discord import decisions, decision_types, replies
 from engine.discord.campaign_screen import key, screen, text
@@ -17,7 +18,7 @@ from engine.table import audience, results
 from engine.table.campaign_terms import campaign_terms
 from engine.table.console_text import mention
 from engine.table.lifecycle import check_end, closing, end as end_campaign
-from engine.table.records import Post
+from engine.table.records import LinkNotice, Post
 from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, label
@@ -177,8 +178,11 @@ async def confirm_remove(interaction, ctx, camp, user, reason):
     await _confirm_command(interaction, ctx, camp, dict(guild=ctx.guild_id, target=user.id, reason=reason), "remove")
 
 
-async def confirm_unlink(interaction, ctx, camp, place, parent):
-    await _confirm_command(interaction, ctx, camp, dict(target=str(place), parent=parent), "unlink")
+async def confirm_unlink(interaction, ctx, camp, place, parent, *, forum=False):
+    data = dict(target=str(place), parent=parent)
+    if forum:
+        data["forum"] = True
+    await _confirm_command(interaction, ctx, camp, data, "unlink")
 
 
 async def confirm_end(interaction, ctx, camp, names=None):
@@ -286,17 +290,43 @@ def _remove(call):
                                   stored="remove", after_commit=cleanup)
 
 
+def channel_messages(camp, place, lang, *, link, changed, forum, parent, inherited):
+    """The GM's receipt and, only for a change, one notice addressed to this place."""
+    channel = f"<#{place}>"
+    lines = []
+    if link or changed:
+        code = "channel_linked" if link else "channel_unlinked"
+        lines.append(text(code, lang, channel=channel, campaign=camp.name))
+    if inherited:
+        via = text("channel_inherited", lang, channel=channel, parent=f"<#{parent}>", campaign=inherited.name)
+        lines.append(via)
+    if not changed:
+        return "\n".join(lines), None
+    if forum:
+        lines.append(text("channel_forum", lang, channel=channel))
+        return "\n".join(lines), None
+    code = "channel_notice" if link else "channel_unlinked_notice"
+    if inherited and inherited.id == camp.id:
+        code = "channel_still_linked"
+    notice = text(code, lang, campaign=camp.name, id=camp.id)
+    effective = (camp.id, str(place), camp.name) if link else None
+    if inherited:
+        notice += " " + via
+        effective = (inherited.id, str(parent), inherited.name)
+    expected = LinkNotice(launch.current().key, camp.name, effective)
+    return "\n".join(lines), Post(notice, camp.id, (str(place),), notice=expected)
+
+
 def _unlink(call):
     svc, ask, lang = roster(call.tx), call.ask, call.lang
     place = _target(ask)
     cleanup = screen().unlink_cleanup(call.tx, ask.campaign, place)
     svc.unlink_channel(call.presser, ask.campaign, place)
-    reply = text("channel_unlinked", lang, channel=f"<#{place}>", campaign=svc.campaign(ask.campaign).name)
     parent = _data(ask).get("parent")
-    if parent and (other := svc.campaign_for_channel(place, parent_id=parent)):
-        reply += "\n" + text("channel_inherited", lang, channel=f"<#{place}>",
-                             parent=f"<#{parent}>", campaign=other.name)
-    return decision_types.Outcome(reply, stored="unlink", after_commit=cleanup)
+    inherited = svc.campaign_for_channel(place, parent_id=parent) if parent else None
+    reply, post = channel_messages(svc.campaign(ask.campaign), place, lang, link=False, changed=True,
+                                   forum=_data(ask).get("forum"), parent=parent, inherited=inherited)
+    return decision_types.Outcome(reply, (post,) if post else (), stored="unlink", after_commit=cleanup)
 
 
 def _end(call):
@@ -330,6 +360,9 @@ def _action(ask):
 
 def decision_kinds():
     """Register with Commands.decisions. The stored audience spellings belong to the game."""
+    for word in ("channel_notice", "channel_unlinked_notice", "channel_still_linked", "channel_forum",
+                 "channel_unposted", "channel_unverified"):
+        key(word)  # Require every notice when the game registers its decisions.
     answers = {"leave": _leave, "remove": _remove, "end": _end}
     if screen().unlink_terms:
         answers["unlink"] = _unlink

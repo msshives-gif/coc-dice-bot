@@ -390,9 +390,9 @@ including its header. Review registration changes as in section 6.
     Check the merged upload on one server too. Count each shared command's options
     and each group's children after the union, including optional inputs from other
     games. Discord permits 25 of each. The merged `/test` and `/attack` each use all 25 options
-    with Imperium Maledictum, Mothership and Edge of the Empire. The first and
-    last of those games already fill all 25 places under `/gm`. Plan new inputs
-    around those limits. Exercise the merged options, wrong-channel
+    with Imperium Maledictum, Mothership and Edge of the Empire. Count both `/gm` and
+    `/cast` across Imperium Maledictum and Edge of the Empire.
+    Exercise the merged options, wrong-channel
     presses and routed autocomplete in `tools/proof/mixed_cases.py`.
 - **Reuse.** Follow the second game's interfaces. Move shared mechanics into the
   engine and keep game decisions in their own packages. Import nothing across games.

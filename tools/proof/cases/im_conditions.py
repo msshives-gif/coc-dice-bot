@@ -61,7 +61,7 @@ async def gm(g):
     n = g.sheet("Honey", Sp=45)
     await g.cmd("campaign create", name="Hive", who=GM)
     await join(g, n)
-    post = await g.cmd("gm damage", sheet=n, amount=19, who=GM)
+    post = await g.cmd("cast damage", sheet=n, amount=19, who=GM)
     await g.press(post, MAX, who=GM, feed=(9, 7))
     assert g.has("im_conditions", character_id=n, name="Homesick")
 

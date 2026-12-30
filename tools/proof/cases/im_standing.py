@@ -68,7 +68,7 @@ async def owner(g):
 
 
 async def gm_edit(g, sheet, faction, level, contact=None):
-    prompt = await g.cmd("gm influence", sheet=sheet, faction=faction, rating=level, contact=contact, who=GM)
+    prompt = await g.cmd("cast influence", sheet=sheet, faction=faction, rating=level, contact=contact, who=GM)
     return await g.press(prompt, "Confirm", who=GM)
 
 
@@ -217,7 +217,7 @@ async def audience(g, event):
         elif event == "standing_mission":
             prompt = await g.cmd("gm mission", mission="Dusk" if link else "Day", campaign=cid, who="peer")
         else:
-            prompt = await g.cmd("gm influence", sheet=n, faction="Hill", contact="Kit", rating=-2,
+            prompt = await g.cmd("cast influence", sheet=n, faction="Hill", contact="Kit", rating=-2,
                                  campaign=cid, who="peer")
         await g.cmd("gm channel", link=link, campaign=cid, who=GM)
         await g.press(prompt, "Confirm", who="peer")
@@ -309,7 +309,7 @@ async def bounds(g):
     await gm_edit(g, n, "Hill", -7)
     for name in ("Ink", "Mist", "Puff", "Crane"):
         await gm_edit(g, n, "Hill", -1, name)
-    quote = await g.cmd("gm influence", sheet=n, faction="Hill", rating=-8, who=GM)
+    quote = await g.cmd("cast influence", sheet=n, faction="Hill", rating=-8, who=GM)
     assert g.shows("faction -8")
     await g.press(quote, "Cancel", who=GM)
     other = g.number("Birch")
@@ -409,7 +409,7 @@ async def grant_press(g):
 async def checked(g):
     n = g.number("Amber")
     await start(g, ("hero", "Amber"))
-    prompt = await g.cmd("gm influence", sheet=n, checked=True, who=GM)
+    prompt = await g.cmd("cast influence", sheet=n, checked=True, who=GM)
     await g.press(prompt, "Confirm", who=GM)
     await g.page(n, "Influence")
     assert not g.shows("Check Notes")

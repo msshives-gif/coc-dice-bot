@@ -434,6 +434,14 @@ class Answer:
 
 
 @dataclass(frozen=True)
+class LinkNotice:
+    """Effective destination asserted by a channel change, frozen before the private receipt."""
+    game: str
+    campaign_name: str
+    effective: tuple[int, str, str] | None  # campaign, supplying channel, name, or no link
+
+
+@dataclass(frozen=True)
 class Post:
     """Publish once in the campaign, using the supplied destinations when links were captured
     before the write. An empty list means no destination and a private delivery warning."""
@@ -442,6 +450,7 @@ class Post:
     targets: tuple[str, ...] | None = None
     prior_links: frozenset[tuple[int, str]] = frozenset()
     notify: tuple[str, ...] = ()
+    notice: LinkNotice | None = None
 
     @classmethod
     def capture(cls, tx, campaign, channel, text, *, notify=()):

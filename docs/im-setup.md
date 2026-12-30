@@ -51,7 +51,7 @@ the saved file with `share` even with the link off.
 
 | Event | Who gets an alert |
 | --- | --- |
-| GM damage, critical, healing, treatment, conditions, standing, XP awards or corrections | Each owner whose values change, including group awards and session resets. |
+| A GM applies damage, criticals, healing, treatment, conditions, standing, XP awards or corrections | Each owner whose values change, including group awards and session resets. |
 | Wounds, conditions or combat results | The owner if someone else changes their sheet. A card without a player is silent. |
 | An incoming attack | The aware target's player when a defence is due. Open opposed tests invite everyone silently. |
 | Care | A fresh successful public offer alerts the patient. Failed or repeated offers are silent. Recovery, ongoing effects and checks that settle a condition alert the owner when someone else changes their sheet. |
@@ -170,6 +170,9 @@ The primary GM can use `/gm assistant` with `enabled` set to True or False to gr
 or revoke an assistant's role. Assistants can manage players and requests. Only the
 primary GM can manage links, use `/gm rename` or confirm `/gm end`. Ending archives
 the campaign, releases its cast, closes requests and invitations and removes its links.
+
+The commands for `damage`, `critical`, `heal`, `treat`, `condition`, `remove-condition`,
+`fumble`, `corruption` and `influence` moved from `/gm` to `/cast` for GMs and assistants.
 
 ### Extended tests
 
@@ -319,7 +322,7 @@ There is no link from these choices to the patron's private grid.
   Otherwise the old text stays visible for manual entry. Older hand-made sheets
   and sheets seeded at upgrade remind you to check Notes and the old text.
   Press **Dismiss Notes reminder** in Influence or ask a GM to use
-  `/gm influence sheet:1 checked:True` without row fields. Editing standing
+  `/cast influence sheet:1 checked:True` without row fields. Editing standing
   also clears the reminder. Copies keep the rows and reminder state.
   New hand-made sheets start empty. New guided sheets skip the reminder
   (core pp. 56–73, Guide pp. 44, 50–55).
@@ -332,7 +335,7 @@ There is no link from these choices to the patron's private grid.
   Check conditional grants with the GM and include them by hand only when
   applicable (core pp. 113, 115). Agree experienced starts and rivalries,
   then record the standing, money and XP separately (core p. 90).
-- A GM can read the rows through `/gm sheet`. Use `/gm influence` with a sheet,
+- A GM can read the rows through `/gm sheet`. Use `/cast influence` with a sheet,
   faction and new rating. Include a contact name to change that contact.
   Omit temporary to preserve it, set it to zero to clear it, or use
   `remove:True` to delete a row. Confirm the preview. The signed change goes
@@ -1215,7 +1218,7 @@ for that taking. Removing it takes back at most the available balance. Replacing
 the same taking restores only what removal took, even after a change of option
 or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
 
-- Use `/wound corruption` for your own sheet or `/gm corruption` for a cast member.
+- Use `/wound corruption` for your own sheet or `/cast corruption` for a cast member.
   Enter a positive exposure. The GM chooses the subject and modifier. **Take full**
   skips resistance. **Resist** rolls an ordinary test. For pre-roll options including
   Fate, the owner opens **Private details** and chooses **Test options** for the skill.

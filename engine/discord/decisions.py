@@ -490,7 +490,7 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
             await post_views.announce(it, path, post.campaign, post.text, lang, notify=post.notify)
         else:
             await post_views.publish(it, path, post.campaign, post.targets, post.text, lang, post.prior_links,
-                                     notify=post.notify)
+                                     notify=post.notify, notice=post.notice)
     return None
 
 

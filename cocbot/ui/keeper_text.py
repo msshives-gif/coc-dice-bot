@@ -47,20 +47,17 @@ def rules_summary(rules: CampaignRules, lang: str) -> str:
         pulp = render("pp_rules_cap_house", lang, cap=rules.luck_cap)
     core = f"{_rules_core(rules, lang)} · {pulp}" if pulp else _rules_core(rules, lang)
     text = f"{core} · {skill_cap_text(rules.skill_cap, lang)}"      # either ruleset
-    if rules.improvement_on == "failure":                            # the house rule, when it is on
-        text += " · " + render("b3_rules_failure", lang)
-    if not rules.experience_packages:                               # said only when switched off
-        text += " · " + render("xp_rules_off", lang)
-    if not rules.age_modifiers:                                     # said only when switched off
-        text += " · " + render("ag_rules_off", lang)
-    if rules.pulp_low_hp and rules.ruleset == PULP:                 # said only when on (Pulp only)
-        text += " · " + render("sw_p_rules_low_hp", lang)
-    if rules.modern_game:                                            # said only when on
-        text += " · " + render("b16h_rules_modern_pulp" if rules.ruleset == PULP else "b16h_rules_modern", lang)
+    text += " · " + render("b3_rules_failure" if rules.improvement_on == "failure" else "rules_success", lang)
+    text += " · " + render("rules_packages_on" if rules.experience_packages else "xp_rules_off", lang)
+    if rules.ruleset != PULP or rules.allow_other_ruleset:
+        text += " · " + render("rules_age_on" if rules.age_modifiers else "ag_rules_off", lang)
+    if rules.ruleset == PULP:
+        text += " · " + render("sw_p_rules_low_hp" if rules.pulp_low_hp else "rules_low_hp_off", lang)
+    modern = "b16h_rules_modern_pulp" if rules.ruleset == PULP else "b16h_rules_modern"
+    text += " · " + render(modern if rules.modern_game else "rules_modern_off", lang)
     if rules.ruleset != PULP and rules.luck_spending:                # standard 7e Luck recovery comes with it
         text += " · " + render("lk_rules_recovery", lang)
-    if getattr(rules, "mythos_hardened", False):                     # said only when on
-        text += " · " + render("b16n_rules_hardened", lang)
+    text += " · " + render("b16n_rules_hardened" if rules.mythos_hardened else "rules_hardened_off", lang)
     return text
 
 

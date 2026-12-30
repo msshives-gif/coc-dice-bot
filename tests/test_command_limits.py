@@ -143,7 +143,8 @@ if __name__ == "__main__":
         assert pdf and {p.name: (p.required, p.autocomplete) for p in pdf.parameters} == {
             "sheet": (True, True), "campaign": (False, True)}
         if GAME.key == "im":
-            assert len(gm.commands) == 25 and not gm.get_command("award-all")
+            assert len(gm.commands) == 16 and not gm.get_command("award-all")
+            assert len(tree.get_command("cast").commands) == 9
             assert not tree.get_command("pdf").get_command("cast")
         else:
             assert not tree.get_command("cast").get_command("pdf")

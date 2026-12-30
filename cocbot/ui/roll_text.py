@@ -5,7 +5,7 @@ from typing import List, Optional, Sequence, Tuple
 
 from cocbot.rolls.outcome import outcome
 from engine.text import limits
-from engine.text.i18n import Msg, render, timestamp
+from engine.text.i18n import Msg, localized_names, render, timestamp
 from cocbot.rulesets import PULP
 from cocbot.ui.luck_text import luck_prompt_lines
 from cocbot.ui.talent_text import tag, talent_display
@@ -167,7 +167,11 @@ def tick_instructions(conn, roll, lang):
 
 def tick_status(conn, roll, key, lang, *, offered=False):
     from cocbot.rolls import improvement as imp
-    if conn is None or key not in imp.tick_keys(conn, roll):
+    if conn is None:
+        return None
+    if key not in imp.tick_keys(conn, roll):
+        if status := imp.draft_tick(conn, roll, key, history=True):
+            return render("rolls_improvement", lang, localized_names(conn), status=status)
         return None
     if imp.before_phase(conn, roll) or imp.developed(conn, roll.id):
         code = "tick_phase_over"

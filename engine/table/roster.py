@@ -113,13 +113,14 @@ class CampaignRoster(Membership):
         self.log_event(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
 
     def link_channel(self, actor_id: object, campaign_id: int, channel_id: object,
-                     guild_id: Optional[object] = None, *, parent_id=None, manage_channels=False) -> None:
+                     guild_id: Optional[object] = None, *, parent_id=None, manage_channels=False) -> bool:
         self.require_role(campaign_id, actor_id, (primary_role(),))
         self._check_channel_free(channel_id, int(campaign_id))
         if str(channel_id) in self.channels(actor_id, campaign_id):
-            return
+            return False
         with self.transaction():
             self._link(campaign_id, actor_id, channel_id, guild_id, parent_id, manage_channels=manage_channels)
+        return True
 
     def unlink_channel(self, actor_id: object, campaign_id: int, channel_id: object) -> None:
         self.require_role(campaign_id, actor_id, (primary_role(),))

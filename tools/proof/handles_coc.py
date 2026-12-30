@@ -31,6 +31,9 @@ TEXT = [
     ("hero", r"(?:Wakes up \(Keeper\)|醒来（守秘人）) · #"),
     ("roll", r"#(?=\d+ · (?:CON|体质|Improvement check|成长检定)\b)"),
     ("campaign", r"(?:\*\* created \(#|已创建 \*\*[^\n]+?\*\*（#|campaign:)"),
+    # Channel notices name a campaign before the generic bold roll reference below.
+    ("campaign", r"(?:The Keeper linked this channel to|This channel is no longer linked to|The direct link to|"
+                 r"守秘人已将本频道关联到|本频道已取消关联|本频道与) \*\*[^\n]+?\*\*(?: \(#|（#)"),
     ("history", r"(?:Mythos believer \(#|神话信徒 [（(]#|Also reverted conversion #|同时撤销了转换 #)"),
     ("history", r"(?:history #|记录 #|revert (?:HP|MP|SAN|Luck) #|撤销 (?:HP|MP|理智|幸运) #)"),
     ("roll", r"(?:\*\* \(#(?=\d+\))|roll:|Sanity roll, #|理智检定（#)"),

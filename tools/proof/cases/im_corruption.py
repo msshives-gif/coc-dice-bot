@@ -9,7 +9,7 @@ APPLY = "Apply Corruption"
 
 
 async def gain(g, sheet, amount, who="hero", test="Take full", feed=()):
-    offer = await g.cmd("wound corruption" if who == "hero" else "gm corruption",
+    offer = await g.cmd("wound corruption" if who == "hero" else "cast corruption",
                         sheet=sheet, amount=amount, who=who)
     result = await g.press(offer, test, who=who, feed=feed)
     return await g.press(result, APPLY, who=who) if test != "Take full" else result
@@ -74,7 +74,7 @@ async def gm_track(g):
     await g.press(rolled, "Keep result", who=GM)
     assert g.shows("GM takes the helm")
     g.at(939)
-    await g.cmd("gm corruption", sheet=n, amount=-2, who=GM)
+    await g.cmd("cast corruption", sheet=n, amount=-2, who=GM)
     assert g.line["messages"][-1]["private"]
     await g.cmd("sheet", sheet=n)
     assert g.shows("Lost 2 Corruption")
@@ -173,17 +173,17 @@ async def recovery(g):
     await g.cmd("campaign create", name="Lantern", who=GM)
     await g.cmd("gm invite", player=player(g), who=GM)
     await g.cmd("campaign join", sheet=str(n))
-    await g.cmd("gm corruption", sheet=n, kind="Malignancy", name="hAZe", who=GM)
+    await g.cmd("cast corruption", sheet=n, kind="Malignancy", name="hAZe", who=GM)
     assert g.has("im_afflictions", character_id=n, name="Fog")
     row = g.last("im_afflictions", "affliction_id")
-    await g.cmd("gm corruption", sheet=n, row=row, summary="Custom", who=GM)
+    await g.cmd("cast corruption", sheet=n, row=row, summary="Custom", who=GM)
     assert g.has("im_afflictions", character_id=n, summary="Custom")
-    await g.cmd("gm corruption", sheet=n, row=row, remove=True, who=GM)
+    await g.cmd("cast corruption", sheet=n, row=row, remove=True, who=GM)
     assert not g.has("im_afflictions", character_id=n)
-    await g.cmd("gm corruption", sheet=n, kind="Malignancy", name="Rain", who=GM)
-    await g.cmd("gm corruption", sheet=n, correction=True, amount=8, who=GM)
+    await g.cmd("cast corruption", sheet=n, kind="Malignancy", name="Rain", who=GM)
+    await g.cmd("cast corruption", sheet=n, correction=True, amount=8, who=GM)
     assert g.has("im_corruption", character_id=n, total=8, due=0) and g.shows("Corruption correction")
-    await g.cmd("gm corruption", sheet=n, correction=True, amount=-3, who=GM)
+    await g.cmd("cast corruption", sheet=n, correction=True, amount=-3, who=GM)
     assert g.has("im_corruption", character_id=n, total=5, due=0)
     await gain(g, n, 2)
     page = await g.wounds_page(n)
@@ -197,13 +197,13 @@ async def recovery(g):
     assert g.shows("Finish the Corruption rolled result") and not g.has("im_afflictions", name="Fog")
     await g.restart()
     before = g.last("events", "event_id")
-    rolled = await g.cmd("gm corruption", sheet=n, who=GM)
+    rolled = await g.cmd("cast corruption", sheet=n, who=GM)
     assert before == g.last("events", "event_id")
     await g.press(rolled, "Keep result", who=GM)
     assert g.has("im_afflictions", name="Fog", summary="Remember the mist.")
-    await g.cmd("gm corruption", sheet=n, amount=-1, who=GM)
+    await g.cmd("cast corruption", sheet=n, amount=-1, who=GM)
     assert g.has("im_corruption", character_id=n, total=9)
-    await g.cmd("gm corruption", sheet=n, modifier=2, who=GM)
+    await g.cmd("cast corruption", sheet=n, modifier=2, who=GM)
     assert g.shows("modifier only")
 
 
@@ -375,11 +375,11 @@ async def gm_cancel(g):
     await g.cmd("wound corruption", sheet=n, correction=True, amount=3)
     assert g.shows("Finish the Corruption exposure")
     await g.press(offer, "Resist · Kiting", feed=(5, 5))
-    prompt = await g.cmd("gm corruption", sheet=n, correction=True, amount=3, who=GM)
+    prompt = await g.cmd("cast corruption", sheet=n, correction=True, amount=3, who=GM)
     assert g.shows("Cancel the Corruption exposure test") and g.has("im_corruption", total=0)
     await g.press(prompt, "Cancel", who=GM)
     await g.restart()
-    prompt = await g.cmd("gm corruption", sheet=n, correction=True, amount=3, who=GM)
+    prompt = await g.cmd("cast corruption", sheet=n, correction=True, amount=3, who=GM)
     await g.press(prompt, "Confirm", who=GM)
     assert g.has("im_corruption", total=3, due=0, pending="{}")
     assert not (await g.cmd("rolls", number=g.last("tests", "test_id"))).has(APPLY)
@@ -477,7 +477,7 @@ async def protected_gain(g):
     assert g.has("im_corruption", total=2)
     row = await g.section(n, "Talents", g.last("im_talents", "talent_id", entry="pollen"))
     await g.press(await g.press(row, "Remove"), "Confirm")
-    await g.cmd("gm corruption", sheet=n, correction=True, amount=3, who=GM)
+    await g.cmd("cast corruption", sheet=n, correction=True, amount=3, who=GM)
     post = await g.cmd("wound corruption", sheet=n)
     assert g.has("im_corruption", total=5, due=0) and not post.has("Test · Kiting"), g.line["messages"]
 
@@ -488,7 +488,7 @@ async def correction(g):
     g.fixture("score", "Amber", "Fl", 25)
     await seated(g)
     await g.press(await gain(g, n, 5), "Test · Kiting", feed=(9, 9))
-    prompt = await g.cmd("gm corruption", sheet=n, correction=True, amount=1, who=GM)
+    prompt = await g.cmd("cast corruption", sheet=n, correction=True, amount=1, who=GM)
     assert g.shows("Cancel the Corruption threshold test")
     await g.press(prompt, "Confirm", who=GM)
     assert g.has("im_corruption", total=6, due=1)

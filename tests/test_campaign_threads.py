@@ -435,14 +435,45 @@ class ThreadTests(rs.KeeperAdjustBase):
 
     def test_unlink_names_the_inherited_campaign_and_parent(self):
         svc = CampaignService(self.reader)
-        svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)
+        room = SimpleNamespace(id=SCENE, guild_id=GUILD, type=discord.ChannelType.public_thread,
+                               parent_id=TABLE, send=AsyncMock())
+        for _ in range(2):
+            link = play.it(KEEPER, TABLE)
+            link.client = SimpleNamespace(get_channel=lambda n: room if n == SCENE else None)
+            self.keeper_cmd("channel", link, True, str(self.lamp), target=room)
+            room.send.assert_awaited_once()
+        self.assertIn("/campaign join", room.send.await_args.args[0])
+        self.assertEqual(room.send.await_args.kwargs["allowed_mentions"].to_dict(), {"parse": []})
         removed = f"<#{SCENE}> is no longer linked to **Lamp**."
         inherited = f"<#{SCENE}> uses **Masks** through its parent <#{TABLE}>."
-        first = self.keeper_cmd("channel", self.scene(KEEPER), False)
+        unlink = self.scene(KEEPER)
+        first = self.keeper_cmd("channel", unlink, False)
         self.assertEqual(play.text_of(first).splitlines(), [removed, inherited])
+        (args, options), = unlink.followup.calls
+        self.assertFalse(options.get("ephemeral"))
+        self.assertIn("no longer", args[0])
+        self.assertIn(inherited, args[0])
         again = self.keeper_cmd("channel", self.scene(KEEPER), False)
         self.assertEqual(play.text_of(again), inherited)
         self.assertEqual(svc.campaign_for_channel(TABLE).id, self.cid)
+
+    def test_unlink_notice_stops_if_the_thread_is_reclaimed_during_the_receipt(self):
+        svc = CampaignService(self.reader)
+        svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)
+        it = self.scene(KEEPER)
+        send = it.response.send_message
+
+        async def reclaim(*args, **kwargs):
+            result = await send(*args, **kwargs)
+            svc.link_channel(KEEPER, self.lamp, SCENE, GUILD)
+            return result
+
+        it.response.send_message = reclaim
+        self.keeper_cmd("channel", it, False)
+        (args, options), = it.followup.calls
+        self.assertTrue(options.get("ephemeral"))
+        self.assertIn(f"<#{SCENE}>", args[0])
+        self.assertEqual(svc.campaign_for_channel(SCENE).id, self.lamp)
 
     def test_remote_forum_link_cold_and_cached_post_and_override(self):
         from tests.test_buttons_after_restart import _press, BOT

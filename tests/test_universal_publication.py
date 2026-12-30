@@ -92,10 +92,11 @@ async def publication(c):
     line = await ask(c, "enable", "eote", guild=91, write=True)
     assert "is on" in line and c.server_games["91"] == {"im", "eote"}
     await c.publisher._turn("91")
-    for name in ("campaign", "gm", "test"):
+    for name in ("campaign", "gm", "cast", "test"):
         assert c.published["91"].owners[name] == ["eote", "im"]
     assert len(uploads[-1]["test"]["options"]) == 23
-    assert len(uploads[-1]["gm"]["options"]) == 25
+    assert len(uploads[-1]["gm"]["options"]) == 16
+    assert len(uploads[-1]["cast"]["options"]) == 13
     restored = restart(c)
     assert restored.published["91"] == c.published["91"]
     await restored.close()

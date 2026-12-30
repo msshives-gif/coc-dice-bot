@@ -12,10 +12,10 @@ import discord
 
 from engine.discord import announcer, sheet_receipts, campaign_screen, delivery, notifications, replies
 from engine.text import limits
-from engine.storage import builds, requests
+from engine.storage import builds, campaigns, requests
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.discord.channels import THREADS, resolve_destination
+from engine.discord.channels import FORUMS, THREADS, _resolve, resolve_destination
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
@@ -77,8 +77,35 @@ class _Reassigned(Exception):
     """The original link was claimed by a different campaign before this part was sent."""
 
 
+def _check_notice(it, path, target, channel, campaign, notice):
+    """Use the actual thread parent and fail closed on any unknown or competing claim."""
+    from engine.discord import resolver
+
+    kind = getattr(channel, "type", None)
+    parent = getattr(channel, "parent_id", None) if kind in THREADS else None
+    if (GAME.key != notice.game or str(getattr(channel, "id", None)) != target
+            or kind is None or (kind in THREADS and not parent)):
+        raise _Reassigned
+    parent = str(parent) if parent else None
+    with get_conn(path) as tx:
+        record = campaigns.record(tx, campaign)
+        if not record or record[1] != notice.campaign_name or record[2] != "active":
+            raise _Reassigned
+        links = {place: (cid, place, name) for place, cid, name in campaigns.active_links(tx, target, parent)}
+    if (links.get(target) or links.get(parent)) != notice.effective:
+        raise _Reassigned
+    client = getattr(it, "client", None)
+    if hasattr(client, "started"):
+        if notice.game not in client.started or any(k not in client.without_campaigns for k in client.failed):
+            raise _Reassigned
+        if resolver.active_links(client, it, target, parent, writer=notice.game):
+            raise _Reassigned
+        if any(client.channel_games.get(p, notice.game) != notice.game for p in (target, parent) if p):
+            raise _Reassigned
+
+
 async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset(), *,
-                  receipt=None, notify=(), unposted=None, require_link=False) -> bool:
+                  receipt=None, notify=(), unposted=None, require_link=False, notice=None) -> bool:
     """Publish once to a captured destination. After a definite refusal
     before the first part, try the next eligible link. Never retry an ambiguous send.
     With an unposted callback, require a current link and build the replacement reply only on failure."""
@@ -88,17 +115,37 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
     if not targets and screen and "no_post" in screen.words:
         await replies.private(interaction, notifications.failure(interaction, lang, render(screen.words["no_post"], lang)))
         return False
-    guards = {target: notifications.link_guard(interaction, path=path, target=target) for target in targets}
+    guards = {} if notice else {t: notifications.link_guard(interaction, path=path, target=t) for t in targets}
+    warning = "channel_unposted"
     for target in targets:
         try:
-            _, channel = await _destination(interaction, [target], screen)
+            if notice:
+                local = target == str(interaction.channel_id)
+                destination = interaction.channel if local else await _resolve(interaction.client, int(target))
+                if getattr(destination, "type", None) in FORUMS:
+                    warning = "channel_forum"
+                    break
+                channel = destination if not local or screen.standalone_posts else None
+            else:
+                _, channel = await _destination(interaction, [target], screen)
         except LookupError:
+            if notice:
+                warning = "channel_unverified"
             continue
         except Exception:
             log.info("Could not resolve destination %s", target, exc_info=True)
+            if notice:
+                warning = "channel_unverified"
             continue
 
         def check():
+            nonlocal warning
+            if notice:
+                try:
+                    return _check_notice(interaction, path, target, destination, campaign, notice)
+                except Exception:
+                    warning = "channel_unverified"
+                    raise
             guards[target]()
             # Fetching a channel and even sending an earlier part can outlive the original link.
             resolved = channel or getattr(interaction, "channel", None)
@@ -110,7 +157,7 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
             if link and link[0] != campaign and (link[0], link[1]) not in prior_links:
                 raise _Reassigned
 
-        post = channel.send if channel is not None else None
+        post = getattr(channel, "send", None) if channel is not None else None
         if post and screen and screen.standalone_posts and target == str(interaction.channel_id):
             post = sheet_receipts.campaign_sender(interaction, post, check)
 
@@ -139,8 +186,11 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
                     await replies.private(interaction, render(receipt, lang, channel=target))
                 return True
     try:
-        if unposted:
-            await replies.edit_private(interaction, notifications.failure(interaction, lang, unposted()), fallback=True,
+        if notice and not unposted:
+            await replies.private(interaction, campaign_screen.text(warning, lang, channel=f"<#{target}>"))
+        elif unposted:
+            line = unposted(warning) if notice else unposted()
+            await replies.edit_private(interaction, notifications.failure(interaction, lang, line), fallback=True,
                                        allowed_mentions=discord.AllowedMentions.none())
         else:
             await replies.private(interaction, notifications.failure(interaction, lang, render("un_not_notified", lang)))
