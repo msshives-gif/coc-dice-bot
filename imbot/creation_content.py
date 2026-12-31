@@ -123,7 +123,7 @@ def valid_details(tx, data, n, value, option, subject):
     return False
 
 
-def stored_problem(tx, data, n):
+def stored_problem(tx, data, n, *, only=None):
     """Validate only this character's saved steps, including incomplete details."""
     for step, result in tx.execute("SELECT step,result FROM im_creation_rolls WHERE character_id=? "
                                    "AND label='Roll '||step", (n,)):
@@ -134,7 +134,7 @@ def stored_problem(tx, data, n):
             return f"characteristics lacks saved part {short!r}"
     for step, key, duty, complete in tx.execute(
             "SELECT step,choice,duty,complete FROM im_steps WHERE character_id=?", (n,)):
-        if step == "scores":
+        if step == "scores" or only and step != only:
             continue
         if step == "role" and not key and complete and tx.execute(
                 "SELECT 1 FROM im_steps WHERE character_id=? AND step='role' AND method='prelude' AND xp=0",

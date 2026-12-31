@@ -206,7 +206,7 @@ def _special(call, fields, remove=None, *, paid=False):
     return [Line(k, a, b, row=row) for k, a, b in zip(SPECIAL, old, new) if a != b]
 
 
-def _correct(call, fields, *, paid=False):
+def _correct(call, fields, *, paid=False, warnings=None):
     tx, character = call.tx, call.character
     items = read_values(tx, character, tuple(fields), Viewer(call.actor, character), "private", "edit")
     values = {v.key: v for v in items.items if v.row is None}
@@ -241,7 +241,7 @@ def _correct(call, fields, *, paid=False):
             tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (new, character))
         elif key in stat_keys() or key in skill_keys():
             stat = key.startswith("stat:")
-            new = edit_value(edit, values[key])
+            new = edit_value(edit, values[key], warnings=warnings, label=key.partition(":")[2])
             if values[key].now != new and corruption.threshold_field(key):
                 if why := corruption.busy(tx, character):
                     raise InvalidEdit(why)
@@ -504,11 +504,12 @@ def make_change(call, change):
     fields = {e.key: e for e in change.fields}
     if change.kind not in ("edit", "correct") or not fields or len(fields) != len(change.fields):
         return Outcome("refused", Msg("sheet_invalid"))
+    warnings = []
     try:
         if fields.keys() <= set(SPECIAL):
             changes = _special(call, fields)
         else:
-            changes = _correct(call, fields)
+            changes = _correct(call, fields, warnings=warnings)
     except MissingRow:
         return wound_changes.unsaved("special_missing")
     except InvalidEdit as exc:
@@ -534,6 +535,10 @@ def make_change(call, change):
                                                                    ("strength", "toughness", "willpower"))))
             return Outcome("refused", Msg("wounds_range", high=highest))
         return Outcome("refused", Msg("sheet_field", name=label or render("sheets_value")))
+    if warnings and call.action.kind != "start":
+        from engine.table.exceptions_log import warning
+        if issue := warning(call, warnings):
+            return issue
     if changes:
         changes.extend(_effects(call, fields))
         if (content().care and any(l.key == "at_maximum" for l in changes)
@@ -572,6 +577,8 @@ def tell(tx, result, viewer, place):
                                      for line in json.loads(row[2]) if line["key"] in ("attack", "answer", "fumble_of")))
     output = []
     for owner, kind, raw, payment, role, cid, when in rows:
+        if kind in ("outside", "outside_seen"):
+            continue
         if public and kind in wound_changes.EVENTS and not combatants.may_see_numbers(tx, owner, viewer, place):
             output.extend(attack_text.public_event(tx, kind, owner, json.loads(raw)))
             continue

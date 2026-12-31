@@ -84,7 +84,7 @@ async def forms(g):
     page = await g.fill(await g.press(page, "Own type"), "*Drizzle*")
     page = await g.press(page, "Next")
     page = await g.press(page, "Spark")
-    assert page.get("Crest")[2].disabled
+    assert not page.get("Crest")[2].disabled
     page = await g.press(page, "Remove Spark")
     page = await g.press(page, "Crest")
     page = await g.press(page, "Remove Crest")
@@ -138,7 +138,11 @@ async def rolls(g):
         page = await g.option(page, "Party size", i)
     page = await g.press(page, "Next")
     page = await g.press(page, "Spark")
-    assert page.get("Nest")[2].disabled
+    assert not page.get("Nest")[2].disabled
+    prompt = await g.press(page, "Nest")
+    assert prompt.has("Confirm") and "New total" in messages(g)
+    page = await g.restart(prompt, "Confirm")
+    assert answers(g)["extras"] == ["spark", "nest"]
     assert "minimum of 5" not in messages(g)
     await g.press(await g.press(page, "Delete"), "Confirm")
     assert not scalar(g, "SELECT count(*) FROM eote_creation")
@@ -254,10 +258,14 @@ async def species_walk(g):
 async def lower(g):
     page = await steps(g, *READY)
     page = await g.option(await revisit(g, page, "Obligation"), "Party size", 2)
-    assert answers(g)["extras"] == ["spark"]
-    assert "Cleared · Nest" in messages(g)
-    page = await g.fill(await g.press(page, "Agreed value"), "1")
-    assert "Cleared · Spark" in messages(g)
+    assert "New total" in messages(g)
+    page = await accept(g, page)
+    assert answers(g)["extras"] == ["spark", "nest"]
+    page = await g.press(await revisit(g, page, "Extra Obligation"), "None")
+    assert "minimum is 5" in messages(g)
+    page = await accept(g, page)
+    page = await g.fill(await g.press(await revisit(g, page, "Obligation"), "Agreed value"), "1")
+    page = await accept(g, page)
     page = await g.press(page, "Roll d100", feed=[97, 13, 30])
     assert "would be zero" in messages(g) and not page.has("Larger half · Fog")
     preview = await g.press(await g.press(page, "Review"), "Apply")
@@ -267,11 +275,14 @@ async def lower(g):
     await accept(g, await g.press(await g.press(page, "Review"), "Continue typed"))
     notes = scalar(g, "SELECT notes FROM eote_sheets")
     assert "proposed total 1" in notes and "Fog 0" not in notes and "Tide 0" not in notes
+    from engine.table.exceptions_log import latest
+    assert "minimum is 5" in latest(g.db, scalar(g, "SELECT character_id FROM characters"))[1]
 
 
 async def high(g):
     page = await steps(g, *READY)
     page = await g.fill(await g.press(await revisit(g, page, "Obligation"), "Agreed value"), "100")
+    page = await accept(g, page)
     preview = await g.press(await g.press(page, "Review"), "Apply")
     assert "107" in messages(g) and "Pause XP" in messages(g)
     await accept(g, preview)
@@ -377,7 +388,121 @@ async def listing(g):
     return await g.cmd("sheet")
 
 
+async def paused_version(g):
+    await g.option(await start(g), "Party size")
+    setup(g, "new_version")
+    return await reopen(g)
+
+
+async def restart_prompt(g):
+    return await g.press(await paused_version(g), "Start guided again")
+
+
+async def restart_guided(g):
+    prompt = await restart_prompt(g)
+    assert prompt.get("Confirm")[2].style.name == "danger"
+    page = await g.restart(prompt, "Confirm")
+    assert page.has("Party size") and "value" not in answers(g)
+    assert scalar(g, "SELECT name FROM characters") == "Leaf"
+    setup(g, "restore")
+    await reopen(g)
+
+
+async def agreed(g):
+    page = await g.fill(await g.press(await start(g), "Agreed value"), "101")
+    assert "101" in messages(g) and "5–100" in messages(g) and "p. 43" in messages(g)
+    await g.restart(page, "Confirm")
+    assert answers(g)["value"] == 101
+
+
+async def restart_applied(g):
+    await accept(g, await g.press(await steps(g, *READY), "Apply"))
+    setup(g, "new_version")
+    prompt = await g.press(await reopen(g), "Start guided again")
+    assert "Kite" in messages(g) or "kite" in messages(g)
+    assert scalar(g, "SELECT count(*) FROM eote_scores") == 6
+    page = await g.restart(prompt, "Confirm")
+    assert page.has("Party size") and not scalar(g, "SELECT count(*) FROM eote_scores")
+    assert not scalar(g, "SELECT count(*) FROM eote_skills")
+
+
+async def high_score(g):
+    from cases.eote_table import edit
+    return await edit(g, await g.cmd("sheet", name="Elm"), "Characteristics 1–3", "6", "1", "2")
+
+
+async def high_pdf(g):
+    from cases.eote_forms import blank, file
+    setup(g, "restart_form")
+    return await g.cmd("pdf import", file=file(g, blank({"Alias": "Hill", "Root": "6"})))
+
+
+async def gm_page(g):
+    from cases.eote_campaign import person, GM
+    from cases.eote_table import ready
+    await g.press(await g.press(await ready(g, high=True), "Finish"), "Confirm")
+    n = scalar(g, "SELECT character_id FROM characters")
+    await g.cmd("campaign create", name="Harbor", who=GM)
+    await g.cmd("gm invite", player=person(g), who=GM)
+    await g.cmd("campaign join", sheet=str(n))
+    await g.cmd("rolls", pending=True, who=GM)
+    assert "Outside the book" in messages(g)
+    return await g.cmd("gm sheet", who=GM, sheet=n)
+
+
+async def incomplete_sheet(g):
+    from cases.eote_table import edit
+    page = await g.cmd("sheet", name="Elm")
+    for form, values in (("Characteristics 1–3", ("2", "1", "3")), ("Characteristics 4–6", ("4", "5", "1")),
+                         ("Wounds and strain", ("7", "0", "6", "0"))):
+        page = await edit(g, page, form, *values)
+    return page
+
+
+async def blanks_prompt(g):
+    return await g.press(await incomplete_sheet(g), "Finish")
+
+
+async def blanks(g):
+    prompt = await blanks_prompt(g)
+    assert "Species" in messages(g) and "Career" in messages(g)
+    page = await g.restart(prompt, "Confirm")
+    from cases._warnings import rename
+    await rename(g, page, 2)
+    await g.press(await g.cmd("test", subject="kite_mending", difficulty="still"), "Confirm")
+    assert g.line["dice"]
+
+
+async def over_notes(g):
+    page = await steps(g, *READY)
+    page = await g.option(await revisit(g, page, "Obligation"), "Party size", 2)
+    page = await accept(g, page)
+    page = await accept(g, await g.press(await g.press(page, "Review"), "Apply"))
+    await accept(g, await g.press(await g.press(page, "Review"), "Continue typed"))
+    assert "Extra Obligation exceeds" in scalar(g, "SELECT notes FROM eote_sheets")
+    from cases._warnings import copied
+    await copied(g, scalar(g, "SELECT character_id FROM characters"))
+
+
+async def beyond(g):
+    page = await steps(g, *EXTRAS, "Spark", "Nest", "Crest")
+    assert "New total" in messages(g)
+    return page
+
+
 def register(add):
+    from cases._warnings import attempts
+    add("restart_guided", restart_guided)
+    add("restart_applied", restart_applied)
+    add("agreed", agreed)
+    add("blanks", blanks)
+    add("over_notes", over_notes)
+    attempts(add, "restart", paused_version, "Start guided again")
+    attempts(add, "reviewed", gm_page, "Mark exception reviewed", owner="third")
+    attempts(add, "draft", incomplete_sheet, "Finish")
+    for reach in (high_pdf, high_score, restart_prompt, beyond, blanks_prompt):
+        attempts(add, reach.__name__, reach, "Confirm", "Cancel")
+
     for fn in (applied, forms, rolls, changes, outside, stale, paused, overlap, species_walk, lower, high, convert):
         add(fn.__name__, fn)
     add("move", keep, True)

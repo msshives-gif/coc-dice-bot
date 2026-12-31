@@ -1,6 +1,7 @@
 """Shared adapter helpers for single-language games using the action journal."""
 from contextlib import contextmanager
 import hashlib
+import json
 import importlib.util
 from pathlib import Path
 
@@ -67,7 +68,31 @@ def open_table(key, hooks, install):
     r.discord_ids = lambda: games.ids(adapter)
     install(r)
     spec.loader.exec_module(r)
+    prepared = r.prepared_db
+
+    @contextmanager
+    def scenario(*args, **kwargs):
+        with prepared(*args, **kwargs) as pair:
+            try:
+                yield pair
+            finally:
+                restore_fixture(r)
+
+    r.prepared_db = scenario
     return r
+
+
+def persist_fixture(r, data):
+    """Boot the same invented tables on either side of a case's restart."""
+    if not hasattr(r, "original_fixture"):
+        r.original_fixture = r.CONTENT.read_bytes()
+    r.CONTENT.write_text(json.dumps(data), encoding="utf8")
+
+
+def restore_fixture(r):
+    if hasattr(r, "original_fixture"):
+        r.CONTENT.write_bytes(r.original_fixture)
+        del r.original_fixture
 
 
 class links:

@@ -41,6 +41,11 @@ GREYED_PAIRS = (
 # way, or one shown and not listed here. tests/test_proof.py checks that every reason the game's code gives a question
 # is in one of them.
 QUESTIONS = (
+    "sheet/step//discard/False/change:",
+    "sheet/step//exception/False/change:",
+    "sheet/edit//exception/False/change:",
+    "sheet/start//exception/False/start:",
+
     "extended/gm//extended/False/", "extended/extended//extended/False/",
     "roll/answer/superiority/superiority/False/channel", "roll/answer_p/superiority/superiority/False/private",
     "roll/answer/effect_0/effects/False/channel",
@@ -336,6 +341,8 @@ def _character_form(g, installed):
     if installed:
         data = json.loads(g.r.CONTENT.read_text("utf8"))
         data["sheet_forms"] = bindings(content.content())
+        if installed == "restart":
+            journal_adapter.persist_fixture(g.r, data)
         book = content.validate(data, source=str(g.r.CONTENT))
         (g.r.folder / "character.pdf").write_bytes(blank(book.sheet_forms["character"]))
     else:
@@ -350,7 +357,22 @@ def _charts(g, installed):
     content.catalogue.install(replace(content.content(), corruption=cfg))
 
 
-FIXTURES = {"older_standing": _older_standing, "charts": _charts, "influence_rate": _influence_rate, "training": _training,
+def _creation_options(g, mode):
+    from imbot import content
+    journal_adapter.restore_fixture(g.r)
+    if mode != "restore":
+        data = json.loads(g.r.CONTENT.read_text("utf8"))
+        roles = {role["id"]: role for role in data["roles"]}
+        if mode == "held":
+            roles["rover"]["automatic"] = "bright_threads"
+        if mode == "access":
+            roles["caller"].update(unlock="canvas", extra=["Piping:Tune"])
+            roles["caller"]["groups"][2]["options"].remove("Piping:Tune")
+        journal_adapter.persist_fixture(g.r, data)
+    content.catalogue.install(content.read_file(g.r.CONTENT))
+
+
+FIXTURES = {"creation_options": _creation_options, "older_standing": _older_standing, "charts": _charts, "influence_rate": _influence_rate, "training": _training,
             "character_form": _character_form, "old_patron": _old_patron, "remove_assistant": _remove_assistant,
             "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
@@ -360,7 +382,16 @@ FIXTURES = {"older_standing": _older_standing, "charts": _charts, "influence_rat
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses. A menu drawn before its ID got a
 # part new on every draw (patron board, join requests) carries the same ID without that last part.
-LEGACY = {"unsuffixed": lambda custom, view: custom.rsplit(":", 1)[0]}
+def _old_redo(custom, view):
+    # 1fe07796 stored the step address and a random suffix. The callback key "redo" was in memory only.
+    at = view.place
+    assert at.step == "scores" and at.fixing and not at.detail and not at.page and not at.window
+    prefix, suffix = custom.rsplit(":", 1)
+    assert prefix.endswith(f":{at.character}:scores..{at.revision}.1.0")
+    return prefix + ":" + "d" * len(suffix)
+
+
+LEGACY = {"unsuffixed": lambda custom, view: custom.rsplit(":", 1)[0], "old_redo": _old_redo}
 
 
 class Mixin(journal_adapter.Mixin):

@@ -58,6 +58,8 @@ def waiting_host(it, campaign, character, start):
         table = check_table(tx, it.channel_id, viewer)
         if not table.get("role") or table["cid"] != cid:
             raise InvalidState(render("dest_member"))
+        from engine.table.exceptions_log import waiting as exceptions
+        yield from exceptions(tx, cid, viewer)
         yield from hits.waiting(tx, cid, viewer)
         yield from healing.pending_list(tx, cid, viewer)
 

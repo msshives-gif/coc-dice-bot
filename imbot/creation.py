@@ -33,7 +33,6 @@ KIT = ("Check kit weights. Agree fitting augmetics and assigning loose modificat
 SUPPRESS = "This origin grants no starting Influence. Agree contacts with the GM. The GM may privately note secret positive and negative Influence."
 POWERS = "Choose a discipline. Record a minor power and one power from that discipline in Notes (p. 114)."
 TRAINED = "Already trained · record another minor power and a power from a known discipline in Notes (p. 76)."
-ACCESS = "Extra restricted training needs matching field and topic. Agree exceptions with the GM for manual entry."
 RANDOM = "Optional random talent · use Roll random talent on Review after Role, or ask the GM."
 MANUAL_RANDOM = "If your group uses random talents, resolve the draw with the GM and add the grant in Talents."
 RESTRICTED = "The required talent is missing. Ask the GM for permission or reset your picks."
@@ -78,6 +77,20 @@ def busy(tx, *characters):
     """A draft cannot enter play, including as a target or through an outstanding offer."""
     if any(type(n) is int and active(tx, n) for n in characters):
         return Msg("build_busy")
+
+
+def exception_active(tx, n, field, value):
+    if field.startswith("stat:"):
+        return tx.execute("SELECT 1 FROM im_characteristics WHERE character_id=? AND short_name=? AND score=?",
+                          (n, field[5:], value)).fetchone()
+    if field == "limited":
+        return tx.execute("SELECT 1 FROM im_purchases WHERE character_id=? AND name=? AND limited=1",
+                          (n, value)).fetchone()
+    if field.startswith("grant:"):
+        step = field[6:]
+        return (records(tx, n).get(step, {}).get("complete")
+                and personal.values(tx, n, "grant_versions").get(step) == value)
+    return False
 
 
 def records(tx, character):
@@ -181,10 +194,14 @@ def access(tx, n, row, selected):
     return talents.grants(held)
 
 
-def authorized(tx, n, row, selected):
+def unauthorized(tx, n, row, selected):
     extra = package(row).get("extra", ())
-    return all((p["value"]+":"+p["subject"]).casefold() in access(tx, n, row, selected)
-               for p in selected if p["kind"] == "spec" and p["value"] in extra)
+    if not extra:
+        return {}
+    allowed = access(tx, n, row, selected)
+    pairs = {(p["value"] + ":" + p["subject"]).casefold(): p for p in selected
+             if p["kind"] == "spec" and p["value"] in extra}
+    return {key: p for key, p in pairs.items() if key not in allowed}
 
 
 def dependency(tx, n, row):
@@ -193,7 +210,8 @@ def dependency(tx, n, row):
     held = {r["entry"] for r in talents.rows(tx, n)}
     required = {part.partition(":")[0] for p in selected if p["kind"] in ("talent", "held")
                 for part in p["value"].split("+")}
-    if (not required <= held or not authorized(tx, n, row, selected)
+    waived = personal.values(tx, n, "access."+row["step"])
+    if (not required <= held or unauthorized(tx, n, row, selected).keys() - waived.keys()
             or needs_permission(tx, n, selected) and not any(p["kind"] == "permission" for p in selected)):
         return "Access changed. Reset picks here or restore the earlier grant."
 
@@ -222,7 +240,7 @@ def step_notes(tx, n, row, selected):
         if origin and row["method"].startswith("rolled") and roll and roll["chart"] not in ("guide", origin["choice"]):
             yield "Origin changed. Ask the GM whether to keep the faction roll or redo Faction by choice."
     if data.get("unlock"):
-        yield ACCESS
+        yield render("build_access_hint")
     for p in selected:
         if p["kind"] == "held":
             yield TRAINED
@@ -336,8 +354,7 @@ def grants(tx, character, row, selected):
         kind = group["kind"]
         values = list(group["options"])
         if kind == "spec" and "unlock" in data:
-            paths = access(tx, character, row, selected)
-            values.extend(e for e in data["extra"] if any(path.startswith(e.casefold()+":") for path in paths))
+            values.extend(e for e in data["extra"] if e not in values)
         for i in range(group["count"]):
             yield Grant(kind, values, f"{kind.title()} · {i+1}/{group['count']}")
     if data.get("contact"):
@@ -551,6 +568,30 @@ def bonuses(tx, character):
             yield key, roll["result"]+" · added when you continue."
 
 
+def asks_reset(tx, n, step):
+    if personal.pending(tx, n) or tx.execute("SELECT 1 FROM im_xp_active WHERE character_id=?", (n,)).fetchone():
+        return True
+    if step == "faction" and outfitting.bought(tx, n):
+        return True
+    removed = {t["entry"] for t in talents.rows(tx, n) if t["source"] == step}
+    if not removed:
+        return False
+    rows = records(tx, n)
+    for key in ORDER[ORDER.index(step)+1:]:
+        if key not in rows:
+            continue
+        data = package(rows[key])
+        for p in picks(tx, n, key):
+            if p["kind"] in ("held", "talent"):
+                if any(part.partition(":")[0] in removed for part in p["value"].split("+")):
+                    return True
+            if p["kind"] == "spec" and p["value"] in data.get("extra", ()) and data.get("unlock") in removed:
+                return True
+            if p["kind"] == "skill" and p["value"] == rules()["restricted"] and rules()["requires"] in removed:
+                return True
+    return False
+
+
 def step_view(tx, character, key, detail):
     rows = records(tx, character)
     if key == "review":
@@ -560,7 +601,7 @@ def step_view(tx, character, key, detail):
         ready = all(not s.missing for s in order)
         blocked = personal.unsettled(tx, character)
         can_leave = complete and not personal.pending(tx, character) and not (blocked and personal.paid_advance(tx, character))
-        controls = [Control("continue", "Continue to editor", disabled=not can_leave, kind="commit")]
+        controls = [Control("continue", render("build_editor"), disabled=not can_leave, kind="commit")]
         controls.append(Control("random", "Roll random talent", kind="plain",
                                 disabled=not complete or bool(dice(tx, character, "bonus"))))
         notes = list(dict.fromkeys(reminders(tx, character, rows, review=True)))
@@ -578,11 +619,12 @@ def step_view(tx, character, key, detail):
     if key == "scores" and detail == "ideas":
         return personal.suggestions(detail)
     row = rows.get(key)
+    ask = bool(row) and asks_reset(tx, character, key)
     if row and row["complete"]:
         selected = picks(tx, character, key)
-        controls = [Control("redo", "Redo", kind="discard")]
+        controls = [Control("redo_grant", render("build_again"), confirm=ask, kind="discard")]
         if key != "scores" and row["method"] != "prelude":
-            controls.append(Control("clear", "Reset picks", kind="discard"))
+            controls.append(Control("clear", render("build_reset_choice"), confirm=ask, kind="discard"))
         return _panel(controls, *step_notes(tx, character, row, selected),
                       *(describe(p) for p in selected), render("build_redo"),
                       render("build_reset") if len(controls) > 1 else "")
@@ -592,6 +634,6 @@ def step_view(tx, character, key, detail):
         return _select(tx, character, key, detail)
     selected, action, lines = progress(tx, character, row)
     can_reset = picks(tx, character, key) or key == "faction" and not row["method"].endswith("?")
-    return _panel([action, Control("clear", "Reset picks", disabled=not can_reset, kind="discard"),
-                   Control("redo", "Redo", kind="discard")], *lines, *(describe(p) for p in selected),
+    return _panel([action, Control("clear", render("build_reset_choice"), disabled=not can_reset, confirm=ask, kind="discard"),
+                   Control("redo_grant", render("build_again"), confirm=ask, kind="discard")], *lines, *(describe(p) for p in selected),
                   render("build_redo"), render("build_reset"))

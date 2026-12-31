@@ -267,6 +267,10 @@ def values(tx, n, viewer):
 
 def draft(call, raw):
     from imbot.pdf_import import Import
-    notes = Import(call, raw).save()
+    from engine.table.exceptions_log import warning
+    reader = Import(call, raw)
+    notes = reader.save()
+    if issue := warning(call, reader.warnings):
+        return issue
     return replace(sheet_done(call.character), redraw=(f"edit:{call.character}",),
                    detail=Msg("sheetpdf_created", sheet=call.character, notes=report(notes)))

@@ -134,8 +134,17 @@ def obligation_line(a):
     return render("build_debt", split=debt(a), extra=total - a["value"], total=total)
 
 
+def obligation_key(a):
+    # A typed copy keeps only the signed-off numeric terms written into Notes.
+    return render("build_amounts", start=a["value"], total=obligation_total(a))
+
+
 def notes(a):
     lines = [obligation_line(a)]
+    if costs(a)["cost"] > a["value"]:
+        lines.append(render("build_over_note"))
+    if costs(a)["cost"] > a["value"] or not 5 <= obligation_total(a) <= 100:
+        lines.append(obligation_key(a))
     if form := option(a):
         lines.append(render("build_form_note", label=form["label"]))
     return "\n".join(lines)

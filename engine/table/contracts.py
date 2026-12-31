@@ -52,6 +52,7 @@ class Blank:
 class Bounds:
     low: int | None = None
     high: int | None = None
+    usual: tuple[int, int, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -311,6 +312,9 @@ def action_sheets(reader, request, scope):
 
 def event_scope(tx: Reader, request: Request) -> EventScope | None:
     """Resolve permissions under the lock. None keeps normal journal authorization."""
+    if request.action.kind == "sheet.acknowledge":
+        return EventScope("anyone", (EventPermit("outside_seen", request.action.character),),
+                          may=audience.GM, record_campaign=True)
     if request.action.kind == "sheet.transfer":
         from engine.table import transfer
         return transfer.scope(tx, request)
@@ -454,6 +458,10 @@ def copy_sheet(call: Call | SheetWrite, name: str, *, limit: int | None) -> Outc
     result = _function("copy_sheet")(call, source, new)
     if result.status != "done":
         return result
+    if current().texts.exceptions:
+        from engine.table import exceptions_log
+        # Only this allocation authorizes writing flags on the new number. The game never gets this journal.
+        exceptions_log.inherit(call.tx, replace(call.journal, touches=(new,)), source, new)
     for mapping in result.made.rows.values():
         if mapping.keys() & set(mapping.values()) or len(set(mapping.values())) != len(mapping):
             raise ValueError("Copy needs distinct fresh row numbers")

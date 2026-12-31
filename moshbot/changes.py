@@ -1,8 +1,11 @@
 """Owner edits under the journal lock. Sheet consequences use the same value writers."""
+
+from engine.table.exceptions_log import Flag, warning
+from engine.text.post_text import escape_typed
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
-from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done
+from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done, typed_copy
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
@@ -45,13 +48,48 @@ def finish_sheet(call):
     row = sheet.sheet(call.tx, call.character)
     if refusal := finish_refusal(row["finished"], "sheet_ready"):
         return refusal
-    absent = sheet.missing(row, sheet.scores(call.tx, call.character))
+    absent = sheet.required(row, sheet.scores(call.tx, call.character))
     if absent:
         return refuse("sheet_missing", fields=", ".join(absent))
+    if not row["career"]:
+        if not call.confirmed:
+            return Outcome("needs", need=sheet.creation_state(call.tx, call.character).need)
+        warning(call, [Flag(render("sheet_blank_note"), "blank", "career")])
     call.tx.execute("UPDATE mosh_sheets SET finished=1 WHERE character_id=?", (call.character,))
     revise(call.tx, call.character)
     call.journal.event("finish", call.character, lines=(Line("finished", 0, 1),))
     return sheet_done(call.character)
+
+
+def exception_active(tx, n, field, value):
+    if field.startswith("score:"):
+        return sheet.scores(tx, n).get(field[6:]) == value
+    if field == "blank":
+        return not sheet.sheet(tx, n)["career"]
+    if field == "career":
+        return sheet.sheet(tx, n)["career"] == value and value not in content().classes
+    draft = creation.draft(tx, n)
+    if field == "loadout":
+        return (draft.get("class") if draft is not None else sheet.sheet(tx, n)["career"]) == value
+    if field == "skill":
+        known = (set(creation.skills(draft)) if draft and creation.career(draft)
+                 else set(sheet.learned(tx, n).values()))
+        return value in known and creation.prerequisite(value, known)
+    return False
+
+
+def class_name(field, old, warnings):
+    name = text_edit(field, 40)
+    if not name:
+        if old:
+            raise InvalidEdit(field.key)
+        return old
+    for installed in content().classes:
+        if name.casefold() == installed.casefold():
+            return installed
+    if name != old:
+        warnings.append(Flag(render("sheet_custom", name=escape_typed(name)), "career", name))
+    return name
 
 
 def copy_sheet(call, source, target):
@@ -61,8 +99,7 @@ def copy_sheet(call, source, target):
         return refuse("enemy_only")
     if horrors.card(call.tx, source):
         return refuse("horror_copy")
-    if creation.draft(call.tx, source) is not None:
-        return refuse("build_busy")
+    guided = creation.draft(call.tx, source) is not None
     tx = call.tx
     name = copy_name(call.tx, target)
     if name is None:
@@ -88,7 +125,7 @@ def copy_sheet(call, source, target):
         rows["mosh_weapons"] = copied
     balance = accounts.account(tx, source)["credits"]
     call.journal.event("copy", source, lines=(Line("copy_name", None, name), Line("opening", None, balance, row=target)))
-    return sheet_done(target, rows=rows)
+    return typed_copy(target, rows, guided, "build_copied")
 
 
 def forget_sheet(call, character):
@@ -139,7 +176,7 @@ def edit(call, change):
         revise(tx, character)
         call.journal.event("reminder", character, lines=(Line("condition", None, note.strip(), row=n),))
         return sheet_done(character)
-    lines = []
+    lines, warnings = [], []
     for field in change.fields:
         key, value = field.key, field.value
         if key not in allowed or field.row is not None:
@@ -151,15 +188,17 @@ def edit(call, change):
             if not valid_name(value):
                 return refuse("sheet_bad_name")
         elif key == "career":
-            value = next((k for k in content().classes if k.casefold() == str(value).strip().casefold()), None)
-            if not value:
-                return refuse("sheet_classes", choices=", ".join(content().classes))
+            try:
+                value = class_name(field, row["career"], warnings)
+            except InvalidEdit:
+                return refuse("sheet_invalid")
         else:
             try:
                 if key == "notes":
                     value = text_edit(field, 400, verbatim=True)
                 else:
-                    value = counter_edit(field, ops[field.op], absolute=True)
+                    value = counter_edit(field, ops[field.op], numbers.get(key[6:]), absolute=True,
+                                         warnings=warnings, label=content().scores.get(key[6:]))
             except InvalidEdit:
                 if key.startswith("score:"):
                     return Outcome("refused", sheet.invalid_score(key[6:], value))
@@ -176,6 +215,8 @@ def edit(call, change):
         return accounts.floor_refusal(tx, character, row["minimum"])
     if not valid_health(row):
         return refuse("sheet_bounds")
+    if issue := warning(call, warnings):
+        return issue
     if lines:
         save(tx, character, row, numbers)
         care.note_fill(tx, character, row, lines, "sheet")
@@ -239,6 +280,9 @@ def make_change(call, change):
         code = change.data.get("entry")
         if code not in content().skills or code in sheet.learned(tx, character).values():
             return refuse("sheet_known")
+        known = set(sheet.learned(tx, character).values())
+        if issue := warning(call, creation.skill_flags([code], known)):
+            return issue
         n = tx.execute("INSERT INTO mosh_skills(character_id,code) VALUES(?,?)", (character, code)).lastrowid
         call.journal.event("learn", character, lines=(Line("skill", None, code, row=n),))
     elif change.kind == "suspend" and section == "skills" and n in sheet.learned(tx, character):
@@ -255,6 +299,11 @@ def make_change(call, change):
         call.journal.event("suspend", character, lines=(Line("condition", old, note, row=i),))
     elif change.kind == "remove" and section == "skills" and n in sheet.learned(tx, character):
         code = sheet.learned(tx, character)[n]
+        known = set(sheet.learned(tx, character).values())
+        lost = [k for k in sorted(known - {code}) if not creation.prerequisite(k, known)]
+        if notes := creation.skill_flags(lost, known - {code}):
+            if issue := warning(call, notes, render("skill_drop", name=content().skills[code]["name"]), reason="remove"):
+                return issue
         tx.execute("DELETE FROM mosh_skills WHERE character_id=? AND skill_id=?", (character, n))
         call.journal.event("forget", character, lines=(Line("skill", code, None, row=n),))
     elif change.kind == "remove" and section == "conditions" and n in dict(sheet.conditions(tx, character)):

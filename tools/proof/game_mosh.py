@@ -25,6 +25,14 @@ ACTIONS = True
 FOUR_WAYS = False
 # Shared confirmations as shown, including the revision and choice encoded by gear controls.
 QUESTIONS = (
+    "sheet/take//exception/False/change:skills",
+    "sheet/remove//remove/False/change:skills",
+    "sheet/step//discard/False/change:",
+    "sheet/step//exception/False/change:",
+    "sheet/edit//exception/False/change:",
+    "sheet/finish//blanks/False/finish:",
+    "sheet/start//exception/False/start:",
+
     "roll/start_test//enemy/False/channel",
     "sheet/archive//archive/False/archive:",
     "sheet/care//combat/False/change:",
@@ -135,6 +143,16 @@ def prepare(g, instructions):
                     target.write_bytes(blank(kind))
                 else:
                     target.unlink(missing_ok=True)
+        elif op == "prerequisite_form":
+            from moshbot.content import catalogue, read_file
+            data = json.loads(g.r.CONTENT.read_text("utf8"))
+            mark = next(v for v in data["sheet_forms"]["character"] if v["field"] == "Kite_Bells")
+            mark["keys"] = ["skill:tea_dowsing"]
+            adapter.persist_fixture(g.r, data)
+            catalogue.install(read_file(g.r.CONTENT))
+        elif op == "new_version":
+            g.db.execute("UPDATE mosh_drafts SET version='earlier'")
+            g.db.commit()
         elif op == "invalid_content":
             check_invalid(g.r)
         elif op in ("battle_loadouts", "without_economy", "without_battle", "without_upkeep", "without_ships", "old_content", "restore_content", "death_table"):
@@ -263,10 +281,12 @@ class Handles(journal.Handles):
         if key == "passengers" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start_test|enemy_new|enemy|manifest|ship_new|ship|hire|contractor|vitals|dock|archive|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start|step|finish|start_test|enemy_new|enemy|manifest|ship_new|ship|hire|contractor|vitals|dock|archive|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|remove|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
+        if isinstance(obj, dict) and obj.get("row") and obj.get("section") == "skills":
+            obj = dict(obj, row=self.get("skill", obj["row"]))
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("condition", "skill"):
             obj = dict(obj, row=self.get(obj["key"], obj["row"]))
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") == "opening":

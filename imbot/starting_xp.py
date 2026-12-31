@@ -144,7 +144,7 @@ def change(call, key, fields, apply_move, take):
     if left+move.amount < 0:
         retry = "Edit again or Cancel." if saved else "Try a different purchase with Price "+kind+"."
         retry += " For a manual cost, cancel any proposal and use Review → Continue to editor before /xp manual."
-        return refuse("xp_short", price=-move.amount, left=left, options=notes+" "+retry)
+        return refuse("build_xp_short", price=-move.amount, left=left, options=notes+" "+retry)
     terms = (f"{escape_markdown(move.label)} · {move.previous or 0} → {move.current} · "
              f"{-move.amount} XP · {left+move.amount} left. "+escape_markdown(move.note)+notes)
     if move.target.startswith(("spec:", "steps:")):

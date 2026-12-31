@@ -63,13 +63,13 @@ def value_list():
                               many=key in SKILL) for group in forms().values() for key in group)
 
 
-def bounds(key):
+def bounds(key, *, creating=False):
     if key == "members":
         return c.Bounds(1, 99)
     if key == "share":
         return c.Bounds(1, LIMIT // 99)
     if key.startswith("score:"):
-        return c.Bounds(1, 6)
+        return c.Bounds(1, 6, (1, 5, "p. 30") if creating else None)
     if key in ("melee", "ranged"):
         return c.Bounds(0, 4)
     if key in SKILL:
@@ -91,7 +91,7 @@ def field(key):
     else:
         limits = bounds(key)
         hint = render("hint_number", low=limits.low, high=limits.high)
-    return c.FormField(key, hint, required=key not in ("notes", "specialisations"),
+    return c.FormField(key, hint, required=key not in ("notes", "specialisations", "species", "career"),
                        paragraph=key == "notes", maximum=TEXT.get(key, 10))
 
 
@@ -138,7 +138,8 @@ def read_values(tx, character, keys, viewer, place, purpose):
             row["share"] = minions.share(row)
         ops = {}
         if purpose == "edit":
-            ops = {"set": bounds(key)} if key not in TEXT else {"set": c.Bounds(), "clear": c.Bounds()}
+            creating = not row["finished"] and row["variant"] == "eote"
+            ops = {"set": bounds(key, creating=creating)} if key not in TEXT else {"set": c.Bounds(), "clear": c.Bounds()}
         if key in SKILL:
             hint = ""
             if guided and key == "rank":
@@ -169,6 +170,11 @@ def missing(row, numbers):
         name for k, name in content().characteristics.items() if k not in numbers]
 
 
+def required(row, numbers):
+    # Wounds and attacks need thresholds and characteristics even on another player's turn.
+    return missing(dict(row, species=True, career=True), numbers)
+
+
 def creation_state(tx, character):
     row = sheet(tx, character)
     variant = row["variant"]
@@ -181,11 +187,13 @@ def creation_state(tx, character):
     if row["finished"]:
         return c.Creation(("entry",), None, forms=choices)
     absent = missing(row, scores(tx, character))
-    if absent:
+    if required(row, scores(tx, character)):
         return c.Creation((), "entry", forms=choices, notes=(render("sheet_missing", fields=", ".join(absent)),))
     review = render("sheet_confirm", name=escape_typed(row["name"]))
     if variant == "eote":
         review += "\n" + render("advance_recheck")
+    if absent:
+        review += "\n" + render("sheet_blank", fields=", ".join(absent))
     need = Need(("review",), review, {"revision": row["revision"]})
     return c.Creation(("entry",), "review", forms=choices, notes=(render("sheet_review"),), need=need)
 

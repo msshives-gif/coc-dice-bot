@@ -243,7 +243,7 @@ def throw(call, test, subject, options, skill=None, *, muted=False, effects=None
         call.journal.reading(test, roll, (), (), source="thrown")
         call.journal.event("secret_test", call.character)
         return Outcome("done")
-    if subject.kind == "save" and (call.campaign or "crew_stress" in content().classes[row["career"]]):
+    if subject.kind == "save" and (call.campaign or "crew_stress" in content().classes.get(row["career"], {})):
         roll["code"] = subject.key
     if subject.kind == "rest":
         recovery = content().rules["recovery"]
@@ -426,7 +426,7 @@ def offers_for(tx, position, viewer, place, now):
         for key, mark in (("plus", "[+]"), ("minus", "[−]")):
             button(key, render("roll_panic") + " " + mark, unavailable="unavailable" if loss else None,
                    show_unavailable=True)
-        if test.campaign and content().classes[sheet.sheet(tx, test.character)["career"]].get("session_edge"):
+        if test.campaign and content().classes.get(sheet.sheet(tx, test.character)["career"], {}).get("session_edge"):
             ready = not loss and crew.can_spend(tx, test.campaign, test.channel, test.character, test.roller)
             for key in ("class", "class_minus"):
                 button(key, render("crew_" + key), unavailable=None if ready else "unavailable", show_unavailable=True)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from functools import partial
+from dataclasses import asdict
 import re
 
 import discord
@@ -626,6 +627,11 @@ async def change_step(it, at, key, fields=(), choice="", form_id=None, after=Non
         else:
             data["question"] = pending.value.number
     change = contracts.Change("step", subject.character, fields, "", data)
+    # A form or menu can discover a warning only after the player answers.
+    if isinstance(at.detail, str) and not pending:
+        route = {k: v for k, v in at._asdict().items() if k not in ("character", "editor")}
+        return await sheets.change(it, change, revision=subject.revision, form_id=form_id,
+                                   origin_step=route, destination=asdict(after) if after else None)
     return await interactions.perform(
         it, change.action(), partial(contracts.make_change, change=change),
         expect=Expect.sheet(subject.character, subject.revision), announce=not withdraw, form_id=form_id,

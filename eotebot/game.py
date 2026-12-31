@@ -1,5 +1,5 @@
 """Registration shared by the standalone and universal launchers."""
-from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
+from engine.game import Commands, ExceptionTexts, FreeRoll, Game, Reports, Schema, Texts
 
 
 class Edge(Game):
@@ -48,7 +48,7 @@ GAME = Edge(
     waiting_host="apps.eote_bot.combat:waiting_host",
     sheet_starts=("eote", None, "build_name", "build_start", "build_entry"),
     step_commits=("apply", "finish"),
-    step_discards=("undo", "typed", "reset_species", "reset_career", "reset_spec"),
+    step_discards=("restart", "undo", "typed", "reset_species", "reset_career", "reset_spec"),
     creation_steps="eotebot.creation:creation_steps", step_view="eotebot.creation:step_view",
     step_valid="eotebot.creation:step_valid",
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
@@ -68,7 +68,8 @@ GAME = Edge(
                       roll_controls="apps.eote_bot.spending:controls",
                       roll_preview="apps.eote_bot.recovery:preview", roll_saved="apps.eote_bot.encounters:refresh",
                       dead_press="apps.eote_bot.encounters:restore"),
-    texts=Texts({"en": "English"}, "eotebot.catalogue:ENTRIES", escape_names=True,
+    texts=Texts({"en": "English"}, "eotebot.catalogue:ENTRIES", exceptions=ExceptionTexts("eotebot.changes:exception_active"),
+                escape_names=True,
                 singular={"rest_dose": "rest_dose_one", "fight_provisional": "fight_provisional_one"},
                 uncertain_post="delivery_uncertain", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",

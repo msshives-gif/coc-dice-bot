@@ -224,7 +224,6 @@ def load_content(conn, settings, log):
     path = content_path(settings)
     data = read_file(path, log=logging.getLogger(__name__))
     for query, group, choices in (
-        ("SELECT DISTINCT career FROM mosh_sheets WHERE career IS NOT NULL", "classes", data.classes),
         ("SELECT DISTINCT code FROM mosh_scores", "stats/saves", data.scores),
         ("SELECT DISTINCT code FROM mosh_skills", "skills", data.skills),
     ):

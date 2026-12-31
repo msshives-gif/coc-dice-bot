@@ -1,6 +1,7 @@
 """Saved progress and the controls at one stop in a guided draft."""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Literal
 
@@ -195,6 +196,27 @@ class Panel:
         if self.finish:
             items += (self.finish,)
         return items
+
+
+def saved_answers(raw, *, omit=()):
+    """Describe obsolete records without looking up any names in the current tables."""
+    def show(value):
+        if isinstance(value, dict):
+            return " · ".join(f"{k.replace('_', ' ')} {show(v)}" for k, v in value.items()
+                              if k not in omit and v not in (None, "", [], {}))
+        if isinstance(value, list):
+            return ", ".join(map(show, value))
+        return str(value)
+
+    return show(json.loads(raw)) or "—"
+
+
+def paused(typed, restart, *lines, installed=True, findings=None):
+    """Only exits from obsolete tables. Neither choice interprets the saved answers."""
+    controls = [typed]
+    if installed:
+        controls.append(Control("restart", restart, confirm=True, kind="discard"))
+    return Panel(tuple(controls), c.Page("", (), lines, "", ()), findings=findings)
 
 
 def valid(tx, character, key, detail, page):

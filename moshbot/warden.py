@@ -211,7 +211,7 @@ def individual(call, change, n, pending=()):
             and not (op == "crew" and (aboard or data.get("everyone")))):
         body = summary(lines)
         if op == "adjust" and any(line.key.startswith("score:") and sheet.needs_warden(line.new) for line in lines):
-            body += "\n" + render("warden_score_check", low=sheet.SCORE_ENTRY.low, high=sheet.SCORE_ENTRY.high)
+            body += "\n" + render("warden_score_check", low=sheet.SCORE_ENTRY.usual[0], high=sheet.SCORE_ENTRY.usual[1])
         preview = render("warden_preview", name=escape_typed(row["name"]), sheet=n, campaign=cid,
                          body=body, delivery=render("warden_public" if data["linked"] else "camp_change_unlinked"))
         seat = campaigns.Roster(tx).membership_revision(cid, campaigns.player(tx, cid, n))

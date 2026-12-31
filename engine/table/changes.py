@@ -28,7 +28,7 @@ def text_edit(edit: Edit, limit: int, *, verbatim=False):
     return value
 
 
-def counter_edit(edit: Edit, bounds: Bounds, old=None, blank=0, *, absolute=False):
+def counter_edit(edit: Edit, bounds: Bounds, old=None, blank=0, *, absolute=False, warnings=None, label=None):
     """An absolute entry parses the submitted integer itself, including a possible sign.
     Relative forms use unsigned magnitudes and a separate operation, with a value for blanks.
     """
@@ -52,11 +52,20 @@ def counter_edit(edit: Edit, bounds: Bounds, old=None, blank=0, *, absolute=Fals
             value = old + (value if edit.op == "add" else -value)
     if (bounds.low is not None and value < bounds.low) or (bounds.high is not None and value > bounds.high):
         raise InvalidEdit(edit.key)
+    if bounds.usual and warnings is not None and value != old:
+        low, high, page = bounds.usual
+        if not low <= value <= high:
+            from engine import launch
+            from engine.text.i18n import render
+            from engine.table.exceptions_log import Flag
+            text = render(launch.current().texts.exceptions.number, field=label or edit.key,
+                          value=value, low=low, high=high, page=page)
+            warnings.append(Flag(text, edit.key, value))
     return value
 
 
-def edit_value(edit: Edit, item: Value):
+def edit_value(edit: Edit, item: Value, **options):
     """Read a counter's allowed operation, limits and blank from the same value the editor uses."""
     if edit.op not in item.ops:
         raise InvalidEdit(edit.key)
-    return counter_edit(edit, item.ops[edit.op], item.now, item.blank.value if item.blank else None)
+    return counter_edit(edit, item.ops[edit.op], item.now, item.blank.value if item.blank else None, **options)

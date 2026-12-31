@@ -873,11 +873,12 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
    ratings with the GM. Record permission for restricted training when prompted.
 3. Choose a role, enter the patron's decision or start a prelude without a role. Fill in options and subjects as requested
    (core pp. 74–80, Guide pp. 56–59). Check the creation limits across steps.
-4. **Back** and **Review** let you inspect the work. **Redo** removes only that step's
-   grants and award. **Reset picks** keeps its method and award. The dice stay recorded,
-   including rolls made by a talent. The history keeps the rolled name. Check the
-   current grant for the result. If a later pick needs the grant you want to remove,
-   use **Review** to reset that later step first. **Use saved roll** restores the rolled origin or
+4. **Back** and **Review** let you inspect the work. **Redo** removes that step's
+   grants and award. **Reset picks** keeps its method and possible award.
+   A red confirmation lists any dependent picks that must reset with it,
+   pending prices, Creation XP payments and credit to reverse, and purchases
+   returned with a faction change. Rolls stay recorded, including talent rolls.
+   **Use saved roll** restores the rolled origin or
    faction and its award. Choosing instead earns no award for that step. If an earlier
    correction affects later training, review the flagged picks. Ask the GM about keeping
    a faction rolled on a different origin's chart. Agree when to draw an optional talent
@@ -886,9 +887,10 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
 5. Check **Equipment** (core pp. 81, 119, 132–133). New grants use catalogue
    statistics for linked items. On sheets handed over earlier, replace placeholder
    weapons and armour from the catalogue and set weights by hand. A selection buys one item at its displayed price from your starting
-   money. **Redo** returns all purchases together. Do this before replacing your
-   faction. Check manual items, loose loads, fitting, weights and disputed prices
-   with the GM. Update Gear after handoff.
+   money. **Redo** returns all purchases together. Replacing the faction
+   includes those returns. Use **Confirm** to flag a second purchase in the limited
+   band for GM review (core p. 81). Check manual items, loose loads, fitting,
+   weights and disputed prices. Update Gear after handoff.
 6. Roll or type personal details. Each roll replaces the field except connections,
    which accumulate. Agree ties with the other players, who may object. Check goals
    with the GM. The free text questions are optional (core pp. 81–88, Guide pp. 60–61).
@@ -898,7 +900,7 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
    **Edit again** revises it. **Cancel** discards the proposal. **Save** checks the
    terms again and pays. Saved proposals survive restart. The first payment credits
    the rolled award. **Redo** here reverses every payment and that credit in the log.
-   Do this before changing grants. Ask the GM about waivers and unusual prices.
+   After handoff, record an agreed manual cost with `/xp manual`.
    If a rolled effect needs a manual correction (Guide p. 66, core pp. 222–223),
    advances and direct Finish pause. Return any paid advances with Creation XP
    **Redo**, reselect wanted talents and continue to the editor before spending.
@@ -909,6 +911,17 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
    credits the award if still due. Until then, play, ordinary edits and XP awards
    are blocked. Read saved answers in **Details** and use Notes for later amendments.
    Agree any experienced start with the GM (core p. 90). Award only additional XP.
+
+Point buy, creation training limits and restricted topics
+can be exceptions by agreement (core pp. 48, 50, 74, 76, 97, 110). The bot
+asks once at Apply for the restricted fields and topics that lack permission.
+An excluded role still requires a different choice. Guided grants, typed edits
+and imports ask about a resulting characteristic above 60 (core p. 90). Values must fit 1–100 and training must fit 0–4 advances.
+Owner and GM see the latest **Outside the book** note privately. On the GM
+sheet use **Mark exception reviewed** to clear it and reveal any older note.
+The journal retains the decision. A copy carries pending notes for exceptions
+that it keeps. Reviewing one sheet leaves the other unchanged. If a restart
+interrupts review, check the refreshed note and press the button again.
 
 ## Experience at the table
 

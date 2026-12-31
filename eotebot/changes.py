@@ -3,10 +3,11 @@ from dataclasses import replace
 
 from engine.table import pings
 from engine.table import signed
+from engine.table.exceptions_log import Flag, warning
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
-from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done
+from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done, typed_copy
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
@@ -46,7 +47,7 @@ def finish_problem(call, *, guided=False):
         return refusal
     if not guided and foundation.draft(tx, character) is not None:
         return refuse("build_blocked")
-    if absent := sheet.missing(row, sheet.scores(tx, character)):
+    if absent := (sheet.missing if guided else sheet.required)(row, sheet.scores(tx, character)):
         return refuse("sheet_missing", fields=", ".join(absent))
 
 
@@ -55,6 +56,10 @@ def finish_sheet(call):
         return problem
     if not call.confirmed:
         return Outcome("needs", need=sheet.creation_state(call.tx, call.character).need)
+    if absent := sheet.missing(sheet.sheet(call.tx, call.character), sheet.scores(call.tx, call.character)):
+        row = sheet.sheet(call.tx, call.character)
+        warning(call, [Flag(render("sheet_blank_note", fields=sheet.label(k)), "blank", k)
+                       for k in ("species", "career") if not row[k]])
     return finish(call)
 
 
@@ -64,6 +69,19 @@ def finish(call):
     revise(tx, character)
     call.journal.event("finish", character, lines=(Line("finished", 0, 1),))
     return sheet_done(character)
+
+
+def exception_active(tx, n, field, value):
+    if field.startswith("score:"):
+        return sheet.scores(tx, n).get(field[6:]) == value
+    if field == "blank":
+        return not sheet.sheet(tx, n)[value]
+    if field == "obligation":
+        draft = foundation.draft(tx, n)
+        if draft and "value" in draft:
+            return value == foundation.obligation_key(draft)
+        return value in sheet.sheet(tx, n)["notes"].splitlines()
+    return False
 
 
 def copy_sheet(call, source, target):
@@ -82,8 +100,8 @@ def copy_sheet(call, source, target):
             "INSERT INTO eote_skills(character_id,code,rank,career_skill) VALUES(?,?,?,?)",
             (target, key, skill["rank"], skill["career_skill"])).lastrowid
     call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
-    result = sheet_done(target, rows={"eote_skills": rows, **{k: v for k, v in sheet_rows.copy(tx, source, target).items() if v}})
-    return replace(result, detail=Msg("build_copied")) if foundation.draft(tx, source) is not None else result
+    copied = {"eote_skills": rows, **{k: v for k, v in sheet_rows.copy(tx, source, target).items() if v}}
+    return typed_copy(target, copied, foundation.draft(tx, source) is not None, "build_copied")
 
 
 def forget_sheet(call, character):
@@ -146,7 +164,7 @@ def edit(call, change):
         skill = next((s for s in sheet.skills(tx, character).values() if s["skill_id"] == selected), None)
         if not skill:
             return refuse("sheet_select")
-    lines = []
+    lines, warnings = [], []
     for field in change.fields:
         key = field.key
         if key not in allowed or field.row != (skill["skill_id"] if skill else None):
@@ -159,11 +177,14 @@ def edit(call, change):
             if key == "name" and not valid_name(value):
                 return refuse("sheet_bad_name")
             if key in ("career", "species") and not value:
+                if not row[key]:
+                    continue
                 return refuse("sheet_missing", fields=sheet.label(key))
         else:
-            limits = sheet.bounds(key)
+            limits = sheet.bounds(key, creating=not row["finished"] and row["variant"] == "eote")
             try:
-                value = counter_edit(field, limits, absolute=True)
+                value = counter_edit(field, limits, numbers.get(key[6:]) if key.startswith("score:") else None,
+                                     absolute=True, warnings=warnings, label=sheet.label(key))
             except InvalidEdit:
                 return refuse("sheet_bounds", field=sheet.label(key), low=limits.low, high=limits.high)
         dest, column = (numbers, key[6:]) if key.startswith("score:") else (skill or row, key)
@@ -178,6 +199,8 @@ def edit(call, change):
         return refuse("sheet_bounds", field=sheet.label("rank"), low=0, high=2)
     if row["wounds"] > wound_limit(row):
         return refuse("sheet_wounds", high=wound_limit(row))
+    if issue := warning(call, warnings):
+        return issue
     if lines:
         if skill:
             tx.execute("UPDATE eote_skills SET rank=?,career_skill=? WHERE character_id=? AND skill_id=?",

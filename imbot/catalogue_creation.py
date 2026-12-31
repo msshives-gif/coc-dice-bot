@@ -1,6 +1,32 @@
 """English messages for guided creation."""
 
+from engine.text.neutral import EXCEPTION_MESSAGES
+
 CREATION = {
+    **EXCEPTION_MESSAGES,
+    "build_xp_short": "That costs {price} XP. You have {left} Creation XP. Choose a cheaper purchase. After handoff, use /xp award for agreed XP outside an active cast.{options}",
+    "build_editor": "Continue to editor",
+    "build_access_marker": "GM review · restricted training.",
+    "build_return_xp": "Reverse Creation XP payments and credit · {items}",
+    "build_cancel_price": "Cancel pending price · {terms}",
+    "build_return_kit": "Return equipment · {items}. Refund {amount} solars before removing the faction’s starting money.",
+    "build_reset_loss": "Reset {step} · {grants}",
+    "build_reset_kept": "Keep the method and award. Reset its picks.",
+    "build_reset_again": "Remove the method, grants and award. Recorded rolls stay.",
+    "build_reset_choice": "Reset picks",
+    "build_again": "Redo",
+    "build_permanent": "This would exceed storage limits. Choose another amount or grant.",
+    "build_pool_note": "Point buy · {values} totals {actual}. Usual pool {pool}, each {low}–{high} · core p. 50.",
+    "build_cap_note": "{name} · {amount} exceeds the creation limit of {limit} · core pp. 48, 74. Reset picks to choose other training where offered.",
+    "build_access_note": "{name} lacks matching field and topic access. Choose another specialisation or Confirm to flag this exception · core pp. 76, 97, 110.",
+    "build_limited_note": "{name} · already bought one {band} item. Choose a different band or Confirm to flag this exception · core p. 81.",
+    "build_kit_offer": "Buy any {first} items and one {second} item. Selecting buys one at the shown price.",
+    "build_kit_return": "Redo returns this step’s purchases together. Kits stay.",
+    "build_equipment_buy": "Buy equipment",
+    "build_equipment_ready": "Equipment ready",
+    "build_kit_fit": "Handle fitting or assignment manually.",
+    "build_kit_cost": "{cost} solars · {band}",
+    "build_access_hint": "Extra restricted training needs matching field and topic. Use Apply grants to review exceptions.",
     "build_entry": "{count} entry",
     "build_entries": "{count} entries",
     "build_full": "This section is full. Use Redo in Equipment to return all purchases together. Kits stay.",
@@ -64,7 +90,7 @@ CREATION = {
         "Use /sheet with a name and guided:True. Only you can change the draft. Rolls go to the channel. "
         "Use the scores in order, rearrange them, reroll or split points. Choose or roll origin and faction. "
         "Use a whole duty or pick from the box. Choose a role or enter the patron’s decision. "
-        "Use Review to revisit a step. Redo replaces only that step. Reset picks keeps its award. "
+        "Use Review to revisit a step. Check dependent picks and refunds before confirming a reset. Reset picks keeps the method. "
         "Buy equipment with starting money. Type or roll details, answer optional questions and choose a hand. "
         "Check Creation XP prices and Save each purchase. Redo there returns all of them. "
         "Finish starts play. Continue to editor leaves the rest to you. Check Details for GM decisions. "

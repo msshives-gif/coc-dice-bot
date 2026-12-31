@@ -9,6 +9,7 @@ from functools import partial
 import discord
 
 from engine.storage import builds
+from engine import launch
 from engine.discord import replies, screen_tags, sheet_list, sheets, sheet_navigation, sheet_viewer
 from engine.discord.confirm import asks
 from engine.discord.controls import on_message
@@ -171,7 +172,9 @@ async def restore(it, custom):
         if screen == "tab":     # it names its page: opened as the live tab opens it
             return await turn(it, character, index=index, campaign=campaign, restored=True)
         text, view = sheets.draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
-        if modal and view is not None:
+        if screen == "page" and campaign and view and launch.current().texts.exceptions and screen_tags.marked(custom, "ac"):
+            text = render(launch.current().texts.exceptions.retry, lang) + "\n" + text
+        elif modal and view is not None:
             text = render("sheets_unsaved", lang) + "\n" + text
         elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
             retry = render("action_again", lang)
@@ -235,6 +238,9 @@ async def _again(it, button, asked):
 def _back(it, terms):
     """The page or section a question replaced, as it is now."""
     change = terms.get("change", {})
+    if terms.get("origin_step"):
+        from engine.discord import steps
+        return steps._screen(it, steps.Place(terms["character"], **terms["origin_step"]))
     if change.get("kind") == "step":
         from engine.discord import steps
         return steps._screen(it, steps.Place(terms["character"], terms["revision"], change["data"]["step"]))
@@ -243,7 +249,9 @@ def _back(it, terms):
     if terms.get("screen"):
         return sheets.draw(it, terms["character"], "rows", place=sheet_viewer.Place(**terms["screen"]),
                             opened=terms.get("revision"))
-    return sheets.draw(it, terms["character"], "page", terms["page"])
+    if terms.get("editor_page") is not None:
+        return sheets.draw(it, terms["character"], "edit", terms["editor_page"])
+    return sheets.draw(it, terms["character"], "page", terms.get("page") or 0)
 
 
 asks("sheet", "sheet_view", _again, _back, shared=True)

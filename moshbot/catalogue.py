@@ -1,6 +1,6 @@
 """English interface. The installation supplies game lists and individual effects."""
 
-from engine.text.neutral import STANDALONE_WAITING, TABLE_UTILITIES
+from engine.text.neutral import EXCEPTION_MESSAGES, STANDALONE_WAITING, TABLE_UTILITIES
 from moshbot.catalogue_pdf import PDF
 from moshbot.catalogue_economy import ECONOMY
 from moshbot.catalogue_battle import BATTLE
@@ -15,6 +15,14 @@ from moshbot.catalogue_downtime import DOWNTIME
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
+    "skill_drop": "Remove {name}? The following skills will lack a prerequisite.",
+    "sheet_uninstalled": "Class {name} is not installed. Resolve adjustments, trauma response, crew effects and session advantage manually.",
+    **EXCEPTION_MESSAGES,
+    "sheet_blank_note": "Class blank · check trauma manually · PSG pp. 4–5.",
+    "sheet_custom": "Class {name} · no automatic adjustments or trauma response. Settle both manually · PSG pp. 4–5.",
+    "sheet_blank": "Finish without {fields}? No automatic class response. Enter it later in Details. The Warden will see a note.",
+    "outside_range": "{field} {value} · usual range {low}–{high} · percentile check · {page}",
+    "outside_notice": "Confirm to save and flag this for the Warden.",
     **STANDALONE_WAITING, **TABLE_UTILITIES,
     "delivery_uncertain": "I couldn’t confirm delivery. Check the channel before taking further action.",
     "roll_private_copy": "Here’s your private copy of roll #{number}.",
@@ -82,7 +90,7 @@ ENGLISH = {
     "warden_field": "Choose a counter or score and give a nonzero signed amount.",
     "warden_score_limit": "{field} would change from {old} to {new}. The sheet can store {low} to {high}.",
     "warden_score_same": "{field} would stay at {value}. Give a nonzero signed amount.",
-    "warden_score_check": "Outside the player entry range of {low} to {high}. Verify the result before you confirm.",
+    "warden_score_check": "Outside the usual range of {low} to {high}. Verify the result before you confirm.",
     "warden_loss": "Stress exceeds the cap by {n}. Choose the relevant Stat or Save in loss.",
     "warden_same": "Already at the limit. No change.",
     "warden_condition": "Give one reminder to add or one non-private condition number to remove. See /warden sheet.",
@@ -231,10 +239,10 @@ ENGLISH = {
     "field_minimum": "Minimum Stress",
     "field_notes": "Notes",
     "hint_notes": "Leave blank to clear.",
-    "hint_class": "Use a listed class. Editing it leaves scores and skills unchanged.",
+    "hint_class": "Type a class name. Scores and skills stay unchanged.",
     "hint_entry": "Enter your current value.",
     "sheet_bad_name": "Use a printable name of 1–70 characters.",
-    "sheet_classes": "Choose a class · {choices}",
+    "sheet_classes": "Enter a class in Details · installed classes · {choices}",
     "sheet_missing": "Enter these before Finish · {fields}",
     "sheet_review": "Check your entries, then press Finish.",
     "sheet_ready": "Ready",
@@ -242,9 +250,7 @@ ENGLISH = {
     "sheet_draft": "Draft",
     "sheet_deleted": "Deleted {name}.",
     "sheet_invalid": "Check your entries. Use whole numbers for scores and counters.",
-    "sheet_score_range": "{field} · {value} was not taken. Enter a whole number from {low} to {high}. "
-                         "For a valid exception, ask the Warden to use /warden adjust with the difference. "
-                         "On a new draft, enter 0 for this score, Finish and join the campaign first.",
+    "sheet_score_range": "{field} · {value} was not taken. Enter a whole number from {low} to {high}.",
     "sheet_bounds": "Health must fit its positive maximum. Enter nonnegative Health, Wounds and Maximum Wounds.",
     "sheet_floor": "Keep Minimum Stress between zero and current Stress. Stress cannot exceed {cap}.",
     "sheet_skills": "Skills",

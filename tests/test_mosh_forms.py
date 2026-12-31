@@ -90,8 +90,13 @@ async def exercise():
     async def score_entry(g):
         n = await cast(g)
         page = await g.cmd("sheet", sheet=n)
-        await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "41", "600")
-        assert all(s in private(g) for s in ("Glint", "600", "/warden adjust"))
+        ask = await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "41", "600")
+        assert all(s in private(g) for s in ("Glint", "600", "0–99", "Warden"))
+        assert sheet.scores(g.db, n)["lilt"] == 42
+        await g.press(ask, "Cancel")
+        page = await g.cmd("sheet", sheet=n)
+        await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "41", "100000000")
+        assert "99999999" in private(g)
         assert sheet.scores(g.db, n)["lilt"] == 42
         ask = await g.cmd("warden adjust", sheet=n, who=WARDEN, field="hush", amount=-30)
         assert "29 → -1" in private(g) and sheet.scores(g.db, n)["hush"] == 29
@@ -104,10 +109,11 @@ async def exercise():
         assert sheet.scores(g.db, n)["glint"] == 500
         install(g, "character")
         raw = dict(Alias="Mint", Lilt="0", Glint="500", Glee="99", Hush="100")
-        await g.cmd("pdf import", file=file(g, blank("character", raw)))
+        prompt = await g.cmd("pdf import", file=file(g, blank("character", raw)))
+        assert all(s in private(g) for s in ("Glint", "500", "Hush", "100", "0–99"))
+        await g.restart(prompt, "Confirm")
         draft = g.db.execute("SELECT max(character_id) FROM mosh_sheets").fetchone()[0]
-        assert sheet.scores(g.db, draft) == {"lilt": 0, "glee": 99}
-        assert all(s in private(g) for s in ("Glint", "500", "Hush", "100", "/warden adjust"))
+        assert sheet.scores(g.db, draft) == {"lilt": 0, "glee": 99, "glint": 500, "hush": 100}
 
     async def in_battle(g):
         from cases.mosh_battle import start
@@ -360,7 +366,9 @@ async def exercise():
         finally:
             catalogue.install(original)
 
-    for case in (check, score_entry, in_battle, rejected, limits, installation, reprint, printed_boxes, choices):
+    from cases.mosh_creation import custom, restart_guided
+
+    for case in (check, score_entry, custom, restart_guided, in_battle, rejected, limits, installation, reprint, printed_boxes, choices):
         await world.scenario(game.spec("mosh_sheet_forms." + case.__name__, False, False), lambda row: None, case)
 
 

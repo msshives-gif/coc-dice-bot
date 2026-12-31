@@ -18,7 +18,7 @@ from engine.text import limits
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import action_preview, audience, authority, contracts, housekeeping, receipts
+from engine.table import action_preview, audience, authority, contracts, exceptions_log, housekeeping, receipts
 from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import display_name
@@ -138,6 +138,12 @@ def _editor(tx, it, viewer, index, state, lang):
     return tag(view, it, "edit", character, index)
 
 
+async def acknowledge(it, *, character, campaign, entry, index):
+    action = Action("sheet.acknowledge", character, data={"entry": entry})
+    await perform(it, action, exceptions_log.clear, campaign=campaign, announce=False,
+                  redraw=lambda ctx, result: draw(ctx, character, index=index, campaign=campaign))
+
+
 def _page(tx, it, viewer, index, lang, public=False):
     """A page and its controls. Only the owner gets the writers, and only those whose screens the game uses; a GM's
     read-only page says so."""
@@ -186,6 +192,14 @@ def _page(tx, it, viewer, index, lang, public=False):
                  disabled=bool(blocked))
     if edits and not game.sheet_entries and _uses("sheet_list"):
         view.add(render("sheets_list", lang), collection)
+    if not public and not builds.current.get() and game.texts.exceptions and (flag := exceptions_log.latest(tx, character)):
+        after.append(flag[1])
+        if not edits and campaign is not None:
+            button = view.add(render(game.texts.exceptions.clear, lang),
+                              partial(acknowledge, character=character, campaign=campaign, entry=flag[0], index=index))
+            detail = f"{builds.owner(it.user.id)}.{index}.{campaign}"
+            if screen_tags.fits("jpage", it.channel_id, character, detail):
+                screen_tags.tag_item(button, "jpage", character, detail, ctx=it, marker="ac")
     if links := game.commands.sheet_links:
         resolve(links)(tx, it, viewer, key, view)
     if sheet_page.is_card(page):
@@ -393,7 +407,8 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
 
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
-                 form_id=None, campaign=None, announce=True, attach_report=False):
+                 form_id=None, campaign=None, announce=True, attach_report=False, editor_page=None,
+                 origin_step=None, destination=None):
     """Submit typed fields together at the opening revision. A section returns to its own place."""
     if token and screen and asked is None:
         change = replace(change, data=dict(change.data, guild=getattr(it, "guild_id", None)))
@@ -426,9 +441,27 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
 
     again = (None if command else partial(_redraw_rows, character=character, screen=screen, opened=revision) if screen
              else partial(redraw, character=character))
+    if asked:
+        origin_step = asked.terms.get("origin_step")
+        destination = asked.terms.get("destination")
+        editor_page = asked.terms.get("editor_page")
+    if origin_step:
+        from engine.discord import steps
+        from engine.table.steps import Target
+        at = steps.Place(character, **origin_step)
+        after = Target(**destination) if destination else None
+
+        def again(ctx, result):
+            return steps._screen(ctx, at, after=after, saved=result.status in ("done", "replayed"))
+
     saved = dict(asdict(change), character=character)
     del saved["target"]
-    ask = _ask(it, {"do": "change", "character": character, "change": saved, "revision": revision,
+    route = {}
+    if origin_step:
+        route.update(origin_step=origin_step, destination=destination)
+    if editor_page is not None:
+        route.update(editor_page=editor_page)
+    ask = _ask(it, {**route, "do": "change", "character": character, "change": saved, "revision": revision,
                     **({"campaign": campaign} if campaign is not None else {}),
                     **({"token": token} if token else {}),
                     "screen": {k: v for k, v in screen._asdict().items()
@@ -450,6 +483,7 @@ class SheetForm(announcer.Modal):
                          timeout=900)
         self.owner_id, self.channel = builds.owner(it.user.id), it.channel_id
         self.character = viewer.character
+        self.editor_page = index
         self.form_key = form.key
         self.prefilled = initial is not None
         self.screen = place
@@ -510,7 +544,7 @@ class SheetForm(announcer.Modal):
                 data[field.key] = control.default or ""
         edits = contracts.Change("edit", self.character, tuple(fields), "", data)
         return await change(interaction, edits, revision=self.revision, token=self.token, screen=self.screen,
-                            form_id=form_id)
+                            form_id=form_id, editor_page=None if self.screen else self.editor_page)
 
     async def on_error(self, interaction, error):
         await replies.reply_error(interaction, error, interaction.client.db_path)

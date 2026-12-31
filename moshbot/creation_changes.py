@@ -1,11 +1,12 @@
 """One guarded step per journal transaction. Keep the original dice through every choice."""
 import json
 
+from engine.table.exceptions_log import Flag, record_flags, warning
 from engine.table.changes import valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
-from engine.table.steps import checked, roll_receipt
+from engine.table.steps import checked, roll_receipt, saved_answers
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
 
@@ -33,11 +34,17 @@ def record(call, a, step, key, choice, fields):
     elif step in ("health", "credits"):
         a[step] = roll(call, data[step], a.get("kit") if step == "credits" else None)
     elif key == "reset":
+        if flow.kit(a):
+            a.setdefault("loadouts", {})[a["class"]] = a["loadout"]
+            a["previous_class"] = a["class"]
+            del a["kit"], a["loadout"]
         for k in ("class", "stat", "route"):
             a.pop(k, None)
         a["picks"] = []
     elif key == "class":
         a["class"] = choice
+        if choice in a.get("loadouts", {}):
+            a.update(kit="kit", loadout=a["loadouts"][choice])
         if len(flow.career(a)["routes"]) == 1:
             a["route"] = 0
     elif key.startswith("stat_"):
@@ -55,13 +62,14 @@ def record(call, a, step, key, choice, fields):
         if key == "kit":
             a["loadout"] = call.dice(1, 10)[0] % 10
         for k in ("trinket", "patch"):
-            a[k] = call.dice(1, 100)[0] % 100
+            if k not in a:
+                a[k] = call.dice(1, 100)[0] % 100
     elif key == "profile":
         if not valid_name(fields["name"]) or not fields["pronouns"].isprintable():
             return refuse("sheet_invalid")
         a.update(fields)
         if len(flow.notes(a)) > 400:
-            return refuse("sheet_invalid")
+            return refuse("build_shorten")
     else:
         return refuse("build_invalid")
 
@@ -111,6 +119,18 @@ def make(call, change, a, save):
     if issue:
         return issue
     tx, n = call.tx, call.character
+    if key in ("manual", "restart"):
+        raw, = tx.execute("SELECT answers FROM mosh_drafts WHERE character_id=?", (n,)).fetchone()
+        text = render("build_restart_loss" if key == "restart" else "build_switch_question")
+        lost = render("build_saved", items=escape_typed(saved_answers(raw, omit=("draft_name",))))
+        if issue := warning(call, loss=text+"\n"+lost, reason="discard", stamp=(flow.rules() or {}).get("version")):
+            return issue
+    if key == "restart":
+        tx.execute("DELETE FROM mosh_drafts WHERE character_id=?", (n,))
+        revise(tx, n)
+        begin(call)
+        call.journal.event("creation", n, lines=(Line("creation", "paused", key),))
+        return sheet_done(n)
     if key == "manual":
         tx.execute("UPDATE mosh_drafts SET manual=1 WHERE character_id=?", (n,))
         tx.execute("INSERT OR IGNORE INTO mosh_origins(character_id,method) VALUES(?,'typed')", (n,))
@@ -119,13 +139,32 @@ def make(call, change, a, save):
         return sheet_done(n)
     if key == "finish":
         return finish(call, a, save)
+    if key == "reset":
+        items = [flow.summary(a, "class"), flow.summary(a, "skills")]
+        if "route" in a:
+            items.append(flow.route_label(flow.career(a)["routes"][a["route"]]))
+        lost = render("build_drop_class", items=escape_typed(" · ".join(filter(None, items))))
+        if flow.kit(a):
+            lost += "\n" + render("build_drop_kit", items=escape_typed(next(flow.readings(a, "kit"))))
+        if issue := warning(call, loss=lost, reason="discard", stamp=flow.rules()["version"]):
+            return issue
+    if key.startswith("pick_"):
+        flags = flow.skill_flags([key[5:]], set(flow.skills(a)))
+        if issue := warning(call, flags, stamp=flow.rules()["version"]):
+            return issue
+    replacing = step == "kit" and "trinket" in a
     if why := record(call, a, step, key, choice, fields):
         return why
+    if flow.kit(a) and (previous := a.pop("previous_class", None)) and previous != a["class"]:
+        note = render("build_rerolled", old=previous, new=a["class"])
+        record_flags(call, [Flag(note, "loadout", a["class"])])
     name = a.pop("draft_name")
     revise(tx, n)
     tx.execute("UPDATE mosh_drafts SET revision=revision+1, answers=? WHERE character_id=?", (json.dumps(a), n))
     lines = [Line("creation", step, key, choice)]
     rolls = list(flow.readings(a, step))
+    if replacing:
+        rolls = rolls[:1]
     if rolls:
         lines.append(Line("draft_name", None, name))
         lines.extend(Line("creation_roll", None, line) for line in rolls)

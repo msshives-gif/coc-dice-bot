@@ -1,5 +1,5 @@
 """Resolving game callbacks is deferred until the launcher has made its choice."""
-from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
+from engine.game import Commands, ExceptionTexts, FreeRoll, Game, Reports, Schema, Texts
 
 
 class Imperium(Game):
@@ -23,6 +23,7 @@ class Imperium(Game):
 
 
 GAME = Imperium(
+    step_discards=("redo_grant", "clear"),
     command_counterparts={"keeper": "gm", "warden": "gm",
                           "check": "test", "character": "sheet"},
     key="im", title="Imperium Maledictum", env_prefix="IM_", env_file="im.settings",
@@ -68,7 +69,8 @@ GAME = Imperium(
                       campaign_screen="apps.im_bot.campaigns:CampaignScreen",
                       decisions=("engine.discord.transfer:kinds", "apps.im_bot.extended:campaign_decisions",
                                  "apps.im_bot.campaigns:talent_decisions")),
-    texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES", refusals={
+    texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES", exceptions=ExceptionTexts("imbot.creation:exception_active"),
+                refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable",
         "campaign_question_closed": "camp_closed", "campaign_request_replaced": "camp_replaced",

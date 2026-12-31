@@ -3,6 +3,7 @@ from dataclasses import replace
 import re
 
 from engine.forms import Omission, mapped
+from engine.table.exceptions_log import warning
 from engine.table.changes import InvalidEdit, counter_edit, text_edit
 from engine.table.contracts import Edit
 from engine.table.journal import Line
@@ -106,7 +107,7 @@ def draft(call, raw):
         notes.append(Omission(FORMS.box("character", table.names[key]), _value(data[key]), why))
 
     row = sheet.sheet(tx, n)
-    numbers = {}
+    numbers, warnings = {}, []
     for key, value in data.items():
         if key in ("name", "soak") or key.startswith(("career_skill:", "rank:")) or value == "":
             continue
@@ -119,13 +120,16 @@ def draft(call, raw):
             else:
                 if not re.fullmatch(r"[+-]?\d+", value.strip()):
                     raise InvalidEdit(key)
-                number = counter_edit(edit, sheet.bounds(key), absolute=True)
+                number = counter_edit(edit, sheet.bounds(key, creating=True), absolute=True,
+                                      warnings=warnings, label=sheet.label(key))
                 if key.startswith("score:"):
                     numbers[key[6:]] = number
                 else:
                     row[key] = number
         except InvalidEdit:
             reject(key)
+    if issue := warning(call, warnings):
+        return issue
     if row["wounds"] > changes.wound_limit(row):
         reject("wounds", "pdf_wounds")
         row["wounds"] = 0

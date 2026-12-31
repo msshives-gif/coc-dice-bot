@@ -22,7 +22,7 @@ def _ask(it, terms, *, danger=False, asked=None, attach_report=False):
     if asked is not None:
         in_place = asked.in_place
     else:
-        in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and (replies.on_private_screen(it) or bool(builds.current.get()))
+        in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing", "editor_page")) and (replies.on_private_screen(it) or bool(builds.current.get()))
     change = terms.get("change") or {}
     data = change.get("data")
     step = change.get("kind") == "step"

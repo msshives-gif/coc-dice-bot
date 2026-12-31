@@ -120,10 +120,10 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   Changes to the starting tables, classes, scores, skills, starting Stress or
   gear profiles can pause an open draft. The operator can restore matching
   content. If the sheet itself changed, check the matching backup first.
-  The owner can choose **Switch to typed entry** and then **Confirm switch**.
-  **Back** keeps the guide. Confirming permanently ends it for this sheet.
-  Use the saved rolls with the Warden and enter choices and final values by hand.
-  The guide leaves existing sheet values alone.
+  **Switch to typed entry** keeps existing sheet values. With creation tables
+  installed, **Start guided again** offers a fresh draft under the working name.
+  Check the discarded answers and rolls before confirming either choice. Cancel
+  keeps the draft. The journal retains past throws.
 
   On rollback the previous release with its own file sees a plain unfinished
   sheet and ignores the guided answers. Deleting it loses the draft. An edit
@@ -315,7 +315,7 @@ each empty radio group. Choose on or off for the transponder to create a ship.
 An empty switch leaves an existing ship’s setting alone.
 
 - The main class mark sets the class. The other two marks repeat it. If the
-  main mark is empty, choose a class in Edit before Finish. An owner’s copy
+  main mark is empty, check the class in Edit → Details. An owner’s copy
   lists active studies and their original durations in the same order.
   The bot has no countdown. Track remaining time by hand.
 - The weapons panel shows base Battle and a copy of the Battle score. Checks use
@@ -352,13 +352,15 @@ Check the report for anything left out.
 2. **Roll Stats**, then **Roll Saves**. Choose a class and any requested Stat.
    **Roll Health**. Check starting Health, Stress and what triggers the response.
 3. Choose a skill path when offered. Pick one skill at a time. The lines above
-   grey buttons explain which prerequisite would unlock a skill or which
-   choice would leave the path impossible to finish.
+   the buttons name missing prerequisites (PSG p. 5). Confirm a pick without
+   one to flag it for the Warden. A path still needs enough distinct skills.
    **Undo last pick** backs up one slot. With all picks undone, choose another
    path if the class offers one. Changing class clears its grants and choices.
 4. **Roll loadout** or **Skip loadout**. Both draw a trinket and a patch.
-   Drawing a loadout locks the class. The Stat choice and skill picks can
-   still change until Finish. **Roll Credits** uses the equipment decision.
+   To change class, review the lost skills and class equipment and press the
+   red **Confirm**. A new class gets one loadout roll (PSG p. 7). Returning to a class restores its earlier face.
+   Previous Stat, Save, Health and credit rolls stay, as do the trinket and patch.
+   The Warden sees a note about the replacement.
    Enter purchases manually after Finish.
 5. **Name and details** lets you change the name and enter pronouns and a note.
    **Review** shows the resulting sheet. Open a step to check a throw or revise
@@ -445,14 +447,23 @@ for a private note and Remove to end an effect. When a condition suspends a skil
 select that skill under Skills and press Suspend bonus. Until the first choice is made,
 roll without a skill. For a repeat, ask the Warden whether to select the same skill or
 a different one. Use Suspend bonus again to record that choice.
-Players can enter whole Stats and Saves from 0 through 99 in Edit and on PDFs.
-Known limit: a sheet in no campaign has no Warden, so it can only hold entered
-scores from 0 through 99; a score outside that range needs a campaign.
-This entry limit follows the percentile scale (PSG p. 18). Losses and gains can
-take scores outside it (PSG pp. 20, 29, 33, 39). To restore a skipped score on
-an imported draft, enter 0, Finish and join the campaign. The Warden can then
-use `/warden adjust` with the signed difference from the current score. Check
-the preview before confirming. The sheet stores −99,999,999 through 99,999,999.
+In **Edit** and on imported PDFs, a Stat or Save outside 0–99 asks for
+confirmation. This is the usual percentile scale (PSG p. 18). Effects can move
+scores beyond it (PSG pp. 20, 29, 33, 39). The sheet stores whole numbers from
+−99,999,999 through 99,999,999. **Confirm** flags the result for Warden review.
+
+In **Details** type a class, including a custom name. Without an installed class
+the sheet and rolls remind you to handle class effects manually (PSG pp. 4–5).
+The same prerequisite warning applies to guided picks, typed skills and PDF imports. Finish can
+leave class blank after confirmation. Fill in every Stat and Save and the Health,
+Wounds and Stress counters first. Copying a guided draft creates a typed sheet.
+The original keeps its guided answers. **Outside the book** shows the newest
+pending exception on private sheets and in the Warden's waiting list. Use
+**Mark exception reviewed** on the Warden's sheet view to acknowledge one.
+The journal keeps the original note. A copy carries pending notes for exceptions
+that it keeps. Reviewing one sheet leaves the other unchanged. If a restart
+interrupts review, check the refreshed note and press the button again.
+
 Typed Maximum Wounds cannot be negative.
 
 Use `/test` with a sheet score and optionally one learned skill. Omit the sheet number

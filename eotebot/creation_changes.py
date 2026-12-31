@@ -6,8 +6,11 @@ from engine.storage import builds
 from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
+from engine.table.changes import counter_edit, InvalidEdit
+from engine.table.contracts import Bounds, Edit
+from engine.table.exceptions_log import Flag, warning
 from engine.table.records import Need, Outcome
-from engine.table.steps import checked, roll_receipt
+from engine.table.steps import checked, roll_receipt, saved_answers
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
 
@@ -106,28 +109,22 @@ def draw(call, a):
 
 
 def record(call, a, key, choice, fields):
+    warnings = []
+    before = (a.get("value"), f.costs(a)["cost"], "extras" in a)
     if key in ("party", "agreed"):
         if key == "party":
             a["players"] = int(choice)
             value = next(r["value"] for r in f.obligation()["party"] if r["players"] == int(choice))
         else:
             raw = fields["value"]
-            if not raw.isascii() or not raw.isdecimal() or not 1 <= int(raw) <= 100:
+            try:
+                value = counter_edit(Edit("value", "set", raw), Bounds(1, 999))
+            except InvalidEdit:
                 return refuse("build_range")
-            value = int(raw)
             clear(a, "players")
         if value != a.get("value"):
             clear(a, "larger")
         a["value"] = value
-        if "extras" in a:
-            room = value
-            kept = []
-            for code in a["extras"]:
-                cost = f.find(f.obligation()["extras"], code)["cost"]
-                if cost <= room:
-                    kept.append(code)
-                    room -= cost
-            a["extras"] = kept
     elif key in ("type", "own", "roll"):
         clear(a, "own", "rolls", "larger")
         a["types"] = []
@@ -161,6 +158,18 @@ def record(call, a, key, choice, fields):
         a[group] = [*a.get(group, ()), code]
     if key == "species" or key.startswith("grant"):
         fit_picks(a)
+    after = (a.get("value"), f.costs(a)["cost"], "extras" in a)
+    if after != before and a.get("value"):
+        start, cost, settled = after
+        total = start + cost
+        if cost > start:
+            warnings.append(render("build_extra_warning", cost=cost, start=start, total=total))
+        if settled and total < 5:
+            warnings.append(render("build_floor_note", total=total))
+        if total > 100 and total != (before[0] or 0) + before[1]:
+            warnings.append(render("build_group_note", total=total))
+    flags = [Flag(text, "obligation", f.obligation_key(a)) for text in warnings]
+    return warning(call, flags, stamp=content().creation["digest"])
 
 
 def stamps(call):
@@ -236,6 +245,9 @@ def proposal(call, a, key):
         text = "\n".join((*f.foundation(a), render("build_preview")))
     elif not a.get("applied"):
         text = render("build_drop")
+        if not a:
+            raw, = tx.execute("SELECT answers FROM eote_creation WHERE character_id=?", (n,)).fetchone()
+            text += "\n" + escape(saved_answers(raw, omit=("tree_pin",)))
     else:
         lines = [render("build_keep")]
         if key == "finish":
@@ -283,6 +295,26 @@ def exit_draft(call, a, key):
         return replace(changes.finish(call), detail=detail)
     revise(tx, n)
     return replace(sheet_done(n), detail=detail)
+
+
+def restart(call):
+    from eotebot import creation_undo
+    tx, n = call.tx, call.character
+    stage, raw = tx.execute("SELECT stage,answers FROM eote_creation WHERE character_id=?", (n,)).fetchone()
+    # Use the stored values and the same return path as Undo. Never resolve old keys.
+    losses = [render("build_restart_loss"), escape(saved_answers(raw, omit=("tree_pin",)))]
+    lines = [Line("creation", stage, "restart")]
+    if stage == "applied":
+        removed = creation_undo.clear(tx, n, preview=not call.confirmed)
+        lines.extend(removed)
+        losses.append(render("build_lost_sheet", items=escape(", ".join(f"{v.key} {v.old}" for v in removed))))
+    if issue := warning(call, loss="\n".join(losses), reason="discard", stamp=content().creation["digest"]):
+        return issue
+    tx.execute("DELETE FROM eote_creation WHERE character_id=?", (n,))
+    revise(tx, n)
+    begin(call)
+    call.journal.event("creation", n, lines=tuple(lines))
+    return sheet_done(n)
 
 
 def handoff(call, a, key):
@@ -355,6 +387,8 @@ def make(call, change):
     fields, problem = checked(flow.step_view(tx, n, step, ""), change, "build_invalid")
     if problem:
         return problem
+    if key == "restart":
+        return restart(call)
     if key in ("typed", "apply", "finish", "undo"):
         return handoff(call, a, key)
     choice = change.data.get("choice", "")

@@ -30,7 +30,7 @@ def can_spend(tx, cid, channel, character, actor):
 
 
 def spend(call, row):
-    if (not content().classes[row["career"]].get("session_edge")
+    if (not content().classes.get(row["career"], {}).get("session_edge")
             or not can_spend(call.tx, call.campaign, call.channel, call.character, call.actor)):
         campaigns.deny("crew_spent")
     call.journal.event("session_edge", call.character, lines=(Line("session_edge", 1, 0),))
@@ -47,7 +47,7 @@ def ask(call, event, subject, *, character=None, note=None, minus=False, ship_ca
     if ship_call:
         terms["ship_call"] = ship_call
     career, = call.tx.execute("SELECT career FROM mosh_sheets WHERE character_id=?", (character,)).fetchone()
-    terms["class_use"] = bool(content().classes[career].get("session_edge"))
+    terms["class_use"] = bool(content().classes.get(career, {}).get("session_edge"))
     return questions.ask(call.tx, "crew_check", json.dumps(terms), audience.ACTOR, campaign=call.campaign,
                          user=owner, character=character, channel=call.channel, event=event)
 
@@ -104,13 +104,15 @@ def require_answer(call, key, subject):
 def response(row, subject, failed, critical, learned, acquired=None):
     """Match the acting class or warn the roller about a nearby class, without assuming a crew."""
     data = content()
-    career = data.classes[row["career"]]
+    career = data.classes.get(row["career"], {})
     triggers = set()
     if subject.kind == "panic" or (critical and failed):
         triggers.add("panic_check")
     if failed:
         triggers.add("panic" if subject.kind == "panic" else "failed:" + subject.key)
     notes = [career["response"]] if career.get("trigger") in triggers else []
+    if row["career"] and row["career"] not in data.classes:
+        notes.append(render("sheet_uninstalled", name=escape_typed(row["career"])))
     if "panic" in triggers:
         # PSG 25. A learned skill alone does not record how it was acquired.
         for other in data.classes.values():
@@ -151,7 +153,7 @@ def add(tx, test, roll, cast, scope, label, amount=0, save=None, holders=None, e
 def offer(call, test, row, roll):
     """Freeze effect, audience and, for a reactive condition, the last eligible instance."""
     cid, tx = call.campaign, call.tx
-    career = content().classes[row["career"]]
+    career = content().classes.get(row["career"], {})
     failed_save = roll["kind"] == "save" and not roll["passed"]
     if roll["kind"] == "panic" and not roll["passed"] and "crew_save" not in career:
         from moshbot import accounts

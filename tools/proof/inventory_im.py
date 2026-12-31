@@ -46,7 +46,7 @@ class Inventory(inventory.Inventory):
                 and sql.startswith(("UPDATE {} SET ", "INSERT INTO {}(character_id,")))
 
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
-        shared = path in ("engine/table/housekeeping.py", "engine/table/transfer.py")
+        shared = path in ("engine/table/housekeeping.py", "engine/table/transfer.py", "engine/table/exceptions_log.py")
         if fn not in KIND_ARGUMENT or not (shared or path.startswith(("imbot/", "apps/im_bot/"))):
             return
         if fn == "event" and not target.endswith(".journal.event"):

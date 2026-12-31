@@ -201,6 +201,18 @@ class Commands:
 
 
 @dataclass(frozen=True)
+class ExceptionTexts:
+    """Catalogue keys for games offering private, reviewable sheet exceptions."""
+    active: str  # (connection, sheet, field, value) -> the exception still applies
+    retry: str = "outside_retry"
+    line: str = "outside_line"
+    number: str = "outside_range"
+    notice: str = "outside_notice"
+    clear: str = "outside_clear"
+    cleared: str = "outside_cleared"
+
+
+@dataclass(frozen=True)
 class Texts:
     languages: dict[str, str]  # in catalogue column order, default first
     entries: str
@@ -216,6 +228,7 @@ class Texts:
     # Text keys for engine/discord/replies.py::refuse, by reason; the engine's own wording otherwise.
     refusals: dict[str, str] = field(default_factory=dict)
     uncertain_post: str | None = None  # Private notice after an ambiguous channel send
+    exceptions: ExceptionTexts | None = None
 
 
 @dataclass(frozen=True)

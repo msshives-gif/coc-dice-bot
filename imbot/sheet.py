@@ -273,6 +273,9 @@ def special_label(skill, name, subject):
     return f"{skill} ({name}" + (f" · {subject}" if subject else "") + ")"
 
 
+SCORE_BOUNDS = c.Bounds(1, 100, (1, 60, "core p. 90"))
+
+
 def read_values(tx, character, keys, viewer, place, purpose):
     row = tx.execute("SELECT name,revision,s.* FROM characters JOIN im_sheets s USING(character_id) "
                      "WHERE character_id=?", (character,)).fetchone()
@@ -285,11 +288,11 @@ def read_values(tx, character, keys, viewer, place, purpose):
             return
         ops = {}
         if purpose == "edit" and not derived:
-            ops["set"] = c.Bounds(low, high)
+            ops["set"] = SCORE_BOUNDS if key.startswith("stat:") else c.Bounds(low, high)
             if key != "name":
                 ops["clear"] = c.Bounds()
             if low is not None:
-                ops.update(add=c.Bounds(low, high), subtract=c.Bounds(low, high))
+                ops.update(add=ops["set"], subtract=ops["set"])
         hint = hint or key
         if not derived and hint not in hints:
             hints[hint] = render("hint_"+hint)

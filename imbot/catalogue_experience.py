@@ -68,7 +68,7 @@ EXPERIENCE = {
     "xp_card": "Combatant cards have no XP. Choose one of your character sheets.",
     "xp_amount": "Use a positive whole XP amount and a single line of up to 100 characters. Manual spending needs a reason.",
     "xp_input": "Enter a characteristic or skill. Only a skill can have a specialisation. For a talent use Talent in XP log or /xp spend talent:True. Handle powers by hand. Record their cost with /xp manual.",
-    "xp_short": "That costs {price} XP. You have {left} XP available.{options}",
+    "xp_short": "That costs {price} XP. You have {left} XP available. In an active cast the GM uses /gm award. Otherwise record agreed XP with /xp award.{options}",
     "xp_blank": "Enter the starting characteristic on your sheet before buying an advance.",
     "xp_unpriced": "The table gives no price for that score. Ask the GM, then use /xp manual and edit the score by hand.",
     "xp_maximum": "A human characteristic cannot advance past {limit} with XP.",

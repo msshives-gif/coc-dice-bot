@@ -17,8 +17,13 @@ def direct_message(result, place):
             return (result.detail,)
 
 
-def sheet_done(character, *, rows=None):
-    return Outcome("done", made=Made(rows=rows or {}), redraw=(f"sheet:{character}",))
+def sheet_done(character, *, rows=None, detail=None):
+    return Outcome("done", made=Made(rows=rows or {}), redraw=(f"sheet:{character}",), detail=detail)
+
+
+def typed_copy(character, rows, guided, notice):
+    """Only the source keeps its guided answers."""
+    return sheet_done(character, rows=rows, detail=Msg(notice) if guided else None)
 
 
 def finish_refusal(finished, key):

@@ -1,5 +1,5 @@
 """The offline tools and launcher select this installation before reading settings."""
-from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
+from engine.game import Commands, ExceptionTexts, FreeRoll, Game, Reports, Schema, Texts
 
 
 class Mothership(Game):
@@ -52,7 +52,7 @@ GAME = Mothership(
         },
         folders=("moshbot/schema", "engine/schema")),
     sheet_starts=("mosh", None, ("build_name", "field_name"), "build_start", "build_entry"),
-    step_discards=("manual",),
+    step_discards=("manual", "restart", "reset"),
     creation_steps="moshbot.creation:creation_steps", step_view="moshbot.creation:step_view",
     waiting_host="apps.mosh_bot.campaigns:waiting_host",
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
@@ -68,7 +68,8 @@ GAME = Mothership(
                       decisions=("engine.discord.transfer:kinds", "engine.discord.campaign_confirmations:decision_kinds", "apps.mosh_bot.crew:kinds"),
                       dead_press="apps.mosh_bot.crew:dead_press", event_controls="apps.mosh_bot.crew:called",
                       post_controls="apps.mosh_bot.crew:controls", roll_controls="apps.mosh_bot.crew:private_controls"),
-    texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", escape_names=True,
+    texts=Texts({"en": "English"}, "moshbot.catalogue:ENTRIES", exceptions=ExceptionTexts("moshbot.changes:exception_active"),
+                escape_names=True,
                 uncertain_post="delivery_uncertain", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable",

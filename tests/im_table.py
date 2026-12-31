@@ -177,7 +177,9 @@ class Table(unittest.TestCase):
                               dict(step=step, control=key, choice=choice, detail=detail))
             writer = partial(c.make_change, change=change)
             answer = actions.run(self.path, request(who, change.action()), writer, dice=lambda count, sides: [2]*count)
-            if fail:
+            if fail in ("exception", "discard"):
+                assert answer.status == "needs" and answer.need.reasons == (fail,), answer
+            elif fail:
                 assert answer.status == "refused" and answer.why.code == fail, answer
             else:
                 assert answer.status == "done", answer
@@ -185,15 +187,15 @@ class Table(unittest.TestCase):
 
         act("scores", "roll")
         assert act("scores", "keep") == 31
-        assert act("scores", "redo") == 0
+        assert act("scores", "redo_grant") == 0
         assert act("scores", "arrange", numbers="23 23 23 23 23 23 23 23 23") == 14
-        act("scores", "redo")
+        act("scores", "redo_grant")
         act("scores", "roll")
         assert act("scores", "keep") == 0
-        act("scores", "redo")
+        act("scores", "redo_grant")
         act("scores", "buy", numbers="7 7 7 7 7 7 7 7 7")
         assert act("origin", "roll_core") == 13
-        assert act("origin", "redo") == 0
+        assert act("origin", "redo_grant") == 0
         act("origin", "choose_core", "reed-bank")
         act("origin", "stat", "Ti")
         act("origin", "apply")
@@ -210,20 +212,20 @@ class Table(unittest.TestCase):
         act("role", "talent", "deep_pockets")
         act("role", "spec", "Kiting:Tails")
         act("role", "spec", "Whistling:Lilt")
-        act("role", "apply", fail="build_cap")
-        assert act("role", "redo") == 43
+        act("role", "apply", fail="exception")
+        assert act("role", "redo_grant") == 43
         act("role", "choose", "rover")
         assert act("role", "apply") == 43
         # Core pp. 81, 88, 90, 132. One limited purchase across sections. The kit is free.
         assert one("SELECT loaded FROM im_weapons WHERE character_id=?") == 3
         assert one("SELECT spares FROM im_weapons WHERE character_id=?") == 1
         act("kit", "buy", "gear:kettle:9:Dear")
-        act("kit", "buy", "weapons:pinwheel:41:Dear", fail="build_limited")
+        act("kit", "buy", "weapons:pinwheel:41:Dear", fail="exception")
         for _ in range(2):
             act("kit", "buy", "weapons:catapult:30:Plentiful")
         act("kit", "buy", "weapons:catapult:30:Plentiful", fail="build_money")
         assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 24
-        act("faction", "redo", fail="build_spent")
+        act("faction", "redo_grant", fail="discard")
         act("kit", "redo")
         assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 93
         assert one("SELECT count(*) FROM im_weapons WHERE character_id=?") == 1
@@ -239,7 +241,7 @@ class Table(unittest.TestCase):
         assert one("SELECT count(*) FROM im_talents WHERE character_id=? AND source='xp'") == 1
         act("xp", "redo")
         assert one("SELECT count(*) FROM im_xp_active WHERE character_id=?") == 0
-        assert act("faction", "redo") == 0
+        assert act("faction", "redo_grant") == 0
         assert not one("SELECT count(*) FROM im_talents WHERE character_id=?")
         assert act("faction", "choose", "pipers") == 0
         act("faction", "duty", "box")
@@ -254,7 +256,7 @@ class Table(unittest.TestCase):
         assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 6
         assert one("SELECT score FROM im_characteristics WHERE short_name='Ti' AND character_id=?") == 32
         assert one("SELECT score FROM im_characteristics WHERE short_name='Ec' AND character_id=?") == 24
-        assert act("scores", "redo") == 0
+        assert act("scores", "redo_grant") == 0
         act("scores", "buy", numbers="7 7 7 7 7 7 7 7 7")
         act("review", "continue")
         assert c.creation_state(self.tx, n).next == "entry"
@@ -744,7 +746,9 @@ class Table(unittest.TestCase):
         assert ask.need.shown == {"count": 9}
         assert self.edit(who, **{"stat:Sp": 101}).status == "refused"
         changed = self.edit(who, **{"stat:Sp": 65, "dominant_hand": "left", "talents": "Tune"})
-        assert "60" in " ".join(c.tell(self.tx, changed, who, "private"))
+        assert changed.status == "needs" and "60" in changed.need.text
+        changed = self.edit(who, confirm=seal(changed), **{"stat:Sp": 65, "dominant_hand": "left", "talents": "Tune"})
+        assert changed.status == "done"
         fresh = self.finish(who, seal(ask))
         assert fresh.need.shown == {"count": 8}
         self.finish(who, seal(fresh))

@@ -9,7 +9,7 @@ from moshbot.content import content
 
 
 SCORE_LIMIT = 99_999_999  # Eight digits plus a sign in the nine-character editor.
-SCORE_ENTRY = c.Bounds(0, 99)  # Unassisted player entry only.
+SCORE_ENTRY = c.Bounds(-SCORE_LIMIT, SCORE_LIMIT, (0, 99, "PSG p. 18"))
 COUNTERS = ("health", "max_health", "wounds", "max_wounds", "stress", "minimum")
 COLUMNS = ("finished", "career", *COUNTERS, "notes")
 
@@ -126,7 +126,7 @@ def value_list():
 def sheet_forms():
     def field(k):
         hint = "hint_notes" if k == "notes" else "hint_class" if k == "career" else "hint_entry"
-        return c.FormField(k, render(hint), required=k != "notes", paragraph=k == "notes",
+        return c.FormField(k, render(hint), required=k not in ("notes", "career"), paragraph=k == "notes",
                            maximum={"notes": 400, "name": 70, "career": 40}.get(k, 9))
     manual = c.Form("reminder", "section", (c.FormField("reminder", render("hint_reminder"),
                                                        required=True, maximum=140),))
@@ -152,7 +152,7 @@ def edit_ops(key):
 
 
 def needs_warden(score):
-    return not SCORE_ENTRY.low <= score <= SCORE_ENTRY.high
+    return not SCORE_ENTRY.usual[0] <= score <= SCORE_ENTRY.usual[1]
 
 
 def invalid_score(code, value, box=None):
@@ -200,6 +200,11 @@ def missing(row, numbers):
         name for k, name in content().scores.items() if k not in numbers]
 
 
+def required(row, numbers):
+    # Damage and recovery use all four vital counters. Scores also feed wound and care writers.
+    return missing(dict(row, career=""), numbers)
+
+
 def creation_state(tx, character):
     if _card(tx, character):
         return c.Creation((), None, forms=())
@@ -211,7 +216,11 @@ def creation_state(tx, character):
         return c.Creation(("entry",), None)
     absent = missing(row, scores(tx, character))
     notes = (render("sheet_missing", fields=", ".join(absent)),) if absent else (render("sheet_review"),)
-    return c.Creation((), "entry", notes=notes)
+    need = None
+    if absent and not required(row, scores(tx, character)):
+        notes = (render("sheet_blank", fields=", ".join(absent)),)
+        need = c.Need(("blanks",), notes[0], {"revision": row["revision"]})
+    return c.Creation((), "entry", notes=notes, need=need)
 
 
 def skill_line(skill):

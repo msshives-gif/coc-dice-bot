@@ -5,6 +5,9 @@ from collections import Counter
 from dataclasses import replace
 import re
 
+from engine.table.exceptions_log import Flag, warning
+from engine.table.changes import InvalidEdit, counter_edit
+from engine.table.contracts import Edit
 from engine.table.journal import Line
 from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Outcome
@@ -38,6 +41,27 @@ def _part(call, step, short, amount):
                     "DO UPDATE SET score=score+excluded.score", (call.character, short, amount))
 
 
+def _check_scores(tx, n, increases, warnings):
+    from imbot.sheet import SCORE_BOUNDS
+    current = dict(tx.execute("SELECT short_name,score FROM im_characteristics WHERE character_id=?", (n,)))
+    for code, gain in increases.items():
+        try:
+            counter_edit(Edit("stat:"+code, "set", current.get(code, 0)+gain), SCORE_BOUNDS,
+                         warnings=warnings, label=code)
+        except InvalidEdit:
+            return _refuse("build_permanent")
+
+
+def _grant_flags(call, step, notes):
+    """Version only flagged grants. Copies keep the version even though SQLite assigns new row IDs."""
+    if not notes:
+        return []
+    version = details.values(call.tx, call.character, "grant_versions").get(step, "1")
+    if call.confirmed:
+        details.store(call.tx, call.character, "grant_versions", **{step: version})
+    return [Flag(note, "grant:" + step, version) for note in notes]
+
+
 def _scores(call, key, fields):
     """Core p. 50. The first throw alone qualifies for either premium."""
     tx, n = call.tx, call.character
@@ -57,12 +81,19 @@ def _scores(call, key, fields):
         values = list(map(int, re.split(r"[ ,]+", text)))
     if len(values) != len(stats):
         return _refuse("build_numbers")
+    warnings = []
     if key == "buy":
+        if max(values)+r["base"] > 100:
+            return _refuse("build_permanent")
         if sum(values) != r["pool"] or min(values) < r["minimum"] or max(values) > r["maximum"]:
-            return _refuse("build_pool", pool=r["pool"], low=r["minimum"], high=r["maximum"])
+            note = render("build_pool_note", values=text, actual=sum(values),
+                          pool=r["pool"], low=r["minimum"], high=r["maximum"])
+            warnings = _grant_flags(call, "scores", [note])
         values = [v+r["base"] for v in values]
     elif sorted(values) != sorted(previous):
         return _refuse("build_arrange")
+    if issue := _check_scores(tx, n, dict(zip(stats, values)), warnings) or warning(call, warnings):
+        return issue
     if len(flow.dice(tx, n, "scores")) > len(stats) and key != "buy":
         key = "reroll"
     tx.execute("INSERT INTO im_steps(character_id,step,method,xp,complete) VALUES(?,?,?,?,1)",
@@ -142,7 +173,7 @@ def _talent(call, p, step, reminders):
 SKILL_ADVANCE = 1
 
 
-def _training(call, changes):
+def _training(call, changes, warnings):
     """Core pp. 48, 74 and Guide pp. 42–43. Count the whole grant, including earlier steps."""
     sheet = talents.Sheet.read(call.tx, call.character)
     skills = Counter()
@@ -157,7 +188,9 @@ def _training(call, changes):
     for name, count in skills.items():
         amount = count+sheet.skills.get(name, 0)
         if amount > flow.rules()["skill_cap"]:
-            return _refuse("build_cap", name=name, limit=flow.rules()["skill_cap"])
+            if amount > 4:
+                return _refuse("build_permanent")
+            warnings.append(render("build_cap_note", name=name, amount=amount, limit=flow.rules()["skill_cap"]))
         call.tx.execute("INSERT INTO im_skills VALUES(?,?,?) ON CONFLICT(character_id,name) "
                         "DO UPDATE SET advances=excluded.advances", (call.character, name, amount))
     for (skill, name, topic), count in specs.items():
@@ -165,7 +198,11 @@ def _training(call, changes):
                         if (k, v, s.casefold()) == (skill, name, topic.casefold())), (topic, 0))
         topic, before = earlier
         if before+count > flow.rules()["spec_cap"]:
-            return _refuse("build_cap", name=skill+" · "+name, limit=flow.rules()["spec_cap"])
+            if before+count > 4:
+                return _refuse("build_permanent")
+            warnings.append(render("build_cap_note", name=" · ".join(filter(None, (skill, name, escape_markdown(topic)))),
+                                   amount=before+count,
+                                   limit=flow.rules()["spec_cap"]))
         call.tx.execute("INSERT INTO im_specialisations(character_id,skill,name,subject,advances) VALUES(?,?,?,?,?) "
                         "ON CONFLICT(character_id,skill,name,subject) DO UPDATE SET advances=excluded.advances",
                         (call.character, skill, name, topic, before+count))
@@ -173,9 +210,22 @@ def _training(call, changes):
 
 def _apply(call, row, selected):
     tx, n, step = call.tx, call.character, row["step"]
-    if not flow.authorized(tx, n, row, selected):
-        return _refuse("build_access")
-    if issue := _training(call, selected):
+    warnings = []
+    reminders = []
+    missing = flow.unauthorized(tx, n, row, selected)
+    if missing:
+        details.store(tx, n, "access."+step, **{pair: "agreed" for pair in missing})
+        reminders.append(render("build_access_marker"))
+        for pick in missing.values():
+            warnings.append(render("build_access_note", name=flow.describe(pick)))
+    if issue := _training(call, selected, warnings):
+        return issue
+    warnings = _grant_flags(call, step, warnings)
+    increases = Counter()
+    for p in selected:
+        if p["kind"] == "stat":
+            increases[p["value"]] += flow.rules()["increase"]
+    if issue := _check_scores(tx, n, increases, warnings) or warning(call, warnings):
         return issue
     data = flow.package(row)
     for p in selected:
@@ -190,7 +240,6 @@ def _apply(call, row, selected):
                 except gear_forms.FormError as exc:
                     return _refuse(exc.code)
                 tx.execute("INSERT INTO im_gear(character_id,name,note) VALUES (?,?,?)", (n, item, note))
-    reminders = []
     for p in selected:
         if p["kind"] == "talent" and (issue := _talent(call, p, step, reminders)):
             return issue
@@ -234,8 +283,6 @@ def _grant(call, row, key, choice, fields):
             return _refuse("standing_format")
         if p["kind"] == "spec" and not valid_topic(p["subject"]):
             return _refuse("build_topic")
-        if p["kind"] == "spec" and not flow.authorized(tx, n, row, selected):
-            return _refuse("build_access")
         if p["kind"] == "talent":
             for name, option, subject in flow.taking(tx, n, p):
                 test = talents.prepare(talents.Sheet.read(tx, n), name, option, subject, step)
@@ -277,39 +324,78 @@ def _subtract(tx, n, step):
         tx.execute(f"DELETE FROM {table} WHERE character_id=? AND advances=0", (n,))
 
 
-def _redo(call, row, *, keep):
-    """C6. Drop one package only. Reset picks keeps its method and award. Never delete dice."""
+def _reset_grant(call, row, keep):
     tx, n, step = call.tx, call.character, row["step"]
-
-    def before(target):
-        for s in flow.creation_steps(tx, n):
-            if s.key == target:
-                return ""
-            if s.missing:
-                return f"First complete {s.title} and any other earlier steps on Review. "
-
-    if details.totals(tx, n)[2] or details.pending(tx, n):
-        return _refuse("build_paid", first=before("xp"))
-    if step == "faction" and outfitting.bought(tx, n):
-        return _refuse("build_spent", first=before("kit"))
     if row["complete"]:
         _subtract(tx, n, step)
         tx.execute("DELETE FROM im_talents WHERE character_id=? AND source=?", (n, step))
-        if tx.execute("SELECT 1 FROM im_talents WHERE character_id=? GROUP BY entry HAVING max(taking)<>count(*)",
-                      (n,)).fetchone():
-            return _refuse("build_conflict")
         outfitting.remove(tx, n, outfitting.KIT+step)
         total = content().starting_fate + sum(talents.effects(t).get("fate", 0) for t in talents.rows(tx, n))
         tx.execute("UPDATE im_sheets SET fate_now=max(0,?-fate_total+fate_now),fate_total=? WHERE character_id=?",
                    (total, total, n))
         if step == "faction":
             tx.execute("UPDATE im_sheets SET solars=0 WHERE character_id=?", (n,))
+    # Even a clean replacement can have the same method and picks but different earlier grants.
+    if version := details.values(tx, n, "grant_versions").get(step):
+        details.store(tx, n, "grant_versions", **{step: str(int(version) + 1)})
+    details.clear(tx, n, "access."+step)
     tx.execute("DELETE FROM im_steps WHERE character_id=? AND step=?", (n, step))
     if keep:
         method = row["method"].rstrip("?")+("?" if step == "faction" else "")
         tx.execute("INSERT INTO im_steps(character_id,step,method,choice,xp) VALUES(?,?,?,?,?)",
                    (n, step, method, row["choice"], row["xp"]))
     gear_changes.settle(call)
+
+
+def _redo(call, row, *, keep, apply_move):
+    """Compute the cascade in the same transaction. A preview rolls the entire change back."""
+    tx, n = call.tx, call.character
+    rows = flow.records(tx, n)
+    ask = flow.asks_reset(tx, n, row["step"])
+    losses = []
+    if pending := details.pending(tx, n):
+        losses.append(render("build_cancel_price", terms=pending["terms"]))
+        details.clear(tx, n, "preview")
+    paid = tx.execute("SELECT label,amount FROM im_xp_active WHERE character_id=? ORDER BY entry", (n,)).fetchall()
+    if paid:
+        items = ", ".join(f"{escape_markdown(label)} {amount:+} XP" for label, amount in paid)
+        losses.append(render("build_return_xp", items=items))
+        if issue := starting_xp.undo(call, apply_move):
+            return issue
+        _fate(call)
+    if paid or pending:
+        tx.execute("DELETE FROM im_details WHERE character_id=? AND section='xp' AND field='done'", (n,))
+
+    affected = {row["step"]}
+    later = flow.ORDER[flow.ORDER.index(row["step"])+1:]
+    before = {k: flow.dependency(tx, n, rows[k]) for k in later if k in rows and rows[k]["complete"]}
+    for step in (row["step"], *later):
+        if step not in rows:
+            continue
+        if step not in affected:
+            broken = (step in before and not before[step] and flow.dependency(tx, n, rows[step]))
+            if not broken and not creation_content.stored_problem(tx, content(), n, only=step):
+                continue
+        saved = rows[step]
+        reset = keep or step != row["step"]
+        if step == "faction" and (bought := outfitting.bought(tx, n)):
+            items = ", ".join(f"{name} {price}" for name, price, _ in bought)
+            losses.append(render("build_return_kit", items=items, amount=sum(r[1] for r in bought)))
+            outfitting.change(call, "redo", "")
+            tx.execute("DELETE FROM im_details WHERE character_id=? AND section='kit' AND field='done'", (n,))
+        grants = [flow.summary(tx, n, step, saved), *(flow.describe(p) for p in flow.picks(tx, n, step))]
+        grants.append(render("build_reset_kept" if reset else "build_reset_again"))
+        losses.append(render("build_reset_loss", step=flow.TITLES[step], grants=" · ".join(grants)))
+        _reset_grant(call, saved, reset)
+        for source, in tx.execute(
+                "SELECT source FROM im_talents t WHERE character_id=? AND taking>(SELECT count(*) FROM im_talents "
+                "WHERE character_id=t.character_id AND entry=t.entry AND taking<=t.taking)", (n,)):
+            affected.add(source)
+    if tx.execute("SELECT 1 FROM im_talents WHERE character_id=? GROUP BY entry HAVING max(taking)<>count(*)",
+                  (n,)).fetchone():
+        return _refuse("build_conflict")
+    if ask or len(losses) > 1:
+        return warning(call, loss="\n".join(losses), reason="discard")
 
 
 def stamp(tx, n):
@@ -428,6 +514,9 @@ def make(call, change, apply_move):
     fields, issue = checked(panel, change, "build_input")
     if issue:
         return issue
+    # Only grant resets cascade. The independent Equipment and Creation XP returns keep their own controls.
+    if key == "redo_grant":
+        key = "redo"
     first = len(flow.dice(tx, n))
     row = flow.records(tx, n).get(step)
     if step in details.TITLES or step == "review" and key in ("continue", "finish"):
@@ -439,7 +528,7 @@ def make(call, change, apply_move):
         tx.execute("INSERT INTO im_steps(character_id,step,method,complete) VALUES(?,'role','prelude',1)", (n,))
         issue = None
     elif key in ("redo", "clear"):
-        issue = _redo(call, row, keep=key == "clear")
+        issue = _redo(call, row, keep=key == "clear", apply_move=apply_move)
     elif step == "scores":
         issue = _scores(call, key, fields)
     elif step == "review":

@@ -34,6 +34,7 @@ class Import:
         self.data = {k: raw[f].strip() for k, f in self.table.names.items()}
         self.notes = []
         self.history = False
+        self.warnings = []
 
     def note(self, key, value, reason="sheetpdf_invalid"):
         self.notes.append(Omission(label(key), value, reason))
@@ -59,21 +60,26 @@ class Import:
     def scores(self):
         # Validate independently, then write once. A full sheet settles its load once too.
         valid = {}
+        items = sheet.read_values(self.call.tx, self.call.character, None, None, "private", "edit")
+        bounds = {v.key: v for v in items.items}
         for code in content().characteristics:
             start, paid = self.take("start:" + code), self.take("paid:" + code)
             if not start and not paid:
                 continue
             base, count = _number(start), _number(paid or "0")
-            if base is None or count is None or not 1 <= base + count <= 100:
+            key = "stat:" + code
+            try:
+                if base is None or count is None:
+                    raise InvalidEdit(key)
+                edit_value(Edit(key, "set", base+count), bounds[key], warnings=self.warnings, label=code)
+            except InvalidEdit:
                 if start:
                     self.note("start:" + code, start)
                 if paid:
                     self.note("paid:" + code, paid)
             else:
-                valid["stat:" + code] = str(base + count)
+                valid[key] = str(base + count)
                 self.history |= count > 0
-        items = sheet.read_values(self.call.tx, self.call.character, None, None, "private", "edit")
-        bounds = {v.key: v for v in items.items}
         for skill in content().skills:
             key = "steps:" + skill
             if value := self.take(key):

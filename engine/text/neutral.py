@@ -4,6 +4,16 @@ A game's catalogue may override a key only for its own vocabulary, and keeps its
 
 from engine.text import housekeeping
 
+# Only registered by games with reviewable journal entries.
+EXCEPTION_MESSAGES = {
+    "outside_retry": "Review was not saved. Press Mark exception reviewed on the refreshed sheet.",
+    "outside_line": "Outside the book · {detail}",
+    "outside_range": "{field} {value} · usual range {low}–{high} · {page}",
+    "outside_notice": "Confirm to save and flag this for the GM.",
+    "outside_clear": "Mark exception reviewed",
+    "outside_cleared": "Marked reviewed. The journal keeps the entry.",
+}
+
 # Opt-in English entries for games using the private form commands.
 FORM_MESSAGES = {
     "pdf_name": "Check {box}. Enter a printable character name of 1 to 70 characters and attach the PDF again.",

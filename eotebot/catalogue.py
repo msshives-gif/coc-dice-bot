@@ -1,6 +1,6 @@
 """English words for typed sheets and checks. The installation supplies the tables."""
 
-from engine.text.neutral import FORM_MESSAGES, STANDALONE_WAITING, TABLE_UTILITIES
+from engine.text.neutral import EXCEPTION_MESSAGES, FORM_MESSAGES, STANDALONE_WAITING, TABLE_UTILITIES
 from eotebot.catalogue_campaigns import CAMPAIGNS
 from eotebot.catalogue_creation import CREATION
 from eotebot.catalogue_progress import PROGRESS
@@ -14,6 +14,14 @@ OBLIGATION = ("The GM checks Obligation before each session. Apply any temporary
               "reduction by hand and restore the original after the session.")
 
 ENGLISH = {
+    **EXCEPTION_MESSAGES,
+    "sheet_blank": "Finish without {fields}? Check starting grants and career skills manually. Edit Details later. The GM will see a note.",
+    "sheet_blank_note": "Missing {fields} · check starting grants · pp. 34–35, 43.",
+    "build_restart": "Start guided again",
+    "build_restart_loss": "Keep the name and personal notes. Discard these guided answers and rolls. Roll history stays in the journal.",
+    "build_lost_sheet": "Remove applied scores, thresholds, training, equipment, XP and credits · {items}",
+    "build_extra_warning": "Extra Obligation {cost} exceeds the starting {start}. New total {total} · p. 40.",
+    "build_over_note": "Extra Obligation exceeds the starting amount · GM review · p. 40.",
     **STANDALONE_WAITING, **TABLE_UTILITIES, **FIGHTS, **RECOVERY, **PROGRESS, **CREATION,
     "numbered_help": TABLE_UTILITIES["utility_help"] + "\nFor recorded symbol dice use /test subject:Cloud pool:2 <die name>.",
     "retire_target": "On #{number} the hit or injury stays with the target’s owner and the GM.",

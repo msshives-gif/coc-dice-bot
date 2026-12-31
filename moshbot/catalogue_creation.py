@@ -1,17 +1,26 @@
 """Player wording for the guided draft and the free-entry Skills section."""
 
 CREATION = {
+    "build_restart": "Start guided again",
+    "build_restart_loss": "Keep the working name. Discard all guided answers and rolls below. The journal keeps the roll history.",
+    "build_drop_class": "Remove this class, its adjustments, Stat choice, path and skills · {items}",
+    "build_drop_kit": "Set aside loadout · {items}. Returning to this class restores its roll. A different class uses its own roll and flags the change for the Warden. Keep all other rolls.",
+    "build_rerolled": "Loadout changed from {old} to {new} · PSG p. 7",
+    "build_prereq_note": "{why} · PSG p. 5",
+    "build_copied": "Copied as a typed draft. Guided answers and rolls stay on the original.",
+    "build_saved": "Saved answers and rolls · {items}",
+    "build_again": "Roll once for this new class. Keep the previous trinket, patch and credits.",
     "build_start": "Guided creation",
     "build_entry": "Enter a finished sheet",
     "build_name": "Name (public on guided rolls)",
     "build_help": "Guided creation",
     "build_intro": "Use /sheet name guided:True or Guided creation on the list. Only the owner can press. "
                    "The working name and rolls go to the channel. Open /sheet to resume. Delete discards a draft. "
-                   "Review reopens steps. Drawing a loadout locks the class. Stat and skill choices stay editable until Finish. Dice stay fixed. "
+                   "Review reopens steps. Changing class discards its skills and loadout. Stat and skill choices stay editable until Finish. Dice stay fixed. "
                    "Finish saves an ordinary editable sheet. Ask the Warden about exceptions, shopping and rerolls.",
     "build_off": "Guided creation needs the optional starting tables. Use typed entry only · /sheet name.",
     "build_usage": "Give a new draft name with guided:True. Open an existing draft by number.",
-    "build_busy": "Only the owner can resume this draft in /sheet. Complete it before editing or copying.",
+    "build_busy": "Resume with /sheet and Finish before editing. On a paused draft, switch to typed entry or start guided again.",
     "build_invalid": "That choice is unavailable. Reopen your draft with /sheet and check the requirements.",
     "build_paused": "Paused draft",
     "build_changed": "The tables or sheet changed. Ask the bot operator to restore the matching file or backup to resume.",
@@ -40,7 +49,7 @@ CREATION = {
     "build_when_failed": "When this character fails a {save} Save",
     "build_when_nearby": "For friends making a {save} Save near this character",
     "build_change": "Change class and reset skills",
-    "build_locked": "This loadout belongs to the selected class. Agree any later class change with the Warden and edit after Finish.",
+    "build_shorten": "Shorten your notes in Name and details to fit the new loadout. Your original text is still saved.",
     "build_need": "Choose {tier}",
     "build_route": "Choose a skill path",
     "build_back": "Undo last pick",

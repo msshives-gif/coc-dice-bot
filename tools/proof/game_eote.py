@@ -24,7 +24,12 @@ PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = True
-QUESTIONS = ("sheet/step//apply/False/change:", "sheet/step//typed/False/change:",
+QUESTIONS = (
+    "sheet/step//discard/False/change:",
+    "sheet/step//exception/False/change:",
+    "sheet/edit//exception/False/change:",
+    "sheet/start//exception/False/start:",
+    "sheet/step//apply/False/change:", "sheet/step//typed/False/change:",
              "sheet/step//finish/False/change:", "sheet/step//undo/False/change:",
              "encounter/encounter//end/False/", "sheet/award//award/False/change:", "symbols/spend//symbols/False/",
              "sheet/train//advance/False/change:skills",
@@ -199,6 +204,10 @@ def prepare(g, instructions):
     from engine.config import settings
     from eotebot.content import load_content
     for op, in instructions:
+        if op == "new_version":
+            g.db.execute("UPDATE eote_creation SET version='earlier'")
+            g.db.commit()
+            continue
         if op == "guided_edit":
             from types import SimpleNamespace
             from engine.table import contracts as c
@@ -227,13 +236,15 @@ def prepare(g, instructions):
             older_attack_writer()
             continue
         data = json.loads(g.r.fixture)
-        if op in ("form", "missing_blank", "missing_map", "mismatch"):
+        if op in ("form", "restart_form", "missing_blank", "missing_map", "mismatch"):
             from eote_sheet_form import bindings, blank
             from eotebot.content import catalogue, validate
             import logging
             dest = g.r.folder / "character.pdf"
             if op != "missing_map":
                 data["sheet_forms"] = bindings()
+            if op == "restart_form":
+                adapter.persist_fixture(g.r, data)
             if op == "mismatch":
                 data["sheet_forms"]["character"][1]["key"] = "score:absent"
             if op == "missing_blank":
@@ -375,7 +386,7 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:archive|step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start|edit|archive|step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 

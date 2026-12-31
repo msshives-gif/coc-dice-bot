@@ -51,7 +51,7 @@ def warden_only(item, stage):
 
 def maximum_details(item):
     return dict(name=content().scores[item["target"]], maximum=item["maximum"],
-                low=sheet.SCORE_ENTRY.low, high=sheet.SCORE_ENTRY.high)
+                low=sheet.SCORE_ENTRY.usual[0], high=sheet.SCORE_ENTRY.usual[1])
 
 
 def prepare(call, data, subject=None):

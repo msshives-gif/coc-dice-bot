@@ -53,7 +53,7 @@ def allowed(data, code, known):
 def can_complete(data, slots, known):
     if not slots:
         return True
-    return any(code not in known and allowed(data, code, known)
+    return any(code not in known
                and can_complete(data, slots[1:], known | {code}) for code in data["by_tier"][slots[0]])
 
 

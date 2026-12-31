@@ -277,16 +277,17 @@ to typed entry also ends sharing.
 
 1. Think about your background. It changes no numbers (pp. 34–38). Add it in Notes later.
 2. On **Obligation**, pick the party size or use **Agreed value** with the GM.
-   Table 2-2 suggests amounts (p. 40). The form accepts 1–100 as a bot input
-   range. Roll d100, choose with permission or discuss
+   Table 2-2 suggests starts by party size (p. 40). The input range is 1–999.
+   The group normally totals 5–100 (p. 43). A higher total pauses XP spending. Roll d100, choose with permission or discuss
    your own label with the GM (pp. 38–39). Our reading of the two-type result is to
    reroll a repeated type or another split. For an odd start above 1 choose
    which type gets the extra point. The channel sees every throw.
 3. Toggle bonuses under **Extra Obligation** or choose **None**. Each can be taken
-   once. Their combined cost cannot exceed the original amount (p. 40). Lowering
-   the amount keeps extras in selection order when they fit and names any dropped.
+   once. When the combined cost exceeds the original amount (p. 40), check
+   the new total before confirming. Lowering the start keeps your extras and
+   asks about any excess. Notes flags the exception for the GM.
    The minimum of 5 applies to the character's total including extras, not each
-   share (pp. 43, 311). Below 5 the bot records a proposal. A start of 1 would
+   share (pp. 43, 311). Below 5, confirm a proposal for GM review after choosing extras. A start of 1 would
    leave a zero share on a split. Settle exceptions and the allocation of extras
    with the GM and correct Notes. The GM handles group debts, the chart and the
    session roll (pp. 40–41).
@@ -356,8 +357,20 @@ After Apply it keeps the purchases and adds guided notes. Complete a typed
 sheet and roll pocket money yourself. **Copy** leaves the guided answers
 and pending note lines on the original. Changed creation tables, incompatible
 keys or picks, or changes to the selected career or tree can pause a draft.
-Restore the matching installation or continue typed. Applied sheets keep
-purchases and recover their last saved guided lines, subject to room in Notes.
+Restore the matching installation or continue typed to keep applied purchases
+and recover the last saved guided lines, subject to room in Notes. With the
+current tables installed, **Start guided again** offers a fresh draft under
+the same name. Review the answers, rolls and applied purchases it will erase.
+The journal retains roll history.
+
+On a typed draft, Edit and PDF import ask before accepting a characteristic
+of 6 (creation normally stops at 5, p. 30). A player can finish with Species
+or Career blank. Check missing grants and career skills manually, then use **Edit → Details**.
+Enter every characteristic and both thresholds first. The private sheet and
+GM waiting list show the latest **Outside the book** note. On the GM sheet,
+**Mark exception reviewed** clears one at a time. The journal retains it. A copy carries pending notes for exceptions
+that it keeps. Reviewing one sheet leaves the other unchanged. If a restart
+interrupts review, check the refreshed note and press the button again.
 
 ### Advancement and gear
 

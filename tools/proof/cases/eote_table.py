@@ -23,11 +23,13 @@ async def edit(g, page, form, *values, who="hero"):
     return await g.fill(await g.press(editor, form, who=who), *values, who=who)
 
 
-async def ready(g, who="hero", name="Pip"):
+async def ready(g, who="hero", name="Pip", *, high=False):
     page = await g.cmd("sheet", name=name, who=who)
     page = await edit(g, page, "Details", name, "Moth", "Weaver", "Loom", "Lost spool", who=who)
     page = await edit(g, page, "Characteristics 1–3", "3", "2", "1", who=who)
-    page = await edit(g, page, "Characteristics 4–6", "4", "5", "6", who=who)
+    page = await edit(g, page, "Characteristics 4–6", "4", "5", "6" if high else "5", who=who)
+    if high:
+        page = await g.press(page, "Confirm", who=who)
     page = await edit(g, page, "Wounds and strain", "7", "0", "6", "0", who=who)
     page = await edit(g, page, "Soak and defence", "2", "1", "0", who=who)
     return page

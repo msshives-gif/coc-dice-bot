@@ -49,7 +49,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Journal write permissions | `engine/table/permits.py`, `engine/table/contracts.py` | |
 | Installed forms, isolated reading and filling | `engine/forms/__init__.py`, `engine/forms/kit.py`, `engine/forms/worker.py`, `engine/forms/mapped.py` | `engine/discord/forms.py`, `engine/discord/form_commands.py` |
 | Private JSON, catalogue installation and saved references | `engine/storage/content.py` (shape checks, checked paths and `InstalledContent`) | |
-| Typed sheet commands and receipts | `engine/table/changes.py` (names, copy checks and field parsing), `engine/table/outcomes.py` (refusal, redraw and receipt helpers) | `engine/discord/sheet_command.py` (selection and ownership) |
+| Typed sheet commands and receipts | `engine/table/changes.py` (names, copy checks and field parsing), `engine/table/exceptions_log.py` (sheet warnings and GM review), `engine/table/outcomes.py` (refusal, redraw and receipt helpers) | `engine/discord/sheet_command.py` (selection and ownership) |
 | Starting a journal roll | `engine/table/records.py::option_values` and `engine/table/records.py::Option` (defaults, types, ranges and conflicts) | `engine/discord/rolls.py` (command and form submission), `engine/discord/roll_options.py` (subject suggestions and typed values) |
 | Edge combat spends and history | `eotebot/spending.py` | `apps/eote_bot/spending.py` |
 | Edge purchases and carrying | `eotebot/advancement.py`, `eotebot/gear.py`, `eotebot/sheet_rows.py`, `eotebot/progress_data.py`, `eotebot/tree_data.py`, `eotebot/trees.py`, `eotebot/catalogue_progress.py` | `apps/eote_bot/advancement.py` |

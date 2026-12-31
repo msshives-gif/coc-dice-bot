@@ -6,7 +6,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import sheet_done
 from engine.text.i18n import Msg, render
 
-from moshbot import accounts, changes, combat_content, gear, sheet
+from moshbot import accounts, changes, combat_content, creation, gear, sheet
 from moshbot.content import content
 from moshbot.form_map import CLASS_MARKS
 from moshbot.pdf_values import export, number, packed, parse, report, unpack
@@ -129,20 +129,23 @@ def draft(call, raw):
     bounds.update(stress=(0, book.rules["cap"]), minimum=(0, book.rules["cap"]),
                   credits=(0, 2**63 - 1), survived=(0, sheet.SCORE_LIMIT))
     accepted = set()
-    score_errors = []
+    from engine.table.changes import counter_edit
+    from engine.table.contracts import Edit
+    from engine.table.exceptions_log import warning
+    score_errors, warnings = [], []
     for key, value in data.values.items():
         try:
             if key.startswith("score:"):
-                raw = value.strip()
+                raw = value.strip().replace("−", "-")
                 if raw.startswith("+") and raw[1:].isdecimal():
                     raw = raw[1:]
-                scores[key[6:]] = number(raw, sheet.SCORE_ENTRY.low, sheet.SCORE_ENTRY.high)
+                parsed = number(raw, sheet.SCORE_ENTRY.low, sheet.SCORE_ENTRY.high)
+                scores[key[6:]] = counter_edit(Edit(key, "set", parsed), sheet.SCORE_ENTRY, absolute=True,
+                                              warnings=warnings, label=book.scores[key[6:]])
             elif key.startswith("skill:") and value:
                 skills.append(key[6:])
             elif key == "career":
-                if not (career := gear.find(book.classes, value.strip())):
-                    raise ValueError
-                row[key] = career
+                row[key] = changes.class_name(Edit(key, "set", value), None, warnings)
             elif key in CLASS_MARKS[1:] and value != data.values.get("career"):
                 data.skip(key, "pdf_class_mark")
             elif key in ("study", "duration"):
@@ -156,6 +159,9 @@ def draft(call, raw):
                 score_errors.append(sheet.invalid_score(key[6:], value, data.boxes[key]))
             else:
                 data.skip(key)
+    warnings.extend(creation.skill_flags(skills, set(skills)))
+    if issue := warning(call, warnings):
+        return issue
     if not changes.valid_health(row):
         data.skip("health")
         row["health"] = None

@@ -62,7 +62,10 @@ async def exercise():
                   "Ceiling": "6", "Effort": "7", "Journal": "# My own\n> list\n1. Stay\n- Here", "Trade 1": "N 1",
                   "Trade 0": "Y 2", **{f"Knot 0-{i}": True for i in range(1, 6)},
                   "Trade 2": "N 3", "Knot 1-1": True, "Knot 1-2": True}
-        await g.cmd("pdf import", file=file(g, blank(values)))
+        ask = await g.cmd("pdf import", file=file(g, blank(values)))
+        assert "Glimmer 6" in private(g) and "1–5" in private(g)
+        assert scalar(g, "SELECT count(*) FROM characters") == 0
+        await g.press(ask, "Confirm")
         n = scalar(g, "SELECT character_id FROM characters")
         owner = Viewing(str(g.uid("hero")), n)
         gm = Viewing(str(g.uid("third")), n, campaign=1)
@@ -86,7 +89,7 @@ async def exercise():
             line = sorted((w for w in widgets if w["/Rect"][1] == y), key=lambda w: w["/Rect"][0])
             assert len(line) == 6 and line[0]["/V"] == flag
             assert [w["/AS"] != "/Off" for w in line[1:]] == [j < rank for j in range(5)]
-        editor = await g.cmd("pdf import", file=file(g, data))
+        editor = await g.press(await g.cmd("pdf import", file=file(g, data)), "Confirm")
         assert editor.has("Details") and "check the format" not in private(g)
         assert scalar(g, "SELECT count(*) FROM characters") == 2
         other = scalar(g, "SELECT max(character_id) FROM characters")
@@ -106,7 +109,7 @@ async def exercise():
         assert "⚠" in private(g)
         assert "Name" in private(g) and "Alias" not in private(g) and not scalar(g, "SELECT count(*) FROM characters")
         raw = {"Alias": "Reed", "Cuts": "11", "Capacity": "5", "Root": "3", "Padding": "2",
-               "Drift": "?", "Trade 0": "Y", "Knot 0-2": True, "Trade 1": "wrong", "Knot 1-1": True,
+               "Drift": "7", "Trade 0": "Y", "Knot 0-2": True, "Trade 1": "wrong", "Knot 1-1": True,
                "Cloth 1": "Woven", "Loose": True, "Choice": True, "Tied": "Secret", "Near": "5", "Effort": "-1", "Far": "2"}
         await g.cmd("pdf import", file=file(g, blank(raw)))
         text = next(m['content'] for m in g.line['messages'] if m.get('content'))
@@ -144,7 +147,19 @@ async def exercise():
             _, fields, notes = character_pdf.values(g.db, n, viewer)
             assert not fields["Effort"] and any(note.reason == "pdf_hidden" and not note.value for note in notes)
 
-    for case in (roundtrip, invalid, privacy):
+    from cases.eote_creation import gm_page, restart_guided
+
+    async def exceptions(g):
+        page = await gm_page(g)
+        await g.press(page, "Mark exception reviewed", who="hero")
+        assert scalar(g, "SELECT count(*) FROM events WHERE kind='outside_seen'") == 0
+        await g.press(page, "Mark exception reviewed", who="third")
+        assert scalar(g, "SELECT count(*) FROM events WHERE kind='outside_seen'") == 1
+        await g.restart()
+        await g.cmd("rolls", pending=True, who="third")
+        assert "Outside the book" not in private(g)
+
+    for case in (roundtrip, invalid, privacy, exceptions, restart_guided):
         await world.scenario(game.spec("eote_forms." + case.__name__, False, False), lambda row: None, case)
 
 

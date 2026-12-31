@@ -1,6 +1,6 @@
 """Guided foundation. Navigation and the Review index belong to the shared frame."""
 from engine.table import contracts as c
-from engine.table.steps import Control, Finding, Panel, Step, Target
+from engine.table.steps import Control, Finding, Panel, Step, Target, paused
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
@@ -184,7 +184,7 @@ def extras_panel(a):
         text = word("extra_row", label=row["label"], amount=row["amount"], cost=row["cost"], unit=word(row["bonus"]))
         label = word("remove", label=row["label"]) if taken else row["label"]
         lines.append(text + (" · " + word("full") if blocked else ""))
-        controls.append(button("extra_" + row["key"], label, disabled=blocked))
+        controls.append(button("extra_" + row["key"], label))
     return panel([*controls, button("none")], *lines, word("shared"))
 
 
@@ -257,9 +257,8 @@ def picks(a, key, keys, count, controls, lines):
 
 def view(a, key):
     if not a:
-        if key == "review":
-            return Panel((typed(),), findings=(Finding("paused", word("paused"), reason=word("changed")),))
-        return panel([typed()])
+        findings = (Finding("paused", word("paused"), reason=word("changed")),) if key == "review" else None
+        return paused(typed(), word("restart"), installed=bool(content().creation), findings=findings)
     if key == "review":
         return panel([typed(), Control("apply", word("apply"), disabled=not order(a)[-1].available,
                                        confirm=True)])

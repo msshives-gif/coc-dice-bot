@@ -74,7 +74,7 @@ def preview(tx, n, a, row):
     return "\n".join(lines)
 
 
-def clear(tx, n):
+def clear(tx, n, *, preview=False):
     row = sheet.sheet(tx, n)
     blank = dict(species="", career="", specialisations="", earned=0, experience=0, credits=0,
                  wound_threshold=None, strain_threshold=None)
@@ -86,6 +86,11 @@ def clear(tx, n):
     for group, field in (("gear", "gear_name"), ("talents", "talent")):
         for number, item in sheet_rows.rows(tx, n, group).items():
             lines.append(Line(field, item["name"], None, row=number))
+            if preview:
+                lines.extend(Line(key, value, None, row=number) for key, value in item.items()
+                             if key not in ("name", "character_id") and not key.endswith("_id") and value)
+    if preview:
+        return lines
     for table in ("scores", "skills", "talents", "gear"):
         tx.execute(f"DELETE FROM eote_{table} WHERE character_id=?", (n,))
     tx.execute("UPDATE eote_sheets SET species='',career='',specialisations='',earned=0,experience=0,credits=0,"

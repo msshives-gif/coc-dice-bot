@@ -1,10 +1,11 @@
 """Starting equipment (core pp. 81, 119, 122, 132, 137, 143–157, Guide p. 94)."""
 from dataclasses import dataclass
 
+from engine.table.exceptions_log import Flag, warning
 from engine.table import contracts as c
 from engine.table.records import Outcome
 from engine.table.steps import Control, Panel
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from imbot import gear, gear_sheet
 from imbot.content import content
 
@@ -96,14 +97,14 @@ def manual(tx, n, *, guided):
 def panel(tx, n):
     purchases = bought(tx, n)
     first, second = content().armoury["availability"][:2]
-    entries = tuple(c.Entry(o.key, o.name, f"{o.cost} solars · {o.band}") for o in offers())
-    lines = [f"Buy any {first} items and one {second} item. Selecting buys one at the shown price.",
-             "Redo returns this step’s purchases together. Kits stay.",
+    entries = tuple(c.Entry(o.key, o.name, render("build_kit_cost", cost=o.cost, band=o.band)) for o in offers())
+    lines = [render("build_kit_offer", first=first, second=second),
+             render("build_kit_return"),
              *manual(tx, n, guided=True)]
     lines.extend(f"{name} · {price}" for name, price, _ in purchases)
-    return Panel((Control("buy", "Buy equipment", choices=entries),
-                  Control("redo", "Redo", disabled=not purchases, kind="plain"),
-                  Control("done", "Equipment ready", kind="commit")),
+    return Panel((Control("buy", render("build_equipment_buy"), choices=entries),
+                  Control("redo", render("build_again"), disabled=not purchases, kind="plain"),
+                  Control("done", render("build_equipment_ready"), kind="commit")),
                  c.Page("", (), tuple(lines), "", ()))
 
 
@@ -163,15 +164,17 @@ def change(call, key, choice):
     else:
         item = next(o for o in offers() if o.key == choice)
         limited = item.band == content().armoury["availability"][1]
-        if limited and any(r[2] for r in rows):
-            return Outcome("refused", Msg("build_limited", band=item.band))
         if item.cost > cash(tx, n):
             return Outcome("refused", Msg("build_money", cost=item.cost, left=cash(tx, n)))
+        if limited and any(r[2] for r in rows):
+            note = render("build_limited_note", name=item.name, band=item.band)
+            if issue := warning(call, [Flag(note, "limited", item.name)]):
+                return issue
         if item.section in ("load", "implants", "supplies", "modifications"):
             if gear_changes._count(call, "gear") >= gear_sheet.ROW_LIMIT:
                 return Outcome("refused", Msg("build_full"))
             tx.execute("INSERT INTO im_gear(character_id,name,note) VALUES (?,?,?)",
-                       (n, item.name, PURCHASE+" · Agree fitting or assignment with the GM."))
+                       (n, item.name, PURCHASE+" · "+render("build_kit_fit")))
         elif issue := _insert(call, item.section, item.entry, PURCHASE):
             return issue
         tx.execute("UPDATE im_sheets SET solars=solars-? WHERE character_id=?", (item.cost, n))

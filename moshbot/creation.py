@@ -2,7 +2,7 @@
 import json
 
 from engine.table import contracts as c
-from engine.table.steps import Control, Panel, Step, Target
+from engine.table.steps import Control, Panel, Step, paused
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
@@ -42,6 +42,12 @@ def prerequisite(code, known):
         return render("build_requires", skill=content().skills[code]["name"],
                       skills=" / ".join(content().skills[k]["name"] for k in rules()["prerequisites"][code]))
     return ""
+
+
+def skill_flags(codes, known):
+    from engine.table.exceptions_log import Flag
+    return [Flag(render("build_prereq_note", why=why), "skill", code)
+            for code in codes if (why := prerequisite(code, known))]
 
 
 def scores(a):
@@ -151,6 +157,8 @@ def summary(a, step):
 
 
 def response(name):
+    if name and name not in content().classes:
+        return render("sheet_uninstalled", name=escape(name))
     row = content().classes.get(name, {})
     if not row.get("response"):
         return ""
@@ -173,7 +181,11 @@ def need(a, step):
     elif step == "identity":
         if "name" not in a:
             return render("build_personal")
+        if "kit" in a and len(notes(a)) > 400:
+            return render("build_shorten")
     elif step == "kit":
+        if step not in a and "trinket" in a:
+            return render("build_draw")
         if step not in a:
             return render("build_draw") + " / " + render("build_cash")
     elif step not in a:
@@ -215,9 +227,7 @@ def class_panel(a):
             lines.append(render("build_adjust"))
             controls.extend(Control("stat_" + k, f'{name} {row["choice"]:+}', disabled=a.get("stat") == k)
                             for k, name in content().stats.items())
-        controls.append(Control("reset", render("build_change"), disabled=bool(kit(a)), kind="discard"))
-        if kit(a):
-            lines.append(render("build_locked"))
+        controls.append(Control("reset", render("build_change"), confirm=True, kind="discard"))
         return panel(controls, *lines)
     options = []
     for name, row in rules()["classes"].items():
@@ -243,10 +253,10 @@ def skill_panel(a):
             why = prerequisite(code, known)
             if why:
                 lines.append(why)
-            elif not can_complete(rules(), left[1:], known | {code}):
+            blocked = not can_complete(rules(), left[1:], known | {code})
+            if blocked:
                 stranded.append(skill["name"])
-                why = True
-            controls.append(Control("pick_" + code, f'{skill["name"]} +{skill["bonus"]}', disabled=bool(why)))
+            controls.append(Control("pick_" + code, f'{skill["name"]} +{skill["bonus"]}', disabled=blocked, confirm=bool(why)))
         if stranded:
             lines.append(render("build_stranded", skills=", ".join(stranded)))
     if a["picks"]:
@@ -262,15 +272,11 @@ def step_view(tx, character, key, detail):
 
 
 def view(a, key, detail="", archive=()):
-    if detail:
-        if a == {} and key == "paused" and detail == "switch":
-            return panel([Control("manual", render("build_switch_confirm"))], render("build_switch_question"))
-        return panel([])
-    if a is None:
+    if detail or a is None:
         return panel([])
     if not a:
-        return panel([Control("switch", render("build_manual"), to=Target("paused", "switch"))],
-                     render("build_transfer"), *archive)
+        return paused(Control("manual", render("build_manual"), confirm=True, kind="discard"),
+                      render("build_restart"), render("build_transfer"), *archive, installed=bool(rules()))
     if key == "review":
         finish = Control("finish", render("sheets_finish"), disabled=any(s.missing for s in order(a)))
         return panel([], response(a["class"]) if career(a) else "", render("build_final"), finish=finish)
@@ -280,13 +286,17 @@ def view(a, key, detail="", archive=()):
         return skill_panel(a)
     if key == "identity":
         room = 400 - len(notes(dict(a, pronouns="x" * 32, notes=""))) - 1
+        room = max(room, len(a.get("notes", "")))
         fields = (c.FormField("name", "", required=True, maximum=70, caption=render("field_name"),
                               initial=a.get("name", a["draft_name"])),
                   c.FormField("pronouns", "", maximum=32, caption=render("build_pronouns"), initial=a.get("pronouns")),
                   c.FormField("notes", "", maximum=room, paragraph=True, caption=render("field_notes"), initial=a.get("notes")))
-        return panel([Control("profile", render("build_personal"), fields, kind="step")])
+        feedback = (render("build_shorten"),) if len(notes(a)) > 400 else ()
+        return panel([Control("profile", render("build_personal"), fields, kind="step")], *feedback)
     if key == "kit":
         pools = rules()["credits"]
+        if key not in a and "trinket" in a:
+            return panel([Control("kit", render("build_draw"))], render("build_again"))
         if key not in a:
             return panel([Control("kit", render("build_draw")), Control("cash", render("build_cash"))],
                          render("build_equipment", kit=pools["kit"], cash=pools["cash"]), render("build_final_roll"))
