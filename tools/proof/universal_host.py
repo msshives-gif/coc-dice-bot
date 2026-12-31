@@ -7,7 +7,6 @@ from dataclasses import replace
 import gzip
 import hashlib
 import json
-import logging
 import os
 from pathlib import Path
 import shutil
@@ -35,14 +34,6 @@ from engine.storage import connection, generation
 from engine.storage.bot_store import BotStore
 
 GUILD = "900000000000000001"
-
-
-class Errors(logging.Handler):
-    def emit(self, record):
-        if record.exc_info:
-            kind, exc, tb = record.exc_info
-            print("exception", kind.__name__, getattr(exc, "name", ""),
-                  [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(tb)[-6:]])
 
 
 Base = universal.UniversalBot if launch._universal else bot.GameBot
@@ -107,13 +98,12 @@ class Playback:
 
 class Host(wire.Inputs):
     stepping = client = None
+    round_label = "before round 1"
     number = switches = starts = restore_count = 0
     startup_time = restore_time = dispatch_time = 0.
     seeded = starting = readying = False
 
     def __init__(self, args, stack, folder):
-        logging.getLogger().handlers[:] = [Errors()]
-        logging.disable(logging.WARNING)
         self.args, self.folder = args, folder
         self.single = args.separate
         self.games = {k: games.load(k) for k in ((self.single,) if self.single else games.NAMES)}
@@ -356,7 +346,12 @@ class Host(wire.Inputs):
         if self.store_opens != ["rw", "ro"]:
             raise RuntimeError("unexpected store access")
         if set(client.started) != set(self.games) - {self.broken}:
-            print("failed startup", list(client.failed))
+            summary = f"failed startup {self.round_label}"
+            print(summary)
+            for game, reason in client.failed.items():
+                print("startup reason", game, reason)
+            # Playback can catch a startup error as an interaction difference.
+            self.errors.append(summary)
             raise RuntimeError("unexpected failed games")
 
     async def restart(self, g):
@@ -611,6 +606,8 @@ class Host(wire.Inputs):
     async def round(self, entries):
         self.active.clear()
         self.number += 1
+        names = " ".join(spec["scenario"] for spec, _ in entries.values())
+        self.round_label = f"round {self.number} {names}"
         self.paired = len(entries.keys() - {games.LEGACY}) > 1
         # Even games absent from this round are consulted by the link guard.
         await self.start(self.games)

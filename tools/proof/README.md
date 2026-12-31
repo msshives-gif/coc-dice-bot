@@ -451,11 +451,43 @@ For example, in PowerShell, with the recordings under a local proof folder,
 python tools/proof/mixed.py . --coc .replay/coc/reference.gz --im .replay/im/reference.gz --mosh .replay/mosh/reference.gz --eote .replay/eote/reference.gz --out _scratch/mixed --jobs 12 --budget 9000 --timeout 5400
 ```
 
-This long offline run stays outside the test suite. The parent validates the
-recordings and schedules one first-game scenario per round. It distributes
-the others across those rounds, reserving space for restarts first. A tape
-that links a campaign runs apart from other games using that channel or
-its threads.
+This long offline run stays outside the test suite. Add `--plan-only` to
+validate placement and estimate wall time without starting workers. Omit
+`--out` for a read-only plan or supply it to save the index and manifests.
+The counts show how many rounds have each number of games, how many have
+no first-game scenario and how many scenarios restart or run alone.
+Guest counts refer to games other than the first game.
+Only a replay can give a proof verdict.
+
+Each first-game scenario starts a round. Across all other tapes the planner
+places restarting scenarios first, favouring link creators within each
+group. A round can hold one scenario per game and at most one that restarts
+or replaces the client. An Imperium scenario using the `creation_options`
+fixture cannot run beside another game's restart. It can save sheet rows
+for skills that disappear when the original catalogue returns. A shared
+restart starts every game, so Imperium then checks its saved rows against
+the restored catalogue.
+The scenario's own recorded restarts still run at their recorded steps.
+A scenario that links a campaign runs apart from
+other games using that channel or its threads. If no round fits, the planner
+adds a fresh round without the first game. Later guests can join it.
+Even a one-scenario round runs on the universal client with all the same
+checks. It contributes no simultaneous pair to M4(a). The parent checks
+each selected scenario occurs exactly once and rechecks restart and channel
+constraints for both the main and failed-start plans, including the
+content fixture restriction. On an unexpected startup failure the worker
+logs the game's diagnostic and the part summary identifies the round and
+its scenarios.
+
+The estimate uses one unit per step and nine per restart or replacement,
+plus nine per universal round. It schedules heavier workers first and
+simulates their queue at `--jobs` concurrency. A five-job diagnostic run
+gave roughly 0.10 seconds per universal unit and 0.06 per separate unit
+with six seconds of setup per worker. Allow 32 seconds for cases and seven
+for lineage in that queue. The estimate includes measured preparation time
+and 0.15 milliseconds per unit for the join. Machine load, worker size and
+the mix of steps can change these rates. The estimate sets no deadline.
+
 Every game starts each round from its seed so an earlier round cannot hold a
 link. The access audit recognizes the channel resolver, the link guard and the
 recheck before a link notice is posted by their callers and checks their read-only opens. Each such handle
@@ -584,8 +616,10 @@ On the test application, Discord sent an unfocused integer as a JSON
 integer during autocomplete. A focused or partly typed integer arrived
 as text. The router checks option values only on submission.
 
-M6 covers the same healthy games and compares each step to its separate
-baseline. Like the main replay, M6 splits whole rounds between workers so
+M6 covers every Mothership scenario. With N Mothership scenarios it takes
+the first max(210, N + 20) Call of Cthulhu scenarios, up to the whole tape.
+It compares each step to its separate baseline. Like the main replay,
+M6 splits whole rounds between workers so
 retired clients do not accumulate across the entire slice. In
 `failure-im-*`, a game with campaigns fails to start. A separate
 probe checks that its unknown links prevent creation with a link and leave

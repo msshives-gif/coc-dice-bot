@@ -1,6 +1,7 @@
 """Replay the separate reference tapes together, offline. See tools/proof/README.md."""
 import argparse
 import asyncio
+from collections import Counter
 from contextlib import ExitStack
 from dataclasses import replace
 from importlib import import_module
@@ -13,6 +14,7 @@ import random
 import sys
 import tempfile
 import time
+import traceback
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -120,6 +122,14 @@ def separate(args, stack):
     import_module(package.launcher)
 
 
+class Errors(logging.Handler):
+    def emit(self, record):
+        if record.exc_info:
+            kind, exc, tb = record.exc_info
+            print("exception", kind.__name__, getattr(exc, "name", ""),
+                  [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(tb)[-6:]])
+
+
 async def worker(args):
     from offline import isolate
     isolate(read_settings=True)
@@ -135,43 +145,90 @@ async def worker(args):
         else:
             launch.universal()
         from universal_host import run
+        logging.getLogger().handlers[:] = [Errors()]
+        logging.disable(logging.WARNING)
         status, counts = await run(args, Capture)
         print("Bot timers cancelled with under 60 s remaining", args.watch.short_bot_timers)
         print("SQLite opens audited", args.watch.count)
         return int(bool(status or args.watch.errors)), counts
 
 
-def plan(tapes, linked, visited):
-    """Spread each guest over the anchor tape. Reserve compatible restart slots first."""
+def plan(tapes, linked, visited, no_restart):
+    """Reserve restart slots across all tapes before placing ordinary guests."""
     anchor = games.LEGACY
     groups = [{anchor: name} for name in tapes[anchor]]
-    occupied = [restart for restart in tapes[anchor].values()]
+    occupied = list(tapes[anchor].values())
     channels = [set(linked[anchor, name]) for name in tapes[anchor]]
     used = [set(visited[anchor, name]) for name in tapes[anchor]]
-    for key, scenarios in tapes.items():
-        if key == anchor:
-            continue
-        targets = {name: int((index + .5) * len(groups) / len(scenarios))
-                   for index, name in enumerate(scenarios)}
-        for name in sorted(scenarios, key=lambda n: not scenarios[n]):
-            restart = scenarios[name]
-            # An independent command must never encounter a neighbour's live link.
-            places = linked[key, name]
-            candidates = (i for i, row in enumerate(groups) if key not in row and not (restart and occupied[i])
-                          and used[i].isdisjoint(places) and channels[i].isdisjoint(visited[key, name]))
-            index = min(candidates, key=lambda i: abs(i - targets[name]))
-            groups[index][key] = name
-            channels[index].update(places)
-            used[index].update(visited[key, name])
-            occupied[index] |= restart
+    # Link creators have fewer possible neighbours. Spread each tape's guests
+    # across the rounds, favouring a lone guest when adding a second game.
+    guests = [(not restart, not linked[key, name], (i + .5) / len(rows), key, name)
+              for key, rows in tapes.items() if key != anchor
+              for i, (name, restart) in enumerate(rows.items())]
+    for _, _, fraction, key, name in sorted(guests):
+        restart = tapes[key][name]
+        needs_slot = restart or (key, name) in no_restart
+        places = linked[key, name]
+        target = int(fraction * len(groups))
+        candidates = (i for i, row in enumerate(groups) if key not in row and not (needs_slot and occupied[i])
+                      and (not restart or no_restart.isdisjoint(row.items()))
+                      and used[i].isdisjoint(places) and channels[i].isdisjoint(visited[key, name]))
+        index = min(candidates, default=None, key=lambda i: (
+            len(groups[i]), anchor in groups[i], abs(i - target)))
+        if index is None:
+            # A fresh universal round still restores every game. Sharing a
+            # restart slot would strand the other world's live controls.
+            index = len(groups)
+            groups.append({})
+            channels.append(set())
+            used.append(set())
+            occupied.append(False)
+        groups[index][key] = name
+        channels[index].update(places)
+        used[index].update(visited[key, name])
+        occupied[index] |= restart
     return groups
 
 
-def failure_shards(failure, linked, visited, weights):
+def alone(groups):
+    solo = [row for row in groups if len(row) == 1]
+    return f"{len(solo)} alone ({sum(games.LEGACY not in row for row in solo)} guests)"
+
+
+def check_plan(label, tapes, groups, linked, visited, no_restart):
+    """Check the returned manifest against the selected tapes before sharding."""
+    expected = Counter((k, s) for k, names in tapes.items() for s in names)
+    placed = Counter(pair for row in groups for pair in row.items())
+    missing, extra = expected - placed, placed - expected
+    if missing or extra:
+        raise ValueError(f"{label} plan: {missing.total()} not mixed (missing from plan) {list(missing)}, "
+                         f"{extra.total()} unexpected or repeated {list(extra)}")
+    for i, row in enumerate(groups, 1):
+        if not row:
+            raise ValueError(f"{label} empty round {i}")
+        restarts = [pair for pair in row.items() if tapes[pair[0]][pair[1]]]
+        if len(restarts) > 1:
+            raise ValueError(f"{label} round {i} restart conflict {restarts}")
+        for pair in row.items():
+            if pair in no_restart and restarts and pair != restarts[0]:
+                raise ValueError(f"{label} round {i} {pair} changes content before {restarts[0]} restarts")
+            for other in row.items():
+                if pair != other and (shared := linked[pair] & visited[other]):
+                    raise ValueError(f"{label} round {i} {pair} links {shared} visited by {other}")
+    widths = Counter(map(len, groups))
+    solo = Counter(next(iter(row)) for row in groups if len(row) == 1)
+    print(label, len(groups), "rows, games per row", dict(sorted(widths.items())),
+          "without anchor", sum(games.LEGACY not in row for row in groups))
+    for k, names in tapes.items():
+        print(label, k, len(names), "placed,", sum(names.values()), "restarting,", solo[k], "alone")
+    print(label, expected.total(), "scenarios,", sum(sum(v.values()) for v in tapes.values()),
+          "restarting scenarios placed,", alone(groups), "and 0 omitted", flush=True)
+
+
+def failure_shards(groups, linked, weights):
     """Keep whole rounds together and limit the lifetime of retired clients, as in the main replay."""
     # A failed potential owner prevents new links. Compare those rounds with
     # a failed non-owner and exercise the actual refusal in mixed_cases.failed.
-    groups = plan(failure, linked, visited)
     for broken, creates in (("im", False), ("eote", True)):
         rows = []
         load = index = 0
@@ -210,7 +267,6 @@ def audit(out, label):
 
 
 def collect(out, labels, key):
-    from collections import Counter
     names, ids, draws = Counter(), {}, {}
     count = longest = free = 0
     for label in labels:
@@ -247,7 +303,7 @@ def reviewed_gaps(positions):
         address = game, scenario, step
         if (address in ledger or reason not in ("control", "edition", "handle")
                 or not 1 <= step <= positions[game][scenario][1]):
-            raise ValueError("invalid undelivered step")
+            raise ValueError(f"invalid undelivered step {address}")
         ledger[address] = reason
     return ledger
 
@@ -283,7 +339,6 @@ def outcomes(out, labels, key, names):
 
 
 def compare_game(out, key, names, mixed, single, *, failure=False):
-    from collections import Counter
     prior, old, before, _ = collect(out, single, key)
     current, new, after, free = collect(out, mixed, key)
     prefix = "failure-" if failure else ""
@@ -341,8 +396,21 @@ def sample(tapes, ledger, extra):
             print("blocked", key, name, "cross-guild channel")
     choices = random.Random(89).sample([p for p in population if p not in prior], extra)
     selected = prior.difference(blocked).union(choices)
-    print("seed 89", len(prior), "prior", extra, "other", len(selected), "playable", flush=True)
+    print("seed 89", len(prior), "prior", extra, "other", len(selected), "playable",
+          len(population) - len(selected), "outside sample", flush=True)
     return {k: {s: v for s, v in rows.items() if (k, s) in selected} for k, rows in tapes.items()}
+
+
+def estimate(queue, seconds, units, jobs, preparation):
+    """Simulate the worker queue with approximate five-job timings (see README)."""
+    lanes = [0.] * min(jobs, len(queue))
+    for label in queue:
+        lanes[lanes.index(min(lanes))] += seconds[label]
+    join = .00015 * units.total()
+    wall = preparation + max(lanes) + join
+    print("Scheduling weights", dict(units), "total", units.total())
+    print(f"Estimated wall time at {jobs} jobs: {wall:.0f} s ({wall / 3600:.2f} h), "
+          f"{len(queue)} workers including cases and lineage", flush=True)
 
 
 def landing(args):
@@ -353,6 +421,7 @@ def landing(args):
     out = args.out
     tapes, common = {}, [sys.executable, "-I", "-B", "-u", __file__, str(args.tree), "--out", str(out)]
     weights, index, linked, visited = {}, {}, {}, {}
+    no_restart = set()
     for key in KEYS:
         path = getattr(args, key)
         common.extend(["--" + key, str(path)])
@@ -365,6 +434,11 @@ def landing(args):
                 positions[name] = line_number, len(steps)
                 restarts = sum(bool(r["input"].get("restart") or r["input"].get("replace")) for r in steps)
                 tapes[key][name] = bool(restarts)
+                # IM can save sheet rows for temporary skills. Restoring the
+                # catalogue does not check those rows until the next startup.
+                if key == "im" and any(op == "creation_options" for r in steps
+                                       for op, *_ in r["input"].get("setup", ())):
+                    no_restart.add((key, name))
                 weights[key, name] = len(steps) + 9 * restarts
                 linked[key, name] = {r["input"].get("channel") for r in steps
                                      if r["input"].get("command") == "campaign create"
@@ -377,24 +451,42 @@ def landing(args):
                 line_number += 1
     # Only row positions leave the validated parent pass. Workers read their own
     # headers, fixtures and inputs from the original gzip streams.
-    (out / "positions.json").write_text(json.dumps(index), encoding="utf8")
-    # The failed-start pass gives each third-game scenario a row of its own: keep more rows than scenarios.
+    if out:
+        (out / "positions.json").write_text(json.dumps(index), encoding="utf8")
+    # Keep the established M6 selection even when extra rounds are needed.
     first = set(list(tapes[games.LEGACY])[:max(210, len(tapes.get("mosh", ())) + 20)])
     if args.sample:
         tapes = sample(tapes, args.sample, args.extra)
-    groups = plan(tapes, linked, visited)
+    groups = plan(tapes, linked, visited, no_restart)
+    check_plan("main", tapes, groups, linked, visited, no_restart)
+    if not groups:
+        raise ValueError("no scenarios selected for the mixed proof")
     size = min(len(groups), args.shards)
-    tasks = {}
+    tasks, seconds, units = {}, {}, Counter()
+
     def schedule(label, rows, *options):
-        (out / f"rounds-{label}.json").write_text(json.dumps(rows), encoding="utf8")
+        if out:
+            (out / f"rounds-{label}.json").write_text(json.dumps(rows), encoding="utf8")
         tasks[label] = ["--shard", label, *options]
+        mode = "separate" if "--separate" in options else "M6" if "--broken" in options else "main"
+        if mode != "separate":
+            for number, row in enumerate(rows, 1):
+                for key, name in row.items():
+                    if (key, name) in no_restart and not tapes[key][name]:
+                        print("content fixture", key, name, "part", label, "round", number, "games", list(row))
+        cost = sum(weights[pair] for row in rows for pair in row.items())
+        if mode != "separate":
+            cost += 9 * len(rows)
+        units[mode] += cost
+        seconds[label] = 6 + cost * (.06 if mode == "separate" else .10)
+
     mixed = [str(i) for i in range(size)]
     loads = [0] * size
     buckets = [[] for _ in mixed]
-    for row in groups:
-        index = min(range(size), key=loads.__getitem__)
-        buckets[index].append(row)
-        loads[index] += 9 + sum(weights[pair] for pair in row.items())
+    for row in sorted(groups, key=lambda r: sum(weights[p] for p in r.items()), reverse=True):
+        i = min(range(size), key=loads.__getitem__)
+        buckets[i].append(row)
+        loads[i] += 9 + sum(weights[pair] for pair in row.items())
     for label, rows in zip(mixed, buckets):
         schedule(label, rows)
     single = {k: [] for k in KEYS}
@@ -402,7 +494,7 @@ def landing(args):
         count = min(size, max(1, round(sum(weights[k, s] for s in names) / 1150)))
         parts = [[] for _ in range(count)]
         costs = [0] * count
-        for name in names:
+        for name in sorted(names, key=lambda n: weights[k, n], reverse=True):
             i = min(range(count), key=costs.__getitem__)
             parts[i].append({k: name})
             costs[i] += weights[k, name]
@@ -410,13 +502,22 @@ def landing(args):
             label = f"single-{k}-{i}"
             single[k].append(label)
             schedule(label, rows, "--separate", k)
-    special = {"cases": ["--shard", "cases"], "lineage": ["--shard", "lineage"]}
     failure = {games.LEGACY: {s: v for s, v in tapes[games.LEGACY].items() if s in first}, "mosh": tapes["mosh"]}
-    failures = {}
-    for label, broken, rows in failure_shards(failure, linked, visited, weights):
+    rounds = plan(failure, linked, visited, no_restart)
+    check_plan("M6", failure, rounds, linked, visited, no_restart)
+    failures = []
+    for label, broken, rows in failure_shards(rounds, linked, weights):
         schedule(label, rows, "--broken", broken)
-        failures[label] = tasks.pop(label)
-    tasks = {**failures, **tasks, **special}
+        failures.append(label)
+    for label, duration in (("cases", 32), ("lineage", 7)):
+        tasks[label] = ["--shard", label]
+        seconds[label] = duration
+    # Start large shards first so small ones can fill the tail of the queue.
+    queue = sorted(tasks, key=seconds.get, reverse=True)
+    estimate(queue, seconds, units, args.jobs, time.monotonic() - started)
+    if args.plan_only:
+        return 0
+    reviewed_gaps(index)
 
     def execute(label):
         tick = time.monotonic()
@@ -430,16 +531,23 @@ def landing(args):
         except subprocess.TimeoutExpired:
             status = 124
         duration = time.monotonic() - tick
-        print(label, "exit", status, "seconds", round(duration, 2), flush=True)
+        details = []
+        if status:
+            with log.open(encoding="utf8", errors="replace") as stream:
+                details = [line.strip() for line in stream if line.startswith("failed startup ")]
+        print(label, "exit", status, "seconds", round(duration, 2), *details, flush=True)
         return status, duration
 
     budget = args.budget or (720 if args.sample else 9000 * max(1, 12 / args.jobs))
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = dict(zip(tasks, pool.map(execute, tasks)))
-    return gate(out, started, results, tapes, mixed, single, failure, failures)
+        results = dict(zip(queue, pool.map(execute, queue)))
+    scope = f"{alone(groups)} in universal rounds, M6 {sum(map(len, failure.values()))} scenarios, {alone(rounds)}"
+    if args.sample:
+        scope += f", {sum(map(len, index.values())) - sum(map(len, tapes.values()))} outside sample"
+    return gate(out, started, results, tapes, mixed, single, failure, failures, scope)
 
 
-def gate(out, started, results, tapes, mixed, single, failure, failures):
+def gate(out, started, results, tapes, mixed, single, failure, failures, scope):
     """Apply the same coverage and comparison checks to a complete set of worker results."""
     tasks = [*failures, *mixed, *(label for labels in single.values() for label in labels), "cases", "lineage"]
     if len(tasks) != len(results) or set(tasks) != results.keys():
@@ -486,7 +594,8 @@ def gate(out, started, results, tapes, mixed, single, failure, failures):
     counts = ", ".join(f"{key} {len(rows)}" for key, rows in tapes.items())
     print(f"Mixed proof PASS: {sum(map(len, tapes.values()))} scenarios ({counts}), 0 differences, "
           f"{total} wire ids equal but for the marker, 0 unexpected opens, 0 cross-game writes, "
-          f"{gaps} reviewed undelivered steps, constructed cases passed")
+          f"{gaps} reviewed undelivered steps, 0 selected scenarios omitted, {scope}, "
+          f"constructed cases passed, lineage passed")
     return 0
 
 
@@ -496,7 +605,8 @@ def main():
     p.add_argument("tree", type=Path)
     for key in KEYS:
         p.add_argument("--" + key, type=Path)
-    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--out", type=Path)
+    p.add_argument("--plan-only", action="store_true", help="validate placement and estimate time without replay")
     p.add_argument("--jobs", type=int, default=12)
     p.add_argument("--shards", type=int, default=60)
     p.add_argument("--timeout", type=int, default=1650)
@@ -512,7 +622,12 @@ def main():
     for name in ("tree", "out", "sample", *KEYS):
         if path := getattr(args, name):
             setattr(args, name, path.resolve())
-    args.out.mkdir(exist_ok=True, parents=True)
+    if args.plan_only and (args.separate or args.shard != "manual"):
+        p.error("--plan-only requires the full planner")
+    if args.out:
+        args.out.mkdir(exist_ok=True, parents=True)
+    elif not args.plan_only:
+        p.error("--out is required for replay")
     os.chdir(args.tree)
     if args.separate and args.shard == "manual":
         import compare
@@ -524,7 +639,6 @@ def main():
         try:
             code, counts = asyncio.run(worker(args))
         except (Exception, SystemExit) as exc:
-            import traceback
             print("worker failed", type(exc).__name__,
                   [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(exc.__traceback__)[-8:]])
             return 1
