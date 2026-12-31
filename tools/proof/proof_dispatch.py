@@ -16,7 +16,7 @@ import screens
 
 class Dispatch:
     async def perform(self, who, action, feed=()):
-        from driver import Options, action_of, command, interrupted, unpack
+        from driver import Options, command, interrupted, unpack
 
         r = self.r
         host = getattr(r, "host", None)
@@ -146,7 +146,7 @@ class Dispatch:
             view, msg, item = self.locate(address, normalize)
             self.last_target = self.identify(item, {"press": "pressed", "submit": "submitted", "dead": "retried"}[mode])
             if self.tracks_actions(view):
-                self.hits.add(("attempted", "action:" + action_of(view, item, self.db)))
+                self.hits.add(("attempted", "action:" + self.control_action(view, item)))
             if mode == "submit":
                 for _, field in screens.children(view):
                     if hasattr(field, "options"):

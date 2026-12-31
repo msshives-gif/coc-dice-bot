@@ -54,7 +54,7 @@ TEXT = [
     ("roll", r"(?:pushed as #|pushed from #|孤注一掷为 #|孤注一掷自 #)"),
     ("roll", r"(?:The roller must settle [^\n]+? on|请投掷者先处理) #"),
     ("hero", r"(?:Offer for|<@\d+> 将) #"),
-    ("roll", r"(?i)(?:rolls? #|/rolls roll:|检定 #|CON #|体质 #|SAN loss #|理智损失 #|push #|孤注一掷 #|"
+    ("roll", r"(?i)(?:rolls? #|/rolls roll:|检定 #|对掷骰 #|CON #|体质 #|SAN loss #|理智损失 #|push #|孤注一掷 #|"
              r"replaced by #|replaces #|取代 #|第 #|(?:^|\s)\x60#(?=\d+\x60)|第 (?=\d+ 号掷骰))"),
     ("hero", r"(?:offers you|Confirm to move|Moved|accepted|Last offer ·|邀请你接收|确认将|已将|接收了|最近的转让 ·) #"),
     ("hero", r"(?i)(?:hero #|investigator #|英雄 #|调查员 #|#(?=\d+ <@))"),
@@ -143,7 +143,7 @@ class Handles:
             group = "history" if tag == "t" else "damage"
             return f"b15t:{tag}{self.get(group, source)}:{self.get('hero', hero)}:{self.get('payment', last)}"
         for prefix, group in ((r"hh_back:", "payment"), (r"\d+#", "hero"),
-                              (r"nb_conscious:nt:", "history"),
+                              (r"nb_conscious:nt:", "history"), (r"s1_avoid:rv:", "history"),
                               (r"nb_conscious:(?:ps|b16s):|nb_fumble:|nb_heal:|rs3-sanity-", "roll")):
             match = re.fullmatch(f"({prefix})([0-9]+)", value)
             if match:

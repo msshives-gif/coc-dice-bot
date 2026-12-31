@@ -26,6 +26,25 @@ Keep the joined file, `inventory.json`, `coverage.gz` and the logs.
 Look at any missing catalogue warnings and receipts showing an earlier
 maximum. The runner prints each of these even on a successful comparison.
 
+For CoC the runner passes `--require-groups coc` to coverage. Pass it
+also when checking a complete recording by hand. This checks the six play
+groups independently of the whole-game switch. Each declared case needs
+its own used and fresh branches, plus the alternate branch where another
+actor may act. The recorder checks outcomes, and coverage checks the
+attempts at the published addresses. New live captions need cases.
+Keep the required rules and language fixtures in `cases/play_variants.tsv`
+alongside their cases. A change to that list changes what the gate requires.
+`cases/witness_play.py` lists excluded findings. To retry one, remove
+its entry locally and record with `--only witness_play.<case>.`.
+Keep the checks in place when investigating a failure.
+
+The repeat calls the callback on the original copy. This is stricter
+than a live client on a view that stops itself. Discord drops subsequent
+presses on that stopped view. Two presses already dispatched before it
+stops can still race. Private presses by a different actor test defence
+in depth. Discord delivers private components and forms only to their
+recipient.
+
 ## Independent checks
 
 To check the scenario list of a completed tape, run

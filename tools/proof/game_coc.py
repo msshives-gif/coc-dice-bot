@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 if __package__:
-    from . import balances_coc, casebook, facts_coc, games, inventory_coc, offline_game, references_coc
+    from . import coc_controls, balances_coc, casebook, facts_coc, games, inventory_coc, offline_game, references_coc
 else:
+    import coc_controls
     import balances_coc
     import casebook
     import facts_coc
@@ -28,8 +29,9 @@ CASE_PREFIX = ""
 UI = ("apps.discord_bot.", "engine.discord.")              # where controls are built
 PACKAGES = ("engine.", "cocbot.", "apps.discord_bot.")     # whose exceptions count as refusals
 HANDLES = {"roll": "roll", "campaign": "campaign", "investigator": "hero"}
-ACTIONS = False      # only shared confirmation buttons have callback coverage
-FOUR_WAYS = False    # the casebook makes no claim that every control is pressed four ways
+ACTIONS = True
+FOUR_WAYS = False    # whole-game enforcement waits for the other groups
+CONTROL_GROUPS = coc_controls
 QUESTIONS = (
     "editor/editor//archive/False/archive", "sheet/delete//delete/False/delete:",
     "editor/editor//finish/False/finish", "editor/editor//roll/False/roll",
@@ -246,6 +248,9 @@ def prepare(g, instructions):
         from cases._housekeeping import prepare
         return prepare(g, instructions[0][1])
     r = g.r
+    # A named fixture is already on the tape. Its internal writes must
+    # not also become legacy HP and weapon instructions for the main cast.
+    db = g.db.db if isinstance(g.db, Setup) else g.db
     for op, *args in instructions:
         if op == "hp":
             r.fixture_hp(g.db, args[0], g.iid[r.P])
@@ -261,6 +266,25 @@ def prepare(g, instructions):
             r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
         elif op in ("talent", "skill"):
             getattr(r.Game, op)(g, *args)
+        elif op == "second_patient":
+            r.fixture_hp(db, 8, g.iid["third"])
+            db.commit()
+        elif op == "crowded_cast":
+            # Same ready, invited characters as the 7e fixture, enough for page two.
+            inv, svc = r.InvestigatorService(db), r.CampaignService(db)
+            for n in range(24):
+                user = 919191910000000000 + n
+                iid = inv.create(user, f"Guest {n}", ruleset="coc7e").id
+                inv.set_characteristics(user, iid, r.play.FULL)
+                inv.finalize(user, iid)
+                svc.invite(r.K, g.cid, user)
+                svc.join(user, g.cid, iid)
+        elif op == "long_roll_numbers":
+            # Bilingual recovery instructions wrap at 80 characters. Exercise
+            # the wrapped layout with distinct long IDs in both replay modes.
+            if not g.db.execute("UPDATE sqlite_sequence SET seq=seq+10000 WHERE name='tests'").rowcount:
+                g.db.execute("INSERT INTO sqlite_sequence VALUES('tests',10000)")
+            g.db.commit()
         elif op == "drop_unused":
             importlib.import_module("cocbot.specializations").drop_unused(g.db)
             g.db.commit()
@@ -393,7 +417,7 @@ LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.di
           "collection.delete": _old_delete}
 
 
-class Mixin:
+class Mixin(coc_controls.People):
     """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
 
     async def press(self, posts, key, who="hero", value=None, feed=()):
@@ -562,6 +586,8 @@ class Mixin:
             self.action["confirm"] = normalize(self.address(*self.posts.get("confirm_button")))
         view, post, button = self.locate(self.action["confirm"], normalize)
         self.identify(button, "pressed")
+        if self.tracks_actions(view):
+            self.hits.add(("attempted", "action:" + self.control_action(view, button)))
         click = r.play.it(i.user.id, self.ch, original, post)
         click.response, click.followup = r.Response(self, click), r.Followup(self)
         if host:

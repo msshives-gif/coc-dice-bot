@@ -61,6 +61,10 @@ def _context(values, found):
 
 def _unwrap(callback):
     for _ in range(10):
+        if getattr(callback, "standing_gated", False) and not hasattr(callback, "__wrapped__"):
+            # CoC's post_gate.run holds the actual press in its _cb default.
+            callback, = callback.__defaults__
+            continue
         if isinstance(callback, functools.partial):
             break
         inner = getattr(callback, "__wrapped__", None) or getattr(callback, "callback", None)
@@ -256,6 +260,9 @@ class Actions(Dispatch, screens.Screens):
         """Even tapes without general callback coverage identify the shared confirmation buttons."""
         return self.recording and (self.game.ACTIONS or isinstance(getattr(view, "asks", None), dict))
 
+    def control_action(self, view, item):
+        return action_of(view, item, self.db)
+
     def offered(self, view, msg, post, edition, modal):
         """Each control as it is shown, when the game names what its controls do: its address, its identity (the one
         action_of gives its attempts), its caption, and the person it is for. Coverage counts the five ways from
@@ -270,7 +277,7 @@ class Actions(Dispatch, screens.Screens):
         for index, item, label, person in controls:
             # A disabled (greyed) control is shown but cannot be attempted on this copy: coverage keeps it apart.
             self.hits.add(("greyed" if getattr(item, "disabled", False) else "offered", "control:" + json.dumps(
-                [post, edition, index, action_of(view, item, self.db), self.reader.ids.text(label), person],
+                [post, edition, index, self.control_action(view, item), self.reader.ids.text(label), person],
                 ensure_ascii=False)))
 
     def person(self, item, msg):

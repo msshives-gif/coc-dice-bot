@@ -1,0 +1,464 @@
+apps.discord_bot.play.combat.ammo_views.ReloadView._back	Back	7e-en pulp-en
+apps.discord_bot.play.combat.ammo_views.ReloadView._back	返回	7e-zh pulp-zh
+apps.discord_bot.play.combat.ammo_views.ReloadView.ask	+1	7e-en 7e-zh pulp-en pulp-zh
+apps.discord_bot.play.combat.ammo_views.ReloadView.ask	+2	7e-en 7e-zh pulp-en pulp-zh
+apps.discord_bot.play.combat.ammo_views.ReloadView.ask	Full (out of the fight, or a magazine change)	7e-en pulp-en
+apps.discord_bot.play.combat.ammo_views.ReloadView.ask	Reload .38 revolver	pulp-en
+apps.discord_bot.play.combat.ammo_views.ReloadView.ask	Reload Empty	pulp-en
+apps.discord_bot.play.combat.ammo_views.ReloadView.ask	装满（战斗外或更换弹匣）	7e-zh pulp-zh
+apps.discord_bot.play.combat.ammo_views.SizeModal	Magazine: .38 revolver	7e-en pulp-en
+apps.discord_bot.play.combat.ammo_views.SizeModal	Magazine: Empty	pulp-en
+apps.discord_bot.play.combat.ammo_views.SizeModal	Refill Darts	pulp-en
+apps.discord_bot.play.combat.ammo_views.SizeModal	弹匣：.38 revolver	7e-zh pulp-zh
+apps.discord_bot.play.combat.ammo_views.TargetView._same	One target	pulp-en
+apps.discord_bot.play.combat.ammo_views.TargetView._two	Two targets	pulp-en
+apps.discord_bot.play.combat.apply_views.ApplyPickView.__init__.<locals>.more,stored=damage.target	More targets	7e-en
+apps.discord_bot.play.combat.apply_views.ApplyPickView._picked,stored=damage.target	Apply the damage to whom?	7e-en pulp-en
+apps.discord_bot.play.combat.apply_views.ApplyPickView._picked,stored=damage.target	将伤害结算给谁？	pulp-zh
+apps.discord_bot.play.combat.apply_views.AutoTargetPickView._picked,stored=damage.auto		7e-en pulp-en pulp-zh
+apps.discord_bot.play.combat.apply_views.BlastPickView.__init__.<locals>.pick,stored=damage.ring	Full (23)	7e-en pulp-en
+apps.discord_bot.play.combat.apply_views.BlastPickView.__init__.<locals>.pick,stored=damage.ring	Half (11)	7e-en pulp-en
+apps.discord_bot.play.combat.apply_views.BlastPickView.__init__.<locals>.pick,stored=damage.ring	Quarter (5)	7e-en pulp-en
+apps.discord_bot.play.combat.apply_views.BlastPickView.__init__.<locals>.pick,stored=damage.ring	一半（11）	pulp-zh
+apps.discord_bot.play.combat.apply_views.BlastPickView.__init__.<locals>.pick,stored=damage.ring	全额（23）	pulp-zh
+apps.discord_bot.play.combat.apply_views.BlastPickView.__init__.<locals>.pick,stored=damage.ring	四分之一（5）	pulp-zh
+apps.discord_bot.play.combat.apply_views.HitPickView._picked,stored=damage.hits	Pick the hits for this participant	7e-en pulp-en
+apps.discord_bot.play.combat.combat_luck_views._SetPick._pick		pulp-en
+apps.discord_bot.play.combat.combat_luck_views._press_set_luck	Spend Luck on a roll…	7e-en pulp-en
+apps.discord_bot.play.combat.combat_luck_views._press_set_luck	对某次掷骰花费幸运…	pulp-zh
+apps.discord_bot.play.combat.combat_luck_views.set_buttons.<locals>.add.<locals>.<lambda>	Ignore the fumble of shot 1 (10 Luck)	pulp-en
+apps.discord_bot.play.combat.combat_views.DamageView._tick,stored=tick	Tick Handgun (yours)	7e-en pulp-en
+apps.discord_bot.play.combat.combat_views.DamageView._tick,stored=tick	Tick Rifle/Shotgun (yours)	pulp-en
+apps.discord_bot.play.combat.combat_views.DamageView._tick,stored=tick	Tick Submachine Gun (yours)	7e-en pulp-en
+apps.discord_bot.play.combat.combat_views.DamageView._tick,stored=tick	标记冲锋枪成长（本人）	pulp-zh
+apps.discord_bot.play.combat.damage_views.BonusModal,key=pick,stored=bonus	Attacker's damage bonus	pulp-en
+apps.discord_bot.play.combat.damage_views.NpcDamageModal,stored=npc	Roll NPC damage	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll NPC damage	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll NPC damage (Keeper)	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: .22 short automatic	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: .38 revolver	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: .38 revolver / 掷伤害：.38 revolver	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Blackjack (cosh)	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Club	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Empty	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Flintlock pistol	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Flintlock pistol / 掷伤害：Flintlock pistol	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Hand grenade (blast 3 yd)	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Heavy pistol	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Kitchen knife	7e-en pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Roll damage: Unarmed	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	Stray shot damage: .38 revolver	pulp-en
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	掷伤害：.38 revolver	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	掷伤害：徒手	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	掷伤害：手榴弹（爆炸半径3码）	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	掷伤害：燧发手枪	pulp-zh
+apps.discord_bot.play.combat.damage_views.add_stray_button.<locals>.cb	Stray shot damage: .38 revolver	pulp-en
+apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough	Apply Tough Guy (2 left)	pulp-en
+apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough	Apply Tough Guy (5 left)	pulp-en
+apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough	End of Tough Guy round	pulp-en
+apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough	Tough Guy (10 Luck) · Ada	pulp-en
+apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough	Tough Guy (10 Luck) · Target with talent	pulp-en
+apps.discord_bot.play.combat.soak_views.SoakModal	Damage this round	pulp-en
+apps.discord_bot.play.combat.soak_views.SoakView._open,stored=receipt	Enter the damage	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.end	End of fight	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.end	End of fight · #⟨⟩ Ada	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	Dodge fails	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	Dodge fails · #⟨⟩ Ada	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	Dodge succeeds	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	Dodge succeeds · #⟨⟩ Ada	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	Hit	pulp-en
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	Miss	pulp-en
+apps.discord_bot.play.combat.weapon_pick_views.AddView._no	Not now	7e-en pulp-en
+apps.discord_bot.play.combat.weapon_pick_views.AddView._no	Not now / 暂不	pulp-zh
+apps.discord_bot.play.combat.weapon_pick_views.AddView._no	暂不	pulp-zh
+apps.discord_bot.play.combat.weapon_pick_views.AddView._yes	Add to the sheet	7e-en pulp-en
+apps.discord_bot.play.combat.weapon_pick_views.AddView._yes	Add to the sheet / 添加到角色卡	pulp-zh
+apps.discord_bot.play.combat.weapon_pick_views.AddView._yes	添加到角色卡	pulp-zh
+apps.discord_bot.play.luck.pulp_cog.UnderstandingView.used	Answer received · use Insane understanding	pulp-en
+apps.discord_bot.play.luck.pulp_cog.UnderstandingView.used	已获回答，消耗疯狂理解	pulp-zh
+apps.discord_bot.play.luck.pulp_views.NextRoundView._fall,stored=round	Falls unconscious	pulp-en
+apps.discord_bot.play.luck.pulp_views.NextRoundView._fall,stored=round	陷入昏迷	pulp-zh
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	Next round (2): 2 Luck	pulp-en
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	Next round (3): 4 Luck	pulp-en
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	下一轮（第 2 轮）：2 点幸运	pulp-zh
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	下一轮（第 3 轮）：4 点幸运	pulp-zh
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=dodge,stored=defence	Dodged	pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=dodge,stored=defence	Dodged (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=fight_back,stored=defence	Fought back	pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=fight_back,stored=defence	Fought back (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=swap,stored=swap	The other side attacked	pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=swap,stored=swap	The other side attacked (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	Spend 3 Luck: win the tie	pulp-en
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	Spend 4 Luck: win the tie	pulp-en
+apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press	Keeper · Failed casting	pulp-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Ada	pulp-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Bob	7e-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Cy	pulp-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Dora	7e-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Erin	pulp-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Fin	7e-en
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	进行成长掷骰：Ada	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	进行成长掷骰：Cy	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	进行成长掷骰：Erin	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.OpposedTickView._press.<locals>.cb,stored=tick	Tick Brawl (yours)	7e-en pulp-en
+apps.discord_bot.play.rolls.improvement_views.OpposedTickView._press.<locals>.cb,stored=tick	Tick Dodge (yours)	pulp-en
+apps.discord_bot.play.rolls.improvement_views.OpposedTickView._press.<locals>.cb,stored=tick	Tick Spot Hidden (yours)	7e-en pulp-en
+apps.discord_bot.play.rolls.improvement_views.OpposedTickView._press.<locals>.cb,stored=tick	标记闪避成长（本人）	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	Roll with agreed key connection (+1 die)	7e-en pulp-en
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	Self-help	7e-en pulp-en
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	Skip self-help	7e-en pulp-en
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	Well-played key connection · indefinite insanity +2 dice (Keeper)	pulp-en
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	用商定的关键联系掷骰（+1 奖励骰）	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	自我疗愈	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.SelfHelpView._press.<locals>.cb,stored=self_help	跳过自我疗愈	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.pow_button.<locals>.press	Roll POW improvement	pulp-en
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._cancel,stored=talent	Cancel the request	pulp-en
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._cancel,stored=talent	取消请求	pulp-zh
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._pick.<locals>.cb,stored=talent	Keeper: a bonus die	pulp-en
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._pick.<locals>.cb,stored=talent	Keeper: the roll one difficulty level easier	pulp-en
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._pick.<locals>.cb,stored=talent	守秘人：一个奖励骰	pulp-zh
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._pick.<locals>.cb,stored=talent	守秘人：难度降低一级	pulp-zh
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._roll.<locals>.cb,stored=talent	Roll with it	pulp-en
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._roll.<locals>.cb,stored=talent	Roll without the talent	pulp-en
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._roll.<locals>.cb,stored=talent	不用该天赋掷骰	pulp-zh
+apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._roll.<locals>.cb,stored=talent	使用它掷骰	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −13 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −14 Luck	7e-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −18 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −19 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −20 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −22 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −25 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −27 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −29 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −3 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −49 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −7 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Extreme: −8 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −1 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −11 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −31 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −33 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −34 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −35 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −4 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −42 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −45 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −45 Luck / 困难：−45 幸运	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −49 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −5 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −50 Luck	7e-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Hard: −9 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −1 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −10 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −12 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −15 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −15 Luck / 常规：−15 幸运	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −19 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −20 Luck	7e-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −25 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −35 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −4 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −45 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	Regular: −5 Luck	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to Cthulhu Mythos: −8 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to a fifth of the skill: −12 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to a fifth of the skill: −36 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to both numbers: −1 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to both numbers: −14 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to both numbers: −30 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to both numbers: −36 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	to both numbers: −38 Luck	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	困难：−1 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	困难：−31 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	困难：−4 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	困难：−45 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	困难：−50 幸运	7e-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	常规：−1 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	常规：−15 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	常规：−20 幸运	7e-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−11 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−13 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−22 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−49 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−7 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.cancel,stored=luck	Cancel	7e-en pulp-en
+apps.discord_bot.play.rolls.luck_offers.cancel,stored=luck	Cancel / 取消	pulp-en
+apps.discord_bot.play.rolls.luck_offers.cancel,stored=luck	取消	pulp-zh
+apps.discord_bot.play.rolls.offer_posts.update_tick,stored=tick	Tick Brawl (yours)	7e-en pulp-en
+apps.discord_bot.play.rolls.offer_posts.update_tick,stored=tick	Tick Dodge (yours)	pulp-en
+apps.discord_bot.play.rolls.offer_posts.update_tick,stored=tick	Tick Spot Hidden (yours)	7e-en pulp-en
+apps.discord_bot.play.rolls.offer_posts.update_tick,stored=tick	标记闪避成长（本人）	pulp-zh
+apps.discord_bot.play.rolls.psychic_costs.PsychicAmountModal,stored=psychic.amount	Pay the power's cost	pulp-en
+apps.discord_bot.play.rolls.psychic_costs.PsychicConView._con,stored=psychic	Roll CON (psychic cost)	pulp-en
+apps.discord_bot.play.rolls.roll_actions.remove_spent	Ignore the fumble (10 Luck)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._apply.<locals>.cb,stored=roll.effect	Power Lifter: a bonus die	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._bout.<locals>.cb,stored=roll.bout	Roll the bout in real time (Keeper)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._bout.<locals>.cb,stored=roll.bout	Roll the bout in summary (Keeper)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Apply the fumble	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Choose dying patient…	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Heal	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Ignore the fumble (10 Luck)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Name dying patient	7e-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Roll CON (psychic cost)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	Treat	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	指定濒死患者	7e-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	治疗	7e-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=personal.heal	Heal	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (1D6 MP)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (1D6+1 MP)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (5 MP)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (enter MP)	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=therapy.recorded	Treat Fin	7e-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Re-enter SAN loss after revert (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Sanity loss (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	撤销后重新录入理智损失（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	理智损失（守秘人）	pulp-zh
+apps.discord_bot.play.sanity.belief_views.ConfirmBelief.confirm_button,stored=belief	Become a believer	7e-en pulp-en
+apps.discord_bot.play.sanity.belief_views.ConfirmBelief.confirm_button,stored=belief	成为信徒	7e-zh pulp-zh
+apps.discord_bot.play.sanity.belief_views.convert,stored=belief.luck	Convert now (Keeper)	pulp-en
+apps.discord_bot.play.sanity.belief_views.convert.<locals>.confirm,stored=belief.luck	Convert now (Keeper)	pulp-en
+apps.discord_bot.play.sanity.bout_gate.BoutQuestionView._over,stored=bout	The bout is over	7e-en pulp-en
+apps.discord_bot.play.sanity.bout_gate.BoutQuestionView._over,stored=bout	发作已结束	pulp-zh
+apps.discord_bot.play.sanity.bout_gate.BoutQuestionView._still,stored=bout	Still in the bout: no loss	7e-en pulp-en
+apps.discord_bot.play.sanity.bout_gate.BoutQuestionView._still,stored=bout	仍在发作中：不损失	pulp-zh
+apps.discord_bot.play.sanity.game_day_views.RecoveryOffers._end.<locals>.press,stored=recovery	End insanity #⟨⟩ (Keeper) · Ada	pulp-en
+apps.discord_bot.play.sanity.game_day_views.RecoveryOffers._end.<locals>.press,stored=recovery	End insanity #⟨⟩ (Keeper) · Fin	7e-en
+apps.discord_bot.play.sanity.game_day_views.RecoveryOffers._end.<locals>.press,stored=recovery	解除疯狂 #⟨⟩（守秘人）· Ada	pulp-zh
+apps.discord_bot.play.sanity.insane_talent_draw.insane_talent_view.<locals>.add,stored=san.add	Add Insane constitution to Ada	pulp-en
+apps.discord_bot.play.sanity.insane_talent_draw.insane_talent_view.<locals>.add,stored=san.add	Add Insane strength to Ada	pulp-en
+apps.discord_bot.play.sanity.insane_talent_draw.insane_talent_view.<locals>.add,stored=san.add	将 Insane strength 添加给 Ada	pulp-zh
+apps.discord_bot.play.sanity.psychoanalysis_views.PatientPickView._picked,stored=therapy	Pick the patient	7e-en pulp-en
+apps.discord_bot.play.sanity.psychoanalysis_views.TreatAgainView._cancel,stored=therapy.month	Cancel	7e-en
+apps.discord_bot.play.sanity.psychoanalysis_views.TreatAgainView._go,stored=therapy.month	Treat anyway	7e-en
+apps.discord_bot.play.sanity.psychoanalysis_views.press_psy_fumble	Record this month’s treatment…	7e-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._belief,stored=belief.first	First-hand Mythos · convert (Keeper)	7e-en pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._bout.<locals>.cb,stored=san.bout	Roll the bout in real time (Keeper)	7e-en pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._bout.<locals>.cb,stored=san.bout	Roll the bout in summary (Keeper)	7e-en pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._bout.<locals>.cb,stored=san.bout	掷即时疯狂发作（守秘人）	pulp-zh
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._bout.<locals>.cb,stored=san.bout	掷总结疯狂发作（守秘人）	pulp-zh
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._insane_talent	Roll an insane talent (Keeper)	pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._insane_talent	掷疯狂天赋（守秘人）	pulp-zh
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int	Roll INT: Ada	pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int	Roll INT: Bob	7e-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int	Roll INT: Erin	pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int	Roll INT: Fin	7e-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int	进行智力检定：Ada	pulp-zh
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._mythos,stored=mythos	The Mythos caused it (Keeper)	7e-en pulp-en
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._mythos,stored=mythos	由神话导致（守秘人）	pulp-zh
+apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal,stored=loss	Sanity loss: Ada	pulp-en
+apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal,stored=loss	Sanity loss: Bob	7e-en
+apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal,stored=loss	理智损失：Ada	pulp-zh
+apps.discord_bot.play.sanity.sanity_reduce_views.ReduceView._press	Reduce with Luck	pulp-en
+apps.discord_bot.play.sanity.sanity_reduce_views.ReduceView._press	用幸运减少	pulp-zh
+apps.discord_bot.play.sanity.sanity_reduce_views.ResilientModal	Resilient	pulp-en
+apps.discord_bot.play.wounds.fatal_first_aid.FatalChoiceView._answer.<locals>.press,stored=fatal.rule	Ada · 另作裁定	pulp-en
+apps.discord_bot.play.wounds.fatal_first_aid.FatalChoiceView._answer.<locals>.press,stored=fatal.rule	Ada 死亡（守秘人）	pulp-en
+apps.discord_bot.play.wounds.fatal_first_aid.FatalChoiceView._answer.<locals>.press,stored=fatal.rule	Bob dies (Keeper)	7e-en
+apps.discord_bot.play.wounds.fatal_first_aid.FatalChoiceView._answer.<locals>.press,stored=fatal.rule	Bob · Other ruling	7e-en
+apps.discord_bot.play.wounds.fatal_first_aid.FatalChoiceView._answer.<locals>.press,stored=fatal.rule	Bob · 另作裁定	7e-zh
+apps.discord_bot.play.wounds.fatal_first_aid.FatalChoiceView._answer.<locals>.press,stored=fatal.rule	Bob 死亡（守秘人）	7e-zh
+apps.discord_bot.play.wounds.fatal_first_aid.FatalPickView._picked,stored=fatal.pick	The dying patient	7e-en pulp-en
+apps.discord_bot.play.wounds.fatal_first_aid.FatalPickView._picked,stored=fatal.pick	濒死的患者	7e-zh
+apps.discord_bot.play.wounds.heal_views.HealAgainView._cancel,stored=heal.again	Cancel	7e-en pulp-en
+apps.discord_bot.play.wounds.heal_views.HealAgainView._go,stored=heal.again	Heal anyway	7e-en pulp-en
+apps.discord_bot.play.wounds.heal_views.HealPickView._picked,stored=heal	Pick the investigator to heal	7e-en pulp-en
+apps.discord_bot.play.wounds.heal_views.HealPickView._picked,stored=heal	选择要治疗的调查员	7e-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=damage.resist	Roll CON · Insane constitution	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=damage.resist	掷体质 · 疯狂体质	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=injury	Roll CON · Insane constitution	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=psychic.hit	Roll CON · Insane constitution	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=typed.resist	Roll CON · Insane constitution	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=wound	Roll CON · Insane constitution	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=damage.resist	Take it as it is	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=damage.resist	承受原伤害	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=injury	Take it as it is	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=psychic.hit	Take it as it is	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=typed.resist	Take it as it is	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=wound	Take it as it is	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.con_view.<locals>.press,stored=preview	Roll CON · Insane constitution	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.injury_button.<locals>.press,stored=apply.injury	Apply 3 damage to Ada	pulp-en
+apps.discord_bot.play.wounds.hit_resistance.injury_button.<locals>.press,stored=apply.injury	Apply 7 damage to Ada (Keeper)	pulp-en
+apps.discord_bot.play.wounds.rest_recovery_views.RecoveryDiceView._picked,stored=week	Bonus or penalty dice	7e-en
+apps.discord_bot.play.wounds.rest_recovery_views.RecoveryView._press.<locals>.cb,stored=week	Roll recovery: Bob	7e-en
+apps.discord_bot.play.wounds.rest_recovery_views.RestDayView._rest,stored=rest	A day's rest (Keeper)	7e-en pulp-en
+apps.discord_bot.play.wounds.rest_recovery_views.RestDayView._rest,stored=rest	休息一天（守秘人）	pulp-zh
+apps.discord_bot.play.wounds.wake_views.WakeView._wake,stored=wake	Wakes up (Keeper) · #⟨⟩ Bob	7e-en
+apps.discord_bot.play.wounds.wound_followups.ConsciousView._conscious,stored=conscious	Stay conscious (Luck)	7e-en pulp-en
+apps.discord_bot.play.wounds.wound_followups.ConsciousView._conscious,stored=conscious	保持清醒（幸运）	7e-zh pulp-zh
+apps.discord_bot.play.wounds.wound_followups.DyingView._avoid,stored=con.dying	Avoid death (all Luck)	pulp-en
+apps.discord_bot.play.wounds.wound_followups.DyingView._avoid,stored=con.dying	避免死亡（全部幸运）	pulp-en pulp-zh
+apps.discord_bot.play.wounds.wound_followups.DyingView._con,stored=con.dying	Roll CON (dying)	pulp-en
+apps.discord_bot.play.wounds.wound_followups.DyingView._con,stored=con.dying	体质检定（濒死）	pulp-en pulp-zh
+apps.discord_bot.play.wounds.wound_followups.SanityRollView._san,stored=san.roll	Roll Sanity	pulp-en
+apps.discord_bot.play.wounds.wound_followups.WoundNextView._con,stored=con.wound	Roll CON	pulp-en
+apps.discord_bot.play.wounds.wound_followups.WoundNextView._con,stored=con.wound	进行体质检定	pulp-zh
+apps.discord_bot.play.wounds.wound_views.MajorConView._con,stored=con.major	Roll CON	7e-en
+apps.discord_bot.play.wounds.wound_views.MajorConView._con,stored=con.major	体质检定	7e-zh
+apps.discord_bot.play.wounds.wound_views.StabilisedView._con,stored=con.hourly	Roll CON (hourly)	7e-en
+apps.discord_bot.play.wounds.wound_views.StabilisedView._con,stored=con.hourly	体质检定（每小时）	7e-zh
+apps.discord_bot.play.wounds.wound_views.StdDyingView._con,stored=con.standard	Roll CON (dying)	7e-en
+apps.discord_bot.play.wounds.wound_views.StdDyingView._con,stored=con.standard	体质检定（濒死）	7e-zh
+apps.discord_bot.play.wounds.zero_hit.PersonalUndo.undo,stored=undo	Revert this ruling	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.ignore,stored=damage.zero	Ignore damage (usual)	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.ignore,stored=personal	Ignore damage (usual)	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.ignore,stored=typed.zero	Ignore damage (usual)	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.ignore,stored=typed.zero	忽略伤害（通常）	7e-zh
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.kill,stored=damage.zero	Killing blow	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.kill,stored=personal	Killing blow	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.kill,stored=typed.zero	Killing blow	7e-en
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.kill,stored=typed.zero	致命一击	7e-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,handler=apps.discord_bot.play.wounds.rest_recovery_views.recovery_command.<locals>.again	Cancel	7e-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.luck	Cancel	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.luck	取消	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=personal.luck	Cancel	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=personal.luck	取消	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=reduce	Cancel	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=reduce	取消	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=spend	Cancel	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=spend	取消	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,handler=apps.discord_bot.play.wounds.rest_recovery_views.recovery_command.<locals>.again	Post it again	7e-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.luck	Confirm	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.luck	Run it again	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.luck	确认	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=personal.luck	Run it again	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=personal.luck	再掷一次	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=reduce	Confirm	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=reduce	确认	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=spend	Confirm	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=spend	确认	7e-zh pulp-zh
+engine.discord.action_groups.Line	Push #⟨⟩ · Agree risks with Keeper first	7e-en pulp-en
+engine.discord.action_groups.Line	孤注一掷 #⟨⟩ · 先与守秘人商定后果	7e-zh pulp-zh
+engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen	Reopen form	7e-en pulp-en
+engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen	重新打开表单	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	Push	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Push / 孤注一掷	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Spend Luck · 30 min or until your next roll	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Spend Luck · 30 min or until your next roll / 消耗幸运 · 30 分钟内且在下次掷骰前	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Spend Luck · before damage, next roll or 30 min	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Spend Luck · before healing, next roll or 30 min	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Spend Luck…	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Brawl (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Clairvoyance (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Clairvoyance after payment	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Divination (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Divination after payment	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick First Aid (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Handgun (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Handgun · 手枪 (yours) / 标记Handgun · 手枪成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	Tick Intimidate (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Medicine (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Psychoanalysis (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Psychology (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Spot Hidden (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Spot Hidden + Electronics (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Spot Hidden + Psychology (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Spot Hidden · 侦查 (yours) / 标记Spot Hidden · 侦查成长（本人）	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Survival (Reefs) + Spot Hidden (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Telekinesis (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Telekinesis after payment	pulp-en
+engine.discord.action_groups.press,custom=jg:c	Tick Throw (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:c	孤注一掷	7e-zh pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记侦查成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记急救成长（本人）	7e-zh
+engine.discord.action_groups.press,custom=jg:c	标记恐吓成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记手枪成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记投掷成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记斗殴成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	消耗幸运 · 30 分钟内且在下次掷骰前	7e-zh pulp-zh
+engine.discord.action_groups.press,custom=jg:c	消耗幸运 · 30 分钟内且在掷伤害或下次掷骰前	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	消耗幸运…	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	Push	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Spend Luck · 30 min or until your next roll	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Spend Luck · before damage, next roll or 30 min	pulp-en
+engine.discord.action_groups.press,custom=jg:p	Spend Luck · before healing, next roll or 30 min	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Spend Luck…	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Brawl (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Clairvoyance (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Divination (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick First Aid (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Handgun (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Medicine (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Psychoanalysis (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Psychology (yours)	pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Spot Hidden (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Spot Hidden + Psychology (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Submachine Gun (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	Tick Throw (yours)	7e-en pulp-en
+engine.discord.action_groups.press,custom=jg:p	孤注一掷	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	标记手枪成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	消耗幸运 · 30 分钟内且在下次掷骰前	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	消耗幸运…	pulp-zh
+engine.discord.attacks.OptionView._back	Back	pulp-en
+engine.discord.attacks.OptionView._back	Back / 返回	pulp-zh
+engine.discord.attacks.OptionView._back	返回	pulp-zh
+engine.discord.attacks.OptionView._main	Pick the weapon	pulp-en
+engine.discord.attacks.OptionView._main	Pick the weapon / 选择武器	pulp-zh
+engine.discord.attacks.OptionView._main	选择武器	pulp-zh
+engine.discord.attacks.OptionView._move	Clear search	pulp-en
+engine.discord.attacks.OptionView._move	Clear search / 清除搜索	pulp-zh
+engine.discord.attacks.OptionView._move	Next	pulp-en
+engine.discord.attacks.OptionView._move	Next / 下一页	pulp-zh
+engine.discord.attacks.OptionView._move	Pick a weapon from the list	pulp-en
+engine.discord.attacks.OptionView._move	Pick a weapon from the list / 从列表中选择武器	pulp-zh
+engine.discord.attacks.OptionView._move	Previous	pulp-en
+engine.discord.attacks.OptionView._move	Previous / 上一页	pulp-zh
+engine.discord.attacks.OptionView._move	从列表中选择武器	pulp-zh
+engine.discord.attacks.OptionView._move	清除搜索	pulp-zh
+engine.discord.attacks.OptionView._none	Roll without a weapon	pulp-en
+engine.discord.attacks.OptionView._search	Search	pulp-en
+engine.discord.attacks.OptionView._search	Search / 搜索	pulp-zh
+engine.discord.attacks.OptionView._search	搜索	pulp-zh
+engine.discord.contests.AnswerForm	Roll against #⟨⟩	7e-en pulp-en
+engine.discord.contests.AnswerForm	对抗第 #⟨⟩ 号检定	pulp-zh
+engine.discord.contests.Invitation.open,custom=against	Roll against	7e-en pulp-en
+engine.discord.contests.Invitation.open,custom=against	对抗	pulp-zh
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	Spend Luck: Ada	pulp-en
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	Spend Luck: Bob	7e-en
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	Spend Luck: Erin	pulp-en
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	Spend Luck: Fin	7e-en
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	Spend Luck…	7e-en pulp-en
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	消耗幸运…	pulp-zh
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	花费幸运：Ada	pulp-zh
+engine.discord.contests.side.<locals>.press,custom=opposed_luck	花费幸运：Erin	pulp-zh
+engine.discord.decisions._Form,stored=damage.armour	Armour between the attack and the target	7e-en pulp-en
+engine.discord.decisions._Form,stored=damage.armour	攻击与目标之间的护甲	pulp-zh
+engine.discord.decisions._Form,stored=table.mark	Which phobia?	pulp-en
+engine.discord.decisions._live,custom=jd:amnesia	Crisis: Luck roll	pulp-en
+engine.discord.decisions._live,custom=jd:amnesia	Talents return	pulp-en
+engine.discord.decisions._live,custom=jd:amnesia	View result	pulp-en
+engine.discord.decisions._live,custom=jd:amnesia	危机：幸运检定	pulp-zh
+engine.discord.decisions._live,custom=jd:amnesia	天赋恢复	pulp-zh
+engine.discord.decisions._live,custom=jd:amnesia	查看结果	pulp-zh
+engine.discord.decisions._live,custom=jd:damage.armour	Reopen form	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:damage.post	Apply to… (Keeper)	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:damage.post	Apply to… (Keeper) / 结算给……（守秘人）	pulp-zh
+engine.discord.decisions._live,custom=jd:damage.post	Armour (Keeper)	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:damage.post	Armour (Keeper) / 护甲（守秘人）	pulp-zh
+engine.discord.decisions._live,custom=jd:damage.post	护甲（守秘人）	pulp-zh
+engine.discord.decisions._live,custom=jd:damage.post	结算给……（守秘人）	pulp-zh
+engine.discord.decisions._live,custom=jd:table	Add Alert to Ada	pulp-en
+engine.discord.decisions._live,custom=jd:table	Add Beady Eye to Morgan	pulp-en
+engine.discord.decisions._live,custom=jd:table	Add Insane constitution to Ada	pulp-en
+engine.discord.decisions._live,custom=jd:table	Add Lore to Ada	pulp-en
+engine.discord.decisions._live,custom=jd:table	Add Quick Healer to Ada	pulp-en
+engine.discord.decisions._live,custom=jd:table	Add Strong Willed to Ada	pulp-en
+engine.discord.decisions._live,custom=jd:table	Add Strong Willed to Morgan	pulp-en
+engine.discord.decisions._live,custom=jd:table	Apply to Ada	pulp-en
+engine.discord.decisions._live,custom=jd:table	Apply to Ada (Keeper)	pulp-en
+engine.discord.decisions._live,custom=jd:table	Apply to Bob	7e-en
+engine.discord.decisions._live,custom=jd:table	Apply to Bob (Keeper)	7e-en
+engine.discord.decisions._live,custom=jd:table	Luck roll: Treasured Possession	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:table	Roll a mania (Keeper)	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:table	Roll a phobia (Keeper)	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:table	View result	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:table	掷躁狂症（守秘人）	pulp-zh
+engine.discord.decisions._live,custom=jd:table	查看结果	pulp-zh
+engine.discord.decisions._live,custom=jd:table.hit	Ignore damage (usual)	7e-en
+engine.discord.decisions._live,custom=jd:table.hit	Killing blow	7e-en
+engine.discord.decisions._live,custom=jd:table.hit	Roll CON · Insane constitution	pulp-en
+engine.discord.decisions._live,custom=jd:table.hit	Take it as it is	pulp-en
+engine.discord.decisions._live,custom=jd:table.mark	Add as condition (Keeper)	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:table.mark	添加为状态（守秘人）	pulp-zh
+engine.discord.post_views.JoinedView._draw.<locals>.change	▶	pulp-en
+engine.discord.post_views.JoinedView._draw.<locals>.change	◀	pulp-en

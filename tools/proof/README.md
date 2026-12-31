@@ -154,6 +154,9 @@ A trailer detects incomplete files. For a full set also run
   Report generation uses a fixed checkout revision. For report text files
   the size and hash use UTF-8 after replacing record numbers with handles.
   Posted editions remain addressable for repeated and expired actions.
+  Calling the original callback again is stricter than a live client for
+  views that stop themselves. Only presses dispatched before the stop
+  can race in Discord. See [the play checks](record_all.md).
 * Facts are a map of replacements since the previous step. A null entry
   removes a fact. An absent entry retains the previous value. History and
   waiting lists retain order. Links to keyed facts use typed handles. The

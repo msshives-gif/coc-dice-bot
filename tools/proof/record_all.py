@@ -105,7 +105,8 @@ def main():
     total = complete(path, expected)
     timer = time.perf_counter()
     coverage = run(out, "coverage", "coverage", index, path, "--out", out / "coverage.gz",
-                   *(["--require-four-ways"] if game.FOUR_WAYS else []))
+                   *(["--require-four-ways"] if game.FOUR_WAYS else []),
+                   *(["--require-groups", game.NAME] if getattr(game, "CONTROL_GROUPS", None) else []))
     warnings = [line for line in coverage if line.startswith("WARNING")]
     summary(f"Coverage OK, {len(warnings)} warnings. See coverage.log")
     for line in coverage:

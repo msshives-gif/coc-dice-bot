@@ -54,22 +54,30 @@ class Attempts:
                 (self.greyed if greyed else self.shown).setdefault(key, (scenario, row["step"]))
                 self.offers += 1
         action = row["input"]
-        mode = next((k for k in ("press", "submit", "dead") if k in action), None)
+        # The original CoC adjustment presses its confirmation inside the command step.
+        mode = next((k for k in ("press", "submit", "dead", "confirm") if k in action), None)
         names = [label[7:] for how, label in row.get("coverage", ()) if how == "attempted"]
         if not mode or not names:
             return
-        address = action[mode]
+        self.attempt(scenario, row["step"], row["actor"], mode, action[mode], names[0])
+        # Dispatch requires the overlapping interaction to have actually run.
+        # Its actor and address belong to that second input, even on one step.
+        if other := action.get("overlap"):
+            mode = "submit" if "submit" in other else "press"
+            self.attempt(scenario, row["step"], other["actor"], mode, other[mode])
+
+    def attempt(self, scenario, step, actor, mode, address, name=None):
         where = (address["post"], address["edition"], address.get("index"))
         if where not in self.controls:
-            raise ValueError(f"{scenario} step {row['step']}: an attempt on {where}, which no step showed")
+            raise ValueError(f"{scenario} step {step}: an attempt on {where}, which no step showed")
         key, person, greyed = self.controls[where]
         if greyed:
-            raise ValueError(f"{scenario} step {row['step']}: an attempt on {where}, which was shown greyed")
-        if names[0] != key[0]:
-            raise ValueError(f"{scenario} step {row['step']}: attempted {names[0]}, shown as {key[0]}")
+            raise ValueError(f"{scenario} step {step}: an attempt on {where}, which was shown greyed")
+        if name is not None and name != key[0]:
+            raise ValueError(f"{scenario} step {step}: attempted {name}, shown as {key[0]}")
         # The person a control is for; '!x' is anyone but x (an invitation on x's public post).
         invitation = isinstance(person, str) and person.startswith("!")
-        own = row["actor"] != person[1:] if invitation else row["actor"] == person
+        own = actor != person[1:] if invitation else actor == person
         if not own:
             ways = ["someone else"]
         elif mode == "dead":   # after a restart: on a copy its person pressed before, or on one nobody pressed
@@ -79,7 +87,7 @@ class Attempts:
         if own:
             self.pressed.add(where)
         for way in ways:
-            self.ways[key].setdefault(way, (scenario, row["step"]))
+            self.ways[key].setdefault(way, (scenario, step))
 
     def questions(self, declared, require):
         """Every kind of question the game declares (its adapter's QUESTIONS) is shown and attempted every way, and
@@ -136,7 +144,7 @@ class Attempts:
                              f"{len(only_greyed)} only ever greyed")
 
 
-def report(index, paths, out, require_four_ways=False):
+def report(index, paths, out, require_four_ways=False, groups=None):
     index = index.copy()
     greyed_pairs = index.pop("greyed_pairs", ())
     hits = {k + ":" + name: defaultdict(lambda: defaultdict(list)) for k, entries in index.items()
@@ -145,6 +153,7 @@ def report(index, paths, out, require_four_ways=False):
     missing = defaultdict(list)
     offered, chosen = Counter(), set()
     attempts = Attempts()
+    witnesses = {}
     count = 0
     for path in paths:
         for spec, steps in records(path):
@@ -155,9 +164,16 @@ def report(index, paths, out, require_four_ways=False):
                 raise ValueError(f"duplicate {scenario}")
             scenarios.add(scenario)
             attempts.scenario()
+            selected = groups and scenario.startswith(groups.PREFIX)
+            if selected:
+                witness = witnesses[scenario] = Attempts()
+                witness.scenario()
+                witness.fixture = (spec["standard"], spec["language"])
             for row in steps:
                 count += 1
                 attempts.row(scenario, row)
+                if selected:
+                    witness.row(scenario, row)
                 for msg in row["messages"]:
                     for control in msg.get("controls", ()):
                         if control.get("type") == "select":
@@ -206,6 +222,8 @@ def report(index, paths, out, require_four_ways=False):
             hits[category + ":" + name]["attempted"]["every way"].append(0)   # reached: attempted all five ways
     if attempts.offers or attempts.ways or require_four_ways or greyed_pairs:
         attempts.report(require_four_ways, greyed_pairs)
+    if groups:
+        groups.check(attempts, witnesses, KINDS)
     for label, attempts in sorted(missing.items()):
         scenario, step = attempts[0]
         print(f"WARNING missing catalogue key {label[5:]} requested at {scenario} step {step} "
@@ -249,8 +267,14 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--require-four-ways", action="store_true",
                         help="fail unless every control shown is attempted every way (the game claims it)")
+    parser.add_argument("--require-groups", metavar="GAME",
+                        help="check the completed groups declared by this game adapter")
     args = parser.parse_args()
-    report(json.loads(args.inventory.read_text("utf8")), args.tapes, args.out, args.require_four_ways)
+    groups = None
+    if args.require_groups:
+        import games
+        groups = games.load(args.require_groups).CONTROL_GROUPS
+    report(json.loads(args.inventory.read_text("utf8")), args.tapes, args.out, args.require_four_ways, groups)
 
 
 if __name__ == "__main__":
