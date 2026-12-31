@@ -56,15 +56,17 @@ async def owned_choices(it, current: str, label=None):
         return sheet_choices(rows, current, label)
 
 
-async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=None):
+async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=None, open_build=False):
     """Offer a guided start alongside the usual typed sheet operations."""
     if limit is None:
         limit = contracts.current().live_sheet_limit
+    if open_build and (not guided or not it.guild_id or not it.channel_id or not contracts.current().commands.open_draft):
+        return await replies.private(it, render(usage))
     if guided:
         if sheet is not None or not name:
             return await replies.private(it, render(usage))
         await replies.defer_private(it)
-        return await sheets.start(it, name, variant, limit=limit, data={"guided": True})
+        return await sheets.start(it, name, variant, limit=limit, data={"guided": True}, share=open_build)
     return await typed_sheet(it, sheet, name, variant, limit=limit)
 
 

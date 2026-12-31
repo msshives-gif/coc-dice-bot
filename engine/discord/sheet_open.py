@@ -234,6 +234,10 @@ async def _again(it, button, asked):
 
 def _back(it, terms):
     """The page or section a question replaced, as it is now."""
+    change = terms.get("change", {})
+    if change.get("kind") == "step":
+        from engine.discord import steps
+        return steps._screen(it, steps.Place(terms["character"], terms["revision"], change["data"]["step"]))
     if terms.get("listing"):
         return sheets.draw(it, key="list", listing=terms["listing"])
     if terms.get("screen"):

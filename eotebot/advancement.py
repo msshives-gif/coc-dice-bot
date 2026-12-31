@@ -7,7 +7,7 @@ from engine.table.outcomes import refuse, sheet_done
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed
-from eotebot import sheet, sheet_rows, trees
+from eotebot import foundation, sheet, sheet_rows, trees
 from eotebot.trees import names
 from eotebot.content import content
 
@@ -268,6 +268,8 @@ def talent_terms(tx, row, data):
     tree = {s.casefold(): s for s in names(row)}.get(data["tree"].casefold())
     name, tier = data["name"], data["tier"]
     if content().trees and trees.lookup(content().trees["specialisations"], data["tree"]):
+        if not tree and foundation.draft(tx, row["character_id"]) is not None:
+            return refuse("build_tree_missing")
         return refuse("tree_installed" if tree else "tree_not_listed")
     if not tree and "section" in data:
         return refuse("tree_removed")

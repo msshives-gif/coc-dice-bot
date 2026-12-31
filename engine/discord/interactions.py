@@ -242,6 +242,10 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         posted = False
         status = delivery.Status.DELIVERED
         channel = _channel_lines(it, result, viewer, lang) if announce and result.status == "done" else ""
+        if channel and builds.current.get():
+            with builds.outside_press():
+                status = await _publish(it, result, viewer, lang, confirmed=True, body=channel, channel_only=True)
+            channel = ""
         if channel and confirm and redraw:
             return await _confirmed(it, result, viewer, lang, redraw, channel)
         if channel:
@@ -325,7 +329,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         await replies.defer_private(it)
     # A separate sheet outbox owns its own destination. Pre-binding that request
     # would silently route ordinary outbox rows to private delivery.
-    if builds.current.get():
+    if builds.current.get() and not (action.kind == "step" and GAME.uses("step_entry")):
         announce = False
     if (public or announce) and not GAME.facilities.outbox:
         _destination(it)

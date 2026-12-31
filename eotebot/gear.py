@@ -5,7 +5,7 @@ from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
-from eotebot import sheet_rows
+from eotebot import foundation, sheet_rows
 from eotebot.content import content
 
 FIELDS = dict(gear_name=55, encumbrance=9, quantity=9, worn=1, increase=9)
@@ -88,23 +88,23 @@ def sections(tx, row, lines):
                     intro=render("gear_manual"), footer="\n".join(notes), empty=render("gear_empty"))
 
 
-def describe(item):
+def describe(item, guided=False):
     line = render("gear_price", weight=item["encumbrance"], price=item["price"], increase=item["increase"])
     if item["kind"] == "armour":
-        line += render("gear_armour", soak=item["soak"], defence=item["defence"])
+        line += render("build_armour" if guided else "gear_armour", soak=item["soak"], defence=item["defence"])
     return line
 
 
-def picks():
+def picks(guided=False):
     items = (content().gear or {}).get("items", {})
-    return c.Picks(tuple(c.Entry(k, v["label"], describe(v)) for k, v in items.items()),
-                   title=render("gear_list"), note=render("gear_manual"))
+    return c.Picks(tuple(c.Entry(k, v["label"], describe(v, guided)) for k, v in items.items()),
+                   title=render("gear_list"), note=render("build_cost_edit" if guided else "gear_manual"))
 
 
-def card(entry):
+def card(entry, guided=False):
     item = (content().gear or {}).get("items", {}).get(entry)
     if item:
-        return c.Card((describe(item), render("gear_manual")),
+        return c.Card((describe(item, guided), render("build_free" if guided else "gear_manual")),
                       (("pay", render("gear_pay")), ("take", render("gear_free"))))
 
 
@@ -182,7 +182,10 @@ def change(call, change):
     if price > row["credits"]:
         return refuse("gear_short", price=price, have=row["credits"])
     if not call.confirmed:
-        text = render("gear_ask", item=item["label"], price=price, left=row["credits"]-price)
+        guided = (foundation.draft(tx, n) or {}).get("applied")
+        text = render("build_buy" if guided else "gear_ask", item=item["label"], price=price, left=row["credits"]-price)
+        if guided and change.kind == "take":
+            text += "\n" + render("build_cost_edit")
         return Outcome("needs", need=Need(("gear",), text, {"book": book["digest"]}))
     return save(call, dict(name=item["label"], encumbrance=item["encumbrance"], quantity=1, worn=0,
                            increase=item["increase"]), code=code, price=price)

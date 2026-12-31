@@ -139,9 +139,11 @@ def real(client):
                     attacks = {frozenset(("im", "mosh")): 22, frozenset(("im", "eote")): 22,
                                frozenset(("mosh", "eote")): 13, frozenset(("im", "mosh", "eote")): 25}
                     expected = dict(help=0, report=3, roll=2 if "coc" in sources else 1,
-                                    rolls=2 + ("coc" in sources) + ("eote" in sources), sheet=3,
+                                    rolls=2 + ("coc" in sources) + ("eote" in sources), sheet=3 + ("eote" in sources),
                                     answer=19, attack=attacks.get(frozenset(sources)), test=test_options.get(frozenset(sources)))
                     assert len(layout.root["options"]) == expected[name], name
+                if name == "sheet" and "eote" in sources:
+                    assert layout.leaves[name].accepted["open_build"] == {"eote": "open_build"}
                 if name == "test" and "eote" in sources:
                     options = {item["name"]: item for item in layout.root["options"]}
                     assert options["adjustments"]["type"] == 3

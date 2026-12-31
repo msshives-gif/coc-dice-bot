@@ -63,6 +63,14 @@ async def sheets(it, current: str):
     return await entry.owned_choices(it, current)
 
 
+def step_editor(it, link):
+    from engine.discord import sheets, sheet_viewer
+    from eotebot.creation_later import SECTIONS
+
+    key = SECTIONS[link.target.detail.key]
+    return sheets.draw(it, link.at.character, "rows", place=sheet_viewer.Place("", key))
+
+
 def register(bot):
     from engine.discord import sections
     from apps.eote_bot import encounters, spending  # register the stored confirmations before a restart press
@@ -70,6 +78,7 @@ def register(bot):
     sections.link("specialise", advancement.specialise)
     sections.link("talent", advancement.talent)
     sections.link("tree_buy", advancement.tree_buy)
+    sections.link("owned", advancement.owned)
     sections.link("place", advancement.placement)
     sections.link("weekly", recovery.weekly)
     combat.register(bot)
@@ -89,11 +98,14 @@ def register(bot):
         return await entry.typed_sheet(interaction, sheet, name, "eote")
 
     @app_commands.autocomplete(sheet=sheets)
-    @app_commands.describe(sheet=render("opt_sheet"), name=render("opt_name"), guided=render("build_option"))
-    async def sheet_command(interaction, sheet: Sheet = None, name: str = None, guided: bool = False):
-        if not guided:
+    @app_commands.describe(sheet=render("opt_sheet"), name=render("opt_name"), guided=render("build_option"),
+                           open_build=render("build_open"))
+    async def sheet_command(interaction, sheet: Sheet = None, name: str = None, guided: bool = False,
+                            open_build: bool = False):
+        if not guided and not open_build:
             return await typed(interaction, sheet, name)
-        return await entry.guided_sheet(interaction, sheet, name, guided, "eote", usage="build_usage")
+        return await entry.guided_sheet(interaction, sheet, name, guided, "eote", usage="build_usage",
+                                        open_build=open_build)
 
     bot.tree.command(name="sheet", description=render("cmd_sheet"))(sheet_command if content().creation else typed)
 

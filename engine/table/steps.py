@@ -56,6 +56,7 @@ class Step:
     available: bool = True
     position: int = 0  # stable display sort only, independent of resume, Back and Next
     code: int | None = None  # stable across reordering and releases, zero is Review
+    resume: bool = False  # optional stop to visit before the next required answer
 
     def __post_init__(self):
         if self.code is not None:
@@ -76,6 +77,9 @@ class Control:
     picker: str = ""  # registered host key, with a step return
     host: bool = False  # invoke the checked step_action adapter, not a navigation link
     confirm: bool = False  # plain button using the sheet writer's restartable confirmation
+    primary: bool = False
+    commit: bool = False
+    finished_notice: str = ""  # response if this old control outlives the draft
 
     def __post_init__(self):
         if self.confirm and (self.host or self.picker or self.after or self.to or self.fields

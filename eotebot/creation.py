@@ -1,6 +1,6 @@
-"""Owner's guided draft. Navigation and the Review index belong to the shared frame."""
+"""Guided foundation. Navigation and the Review index belong to the shared frame."""
 from engine.table import contracts as c
-from engine.table.steps import Control, Panel, Step, Target
+from engine.table.steps import Control, Finding, Panel, Step, Target
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
@@ -10,6 +10,17 @@ from eotebot.content import content
 
 def word(key, **values):
     return render("build_" + key, **values)
+
+
+def open_draft(tx, character, user, revision):
+    return tx.execute("SELECT 1 FROM live_characters c JOIN eote_creation d USING(character_id) "
+                      "JOIN eote_sheets s USING(character_id) WHERE character_id=? AND c.owner=? "
+                      "AND s.finished=0 AND (? IS NULL OR c.revision=?)",
+                      (character, str(user), revision, revision)).fetchone()
+
+
+def build_text(key, lang, **values):
+    return render("share_" + key, lang, **{k: v for k, v in values.items() if k in ("actor", "id", "channel")})
 
 
 def button(key, label=None, **kwargs):
@@ -94,7 +105,7 @@ def summary(a, key):
     if key in ("species", "career", "spec"):
         return (getattr(f, key)(a) or {}).get("label", "")
     if key == "apply":
-        return f.identity(a)
+        return ""
     return "\n".join(f.names(a[k]) for k, _, _ in groups(a, key) if a.get(k))
 
 
@@ -102,18 +113,30 @@ def order(a):
     if a is None:
         return ()
     if not a:
-        return (Step("paused", word("paused"), "", (word("changed"),)),)
+        return (Step("paused", word("paused"), "", (word("changed"),), code=15),)
     available = True
     steps = []
     for key in ("obligation", "extras", "species", "career", "spec", *rank_steps(a), "apply"):
         need = tuple(missing(a, key)) if available else ()
-        steps.append(Step(key, word(key), summary(a, key) if available else "", need, available))
+        steps.append(Step(key, word(key), summary(a, key) if available else "", need, available,
+                          resume=key == "apply" and bool(a.get("undone"))))
         available = available and not need
     return tuple(steps)
 
 
 def creation_steps(tx, character):
-    return order(f.draft(tx, character))
+    from eotebot import creation_later as later
+    a = f.draft(tx, character)
+    if a and a.get("applied"):
+        return later.order(tx, character, a)
+    return order(a)
+
+
+def step_valid(tx, character, key, detail, page):
+    from eotebot import creation_later as later
+    if key == "editor":
+        return later.editor_valid(tx, character, detail)
+    return not detail
 
 
 def obligation_panel(a):
@@ -128,7 +151,7 @@ def obligation_panel(a):
         lines.append(title)
     lines.extend((word("agree"), word("permission")))
     lines.extend(readings(a))
-    controls = [button("party", choices=tuple(entries)), menu("type", table["types"]), button("roll")]
+    controls = [button("party", choices=tuple(entries)), menu("type", table["types"]), button("roll", primary=True)]
     for key, field, limit in (("agreed", "value", 3), ("own", "label", 40)):
         controls.append(button(key, fields=(c.FormField(field, "", maximum=limit, required=True, caption=word(field)),)))
     if f.odd(a):
@@ -233,9 +256,12 @@ def picks(a, key, keys, count, controls, lines):
 
 def view(a, key):
     if not a:
+        if key == "review":
+            return Panel((typed(),), findings=(Finding("paused", word("paused"), reason=word("changed")),))
         return panel([typed()])
     if key == "review":
-        return panel([typed(), Control("apply", word("apply"), disabled=not order(a)[-1].available, confirm=True)])
+        return panel([typed(), Control("apply", word("apply"), disabled=not order(a)[-1].available,
+                                       confirm=True, primary=True)])
     if key == "obligation":
         return obligation_panel(a)
     if key == "extras":
@@ -245,7 +271,7 @@ def view(a, key):
     if key in ("career", "spec"):
         return tree_panel(a, key)
     if key == "apply":
-        return panel([Control("apply", word("apply"), confirm=True), typed()], *f.foundation(a), word("preview"))
+        return panel([Control("apply", word("apply"), confirm=True, primary=True), typed()], *f.foundation(a))
     lines, controls = [], []
     for group, keys, count in f.grants(a):
         if keys:
@@ -258,4 +284,8 @@ def view(a, key):
 
 
 def step_view(tx, character, key, detail):
-    return view(f.draft(tx, character), key) if not detail else panel([])
+    from eotebot import creation_later as later
+    a = f.draft(tx, character)
+    if a and a.get("applied"):
+        return later.view(tx, character, a, key)
+    return view(a, key) if not detail else panel([])

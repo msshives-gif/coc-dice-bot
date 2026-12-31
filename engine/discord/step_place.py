@@ -141,7 +141,7 @@ def locate(tx, at, order, display, revision, saved, after):
         raise ValueError("Supply distinct codes for the entire step order")
     if coded and not launch.current().step_valid:
         raise ValueError("Coded steps require Game.step_valid")
-    here = next((s.key for s in order if s.missing and s.available), "review")
+    here = next((s.key for s in order if (s.resume or s.missing) and s.available), "review")
     stale = at.revision not in (-1, revision) and not saved
     if stale:
         at = Place(at.character)

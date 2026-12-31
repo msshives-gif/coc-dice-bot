@@ -21,7 +21,7 @@
     {"key": "drift", "label": "Drift", "soak": false},
     {"key": "glimmer", "label": "Glimmer", "soak": false},
     {"key": "echo", "label": "Echo", "soak": false},
-    {"key": "mist", "label": "Mist", "soak": false},
+    {"key": "mist", "label": "Mist", "soak": false, "strain": true},
     {"key": "bloom", "label": "Bloom", "soak": false}
   ],
   "skills": [

@@ -5,6 +5,7 @@ import json
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 from eotebot.content import content
+from eotebot.dice import digest
 
 
 def draft(tx, n):
@@ -13,9 +14,57 @@ def draft(tx, n):
                      "WHERE d.character_id=? AND s.finished=0", (n,)).fetchone()
     if row is None:
         return None
-    if row[2] != row[3] or row[4] != "steps" or row[1] != (content().creation or {}).get("digest"):
+    if row[2] != row[3] or row[1] != (content().creation or {}).get("digest"):
         return {}  # No interpretation of obsolete answers, even on Review.
-    return json.loads(row[0])
+    answers = json.loads(row[0])
+    if row[4] == "applied":
+        answers["applied"] = True
+    return answers if compatible(answers) else {}
+
+
+def tree_pin(a):
+    tree = spec(a)
+    codes = {k for row in tree["rows"] for k in row} if tree else set()
+    codes.update((species(a) or {}).get("talents", ()))
+    return digest([career(a), tree, {k: content().trees["talents"][k] for k in sorted(codes)}])
+
+
+def compatible(a):
+    """Check even unpinned foundation drafts before exposing answers to any screen."""
+    job, tree, origin = career(a), spec(a), species(a)
+    if ("career" in a and not job or "spec" in a and not tree or "species" in a and not origin
+            or "tree_pin" in a and a["tree_pin"] != tree_pin(a)):
+        return False
+    applied = a.get("applied")
+    if applied and not (job and tree and origin):
+        return False
+    if "option" in a and not (origin and option(a)):
+        return False
+    if applied and origin.get("options") and not option(a):
+        return False
+
+    def valid(key, eligible, count):
+        picks = a.get(key, ())
+        return (len(set(picks)) == len(picks) and set(picks).issubset(eligible)
+                and (len(picks) == count if applied else len(picks) <= count))
+
+    # While changing species the two tree picks survive until the new allowances apply.
+    limits = allowances(a) if origin else dict(career=8, specialisation=4)
+    if not valid("basic", job["skills"] if job else (), limits["career"]):
+        return False
+    if not valid("bonus", tree["skills"] if tree else (), limits["specialisation"]):
+        return False
+    if origin:
+        for key, keys, count in grants(a):
+            if len(keys) == count:
+                continue
+            if not keys:
+                keys = set(content().skills).difference(flags(a)) if tree else ()
+            if not valid(key, keys, count):
+                return False
+        if any(rank > 2 for rank in ranks(a).values()):
+            return False
+    return True
 
 
 def find(rows, key):

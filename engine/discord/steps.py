@@ -276,8 +276,10 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
                         view.place = at._replace(page=spot.page)
                     lines.extend(rows)
             else:
+                style = (discord.ButtonStyle.success if control.commit else
+                         discord.ButtonStyle.primary if control.primary else discord.ButtonStyle.secondary)
                 view.add(label, partial(press, at=at, key=control.key, control=control), row=row,
-                         disabled=control.disabled)
+                         disabled=control.disabled, style=style)
     if host := commands.step_host:
         start = len(view.children)
         resolve(host)(it, view, panel, lang)
@@ -549,6 +551,14 @@ async def finish(it, *, at):
 async def press(it, *, at, key, control):
     if control.confirm:
         await _update(it)
+        if control.finished_notice:
+            with get_conn(it.client.db_path) as tx:
+                row = _owner(tx, at.character)
+                finished = (row and row[2] != at.revision and
+                            contracts.creation_state(tx, at.character).next is None)
+            if finished:
+                text, view = sheets.draw(it, at.character)
+                return await replies.private(it, control.finished_notice + "\n" + text, view)
         data = dict(step=at.step, detail=at.detail, control=key, choice="")
         change = contracts.Change("step", at.character, (), "", data)
         await sheets.change(it, change, revision=at.revision)

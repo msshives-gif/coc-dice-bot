@@ -198,7 +198,22 @@ including its header. Review registration changes as in section 6.
   it to `engine/table/steps.py::checked`. Use `roll_receipt` with the game's heading
   for public rolls. For a button that ends guidance, set `Control.confirm` and
   return a need with the draft revision and content versions. The sheet confirmation
-  then survives a restart. Exercise Confirm and Cancel on both sides of a restart.
+  then survives a restart. Cancel returns to the originating step. Exercise
+  Confirm and Cancel on both sides of a restart. Use `Control.primary` for
+  one main action and `Control.commit` for a direct save. A Finish preview
+  can supply `finished_notice` for a repeat press on a completed sheet.
+  Set `Commands.sheet_confirm_success` for green sheet confirmations.
+  Use stable codes on every step and supply `step_valid` for Review findings and
+  editor subpages. Validate editor destinations against the current draft too.
+  `Step.resume` includes an optional stop in the resume order without disabling
+  Next. A `Section.step_return` supplies a step key and caption for a renewed
+  return link after selection, save or restart. Use `sections.attach_return`
+  for nested menus. Guided rows with compact text and no layout switch
+  use that text alone when selected. See `eotebot/creation_later.py`.
+  To offer a shared start, pass `open_build` to `guided_sheet` and supply
+  `Commands.open_draft` and `build_text`. Use `replies.screen` for public card
+  transitions. Keep personal choices off the card until sharing stops.
+  See `tools/proof/cases/eote_open.py` for restart and concurrent presses.
   Use `engine/discord/sheet_command.py` for typed entry and owner choices. Its `guided_sheet`
   adds guided starts with the game's variant and usage key. `selected_sheet` handles the one-sheet default and
   `owned_sheet` also checks ownership, silently for suggestions. Use

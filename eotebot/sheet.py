@@ -4,7 +4,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines, escape_typed
 
-from eotebot import gear, minions, sheet_rows, weapons
+from eotebot import foundation, gear, minions, sheet_rows, weapons
 from eotebot.content import content
 
 
@@ -120,6 +120,7 @@ def name_of(tx, kind, key, owner, viewer, place):
 
 def read_values(tx, character, keys, viewer, place, purpose):
     row = sheet(tx, character)
+    guided = purpose == "edit" and not row["finished"] and (foundation.draft(tx, character) or {}).get("applied")
     numbers = scores(tx, character)
     trained = skills(tx, character)
     values = list(weapons.values(tx, character, row["revision"], keys, purpose))
@@ -139,12 +140,23 @@ def read_values(tx, character, keys, viewer, place, purpose):
         if purpose == "edit":
             ops = {"set": bounds(key)} if key not in TEXT else {"set": c.Bounds(), "clear": c.Bounds()}
         if key in SKILL:
+            hint = ""
+            if guided and key == "rank":
+                ops = {"set": c.Bounds(0, 2)}
+                hint = render("hint_number", low=0, high=2)
             for skill in trained.values():
-                values.append(c.Value(key, skill[key], skill[key], row["revision"], row=skill["skill_id"], ops=ops))
+                values.append(c.Value(key, skill[key], skill[key], row["revision"], row=skill["skill_id"],
+                                      ops=ops, placeholder=hint))
         else:
             value = numbers.get(key[6:]) if key.startswith("score:") else row[key]
             values.append(c.Value(key, value, value, row["revision"], ops=ops))
-    return c.Values(row["revision"], tuple(values))
+    notice = ""
+    if guided and keys:
+        if "rank" in keys:
+            notice = render("build_rank_edit")
+        elif "gear_name" in keys or "weapon_name" in keys:
+            notice = render("build_cost_edit")
+    return c.Values(row["revision"], tuple(values), edit_notice=notice)
 
 
 def missing(row, numbers):
@@ -279,9 +291,13 @@ def sheet_view(tx, character, page, viewer, place):
         remove=render("sheet_remove"), full=render("sheet_full") if len(trained) == len(data.skills) else "")
     lines.append(render("sheet_count", n=len(trained)))
     from eotebot import rest
-    return c.Page(sheet_title(row), tuple(fields), tuple(lines), "", ("",), (section, *weapons.sections(tx, character, group=group),
-                       *rest.sections(tx, row), *extra, *signed.log(
-        tx, character, "cast_signature", "log", "cast_log")))
+    parts = (section, *weapons.sections(tx, character, group=group), *rest.sections(tx, row), *extra,
+             *signed.log(tx, character, "cast_signature", "log", "cast_log"))
+    if player and not row["finished"]:
+        from eotebot import creation_later
+        if (foundation.draft(tx, character) or {}).get("applied"):
+            parts = tuple(creation_later.sections(parts))
+    return c.Page(sheet_title(row), tuple(fields), tuple(lines), "", ("",), parts)
 
 
 def describe(row):
@@ -289,17 +305,19 @@ def describe(row):
 
 
 def pick_list(tx, key, character, viewer):
+    guided = (foundation.draft(tx, character) or {}).get("applied")
     if key == "gear":
-        return gear.picks()
+        return gear.picks(guided)
     taken = skills(tx, character)
     return c.Picks(tuple(c.Entry(code, row["label"], describe(row), words=code,
                                  disabled=render("sheet_known") if code in taken else "")
                          for code, row in content().skills.items()),
-                   title=render("sheet_skills"), note=render("sheet_how"))
+                   title=render("sheet_skills"), note=render("build_take" if guided else "sheet_how"))
 
 
 def pick_card(tx, key, entry, character, viewer):
+    guided = (foundation.draft(tx, character) or {}).get("applied")
     if key == "gear":
-        return gear.card(entry)
+        return gear.card(entry, guided)
     if key == "skills" and entry in content().skills:
-        return describe(content().skills[entry]), render("sheet_how")
+        return describe(content().skills[entry]), render("build_take" if guided else "sheet_how")

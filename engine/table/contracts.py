@@ -149,6 +149,7 @@ class Section:
     defer_private: bool = False  # reserve a private response before a section write or its confirmation
     layouts: tuple[str, str] | None = None  # buttons for compact and standard detail, including read-only views
     stale_change: str = ""  # explanation before a positional list when a write lost its selection
+    step_return: tuple[str, str] | None = None  # step and button caption for a guided editor
 
 
 @dataclass(frozen=True)

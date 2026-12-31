@@ -208,6 +208,23 @@ async def resume(it, character, draw, *, path=None, validate=None):
     return True
 
 
+async def start_steps(it, result):
+    """Publish only a newly committed guided draft in the original server channel."""
+    from engine.discord import sheets
+    n = result.made.character
+    try:
+        with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+            build = reserve(tx, it, n)
+    except builds.Expired:
+        return await notice(it, "build_failed", id=n)
+    except sqlite3.OperationalError as exc:
+        if not busy(exc):
+            raise
+        return await notice(it, "build_busy", id=n)
+    text, view = sheets.draw(it, n)
+    await publish(it, build, view, text=text)
+
+
 async def publish(it, build, view, *, text="", embed=None):
     live = Card(build, replies.language(it.client.db_path, it))
     await live.draw(it, text, view, embed=embed, first=True)
@@ -342,7 +359,8 @@ class Card:
                 if press:
                     delivery.record(it).build = target
             if first:
-                await pointer(it, words("build_posted", self.lang))
+                stop = escape(it, build, self.lang) if GAME.uses("step_entry") else None
+                await pointer(it, words("build_posted", self.lang), stop)
             return sent
         except builds.Expired:
             if press:

@@ -23,11 +23,17 @@ def _ask(it, terms, *, danger=False, asked=None, attach_report=False):
         in_place = asked.in_place
     else:
         in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and (replies.on_private_screen(it) or bool(builds.current.get()))
-    data = (terms.get("change") or {}).get("data")
+    change = terms.get("change") or {}
+    data = change.get("data")
+    step = change.get("kind") == "step"
+    if step:
+        in_place = True
+        terms["page"] = 0
+        danger = danger or data.get("control") in launch.current().commands.destructive_steps
     section = data.get("section") if isinstance(data, dict) else None
-    name = "section_remove" if terms.get("token") and (terms.get("change") or {}).get("kind") == "remove" else "sheet"
+    name = "section_remove" if terms.get("token") and change.get("kind") == "remove" else "sheet"
     return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}",
-               attach_overflow="campaign" in terms or terms["do"] in ("delete", "archive"))
+               attach_overflow=step or "campaign" in terms or terms["do"] in ("delete", "archive"))
 
 
 def register_change(bot, kind):

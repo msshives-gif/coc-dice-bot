@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 
+from engine.storage import builds
 from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
@@ -10,7 +11,7 @@ from engine.table.steps import checked, roll_receipt
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
 
-from eotebot import creation as flow, foundation as f, sheet
+from eotebot import creation as flow, creation_later as later, foundation as f, motivation, sheet
 from eotebot.content import content
 from eotebot.dice import digest
 
@@ -19,6 +20,29 @@ def begin(call):
     call.tx.execute("INSERT INTO eote_creation(character_id,revision,version,answers) "
                     "SELECT character_id,revision,?,? FROM characters WHERE character_id=?",
                     (content().creation["digest"], json.dumps({"types": []}), call.character))
+
+
+def retirement_work(tx, n, owner, now, deleting):
+    """Close pending guided decisions, including purchases on the shared card."""
+    from engine.table.housekeeping import Closure
+
+    steps = {"apply": "build_apply", "undo": "build_reset", "typed": "build_typed", "finish": "sheets_finish"}
+    sections = {"skills": "sheet_skills", "advancement": "advance_title", "trees": "tree_title",
+                "talents": "advance_talents", "gear": "gear_title", "weapons": "fight_weapons"}
+    guided = tx.execute("SELECT 1 FROM eote_creation WHERE character_id=?", (n,)).fetchone()
+    for key, kind, control, section in tx.execute("""
+        SELECT question_id, json_extract(snapshot,'$.terms.change.kind'),
+               json_extract(snapshot,'$.terms.change.data.control'),
+               json_extract(snapshot,'$.terms.change.data.section')
+        FROM question_records
+        WHERE kind='confirm' AND status='open' AND json_extract(snapshot,'$.until')>=?
+          AND json_extract(snapshot,'$.asker') IN ('sheet','section_remove')
+          AND json_extract(snapshot,'$.terms.character')=? AND json_extract(snapshot,'$.terms.do')='change'
+        ORDER BY question_id
+    """, (now, n)):
+        label = steps.get(control) if kind == "step" else guided and sections.get(section)
+        if label:
+            yield Closure(f"guided:{key}", Msg("build_pending", action=Msg(label)), questions=(key,))
 
 
 def clear(a, *keys):
@@ -139,7 +163,7 @@ def record(call, a, key, choice, fields):
         fit_picks(a)
 
 
-def proposal(call, a, key):
+def stamps(call):
     book = content()
     row = sheet.sheet(call.tx, call.character)
     saved = call.tx.execute("SELECT version,revision,answers FROM eote_creation WHERE character_id=?",
@@ -147,10 +171,19 @@ def proposal(call, a, key):
     stamps = {table: (getattr(book, table) or {}).get("digest")
               for table in ("creation", "advancement", "trees", "gear")}
     stamps.update(revision=row["revision"], draft=saved[1], version=saved[0], answers=digest(saved[2]))
-    if key == "typed":
-        return Outcome("needs", need=Need(("typed",), render("build_drop"), stamps))
-    text = "\n".join((*f.foundation(a), render("build_preview")))
-    return Outcome("needs", need=Need(("apply",), text, stamps))
+    if book.creation:
+        stamps["sources"] = list(later.sources())
+    return stamps
+
+
+def section_result(call, result):
+    if result.status == "needs":
+        need = result.need
+        return replace(result, need=replace(need, shown={**need.shown, **stamps(call)}))
+    if result.status == "done":
+        call.tx.execute("UPDATE eote_creation SET revision=(SELECT revision FROM characters WHERE character_id=?) "
+                        "WHERE character_id=?", (call.character, call.character))
+    return result
 
 
 def apply(call, a):
@@ -158,12 +191,9 @@ def apply(call, a):
     row = sheet.sheet(tx, n)
     xp, credits = f.funds(a)
     species = f.species(a)
-    addition = f.notes(a)
-    notes = "\n".join(filter(None, (addition, row["notes"])))
-    fits = len(notes) <= sheet.TEXT["notes"]
     values = dict(species=species["label"], career=f.career(a)["label"], specialisations=f.spec(a)["label"],
-                  earned=xp, experience=xp, credits=credits, notes=notes if fits else row["notes"])
-    tx.execute("UPDATE eote_sheets SET species=?,career=?,specialisations=?,earned=?,experience=?,credits=?,notes=? "
+                  earned=xp, experience=xp, credits=credits)
+    tx.execute("UPDATE eote_sheets SET species=?,career=?,specialisations=?,earned=?,experience=?,credits=? "
                "WHERE character_id=?", (*values.values(), n))
     lines = [Line(k, row[k], v) for k, v in values.items()]
     for code, value in species["scores"].items():
@@ -183,52 +213,168 @@ def apply(call, a):
                       Line("talent_granted", None, 1, row=number)))
     lines.extend((Line("draft_name", None, row["name"]),
                   Line("foundation", None, f.identity(a) + " · " + f.obligation_line(a))))
-    if not fits:
-        lines.append(Line("manual_notes", None, addition))
     return lines
 
 
+def save(call, a, stage):
+    if "career" in a:
+        a["tree_pin"] = f.tree_pin(a)
+    else:
+        a.pop("tree_pin", None)
+    revise(call.tx, call.character)
+    call.tx.execute("UPDATE eote_creation SET revision=revision+1, answers=?, stage=? WHERE character_id=?",
+                    (json.dumps(a), stage, call.character))
+
+
+def proposal(call, a, key):
+    from eotebot import creation_undo
+    tx, n = call.tx, call.character
+    row = sheet.sheet(tx, n)
+    if key == "undo":
+        text = creation_undo.preview(tx, n, a, row)
+    elif key == "apply":
+        text = "\n".join((*f.foundation(a), render("build_preview")))
+    elif not a.get("applied"):
+        text = render("build_drop")
+    else:
+        lines = [render("build_keep")]
+        if key == "finish":
+            lines = [render("sheet_confirm", name=escape(row["name"])),
+                     *(line for _, line in later.warnings(tx, n, a, row, finishing=True)),
+                     render("build_pocket", **content().creation["credits"]["pocket"]),
+                     render("build_publish")]
+        lines.append(render("build_overflow") if later.overflow(a, row) else render("build_record"))
+        lines.append(escape(later.addition(a)))
+        text = "\n".join(dict.fromkeys(lines))
+    return Outcome("needs", need=Need((key,), text, stamps(call)))
+
+
+def exit_draft(call, a, key):
+    from eotebot import changes
+    tx, n = call.tx, call.character
+    row = sheet.sheet(tx, n)
+    lines = [Line("creation", "applied" if a.get("applied") else "steps", key)]
+    detail = Msg("build_switched") if not a.get("applied") else Msg("build_kept")
+    if a.get("applied"):
+        addition = later.addition(a)
+        if later.overflow(a, row):
+            detail = Msg("build_notes_full", line=escape(addition))
+            lines.append(Line("manual_notes", None, addition))
+        else:
+            notes = "\n".join(filter(None, (addition, row["notes"])))
+            tx.execute("UPDATE eote_sheets SET notes=? WHERE character_id=?", (notes, n))
+            lines.append(Line("notes", row["notes"], notes))
+    builds.ending(tx, n)
+    tx.execute("DELETE FROM open_builds WHERE character_id=?", (n,))
+    tx.execute("DELETE FROM eote_creation WHERE character_id=?", (n,))
+    if key == "finish":
+        dice = content().creation["credits"]["pocket"]
+        faces = call.dice(dice["dice"], dice["sides"])
+        total = sum(faces)
+        tx.execute("UPDATE eote_sheets SET credits=credits+? WHERE character_id=?", (total, n))
+        roll = render("build_money", **dice, faces=" + ".join(map(str, faces)), total=total)
+        lines.extend((Line("credits", row["credits"], row["credits"] + total),
+                      Line("draft_name", None, row["name"]), Line("creation_roll", None, roll),
+                      Line("completed", None, f.identity(a) + " · " + f.obligation_line(a))))
+        if not later.overflow(a, row):
+            detail = Msg("build_complete", roll=roll)
+    call.journal.event("creation", n, lines=tuple(lines))
+    if key == "finish":
+        return replace(changes.finish(call), detail=detail)
+    revise(tx, n)
+    return replace(sheet_done(n), detail=detail)
+
+
 def handoff(call, a, key):
+    from eotebot import changes, creation_undo
+    if not a and key == "typed":
+        # A paused draft cannot resolve old keys against the replacement tables.
+        saved = call.tx.execute("""
+            SELECT json_extract(j.value,'$.new') FROM eote_creation d JOIN events e USING(character_id),
+                   json_each(e.lines) j
+            WHERE d.character_id=? AND d.stage='applied' AND e.kind='creation'
+              AND json_extract(j.value,'$.key')='guided_notes'
+            ORDER BY e.event_id DESC LIMIT 1
+        """, (call.character,)).fetchone()
+        if saved:
+            a = dict(applied=True, snapshot=saved[0])
+    if key == "finish" and (problem := changes.finish_problem(call, guided=True)):
+        return problem
     if not call.confirmed:
         return proposal(call, a, key)
+    if key in ("typed", "finish"):
+        return exit_draft(call, a, key)
+    n = call.character
+    if key == "apply":
+        lines = apply(call, a)
+        lines.append(Line("guided_notes", None, later.addition(a)))
+        a.pop("undone", None)
+        save(call, a, "applied")
+        detail = Msg("build_applied", page=f.species(a)["page"])
+    else:
+        lines = creation_undo.clear(call.tx, n)
+        a.pop("applied")
+        a["undone"] = True
+        save(call, a, "steps")
+        detail = Msg("build_undone")
+    call.journal.event("creation", n, lines=(Line("creation", "steps" if key == "apply" else "applied", key), *lines))
+    return replace(sheet_done(n), detail=detail)
+
+
+def update(call, a, key, choice, fields, lines):
     tx, n = call.tx, call.character
-    lines = apply(call, a) if key == "apply" else []
-    tx.execute("DELETE FROM eote_creation WHERE character_id=?", (n,))
-    revise(tx, n)
-    call.journal.event("creation", n, lines=(Line("creation", "steps", key), *lines))
-    if key == "typed":
-        return replace(sheet_done(n), detail=Msg("build_switched"))
-    row = f.species(a)
-    notice = next(("\n" + render("build_notes_full", line=escape(line.new))
-                   for line in lines if line.key == "manual_notes"), "")
-    return replace(sheet_done(n), detail=Msg("build_applied", wound=row["wound"], strain=row["strain"],
-                                            page=row["page"], spending=f.spending(a), notice=notice,
-                                            **content().creation["credits"]["pocket"]))
+    row = sheet.sheet(tx, n)
+    if key == "save":
+        wound, strain = later.thresholds(a, sheet.scores(tx, n))
+        tx.execute("UPDATE eote_sheets SET wound_threshold=?,strain_threshold=? WHERE character_id=?",
+                   (wound, strain, n))
+        lines.extend((Line("wound_threshold", row["wound_threshold"], wound),
+                      Line("strain_threshold", row["strain_threshold"], strain)))
+    elif key == "details":
+        name, notes = fields["name"].strip(), fields.get("notes", row["notes"])
+        tx.execute("UPDATE characters SET name=? WHERE character_id=?", (name, n))
+        tx.execute("UPDATE eote_sheets SET notes=? WHERE character_id=?", (notes, n))
+        lines.extend((Line("name", row["name"], name), Line("notes", row["notes"], notes)))
+        a["details"] = True
+    else:
+        motivation.record(call, a, key, choice, fields, lines)
+        lines.append(Line("guided_notes", None, later.addition(a)))
+        if any(line.key == "creation_roll" for line in lines):
+            lines.append(Line("draft_name", None, row["name"]))
 
 
 def make(call, change):
     tx, n = call.tx, call.character
     step, key = change.data.get("step"), change.data.get("control")
     a = f.draft(tx, n)
+    if a is None and key == "finish" and sheet.sheet(tx, n)["finished"]:
+        return refuse("build_already")
     if (a is None or change.data.get("detail") or
-            step != "review" and not any(s.key == step and s.available for s in flow.order(a))):
+            step != "review" and not any(s.key == step and s.available for s in flow.creation_steps(tx, n))):
         return refuse("build_invalid")
-    fields, problem = checked(flow.view(a, step), change, "build_invalid")
+    fields, problem = checked(flow.step_view(tx, n, step, ""), change, "build_invalid")
     if problem:
         return problem
-    if key in ("typed", "apply"):
+    if key in ("typed", "apply", "finish", "undo"):
         return handoff(call, a, key)
     choice = change.data.get("choice", "")
     before = a.copy()
-    if issue := record(call, a, key, choice, fields):
-        return issue
-    revise(tx, n)
-    tx.execute("UPDATE eote_creation SET revision=revision+1, answers=? WHERE character_id=?", (json.dumps(a), n))
     lines = [Line("creation", step, key, choice)]
+    if a.pop("applied", False):
+        update(call, a, key, choice, fields, lines)
+        save(call, a, "applied")
+    else:
+        if issue := record(call, a, key, choice, fields):
+            return issue
+        save(call, a, "steps")
     if key == "roll":
         lines.append(Line("draft_name", None, sheet.sheet(tx, n)["name"]))
         lines.extend(Line("creation_roll", None, text) for text in flow.readings(a))
     call.journal.event("creation", n, lines=tuple(lines))
+    if step == "motivation":
+        lost = [flow.word(k) for k in ("motive", "front") if k in before and before[k] != a.get(k)]
+        if lost:
+            return replace(sheet_done(n), detail=Msg("build_cleared", items=", ".join(lost)))
     if key in ("species", "party", "agreed") or key.startswith(("grant", "reset_")):
         if dropped := " · ".join(removed(before, a)):
             return replace(sheet_done(n), detail=Msg("build_cleared", items=escape(dropped)))
@@ -244,7 +390,12 @@ def receipts(tx, events, place):
         values = {line["key"]: line["new"] for line in lines}
         if place == "channel" and "draft_name" in values:
             name = escape(values["draft_name"])
+            if actor := values.get("pressed_by"):
+                name += render("build_by", actor=actor)
             if "foundation" in values:
                 yield render("build_summary", name=name, sheet=row[0], summary=escape(values["foundation"]))
+            elif "completed" in values:
+                yield render("build_final", name=name, sheet=row[0], summary=escape(values["completed"]),
+                             roll=values["creation_roll"])
             else:
                 yield from roll_receipt(lines, render("build_public", name=name, sheet=row[0]), escape)

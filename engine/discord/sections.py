@@ -83,7 +83,8 @@ def draw(tx, it, viewer, place, lang, opened=None):
         if not shown:
             body.append(section.empty)
         view.card = sheet_page.card(card, [line for line in body if line])
-    elif alternate and here.compact:
+    elif (alternate and here.compact or
+          section.step_return and not section.layouts and selected and selected.compact):
         lines = [page.title, lines[0], *selected.compact]
     else:
         lines.extend((page.title, f"**{section.title}**"))
@@ -164,8 +165,9 @@ def draw(tx, it, viewer, place, lang, opened=None):
         view.add(render("sheets_previous", lang), partial(move, place=here._replace(window=window-1, row=0)))
     if window + 1 < count:
         view.add(render("sheets_next", lang), partial(move, place=here._replace(window=window+1, row=0)))
-    view.add(render("sheets_view", lang), partial(sheets.show, character=character, place=here, campaign=viewer.campaign,
-                                                  opener=view.user))
+    if not (forms and section.step_return):
+        view.add(render("sheets_view", lang), partial(sheets.show, character=character, place=here,
+                                                      campaign=viewer.campaign, opener=view.user))
     if alternate:
         async def switch_layout(interaction):
             compact = sheet_navigation.compact_layout(interaction, section.key, choose=not here.compact)
@@ -173,5 +175,21 @@ def draw(tx, it, viewer, place, lang, opened=None):
 
         view.add(localize(section.layouts[here.compact], lang), switch_layout)
     text = "\n".join(localize(line, lang) for line in lines if line)
-    return text, sheet_navigation.tag(view, it, "sec" if section.heading else "rows", character, 0, here,
-                             viewer.campaign, opened=binding)
+    sheet_navigation.tag(view, it, "sec" if section.heading else "rows", character, 0, here,
+                         viewer.campaign, opened=binding)
+    if forms and section.step_return:
+        key, label = section.step_return
+        attach_return(tx, it, view, character, revision, key, localize(label, lang))
+    return text, view
+
+
+def attach_return(tx, it, view, character, revision, key, label):
+    """A section and its nested menus share the same restartable exit."""
+    from engine.discord import steps
+    from engine.table.steps import ordered
+    step = next((s for s in ordered(tx, character) if s.key == key), None)
+    if not step:
+        return False
+    at = steps.Place(character, revision, key, code=step.code)
+    steps.EditorLink(at, it.channel_id).attach(view, label)
+    return True

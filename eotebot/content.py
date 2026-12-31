@@ -35,6 +35,7 @@ class Content:
     spending: dict | None = None
     trees: dict | None = None
     creation: dict | None = None
+    strain: str = ""
 
 
 catalogue = InstalledContent("EOTE_CONTENT_FILE", "eote-content.json", "Missing dice and sheet data")
@@ -43,7 +44,7 @@ content_path = catalogue.path
 
 FIELDS = {
     "dice": "key role label sides faces",
-    "characteristics": "key label soak",
+    "characteristics": "key label soak strain",
     "skills": "key label characteristic type",
     "difficulties": "key label count impossible",
     "social": "skill opposing",
@@ -62,7 +63,7 @@ def rows(data, member, size, *, nested=False):
     for i, row in enumerate(entries):
         where = f"{path}[{i}]"
         require(i < size, where, "extra entry")
-        checks.fields(row, fields, where, required=fields, indexed=True)
+        checks.fields(row, fields, where, required=[k for k in fields if k != "strain"], indexed=True)
         key = row["key"]
         require(isinstance(key, str) and re.fullmatch("[a-z][a-z0-9_]{0,29}", key),
                 where + ".key", "expected a short lowercase identifier")
@@ -190,11 +191,15 @@ def validate(data, *, source="", log=None):
     rules = Rules(kinds, RULES)
     characteristics = {}
     soak = None
+    strain = None
     for path, key, row in rows(data, "characteristics", 6):
         characteristics[key] = row["label"]
         if checks.boolean(row["soak"], path + ".soak"):
             require(soak is None, path + ".soak", "duplicate soak source")
             soak = key
+        if checks.boolean(row.get("strain", False), path + ".strain"):
+            require(strain is None, path + ".strain", "duplicate strain source")
+            strain = key
     require(soak, "root.characteristics", "missing soak source")
     skills = {}
     for path, key, row in rows(data, "skills", 33):
@@ -224,7 +229,12 @@ def validate(data, *, source="", log=None):
     if "trees" in data:
         book = replace(book, trees=tree_data.validate(data["trees"], book))
     if "creation" in data:
-        book = replace(book, creation=creation_data.validate(data["creation"], book))
+        # Older files identify the p. 94 source by its canonical key or label.
+        if not strain:
+            strain = next((k for k, label in characteristics.items()
+                           if k == "willpower" or label.casefold() == "willpower"), None)
+        require(strain, "root.characteristics", "missing strain source for creation")
+        book = replace(book, strain=strain, creation=creation_data.validate(data["creation"], book))
     if "gear" in data:
         book = replace(book, gear=progress_data.gear(data["gear"], characteristics))
     if "spending" in data:

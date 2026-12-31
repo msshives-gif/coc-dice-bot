@@ -198,6 +198,8 @@ class Commands:
     roll_controls: str | None = None  # (connection, position, viewer, place, buttons) -> related actions
     post_controls: str | None = None  # (connection, test) -> additional controls for its public post
     step_restore: str | None = None  # (interaction, channel, coded place) -> host admission and fresh screen
+    sheet_confirm_success: bool = False  # use the commit colour on ordinary sheet confirmations
+    destructive_steps: tuple[str, ...] = ()  # control keys whose confirmation discards work
 
 
 @dataclass(frozen=True)

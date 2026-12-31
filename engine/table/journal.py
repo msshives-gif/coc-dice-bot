@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from functools import wraps
 
-from engine.storage import history
+from engine.storage import builds, history
 from engine.storage.one_tx import Shared
 from engine.table import audience, shown_ids
 from engine.table.contracts import EventScope, Reader, TestPermit, Values, allocate
@@ -307,6 +307,9 @@ class Journal:
                 raise UnauthorizedRecord("Expected the owner retiring this sheet")
             campaign = closing_campaign
         self._authorize(character_id, kind)
+        # Shared actions use the owner's authority. Keep the person who made the change too.
+        if (press := builds.current.get()) and character_id == press.build.character:
+            lines = (*lines, Line("pressed_by", None, press.actor))
         allowed = {character_id, req.action.character, *self.touches}  # the event's record, the action's, the touched
         if any(line.character is not None and line.character not in allowed for line in lines):
             raise UnauthorizedRecord("No authority for this character")

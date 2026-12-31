@@ -39,17 +39,27 @@ def start_sheet(call, name, variant):
     return sheet_done(call.character)
 
 
-def finish_sheet(call):
+def finish_problem(call, *, guided=False):
     tx, character = call.tx, call.character
     row = sheet.sheet(tx, character)
     if refusal := finish_refusal(row["finished"], "sheet_ready"):
         return refusal
-    if foundation.draft(tx, character) is not None:
+    if not guided and foundation.draft(tx, character) is not None:
         return refuse("build_blocked")
     if absent := sheet.missing(row, sheet.scores(tx, character)):
         return refuse("sheet_missing", fields=", ".join(absent))
+
+
+def finish_sheet(call):
+    if problem := finish_problem(call):
+        return problem
     if not call.confirmed:
-        return Outcome("needs", need=sheet.creation_state(tx, character).need)
+        return Outcome("needs", need=sheet.creation_state(call.tx, call.character).need)
+    return finish(call)
+
+
+def finish(call):
+    tx, character = call.tx, call.character
     tx.execute("UPDATE eote_sheets SET finished=1 WHERE character_id=?", (character,))
     revise(tx, character)
     call.journal.event("finish", character, lines=(Line("finished", 0, 1),))
@@ -164,6 +174,8 @@ def edit(call, change):
         if not row["share"]:
             return refuse("sheet_invalid")
         row["wound_threshold"] = row["members"] * row["share"]
+    if skill and not row["finished"] and skill["rank"] > 2 and foundation.draft(tx, character):
+        return refuse("sheet_bounds", field=sheet.label("rank"), low=0, high=2)
     if row["wounds"] > wound_limit(row):
         return refuse("sheet_wounds", high=wound_limit(row))
     if lines:
@@ -186,7 +198,7 @@ def edit(call, change):
 
 def make_change(call, change):
     tx, character = call.tx, call.character
-    from eotebot import advancement, gear
+    from eotebot import advancement
     if change.kind == "award":
         return advancement.award(call, change.data)
     if change.kind == "counts":
@@ -198,8 +210,25 @@ def make_change(call, change):
         return refuse("sheet_owner")
     if change.kind == "step":
         return creation_changes.make(call, change)
-    if foundation.draft(tx, character) is not None:
-        return refuse("build_blocked")
+    draft = foundation.draft(tx, character)
+    if draft is not None:
+        section = change.data.get("section")
+        allowed = (change.data.get("form") in ("skill", "gear", "weapon") if change.kind == "edit" else
+                   (section in ("skills", "gear", "advancement", "talents", "trees", "weapons") and
+                    change.kind in ("train", "remove", "pay", "take", "raise_stat", "specialise", "talent",
+                                    "box", "place", "mark")))
+        if not draft.get("applied") or not allowed:
+            return refuse("build_blocked")
+        result = section_change(call, change)
+        if change.kind == "raise_stat" and result.status == "done":
+            result = replace(result, detail=Msg("build_raised"))
+        return creation_changes.section_result(call, result)
+    return section_change(call, change)
+
+
+def section_change(call, change):
+    from eotebot import advancement, gear
+    tx, character = call.tx, call.character
     from eotebot import rest
     if change.kind in rest.BUTTONS:
         return rest.change(call, change.kind)
@@ -338,7 +367,7 @@ def housekeeping(tx, n, old, new, campaign, now=None, *, apply=False, revisions=
 
     holds = counts.current(tx, campaign).holds if campaign else ()
     from eotebot import encounters
-    return Policy(retire=partial(retire, n, now),
+    return Policy(retire=partial(retire, n, now), retirement_work=creation_changes.retirement_work,
                   blockers=tuple(hits.blockers(tx, n, now)) + tuple(encounters.offers(tx, n)) + tuple(
         Item("destiny", campaign, NEVER, "owner" if h.actor == old else "gm",
              "/destiny withdraw" + (f" sheet:{n}" if h.character else ""), "give_hold",

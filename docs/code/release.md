@@ -356,6 +356,10 @@ Check each upgraded database separately before going back across any migration.
   flag on Copy. Keep affected sheets out of play until upgrading again.
   Preserve the newer files together and reconcile any intervening changes.
 
+  A 105 reader that ends guidance at Apply pauses drafts whose stage is
+  `applied`. Finish them on the newer code before rollback. Switching to
+  typed entry on the older reader discards the pending notes and choices.
+
 - To return from store version 2 to a version 1 reader, restore the stopped store backup.
   Recheck server choices and publication after restart.
 - Imperium Maledictum migration 011 retires earlier controls once. Reopen menus.

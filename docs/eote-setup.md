@@ -131,8 +131,11 @@ Enter numbers, labels and references only. The loader checks every range for gap
   Order party sizes from small to large. The last includes larger groups.
   Each extra has a cost and a bonus in XP or credits.
 - In `motivation`, give the d10 categories and two-category band, plus a d100 table
-  per category. Write the top face as 100. Players handle these rolls and pocket money
-  themselves. Installing the tables does not automate those steps.
+  per category. Write the top face as 100. Supply two or more categories for a
+  two-category roll. Mark the strain source with `"strain": true` on one
+  characteristic. Older tables can use the Willpower key or label. Display
+  order does not affect thresholds (p. 94).
+  The soak source supplies the wound bonus.
 
 ## Official sheets
 
@@ -259,8 +262,18 @@ already saved.” It does not end the encounter again or ping the cast twice.
 
 Use `/sheet name:Leaf guided:True` or **Guided creation** on the list. Without the
 tables, start with just a name. **Enter a finished sheet** also starts a typed draft.
-Only the owner can press. The working name, rolls and Apply summary appear in the
-channel. The screens and notes are private. Pick a name you can share.
+By default the owner presses privately. The channel sees the name, public rolls and summaries
+at Apply and Finish, including Obligation. Pick a name you can share.
+
+For group creation add `open_build:True` to that guided command in a **private
+server channel**. Anyone there can edit, finish or delete the draft. The card
+names the last person to press. Shared roll posts and summaries name the
+roller or confirmer. The log records who made each change, including purchases
+and edits in sheet sections. Treat every entry as public, including notes.
+Only the owner has **Stop sharing** on the private reply. Use it before setting
+a secret Motivation. After a timeout or restart the owner can reopen by sheet
+number in the original channel for new buttons. Finishing, deleting or switching
+to typed entry also ends sharing.
 
 1. Think about your background. It changes no numbers (pp. 34–38). Add it in Notes later.
 2. On **Obligation**, pick the party size or use **Agreed value** with the GM.
@@ -296,21 +309,55 @@ channel. The screens and notes are private. Pick a name you can share.
    the new allowances, in pick order. A new species rank displaces a bonus pick
    if the combination would exceed rank 2. The reply names what was cleared.
    Check **Apply** before **Confirm**. This saves the scores, skills and flags,
-   granted talents, starting XP and credits. Notes include Obligation and any
-   selected form. Check its equipment separately (p. 48).
+   granted talents, starting XP and credits. Check equipment for your selected
+   form separately (p. 48).
    The channel gets the species, career, tree and Obligation. A free talent counts
    toward rank but opens no path. Removing it refunds nothing.
 
-Reopen the draft by number to resume. Before Apply, **Continue typed** discards the
-answers after confirmation. **Copy** leaves them on the original. A changed creation
-table or set of characteristic, skill or talent keys pauses the draft. Restore the
-matching installation or continue typed. After Apply, guidance ends. Use the sheet
-to make changes. Check the party total with the GM. If it goes above 100, pause XP
-spending until the total falls below 100 (p. 43). After XP decisions (pp. 92–93), add the
-matching characteristics to the two bases and enter both thresholds (p. 94).
-Check soak, defences and talent effects yourself. Record Motivation in Notes
-(pp. 94–97), shop and add personal details (pp. 97–98), agree the ship with your
-GM (p. 99), then **Finish**. Keep unspent XP for later.
+7. Check party Obligation with the GM. Above 100, pause XP spending until
+   below 100 (p. 43). Use **Skills**, **Advancement** and **Talent trees** for
+   purchases (pp. 92–93). **Back to guided creation** returns to the draft.
+   **Skills → Train** spends XP. **Edit** corrects ranks and career status
+   without charging XP. Reconcile corrections with the GM. Open **Talent trees**
+   to buy from the list or see held ranks in **Talents**. Unspent XP carries over.
+8. **Save thresholds** after spending. Review flags a later change to Brawn or
+   Willpower. Save again or keep the numbers and check effects by hand (p. 94).
+   Use Edit after Finish for armour, talents and species effects.
+9. Roll **Motivation** or choose or invent one with GM permission (pp. 94–97).
+   For a pair, choose two different categories, one at a time. The second
+   selection rolls both entries. **Keep secret** before rolling for privacy.
+   With permission, roll a **False front** too. Both rolls stay private.
+   Tell the GM the real result and share the cover story yourself. Returning
+   to public rolls removes the cover. Previous channel posts remain.
+10. In **Gear**, use **Pick from list → Add and pay** to spend credits.
+    **Add item**, **Edit** and **Add without paying** leave credits unchanged.
+    **Weapons** records profiles when combat is installed. Reserve weapon
+    and unlisted item costs by hand. After Finish, deduct outstanding costs
+    in **Edit → Experience and credits**. Check restricted items with the GM and handle
+    sundries yourselves (pp. 97–98). **Name and details** reserves space for
+    the guided lines. Edit background, appearance and personality here.
+    Agree a starting ship together. A group proposing its own needs GM
+    approval and a price up to 120,000 credits (p. 99).
+11. **Review** links to each check. **Finish** then **Confirm** writes Obligation,
+    form and Motivation to private Notes. When the lines no longer fit, shorten
+    your details first or copy the lines from the receipt. Existing text stays.
+    Finish also rolls pocket money publicly, adding it to unspent credits for
+    play (p. 98). No advance spending of this roll.
+
+Reopen by number to resume. Resubmit interrupted forms. Confirmation buttons
+survive a restart. Open the applied foundation via Review or Back from XP.
+**Undo foundation**
+previews clearing scores, training, talents, thresholds and gear. Confirm to
+return to Apply. Your answers, name and personal notes stay. Reapplying
+restores the starting totals, including anything spent on removed purchases.
+
+Before Apply, **Continue typed** discards the answers after confirmation.
+After Apply it keeps the purchases and adds guided notes. Complete a typed
+sheet and roll pocket money yourself. **Copy** leaves the guided answers
+and pending note lines on the original. Changed creation tables, incompatible
+keys or picks, or changes to the selected career or tree can pause a draft.
+Restore the matching installation or continue typed. Applied sheets keep
+purchases and recover their last saved guided lines, subject to room in Notes.
 
 ### Advancement and gear
 
@@ -768,8 +815,8 @@ unchecked. Official PDF exchange omits talents.
 
 Assign slots and track rounds yourselves. Resolve extra hits, quality effects, talent activations,
 next-check dice, rerolls, conditions, environmental damage, group healing and time in bacta or oil baths (p. 220).
-For manual wound changes, roll any consequent critical separately. Track Obligation,
-Motivation, rarity, black-market checks, sales, attachments, hard points, modifications,
+For manual wound changes, roll any consequent critical separately. During play track
+Obligation, Motivation, rarity, black-market checks, sales, attachments, hard points, modifications,
 vehicles and Force use yourselves (pp. 150–151, 187–195, 236). Enter final creation values and weapon profiles from your own
 materials. There is no History undo. Agree timing for multiple checks in one action and
 talent costs before rolling. For a manual spend the GM can correct the pool with a reason.

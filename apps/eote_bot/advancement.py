@@ -1,13 +1,16 @@
 """Owner inputs for priced changes. Selected rows return to their original section."""
 from functools import partial
 
-from engine.discord import announcer, confirm, pick_controls, replies, sheet_navigation, sheets
+import discord
+
+from engine.discord import announcer, confirm, pick_controls, replies, sections, sheet_navigation, sheets
+from engine.storage import builds
 from engine.storage.connection import get_conn
 from engine.table import audience, contracts
 from engine.table.records import Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines
-from eotebot import advancement, sheet, trees
+from eotebot import advancement, foundation, sheet, trees
 from eotebot.content import content
 
 
@@ -20,15 +23,22 @@ async def submit(it, kind, character, place, revision, **data):
     return await sheets.change(it, change, revision=revision, screen=place)
 
 
+async def owned(it, *, character, place, revision, row):
+    await sheets.show(it, character, key="rows", place=place._replace(section="talents", row=0, window=0))
+
+
 async def choose(it, kind, *, character, place, revision, row):
     if not content().advancement:
         return await replies.private(it, render("advance_missing"))
     if content().trees and kind != "raise_stat":
         with get_conn(it.client.db_path) as tx:
             state = current(tx, it, character, revision)
+            guided = (foundation.draft(tx, character) or {}).get("applied")
         if not state:
             return await replies.private(it, render("advance_stale"))
-        if kind == "talent":
+        if guided:
+            place = place._replace(compact=True)
+        elif kind == "talent":
             place = place._replace(compact=sheet_navigation.compact_layout(it, "trees"))
         menu = Selection(state, character, place, revision, row)
         if kind == "specialise":
@@ -50,12 +60,20 @@ async def choose(it, kind, *, character, place, revision, row):
 
     options = [(k, label, "") for k, label in content().characteristics.items()]
     view.choose_keys(options, "", render("advance_raise"), selected)
-    await replies.private(it, render("advance_score"), view)
+    await offer(it, render("advance_score"), view, character, revision)
+
+
+async def offer(it, text, view, character, revision):
+    with get_conn(it.client.db_path) as tx:
+        guided = sections.attach_return(tx, it, view, character, revision, "xp_step", render("build_back"))
+    if guided:
+        return await replies.screen(it, text, view)
+    await replies.private(it, text, view)
 
 
 def current(tx, it, character, revision):
     if tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=? AND revision=?",
-                  (character, str(it.user.id), revision)).fetchone():
+                  (character, str(builds.owner(it.user.id, character)), revision)).fetchone():
         return advancement.model(tx, sheet.sheet(tx, character))
 
 
@@ -86,7 +104,7 @@ class Selection:
             if 0 <= target < count:
                 view.add(render(caption), partial(self.menu, options=options, title=title, selected=selected,
                                                   text=text, page=target))
-        await replies.private(it, text or title, view)
+        await offer(it, text or title, view, self.character, self.revision)
 
     async def submit(self, it, kind, **data):
         await submit(it, kind, self.character, self.place, self.revision, **self.shown, **data)
@@ -133,7 +151,8 @@ class Selection:
             text = "\n".join((escape_lines(self.state.specs[key]["label"]), *self.state.grid(key)))
         options = list(self.state.options(key))
         if not options:
-            return await replies.private(it, text + "\n" + render("tree_done"))
+            return await offer(it, text + "\n" + render("tree_done"), sheets.Controls(it),
+                               self.character, self.revision)
 
         async def selected(interaction, box):
             row = next(i for i, (_, spec) in enumerate(self.state.listed, 1) if spec == key)
@@ -181,7 +200,7 @@ class Purchase(announcer.Modal):
         data.update(self.shown)
         if self.kind == "talent":
             with get_conn(it.client.db_path) as tx:
-                if str(it.user.id) not in dict(tx.execute(
+                if str(builds.owner(it.user.id, self.character)) not in dict(tx.execute(
                         "SELECT owner,revision FROM live_characters WHERE character_id=? AND revision=?",
                         (self.character, self.revision))):
                     terms = None
@@ -204,6 +223,7 @@ class Purchase(announcer.Modal):
         view = sheets.Controls(it)
         paid, cancel = confirm.buttons(render("advance_paid"), render("action_cancel"))
         free, _ = confirm.buttons(render("advance_free"), render("action_cancel"))
+        paid.style = free.style = discord.ButtonStyle.success
         closed = False
 
         async def decide(interaction, choice):
@@ -212,6 +232,8 @@ class Purchase(announcer.Modal):
                 return await replies.private(interaction, render("advance_stale"))
             closed = True
             if choice is None:
+                if builds.current.get() or self.place.compact:
+                    return await sheets.show(interaction, self.character, key="rows", place=self.place)
                 return await replies.edit_private(interaction, render("action_cancelled"), None)
             await submit(interaction, self.kind, self.character, self.place, self.revision, **data,
                          free=choice, revision_stamp=self.revision)
@@ -224,8 +246,8 @@ class Purchase(announcer.Modal):
         if row["experience"] < price:
             paid.disabled = True
             text = label + "\n" + render("advance_short", need=price, have=row["experience"])
-        await replies.private(it, "\n".join((text, render("advance_links"),
-                                             render("advance_again", left=row["experience"]))), view)
+        await offer(it, "\n".join((text, render("advance_links"), render("advance_again", left=row["experience"]))),
+                    view, self.character, self.revision)
 
 
 async def raise_stat(it, **kwargs):

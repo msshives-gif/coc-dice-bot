@@ -232,7 +232,7 @@ def draw(it, character=None, key="page", index=0, *, place=None, restore=None, p
             return sheet_list.draw(tx, it, viewer, index, listing) if character is None else gone
         if character is None:
             return gone
-        if key == "page" and not public and not press and viewer.access == audience.EDIT and _uses("step_entry"):
+        if key == "page" and not public and viewer.access == audience.EDIT and _uses("step_entry"):
             from engine.discord import steps  # the step frame uses sheet controls
             if draft := steps.draw(tx, it, character):
                 return draft
@@ -258,7 +258,7 @@ async def show(it, character, *, key="page", index=0, place=None, campaign=None,
     def page():
         text, view = draw(it, character, key, index, place=place, campaign=campaign, opened=opened)
         return text, None, view
-    if key == "edit" and await open_build.resume(it, character, page):
+    if (key == "edit" or key == "page" and _uses("step_entry")) and await open_build.resume(it, character, page):
         return
     text, _, view = page()
     return await replies.screen(it, text, view)
@@ -314,13 +314,15 @@ def redraw(it, result, *, character=None, removed=False, editor_index=0):
     return "\n".join(lines), view
 
 
-async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None, form_id=None, attach_report=False):
+async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None, form_id=None, attach_report=False,
+                share=False):
     """Open a sheet with the supplied initial values and collection limit."""
     action = Action("start", data=dict(name=name, variant=variant, limit=limit, **({"values": data} if data else {})))
     write = partial(contracts.start_sheet, name=name, variant=variant, limit=limit)
     ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit,
                     **({"data": data} if data else {})}, asked=asked, attach_report=attach_report)
-    return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask, form_id=form_id,
+    return await perform(it, action, write, redraw=None if share else redraw,
+                         after=open_build.start_steps if share else None, confirm=confirm, ask=ask, form_id=form_id,
                          preview=lambda ctx: action_preview.preview_input(ctx, write, Expect()))
 
 

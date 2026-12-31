@@ -5,7 +5,7 @@ from pathlib import Path
 from cases import _housekeeping as house
 from cases.eote_controls import attempt, then
 from cases.eote_table import messages, private, reopen, scalar, setup
-from cases.eote_trees import accept, box, menu, select, talent
+from cases.eote_trees import accept, menu, select
 
 
 def answers(g):
@@ -42,13 +42,18 @@ OUTSIDE = (*SPECIES, ("Species", 1), "Next", ("Career", 0), "Next", ("Specialisa
 
 
 async def applied(g):
+    async def owned():
+        trees = await g.press(await reopen(g), "Talent trees")
+        return await g.option(await g.press(trees, "Talents"), g.r.MENU)
+
     page = await steps(g, *READY)
     preview = await g.press(page, "Apply")
+    assert preview.get("Confirm")[2].style.name == "success"
     private(g)
     assert not scalar(g, "SELECT count(*) FROM eote_scores")
     await g.restart(preview, "Confirm")
     assert any(m["to"] == "everyone" and "Fog 11" in str(m) for m in g.line["messages"]), messages(g)
-    assert not scalar(g, "SELECT count(*) FROM eote_creation")
+    assert scalar(g, "SELECT stage FROM eote_creation") == "applied"
     assert tuple(g.db.execute("SELECT species,career,specialisations,earned,experience,credits,finished "
                               "FROM eote_sheets").fetchone()) == ("Burr", "Weaver", "Spindle", 79, 79, 440, 0)
     assert scalar(g, "SELECT sum(rank) FROM eote_skills") == 9
@@ -56,17 +61,18 @@ async def applied(g):
     assert scalar(g, "SELECT rank FROM eote_skills WHERE code='kite_mending'") == 2
     assert scalar(g, "SELECT count(*) FROM events WHERE kind='creation' AND lines LIKE '%foundation%'") == 1
     assert tuple(g.db.execute("SELECT paid,granted,box,spec FROM eote_talents").fetchone()) == (0, 1, None, None)
-    await talent(g)
+    await owned()
     assert "From species" in messages(g)
-    prompt = await box(g, 1)
+    drawing = await g.option(await g.press(await reopen(g), "Talent trees"), g.r.MENU)
+    prompt = await select(g, await g.press(drawing, "Buy talent here"), "Row 1 · column 1")
     assert "rank 1 → 2" in messages(g)
     await accept(g, prompt)
-    await talent(g)
+    await owned()
     assert "rank 2" in messages(g).lower()
     n = house.sheet(g)
     await g.cmd("sheet", sheet=n, name="Branch")
     assert scalar(g, "SELECT sum(granted) FROM eote_talents") == 2
-    await accept(g, await g.press(await talent(g), "Remove talent"))
+    await accept(g, await g.press(await owned(), "Remove talent"))
     assert scalar(g, "SELECT experience FROM eote_sheets ORDER BY character_id") == 77
 
 
@@ -98,9 +104,13 @@ async def forms(g):
     assert tuple(g.db.execute("SELECT species,experience,earned,credits FROM eote_sheets").fetchone()) == (
         "Plume", 70, 70, 317)
     assert dict(g.db.execute("SELECT code,score FROM eote_scores")) == dict(root=2, drift=3, glimmer=1, echo=3, mist=1, bloom=1)
-    assert scalar(g, "SELECT notes FROM eote_sheets").startswith("Obligation · *Drizzle* 7")
     assert scalar(g, "SELECT sum(rank) FROM eote_skills") == 6
+    page = await g.press(page, "Review")
+    assert "Form" not in scalar(g, "SELECT notes FROM eote_sheets")
+    page = await g.press(page, "5. Edit Gear and details")
     assert "2d8" in messages(g)
+    await accept(g, await g.press(await g.press(page, "Review"), "Continue typed"))
+    assert scalar(g, "SELECT notes FROM eote_sheets").startswith("Obligation · *Drizzle* 7")
     await reopen(g)
     assert "Form · Tufted" in messages(g)
 
@@ -252,10 +262,11 @@ async def lower(g):
     assert "would be zero" in messages(g) and not page.has("Larger half · Fog")
     preview = await g.press(await g.press(page, "Review"), "Apply")
     assert "would be zero" in messages(g) and "edit Notes" in messages(g)
-    await accept(g, preview)
+    page = await accept(g, preview)
+    assert any(m["to"] == "everyone" and "would be zero" in str(m) for m in g.line["messages"])
+    await accept(g, await g.press(await g.press(page, "Review"), "Continue typed"))
     notes = scalar(g, "SELECT notes FROM eote_sheets")
     assert "proposed total 1" in notes and "Fog 0" not in notes and "Tide 0" not in notes
-    assert any(m["to"] == "everyone" and "would be zero" in str(m) for m in g.line["messages"])
 
 
 async def high(g):
@@ -276,6 +287,8 @@ async def convert(g):
     await accept(g, prompt)
     assert scalar(g, query) == 0
     assert scalar(g, "SELECT sum(rank) FROM eote_skills WHERE code IN ('root_binding','pebble_polishing')") == 2
+    await g.press(await reopen(g), "Review")
+    assert "Outside grants" in messages(g) and "Root Binding" in messages(g)
 
 
 async def outside(g):
@@ -317,6 +330,7 @@ async def paused(g):
     setup(g, "without_creation")
     assert not (await g.cmd("sheet")).has("Guided creation")
     prompt = await g.press(await reopen(g), "Continue typed")
+    assert prompt.get("Confirm")[2].style.name == "danger"
     page = await g.restart(prompt, "Confirm")
     assert page.has("Edit") and not scalar(g, "SELECT count(*) FROM eote_creation")
     setup(g, "restore")
@@ -349,7 +363,7 @@ async def menu_attempt(g, source, key, fresh):
     post = await source(g)
     if not fresh:
         for who in ("peer", "hero", "hero"):
-            await g.option(post, key, who=who)
+            await g.option(post, key, who=who, feed=(17, 24) if key == "Second category" else ())
     await g.restart(post, key, value=post.get(key)[2].options[0].value)
 
 

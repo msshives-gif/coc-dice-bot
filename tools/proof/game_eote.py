@@ -25,6 +25,7 @@ HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaig
 ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = ("sheet/step//apply/False/change:", "sheet/step//typed/False/change:",
+             "sheet/step//finish/False/change:", "sheet/step//undo/False/change:",
              "encounter/encounter//end/False/", "sheet/award//award/False/change:", "symbols/spend//symbols/False/",
              "sheet/train//advance/False/change:skills",
              "sheet/remove//advance/False/change:skills",
@@ -254,7 +255,11 @@ def prepare(g, instructions):
                 g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
         elif op in ("single_dose", "without_items", "without_prices", "without_recovery", "rename", "restore",
                     "no_menus", "reprice", "unusual", "without_trees", "correct_box", "tree_price",
-                    "without_creation", "new_budget", "overlapping_skills"):
+                    "without_creation", "new_budget", "overlapping_skills", "replace_tree", "reorder_scores"):
+            if op == "replace_tree":
+                data["trees"]["specialisations"][0].update(key="wheel", label="Wheel")
+            if op == "reorder_scores":
+                data["characteristics"].reverse()
             if op == "overlapping_skills":
                 data["trees"]["specialisations"][0]["skills"][1] = "river_tuning"
             if op in ("without_prices", "without_trees", "without_creation"):

@@ -164,6 +164,8 @@ class Decision(announcer.View):
         code = self.button.encode()
         yes, no = buttons(render("action_confirm", lang), render("action_cancel", lang),
                           danger=bool(ask and ask.danger), codes=(code, "x" + code[1:]))
+        if ask and ask.asker == "sheet" and not ask.danger and GAME.commands.sheet_confirm_success:
+            yes.style = discord.ButtonStyle.success
         yes.callback = partial(answer, confirm=self.button)
         no.callback = partial(cancel, button=self.button, ask=ask)
         self.asks = identity(parts, ask)
