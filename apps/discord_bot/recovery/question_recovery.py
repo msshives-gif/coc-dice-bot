@@ -14,6 +14,7 @@ from apps.discord_bot.recovery.roll_question_recovery import rebuild_roll
 from apps.discord_bot.recovery.talent_recovery import recover_talent, spent_controls
 from engine.discord.campaign_requests import restore_request
 from engine.discord import announcer, confirm, delivery, replies, step_layout
+from engine.table import audience
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import wound_followups
 from apps.discord_bot.play.wounds.wake_views import WakeView
@@ -252,7 +253,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     shown.add(q["damage_id"])
                 if isinstance(view, discord.ui.Modal):
                     from engine.discord.action_groups import ReopenForm
-                    view = ReopenForm(view, render("con1c_form", lang))
+                    view = ReopenForm(view, render("con1c_form", lang), user)
+                    # The question may admit several Keepers. This private copy has just one recipient.
+                    view.children[0].custom_id = f"question:{key}:reopen-{user}"
                     if q["kind"] in ("npc", "bonus"):
                         view.damage_buttons = view.children
                 view.question_kind = q["kind"]
@@ -321,11 +324,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             # Separate instructions (such as one blast decision per target) must
             # travel with the decisions they describe, even when the controls overflow.
             controls = Offers(found)
-            if roll and controls.paged:
-                controls.page_key = f"rollpage:{roll}"
-                controls.open_page(0)
+            controls.bind_pages(user, f"rollpage:{roll or 0}:{user}")
             if controls.paged and any(text for _, text in found):
-                return Pages(found, lang), found[0][1]
+                return Pages(found, lang, user, roll or 0), found[0][1]
             return controls, limits.fit("\n".join(prompt for _, prompt in found if prompt), 1600, separators=())
     return None, None
 
@@ -338,21 +339,27 @@ def roll_is_damaged(conn, roll, user):
 class Pages(announcer.View):
     """If the controls exceed Discord's five rows, open one decision at a time."""
 
-    def __init__(self, offers, lang, index=0):
+    def __init__(self, offers, lang, user, roll, index=0):
         super().__init__(timeout=900)
         view, prompt = offers[index]
-        button = discord.ui.Button(label=render("con1c_resume", lang) + f" ({index+1}/{len(offers)})")
+        button = discord.ui.Button(label=render("con1c_resume", lang) + f" ({index+1}/{len(offers)})",
+                                   custom_id=f"rollpage:{roll}:{user}:{index}:0")
         async def show(it):
+            if not await replies.admit(it, *audience.private_copy(user)):
+                return
             await replies.private(it, prompt or render("con1c_resume", lang), view=view)
         button.callback = show
         self.add_item(button)
         for direction, icon in ((-1, "◀"), (1, "▶")):
-            arrow = discord.ui.Button(emoji=icon)
+            target = (index + direction) % len(offers)
+            arrow = discord.ui.Button(emoji=icon, custom_id=f"rollpage:{roll}:{user}:{target}:{direction}")
             async def change(it, delta=direction):
+                if not await replies.admit(it, *audience.private_copy(user)):
+                    return
                 target = (index + delta) % len(offers)
                 async with delivery.card_edit(it, None, getattr(it, "channel_id", None)) as edit:
                     await edit(content=offers[target][1] or render("con1c_resume", lang),
-                               view=Pages(offers, lang, target))
+                               view=Pages(offers, lang, user, roll, target))
             arrow.callback = change
             self.add_item(arrow)
 

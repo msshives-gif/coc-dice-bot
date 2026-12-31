@@ -160,6 +160,13 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.press(first.followup.calls[0][1]["view"], ALICE)
         self.assertEqual(self.values()[3], 52)
 
+        queued = self.warning()
+        self.arun(queued.view.cancel_button.callback(play.it(KEEPER, TABLE)))
+        late = play.it(KEEPER, TABLE)
+        self.arun(queued.callback(late))
+        self.assertFalse(late.followup.calls)
+        self.assertIn("used already", play.text_of(late.response.calls[0]))
+
     def test_award_is_private_if_the_channel_moves_after_commit(self):
         from unittest.mock import patch
         from cocbot.campaigns.service import CampaignService

@@ -55,6 +55,11 @@ class About:
     private: bool = False
 
 
+def private_copy(recipient):
+    """Only the recipient may operate this copy, even if the source is shared."""
+    return ACTOR, About(actor=recipient, private=True)
+
+
 def gm_roles(game=None) -> tuple[str, ...]:
     """The stored roles that count as "gm": the game's gm_roles, else its campaign_gm_role (the chosen game unless a
     declaration is being checked before start-up)."""

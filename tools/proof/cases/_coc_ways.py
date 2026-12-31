@@ -81,6 +81,18 @@ async def cost(g, which):
         await g.press(con, "luck_button")
 
 
+async def console_reopen(g, kind):
+    button, _ = g.r.console_forms[kind]
+    await g.restart(await g.press(await g.panel(), button, g.r.K), "form", g.r.K)
+
+
+async def party_warning(g):
+    await g.r.initial(g, "dying")
+    panel = await g.keep("party", "Luck")
+    await g.press(panel, "pick", g.r.K, (str(g.iid["hero"]),))
+    await g.press(panel, "picked_button", g.r.K)
+
+
 async def morgan(g):
     # Same captions as phone_steps, on a finished investigator who can take the awards.
     await g.form(await g.edit(), "bio_button", name_input="Morgan")
@@ -113,11 +125,15 @@ async def fatal(g):
 
 
 def story(g, name):
+    if name == "party_warning":
+        return party_warning, ()
     if name in ("crowded", "fatal"):
         return (crowded if name == "crowded" else fatal), ()
     if name in ("morgan", "pushed"):
         return (morgan if name == "morgan" else pushed), ()
     family, suffix = name.split(".", 1)
+    if family == "console_reopen":
+        return console_reopen, (suffix,)
     if family == "cost":
         return cost, (suffix,)
     if family.isupper():
@@ -163,6 +179,9 @@ async def run(g, source, step, checks, way):
         g.setup.append(["second_patient"])
         g.game.prepare(g, g.setup[-1:])
     await prepare(g, source, step)
+    if source == "A.typed.both.late":
+        assert not any("Apply Tough Guy" in (c.get("label") or "")
+                       for m in g.line["messages"] for c in m.get("controls", ()))
     saved = []
     for action, label, owner, effect, fields, feed, other, alternate in checks:
         target = locate(g, action, label)
@@ -173,7 +192,7 @@ async def run(g, source, step, checks, way):
             assert len(g.views[p, e][2][i].options) >= 2
             assert g.name["hero"] in data["choose"][0]["label"]
         # At weekly recovery the Keeper picks the dice and the roll belongs to Bob.
-        roller = "hero" if "event:wound_recovery" in effect else owner
+        roller = "hero" if "event:wound_recovery" in effect.split() else owner
         uid = str(g.uid(g.game.actor(g.r, roller)))
         hero = g.reader.ids.get("hero", g.iid.get(roller))
         saved.append((data, owner, feed, other, alternate, (effect, label, uid, hero, bind(g, label, data, effect))))

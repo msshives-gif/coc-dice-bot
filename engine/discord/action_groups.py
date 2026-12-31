@@ -99,11 +99,13 @@ async def deliver_followups(it, path, result, followups, *, number=None, stage="
 class ReopenForm(announcer.View):
     """Discord requires another interaction to show a form from a follow-up."""
 
-    def __init__(self, form, caption):
+    def __init__(self, form, caption, opener):
         super().__init__(timeout=900)
         button = discord.ui.Button(label=caption, custom_id=form.custom_id)
 
         async def reopen(it):
+            if not await replies.admit(it, *audience.private_copy(opener)):
+                return
             await it.response.send_modal(form)
 
         button.callback = reopen

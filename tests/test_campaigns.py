@@ -35,7 +35,7 @@ REPLAY_KINDS = {
                       "typed.resist week wound",
     ("either", False): "round",
     ("keeper", True): "apply.injury bout damage.armour damage.auto damage.hits damage.post damage.ring damage.target "
-                      "damage.zero defence fatal.rule loss mythos npc recovery rejoin rest roll.bout run.verdict "
+                      "damage.zero defence fatal.rule loss mythos npc recovery rejoin rest roll.bout roll.casting run.verdict "
                       "san.bout san.talent swap table table.mark typed.zero wake",
     ("opener", True): "amnesia belief belief.luck campaign.leave conscious fatal.pick heal luck magic psychic "
                       "psychic.amount psychic.hit psychic.pay push receipt reduce roll.effect san.add spend therapy "

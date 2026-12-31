@@ -272,6 +272,18 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
                         if uid != base+1:
                             self.assertIn(f"**Birch {uid-base}**", body)
 
+    def test_two_confirmations_of_the_same_week_publish_once(self):
+        def recovery():
+            return self.keeper_cmd("recovery", play.it(KEEPER, LAMP_CH))[2]["view"]
+
+        self.keeper_cmd("recovery", play.it(KEEPER, LAMP_CH))
+        first, other = recovery(), recovery()
+        self.press(first.confirm_button, KEEPER, LAMP_CH)
+        stale = self.press(other.confirm_button, KEEPER, LAMP_CH)
+        self.assertIn("newer weekly recovery post", play.text_of(stale.response.calls[0]))
+        self.assertFalse(stale.followup.calls)
+        self.assertEqual(self.q("SELECT count(*) FROM campaign_events WHERE kind='wound_recovery_post'"), [(2,)])
+
     def _week(self, *, fail=False):
         from tests.helpers import store_rules
         with self.conn() as c:

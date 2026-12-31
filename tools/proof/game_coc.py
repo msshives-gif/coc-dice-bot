@@ -302,6 +302,10 @@ def prepare(g, instructions):
             svc = r.CampaignService(g.db)
             svc.unlink_channel(r.K, g.cid, args[0])
             svc.create(r.K, "Other", args[0], r.play.GUILD)
+        elif op == "end_payment":
+            tg = importlib.import_module("cocbot.pulp.tough_guy")
+            iid = g.iid[r.P]
+            tg.end(db, g.uid(r.P), g.cid, iid, tg.open_payment(db, g.cid, iid).event)
         elif op == "age_questions":
             g.db.execute("UPDATE question_records SET asked_at='2025-01-01T00:00:00.000Z' WHERE status='open'")
             g.db.commit()

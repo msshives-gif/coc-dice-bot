@@ -17,7 +17,7 @@ from engine.storage import builds, campaigns, requests
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import results
+from engine.table import audience, results
 from engine.discord.channels import FORUMS, THREADS, _resolve, resolve_destination
 from engine.config import GAME
 from engine.launch import logger
@@ -331,8 +331,9 @@ class JoinedView(announcer.View):
     is registered with Discord. Packing never discards a control or splits a select.
     """
 
-    def __init__(self, parts, *, compact=False, page_key=None):
+    def __init__(self, parts, *, compact=False, page_key=None, page_owner=None):
         self.page_key = page_key
+        self.page_owner = page_owner
         self.parts = []
         self.compact = compact
         self._items = []
@@ -350,6 +351,7 @@ class JoinedView(announcer.View):
             # Keep the original owners and callbacks, not another set of navigation buttons.
             if not self.page_key:
                 self.page_key = part.page_key
+                self.page_owner = part.page_owner
             for group in part.parts:
                 group.joined = self
                 self.parts.append(group)
@@ -440,6 +442,9 @@ class JoinedView(announcer.View):
                 key = f"{self.page_key}:{target}:{delta}" if self.page_key else None
                 button = discord.ui.Button(emoji=icon, row=limits.ROWS - 1, custom_id=key)
                 async def change(it, to=target, arrow=button):
+                    if replies.on_private_control(it) and self.page_owner is not None:
+                        if not await replies.admit(it, *audience.private_copy(self.page_owner)):
+                            return
                     async with delivery.card_edit(it, None, getattr(it, "channel_id", None)) as edit:
                         if not current_view(self, it.message) or self.is_finished() or arrow not in self.children:
                             return await replies.refuse(it, "gone")
@@ -447,6 +452,12 @@ class JoinedView(announcer.View):
                             await edit(view=self)
                 button.callback = change
                 super().add_item(button)
+
+    def bind_pages(self, recipient, key):
+        """Bind before publishing, even when more groups may be joined later."""
+        self.page_owner, self.page_key = recipient, key
+        if self.paged:
+            self.open_page(self._page)
 
     def open_page(self, page):
         """Select a page on a newly reconstructed post, before sending it."""

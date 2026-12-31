@@ -174,6 +174,8 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         self.arun(asked.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
         self.assertEqual((self.values()[0], self.values()[3]), (24, 40))
         self.assertIn("reduced this hit by 3 (2 left", asked.followup.calls[-1][0][0])
+        self.assertFalse(any("Apply Tough Guy" in (b.label or "") for b in first.children))
+        self.assertTrue(any(b.label == "End of Tough Guy round" for b in first.children))
         second = hit(6)
         press(second, "Apply Tough Guy (2 left)", KEEPER)
         self.assertEqual(self.values()[0], 20)

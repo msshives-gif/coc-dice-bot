@@ -400,6 +400,10 @@ class ReadoutView(OwnedView):
                 posting = it.response.is_done()
 
         async def cancel(it: discord.Interaction) -> None:
+            nonlocal posting
+            if posting:
+                return await replies.refuse(it, "used", self.ctx.db_path)
+            posting = True
             await it.response.edit_message(content=render("b15r_cancelled", lang), view=None)
 
         # one name a line, sent in parts at whole lines with the buttons on the last (nothing cut)

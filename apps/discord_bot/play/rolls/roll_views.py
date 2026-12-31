@@ -157,7 +157,8 @@ class RollActionsView(Question, JoinedView):
         self.offers = announcer.View(timeout=LUCK_WINDOW_SECONDS)
         self.offers.deadline = start + LUCK_WINDOW_SECONDS + 0.05 if start else None
         self.steps = announcer.View(timeout=LUCK_WINDOW_SECONDS)
-        super().__init__((self.offers, self.steps), compact=True, page_key=f"rollpage:{roll.id}")
+        super().__init__((self.offers, self.steps), compact=True, page_key=f"rollpage:{roll.id}",
+                         page_owner=roll.user_id)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.recovery = recovery
         self.post_channel_id = roll.channel_id

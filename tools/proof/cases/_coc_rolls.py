@@ -2,6 +2,25 @@
 
 
 def register(show):
+    action = 'engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen'
+    for form, title in (('adjust', 'Adjust_Ada'), ('change', 'Change_Ada'), ('condition', 'Add_condition')):
+        show('rolls.extra.' + form, 'console_reopen.' + form, 4, action, 'Reopen form', 'keeper', 'form:' + title)
+    pages = 'apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.'
+    for arrow, position in (('▶', 2), ('◀', 12)):
+        show('rolls.extra.pages', 'table_controls.crowded', 245, pages + 'change', arrow, 'keeper',
+             f'page buttons:[(]{position}/12[)]', std=True)
+    show('rolls.extra.resume', 'table_controls.crowded', 245, pages + 'show',
+         'Resume (1/12)', 'keeper', 'buttons:Full buttons:Half buttons:Quarter', std=True)
+    show('rolls.extra.resume_second', 'table_controls.crowded', 246, pages + 'show',
+         'Resume (2/12)', 'keeper', 'menu', std=True)
+    previous = (pages + 'change', '◀', 'keeper', None, None, ())
+    show('rolls.extra.resume_last', ('table_controls.crowded', 245, previous, False), None,
+         pages + 'show', 'Resume (12/12)', 'keeper', 'buttons:Armour buttons:Apply', std=True)
+    for key, label, effect in (("confirm", "Confirm", "buttons:Roll result:asks_for"),
+                               ("cancel", "Cancel", "result:Nothing_was_posted")):
+        action = ('apps.discord_bot.posts.panels.ConfirmView._' + key +
+                  ',handler=apps.discord_bot.keeper.party_views.ReadoutView._prompt_picked.<locals>.confirm')
+        show('rolls.party_warning.' + key, 'party_warning', 4, action, label, 'keeper', effect)
     action = 'apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop'
     show('rolls.development.pulp', 'B.development.answer-1', 2, action,
          'Roll my improvements: Ada', 'hero', 'answer:develop open:self_help', alternate="keeper")

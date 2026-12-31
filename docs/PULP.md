@@ -1854,6 +1854,9 @@ covers 19-20); 68 pulp occupations; 10 + 10 bout-of-madness entries; 20 failed-c
 
 ## 7. Known limits
 
+A confirmation or roll result can appear in a channel after it has been linked to a different
+campaign. A separate build will bind delayed posts to their original campaign.
+
 Saving a new answer for the same Mythos package logs another take. After a refused menu pick
 or a private reply alone, Discord may ignore the same choice until you reopen that screen.
 

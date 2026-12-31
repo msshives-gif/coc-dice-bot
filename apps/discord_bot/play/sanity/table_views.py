@@ -13,6 +13,7 @@ from cocbot.campaigns import questions
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.records import resource_value
 from cocbot.characters.check_target import CheckTargetError
+from cocbot.characters.models import STATUS_DRAFT
 from cocbot.db import repo_investigators as repo
 from cocbot.pulp import amnesia, data, rules, table_effects as effects, table_results as results
 from cocbot.pulp.table_changes import PendingBout
@@ -59,7 +60,7 @@ def post_view(path, lang, offers, tx, *, timeout=decision_types.TIMEOUT):
     return view
 
 
-def table_view(db_path, lang, target, entry, rolled=(), talents=(), *, previous=None):
+def table_view(db_path, lang, target, entry, rolled=(), talents=(), *, previous=None, casting_roll=None):
     if target is None or entry is None:
         return None
     cid, inv = target.campaign_id, target.inv
@@ -85,22 +86,32 @@ def table_view(db_path, lang, target, entry, rolled=(), talents=(), *, previous=
         owner = dict(ids, user=inv.owner_user_id)
         if changes:
             offers.append(Decision().ask(db_path, "table", "keeper" if cid else "opener", **owner,
-                                         data=saved, amounts=values))
+                                         data=saved, amounts=values, roll=casting_roll))
             offers[-1].track_delivery = True
         if entry.condition and cid and not auto:
-            condition = Decision().ask(db_path, "table.mark", "keeper", **owner, data=saved)
+            condition = Decision().ask(db_path, "table.mark", "keeper", **owner, data=saved, roll=casting_roll)
             offers.append(condition)
             if entry.condition.pick:
                 offers.append(Decision().ask(db_path, "table", "keeper", **ids,
                                              data=dict(saved, action="pick", condition=condition.question_id)))
         if entry.luck_roll:
             offers.append(Decision().ask(db_path, "table", "opener", **owner, data=dict(saved, action="robbed")))
+        draft = []
         if inv.is_pulp:
             for key, kind in talents:
                 if key not in inv.talents:
+                    if inv.status == STATUS_DRAFT:
+                        draft.append(talent_label(key, kind, inv.name, lang))
+                        continue
                     offers.append(Decision().ask(db_path, "table", "opener", **owner,
                                                  data=dict(saved, action="talent", key=key, kind=kind)))
-        return post_view(db_path, lang, offers, tx) if offers else None
+        view = post_view(db_path, lang, offers, tx) if offers else None
+        if draft:
+            view = view or announcer.View(timeout=decision_types.TIMEOUT)
+            for caption in draft:
+                view.add_item(discord.ui.Button(label=caption, emoji="✨", disabled=True))
+            view.draft_award = True
+        return view
 
 
 def talent_label(key, kind, name, lang):
@@ -282,11 +293,17 @@ def _manual(q, lang):
 
 async def post_draw(it, path, lang, target, text, view, *, parts=None, original=None, signed=False):
     """A failed first post can leave a usable private copy only with its drawer."""
+    if getattr(view, "draft_award", False):
+        text += "\n" + render("nt_draft_award", lang)
+        parts = None
     check = destination(path, target, it.channel_id)
     receipt = sheet_receipts.Receipt(it if signed else None)
 
     def close_unposted(tx, rows):
         for q in rows:
+            # A saved casting draw can reissue its original effect even if both deliveries failed.
+            if q and q["kind"] in ("table", "table.mark") and q["roll_id"]:
+                continue
             if q and q["status"] == "open" and not q["message_id"]:
                 questions.finish(tx, q["question_id"], "withdrawn", it.user.id, "not posted")
 

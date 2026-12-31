@@ -166,7 +166,7 @@ def _keeper_offer(conn, q, data, *, default=True):
 # Kinds with a possible public target and kinds that must never supply one. A kind alone proves no delivery.
 PUBLIC_SOURCES = frozenset("""
     creation.arrange party develop self_help int rest recovery week wake round con.major con.wound con.standard con.hourly con.dying
-    san.bout roll.bout mythos belief.first bout amnesia table table.mark table.hit typed.zero typed.resist wound injury
+    san.bout roll.bout roll.casting mythos belief.first bout amnesia table table.mark table.hit typed.zero typed.resist wound injury
     apply.injury tough defence swap fatal.rule run.verdict run.end damage.zero damage.resist
 """.split()) | frozenset(DAMAGE_OFFERS)
 PRIVATE_SOURCES = frozenset("""
@@ -294,6 +294,17 @@ def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
                 continue        # its loss was reverted and can no longer be entered again
             kind, reopen = failed
         guild, channel, message = roll.guild_id, roll.channel_id, None
+        if kind == "push_failed" and not roll.private:
+            row = conn.execute("SELECT question_id FROM questions WHERE kind='roll.casting' AND roll_id=? "
+                               "AND campaign_id=? AND channel_id=? AND status='open'",
+                               (roll.id, campaign_id, channel)).fetchone()
+            if row:
+                from cocbot.campaigns import questions
+                q = questions.get(conn, row[0])
+                link = linked_channel(conn, channel, roll.thread_parent)
+                if link and link[0] == campaign_id and questions.allowed(conn, q, keeper, channel):
+                    message = _destination(q, q["snapshot"], link)[0]
+                    reopen = True
         if roll.private and not concealed:
             address = results.reveal_address(conn, roll.id)
             if address:
@@ -353,8 +364,11 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing
             continue
         if q["kind"] == "rejoin":
             continue  # Only the reissued question awaits an answer.
+        if q["kind"] == "roll.casting":
+            continue  # Optional draw on the failed push, already covered by its consequence reminder.
+        snapshot = json.loads(q["snapshot"])
         try:
-            check_subject(conn, q)
+            check_subject(conn, dict(q, snapshot=snapshot))
         except InvalidState:
             continue
         sheet = decision_sheet(q["kind"], q["audience"], q["investigator_id"])
@@ -362,7 +376,6 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing
             continue
         if sheet and not waiting_feed.present(conn, campaign_id, sheet):
             continue
-        snapshot = json.loads(q["snapshot"])
         place = (q["channel_id"], snapshot.get("thread", {}).get(q["channel_id"]))
         if place not in links:
             link = linked_channel(conn, *place)

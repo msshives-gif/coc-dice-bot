@@ -124,6 +124,21 @@ async def reply(client, interaction, *, at=None) -> None:
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
     pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
     custom = raw.split(":")
+    if component and len(custom) == 3 and custom[0] == "week":
+        from cocbot.campaigns import wounds
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=custom[1], private=True)):
+            return
+        with get_conn(client.db_path) as conn:
+            camp = CampaignService(conn).campaign_for_channel(interaction.channel_id)
+            latest = wounds.latest_post(conn, camp.id) if camp else None
+        code = "s3_rec_newer" if latest and str(latest) != custom[2] else "s3_rec_expired"
+        return await replies.private(interaction, render(code, lang))
+    if component and pressed and re.fullmatch(r"(?:roll:\d+:)?[0-9a-f]{32}", raw):
+        # Older versions saved neither the confirmation nor the draw. A caption can
+        # explain how to continue, never authorize a second post or another roll.
+        for code, hint in (("s3_btn_rec_again", "s3_rec_expired"), ("fx18z_cast_btn", "cast_expired")):
+            if any(getattr(pressed, "label", None) == label(code, loc, 80) for loc in ("en", "zh", "both")):
+                return await replies.private(interaction, render(hint, lang))
     if component and not private and custom[0] in ("screen", "question"):
         if receipt := party_status.finished_receipt(client.db_path, interaction, raw, lang):
             return await replies.private(interaction, receipt, allowed_mentions=discord.AllowedMentions.none())
@@ -149,8 +164,22 @@ async def reply(client, interaction, *, at=None) -> None:
             return await replies.private(interaction, render("b15a_add_closed", lang, id=shown))
     question = None
     if len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal() and len(custom[1]) <= 18:
+        if custom[2].startswith("reopen-") and not await replies.admit(
+                interaction, *audience.private_copy(custom[2][7:])):
+            return
         with get_conn(client.db_path) as conn:
             question = store.get(conn, int(custom[1]))
+            if question and question["kind"] == "receipt" and interaction.type is discord.InteractionType.modal_submit:
+                if why_not := store.refusal(conn, question, interaction.user.id, interaction.channel_id):
+                    return await replies.refuse(interaction, why_not, audience=store.rule_of(question), hidden=True)
+                if question["status"] in ("open", "stale"):
+                    from engine.errors import CharacterError
+                    try:
+                        store.check(conn, question)
+                    except CharacterError as error:
+                        return await replies.reply_error(interaction, error, client.db_path)
+                code = "tg_form_restart" if question["status"] == "open" else "nb_used"
+                return await replies.private(interaction, render(code, lang))
             if (private and pressed and question and question["kind"] == "bout"
                     and "table" in (question["snapshot"].get("data") or {})):
                 from apps.discord_bot.play.sanity.table_views import stale_bout

@@ -98,9 +98,21 @@ def register(after):
     after('luck.掷总结疯狂发作_守秘人.pulp_zh', 'tables.more.crisis.pulp_zh',
           action, '危机：幸运检定', 'dice event:amnesia_luck', who='hero')
 
-    after('luck.more.loss.pulp_zh', 'rolls.more.reopen.pulp_zh',
-          'engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen',
-          '重新打开表单', 'form:理智损失', recovered=True)
+    action = 'engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen'
+    after('luck.more.loss.pulp_zh', 'rolls.more.reopen.pulp_zh', action, '重新打开表单', 'form:理智损失', recovered=True)
+    after('luck.loss.pulp', 'rolls.more.loss.pulp', action, 'Reopen form', 'form:Sanity_loss', recovered=True)
+    after('luck.sanity_loss_bob.std', 'rolls.more.loss.std', action, 'Reopen form', 'form:Sanity_loss', recovered=True)
+    after('luck.sanity_loss_bob.std_zh', 'rolls.extra.loss.std_zh', action, '重新打开表单', 'form:理智损失', recovered=True)
+    after('luck.sanity_loss_bob.std_zh', 'luck.roll_int_bob.std_zh',
+          'apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int',
+          '进行智力检定：Bob', 'roll:INT event:sanity_int', who='hero', alternate="keeper", feed=(9, 9))
+    after('combat.attacker_s_damage_bonus.pulp', 'rolls.more.bonus.pulp', action, 'Reopen form',
+          'form:damage_bonus', recovered=True)
+    after('pulp.pay_the_power_s_cost.pulp', 'rolls.more.amount.pulp', action, 'Reopen form',
+          'form:Pay_the_power', recovered=True)
+    for rules in ('std', 'pulp'):
+        after('combat.roll_npc_damage.' + rules, 'rolls.more.npc.' + rules, action, 'Reopen form',
+              'form:Roll_NPC_damage', recovered=True)
     action = 'engine.discord.decisions._live,custom=jd:damage.post'
     after('combat.more.revolver.pulp_zh', 'combat.more.armour.pulp_zh',
           action, 'Armour (Keeper) / 护甲（守秘人）', 'form:Armour|攻击', who='keeper', alternate="assistant")

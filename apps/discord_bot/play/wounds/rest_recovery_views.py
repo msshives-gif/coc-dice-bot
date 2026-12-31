@@ -362,11 +362,14 @@ class RecoveryView(QuestionView):
                 log.warning("Could not disable a Roll recovery button")
 
 
-async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp, *, initial=False, interaction=None) -> None:
+async def _post_recovery(db_path: str, first, rest, keeper_id: object, lang: str, camp, *, initial=False,
+                         interaction=None, previous=None) -> None:
     """Make the post (WD.post_recovery) and send it: the text split at a line when long, the first 25 buttons on its
     last message, each further 25 on a message of their own."""
     with get_conn(db_path) as conn:
-        post = WD.post_recovery(conn, keeper_id, camp.id)
+        post = WD.post_recovery(conn, keeper_id, camp.id, previous=previous)
+    if previous is not None:
+        await interaction.response.edit_message(content=render("pp_posted", lang), embed=None, view=None)
     rows = list(post.rows)
     lines = recovery_lines(camp.name, keeper_id, rows, post.pulp, lang, post.left_out)
     parts = split_message("\n".join(lines))
@@ -401,6 +404,7 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
                 return
             svc.require_keeper(interaction.user.id, camp.id)
             last = WD.last_recovery_post(conn, camp.id)
+            previous = WD.latest_post(conn, camp.id)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
@@ -416,18 +420,23 @@ async def recovery_command(db_path: str, interaction: discord.Interaction) -> No
     view: ConfirmView
 
     async def again(it: discord.Interaction) -> None:
+        if view.is_finished():
+            return await replies.refuse(it, "used", db_path)
         close_confirmation(view)
         try:
-            await it.response.edit_message(content=render("pp_posted", ctx.lang), embed=None, view=None)
-            await _post_recovery(db_path, it.followup.send, it.followup.send, it.user.id, ctx.lang, camp)
+            await _post_recovery(db_path, it.followup.send, it.followup.send, it.user.id, ctx.lang, camp,
+                                 interaction=it, previous=previous)
         except CharacterError as e:
             await replies.reply_error(it, e, db_path)
 
     async def cancel(it: discord.Interaction) -> None:
+        if view.is_finished():
+            return await replies.refuse(it, "used", db_path)
         close_confirmation(view)
         await it.response.edit_message(content=render("kp_cancelled", ctx.lang), embed=None, view=None)
 
     view = ConfirmView(ctx, again, cancel)
+    view.confirm_button.custom_id = f"week:{ctx.owner_id}:{previous}"
     view.confirm_button.label = label("s3_btn_rec_again", ctx.lang, 80)
     await replies.private(interaction, recent_text(last, camp.name, ctx.lang), view=view,
                           allowed_mentions=discord.AllowedMentions.none())

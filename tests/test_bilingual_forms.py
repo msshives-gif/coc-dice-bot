@@ -81,7 +81,8 @@ class BilingualForms(KeeperAdjustBase):
         yield party_views.AwardModal(panel)
 
         parent = SimpleNamespace(ctx=ctx, db_path=self.db, lang="both", roll_id=roll, uses=False, sheet=None, prompt=None,
-                                 name=inv.name, contest=None, allowance=10, allow_declare=True, _damage=lambda: None)
+                                 name=inv.name, contest=None, question_id=1, allowance=10,
+                                 allow_declare=True, _damage=lambda: None)
         yield ammo_views.SizeModal(parent)
         from engine.discord import decisions, decision_types
         ask = SimpleNamespace(kind="damage.armour", key=1, subject=1, campaign=1, audience="keeper",

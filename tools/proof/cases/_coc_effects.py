@@ -63,8 +63,11 @@ def check(row, effect, caption, uid, hero, subject):
             outcomes.fact(value, facts(row, value), subject, questions, effect, uid, events)
         elif kind == "event":
             matches = [e for e in events if e["kind"] == value]
-            target = None if value == "rest_day" else subject.hero
+            target = None if value in ("rest_day", "wound_recovery_post") else subject.hero
             assert matches and all(e["hero"] == target for e in matches), (test, target, matches)
+            if value == "wound_recovery_post":
+                post, = matches
+                assert post["campaign"] == subject.campaign and post["newValue"] == "0" and post["actorUser"] == uid, (post, subject, uid)
             if value == "rest_day":
                 assert matches[0]["newValue"] == "2"
             if value == "hp_hit":

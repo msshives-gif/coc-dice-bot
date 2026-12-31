@@ -10,6 +10,7 @@ class Subject:
     name: str
     party: frozenset
     choice: str
+    campaign: str
 
 
 def bind(g, caption, action, effect):
@@ -33,8 +34,11 @@ def bind(g, caption, action, effect):
     iid = g.iid[seat]
     hp, = g.db.execute("SELECT hp_current FROM investigators WHERE investigator_id=?", (iid,)).fetchone()
     handle = g.reader.ids.get
+    campaign = None
+    if "event:wound_recovery_post" in effect:
+        campaign = handle("campaign", g.r.CampaignService(g.db).campaign_for_channel(g.ch).id)
     return Subject(handle("hero", iid), hp, g.name[seat],
-                   frozenset(handle("hero", i) for i in g.iid.values()), choice)
+                   frozenset(handle("hero", i) for i in g.iid.values()), choice, campaign)
 
 
 def numbers(value):

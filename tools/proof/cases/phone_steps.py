@@ -178,6 +178,10 @@ async def resources(g):
             page = await g.dead(page, "pick", "hero", True, value=value)
         await g.press(page, "pick", value=value, feed=feed)
         assert g.line["dice"], g.line["messages"]
+        if cmd == "pulp table":
+            awards = [c for m in g.line["messages"] for c in m.get("controls", ())]
+            assert {c["label"] for c in awards} == {"Add Beady Eye to Morgan", "Add Strong Willed to Morgan"}
+            assert all(c["disabled"] for c in awards) and "Finish creating" in str(g.line["messages"])
     assert r.InvestigatorService(g.db).active(g.uid("hero"), r.play.GUILD) is None
 
 

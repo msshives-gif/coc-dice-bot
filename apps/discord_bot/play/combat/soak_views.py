@@ -36,9 +36,13 @@ class SoakModal(QuestionModal):
         lang = parent.ctx.lang
         super().__init__(title=label("tg_modal_title", lang, 45))
         self.parent = parent
+        self.custom_id = f"question:{parent.question_id}:{self.custom_id}"
         self.damage = self.add_text(label("tg_field_damage", lang, 45), required=True, max_length=3)
         self.off = self.add_text(label("tg_field_off", lang, 45, max=parent.allowance), required=True, max_length=2,
                                  default=str(parent.allowance))
+
+    async def interaction_check(self, interaction):
+        return await self.parent.interaction_check(interaction)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.submit(interaction, str(self.damage.value), str(self.off.value))
@@ -58,10 +62,12 @@ def _soak_suspended(db_path: str, interaction: discord.Interaction, bound):
 
 
 def reserve_payment(tx, cid, iid, owner, event, absorbed, hit):
-    if event is not None and absorbed:
-        payment = TG.payment(tx, cid, iid)
-        if not payment or payment.event != int(event) or payment.left < absorbed:
+    if event is not None:
+        payment = TG.receipt_payment(tx, cid, iid, event)
+        if payment.left < absorbed:
             raise InvalidState(Msg("b15t_receipt_used"))
+        if not absorbed:
+            return
         TG.record(tx, TG.USE, payment, iid, owner, absorbed, hp_event_id=hit,
                   lines=[(1, hit, absorbed)] if hit is not None else None)
 
@@ -93,25 +99,15 @@ class SoakView(Question, OwnedView):
             return
         self.message = getattr(interaction, "message", None)
         if self.event_id is not None:   # what is left of the payment (the hit's post may draw on it)
-            left = self._left(interaction)
-            if left is not None and left <= 0:
-                await replies.reply_error(interaction, InvalidState(Msg("b15t_receipt_used")), self.ctx.db_path)
-                return
-            if left is not None:
-                self.allowance = left
+            try:
+                with get_conn(self.ctx.db_path) as conn:
+                    hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
+                                                         getattr(interaction, "channel_id", None), bound=self.iid)
+                    cid = hero.ctx.campaign.id if hero.ctx else None
+                    self.allowance = TG.receipt_payment(conn, cid, hero.inv.id, self.event_id).left
+            except CharacterError as error:
+                return await replies.reply_error(interaction, error, self.ctx.db_path)
         await interaction.response.send_modal(SoakModal(self))
-
-    def _left(self, interaction) -> Optional[int]:
-        """The points left of this receipt's payment (0: used, ended or no longer the newest; None: no
-        hero to read)."""
-        try:
-            with get_conn(self.ctx.db_path) as conn:
-                hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                      getattr(interaction, "channel_id", None), bound=self.iid)
-                p = TG.payment(conn, hero.ctx.campaign.id if hero.ctx is not None else None, hero.inv.id)
-        except CharacterError:
-            return None
-        return p.left if p is not None and p.event == int(self.event_id) else 0
 
     async def submit(self, interaction: discord.Interaction, damage_text: str, off_text: str) -> None:
         from apps.discord_bot.play.luck.pulp_cog import apply_wound

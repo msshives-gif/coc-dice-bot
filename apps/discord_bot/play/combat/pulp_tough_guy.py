@@ -82,6 +82,10 @@ def hits_of(conn, about: About, investigator_id: int) -> Optional[List[TG.Hit]]:
     return TG.target_hits(conn, investigator_id, about.damage_id, about.hit_of, about.full)
 
 
+def covered(hits):
+    return hits is not None and not any(h.full > h.off for h in hits)
+
+
 def offer(conn, about: About, investigator_id: int):
     """What the post offers the hero now: ("pay", the newest payment's event or 0) when the hit has
     drawn on no payment and none is open; ("apply", the open payment's event, its points left) when one is open and the
@@ -89,6 +93,8 @@ def offer(conn, about: About, investigator_id: int):
     p = TG.payment(conn, about.campaign_id, investigator_id)
     bound = TG.bound_payment(conn, investigator_id, about.damage_id, about.hit_of)
     if bound is None and (p is None or p.left <= 0):
+        if covered(hits_of(conn, about, investigator_id)):
+            return None
         return "pay", (p.event if p is not None else 0), 0
     if p is not None and p.left > 0 and bound in (None, p.event):
         return "apply", p.event, p.left
@@ -127,11 +133,14 @@ class ToughGuyButtons:
             if not who:
                 return
             if len(who) > 1:
+                if not any(offer(conn, self.about, iid) for iid in who):
+                    return
                 self._add(host, label("b15t_btn_general", self.lang, 80), discord.ButtonStyle.secondary, self._general)
                 return
             iid = who[0]
             key = TG.in_force(conn, self.about.campaign_id, iid)[0]
             now = offer(conn, self.about, iid)
+            settled = covered(hits_of(conn, self.about, iid))
         if now is None:
             return
         from apps.discord_bot.posts.questions import Decision
@@ -148,12 +157,14 @@ class ToughGuyButtons:
                       discord.ButtonStyle.primary, lambda i: self._press(i, "pay", drawn, question))
         else:
             named = label("sfb_tough_apply", self.lang, 80, left=left, name=inv.name)
-            self._add(host, label("b15t_btn_apply", self.lang, 80, left=left), discord.ButtonStyle.primary,
-                      lambda i: self._press(i, "apply", drawn, question))
+            if not settled:
+                self._add(host, label("b15t_btn_apply", self.lang, 80, left=left), discord.ButtonStyle.primary,
+                          lambda i: self._press(i, "apply", drawn, question))
             self._add(host, label("b15t_btn_end", self.lang, 80), discord.ButtonStyle.secondary,
                       lambda i: self._press(i, "end", drawn, question))
 
-        self.target_label = iid, named, self.items[0].label
+        if not settled:
+            self.target_label = iid, named, self.items[0].label
         question.children = tuple(self.items)
         question.ask(self.db_path, "tough", "either", campaign=self.about.campaign_id, investigator=iid,
                      user=participant.user_id, damage=self.about.damage_id,
@@ -212,6 +223,10 @@ class ToughGuyButtons:
         mine = ToughGuyButtons(self.db_path, lang, self.about, self.changed, fixed=who[0],
                                post_message=getattr(interaction, "message", None))
         mine.place(view)
+        if not mine.items:
+            with get_conn(self.db_path) as conn:
+                line = self._stale(conn, who[0], TG._name(conn, who[0]))
+            return await replies.private(interaction, localize(line, lang))
         await replies.private(interaction, render("b15t_general_reply", lang), view=view)
 
     # --- the presses --------------------------------------------------------------------------------------------
@@ -254,7 +269,7 @@ class ToughGuyButtons:
         if action == "end":
             await self._end(interaction, iid, name, drawn, lang, question)
             return
-        if hits is not None and not any(h.full > h.off for h in hits):
+        if covered(hits):
             await replies.private(interaction, f"⚠️ {render('b15t_nothing', lang, name=name)}")
             return
         if why is not None:

@@ -67,7 +67,8 @@ class CheckPost:
 
     async def reopen(self, it, form):
         self.parent.display_name = self.roll.investigator_name or "?"
-        await replies.private(it, render("b16b_dead_form", self.lang), view=action_groups.ReopenForm(form, render("con1c_form", self.lang)))
+        reopen = action_groups.ReopenForm(form, render("con1c_form", self.lang), form.opener)
+        await replies.private(it, render("b16b_dead_form", self.lang), view=reopen)
 
     async def open_menu(self, it, children):
         from apps.discord_bot.play.rolls.luck_offers import open_menu

@@ -3,8 +3,8 @@
 
 def register(show):
     action = 'apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough'
-    show('pulp.already_covered.pulp', 'A.typed.both.late', 4, action,
-         'Apply Tough Guy (2 left)', 'hero', 'event:revert soak:2 hp:2')
+    show('pulp.end_covered.pulp', 'A.typed.both.late', 4, action,
+         'End of Tough Guy round', 'hero', 'answer:end soak:0', alternate="keeper")
     show('pulp.apply_tough_guy_2_left.pulp', 'R.fight.tough-second.old.pulp', 5, action,
          'Apply Tough Guy (2 left)', 'hero', 'event:revert soak:2 hp:2', alternate="keeper")
     show('pulp.apply_tough_guy_5_left.pulp', 'A.typed.adjust.early', 3, action,
@@ -38,9 +38,9 @@ def register(show):
          'Answer received · use Insane understanding', 'hero', 'event:understanding_used', alternate="keeper")
     show('pulp.已获回答_消耗疯狂理解.pulp_zh', 'a_pulp.talents.zh', 8, action,
          '已获回答，消耗疯狂理解', 'hero', 'event:understanding_used', zh=True, alternate="keeper")
-    action = 'apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press'
+    action = 'apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press,stored=roll.casting'
     show('pulp.casting.pulp', 'table_controls.casting', 3, action,
-         'Keeper · Failed casting', 'keeper', 'dice casting')
+         'Keeper · Failed casting', 'keeper', 'dice casting', alternate="assistant")
     action = 'apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._cancel,stored=talent'
     show('pulp.cancel_the_request.pulp', 'B.effect.answer-1', 1, action,
          'Cancel the request', 'hero', 'cancel:talent')

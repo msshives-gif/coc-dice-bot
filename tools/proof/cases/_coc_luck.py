@@ -207,6 +207,9 @@ def register(show):
     show('luck.sanity_loss_bob.std', 'rejoin_day.reverted_loss.7e', 2, action,
          'Sanity loss: Bob', 'keeper', 'loss:5', fields={'loss': '0/5', 'creature': ''}, std=True,
           alternate="assistant")
+    show('luck.sanity_loss_bob.std_zh', 'rejoin_day.reverted_loss.7e', 2, action,
+         '理智损失：Bob', 'keeper', 'loss:5', fields={'loss': '0/5', 'creature': ''}, std=True, zh=True,
+         alternate="assistant")
     action = 'apps.discord_bot.play.sanity.sanity_reduce_views.ReduceView._press'
     show('luck.reduce_with_luck.pulp_zh', 'rejoin_day.reverted_loss', 3, action,
          '用幸运减少', 'hero', 'open:reduce', zh=True)

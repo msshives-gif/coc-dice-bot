@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import discord
 
-from engine.table import shown_ids
+from engine.table import audience, shown_ids
 from engine.discord import action_groups, announcer, decisions, replies
 from engine.table.confirmation import OfferButton
 from engine.table.records import About, Outcome, Version
@@ -54,6 +54,15 @@ def _join(offers, lang):
 
 
 def recover_roll_controls(bot, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
+    """Bind the final private screen, whether stored, rebuilt or joined, to its viewer."""
+    from engine.discord.post_views import JoinedView
+    view, line = _controls(bot, user_id, roll_id, channel_id, display_name, lang)
+    if isinstance(view, JoinedView):
+        view.bind_pages(user_id, f"rollpage:{roll_id}:{user_id}")
+    return view, line
+
+
+def _controls(bot, user_id, roll_id, channel_id, display_name, lang):
     """Add the roller's live options alongside any saved questions or unrolled damage."""
     db_path = bot.db_path
     from apps.discord_bot.play.rolls.roll_views import RollActionsView
@@ -245,18 +254,39 @@ async def old_offer(path, it, raw, item, question, lang):
     modal = it.type is discord.InteractionType.modal_submit
     if not modal and (it.data or {}).get("component_type") != 2:
         return False
-    page = re.fullmatch(r"rollpage:([1-9][0-9]{0,17}):([0-9]{1,6}):-?1", raw)
+    if question and question["kind"] == "roll.casting" and not modal:
+        from apps.discord_bot.play.rolls.failed_casting import casting_button
+        with get_conn(path) as tx:
+            roll = RollService(tx)._get(question["roll_id"])
+        if not item or not roll:
+            await replies.refuse(it, "gone", path)
+        else:
+            await announcer.run(it, casting_button(path, roll, lang, prior=question).callback, it, control=True)
+        return True
+    page = re.fullmatch(r"rollpage:(0|[1-9][0-9]{0,17}):(?:([0-9]{1,20}):)?([0-9]{1,6}):(?:-?1|0)", raw)
     if page and not modal:
         from engine.discord import rolls
         from engine.discord.post_views import JoinedView
-        if not item:
-            await replies.refuse(it, "gone", path)
+        if replies.on_private_control(it):
+            owner = page[2]
+            if not owner:
+                with get_conn(path) as tx:
+                    roll = RollService(tx)._get(int(page[1]))
+                    owner = roll.user_id if roll else None
+            if not await replies.admit(it, *audience.private_copy(owner), path):
+                return True
+        if not item or page[1] == "0":
+            await replies.private(it, render("roll_pages_expired", lang))
             return True
 
         def turn(bot, interaction, number, language):
             display, line, view = project(bot, interaction, number, language)
-            if isinstance(view, JoinedView):
-                view.open_page(int(page[2]))
+            if isinstance(view, JoinedView) and view.paged:
+                view.open_page(int(page[3]))
+            elif display is not None or view is not None:
+                # A composite may now project to just one roll or a different list of
+                # decisions. Don't return a bare card or silently reset to the first prompt.
+                return None, render("roll_pages_expired", language), None
             return display, line, view
 
         # Recover only the controls this viewer may see, in a private copy.

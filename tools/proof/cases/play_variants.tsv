@@ -90,7 +90,7 @@ apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=swap,stored=sw
 apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=swap,stored=swap	The other side attacked (Keeper)	7e-en pulp-en
 apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	Spend 3 Luck: win the tie	pulp-en
 apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	Spend 4 Luck: win the tie	pulp-en
-apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press	Keeper · Failed casting	pulp-en
+apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press,stored=roll.casting	Keeper · Failed casting	pulp-en
 apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Ada	pulp-en
 apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Bob	7e-en
 apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Cy	pulp-en
@@ -330,7 +330,16 @@ apps.discord_bot.posts.panels.ConfirmView._confirm,stored=spend	确认	7e-zh pul
 engine.discord.action_groups.Line	Push #⟨⟩ · Agree risks with Keeper first	7e-en pulp-en
 engine.discord.action_groups.Line	孤注一掷 #⟨⟩ · 先与守秘人商定后果	7e-zh pulp-zh
 engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen	Reopen form	7e-en pulp-en
-engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen	重新打开表单	pulp-zh
+engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen	重新打开表单	7e-zh pulp-zh
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._int,stored=int	进行智力检定：Bob	7e-zh
+apps.discord_bot.play.sanity.sanity_loss_views.SanityLossModal,stored=loss	理智损失：Bob	7e-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,handler=apps.discord_bot.keeper.party_views.ReadoutView._prompt_picked.<locals>.confirm	Cancel	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,handler=apps.discord_bot.keeper.party_views.ReadoutView._prompt_picked.<locals>.confirm	Confirm	pulp-en
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.change	▶	7e-en
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.change	◀	7e-en
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.show	Resume (1/12)	7e-en
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.show	Resume (12/12)	7e-en
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.show	Resume (2/12)	7e-en
 engine.discord.action_groups.press,custom=jg:c	Push	7e-en pulp-en
 engine.discord.action_groups.press,custom=jg:c	Push / 孤注一掷	pulp-en
 engine.discord.action_groups.press,custom=jg:c	Spend Luck · 30 min or until your next roll	7e-en pulp-en

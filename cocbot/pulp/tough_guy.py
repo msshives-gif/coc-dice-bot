@@ -72,6 +72,14 @@ class Payment:
     ended: bool
 
 
+def receipt_payment(conn, cid, iid, event):
+    """An old receipt cannot enter a new hit against a closed round."""
+    current = payment(conn, cid, iid)
+    if not current or current.event != int(event) or current.ended or current.left <= 0:
+        raise InvalidState(Msg("b15t_receipt_used"))
+    return current
+
+
 def _standing(conn, event: Optional[int]) -> bool:
     if event is None:
         return True

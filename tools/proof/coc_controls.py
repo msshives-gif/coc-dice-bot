@@ -137,8 +137,12 @@ def group(key):
             return "tables"
         if "rest_recovery" in a:
             return "wounds"
+        if "party_views.ReadoutView._prompt_picked" in a:
+            return "rolls"
         if any(token in a for token in ("luck", "spend", "reduce")):
             return "luck"
+    if a.startswith("recovery.question_recovery.Pages."):
+        return "rolls"
     if a.startswith("action_groups."):
         return "luck" if label.startswith(("Spend Luck", "消耗幸运")) else "rolls"
     if a.startswith(("post_views.", "contests.side", "play.sanity.")):

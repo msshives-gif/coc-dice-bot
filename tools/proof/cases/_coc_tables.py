@@ -15,10 +15,6 @@ def register(show):
     show('tables.天赋恢复.pulp_zh', 'a_pulp.restrictions.zh', 7, action,
          '天赋恢复', 'hero', 'event:condition_remove', zh=True, alternate="keeper")
     action = 'engine.discord.decisions._live,custom=jd:table'
-    show('tables.draft_eye.pulp', 'phone_steps.regression.resources', 34, action,
-         'Add Beady Eye to Morgan', 'hero', 'talent:beady_eye')
-    show('tables.draft_will.pulp', 'phone_steps.regression.resources', 34, action,
-         'Add Strong Willed to Morgan', 'hero', 'talent:strong_willed')
     show('tables.add_alert_to_ada.pulp', 'table_posts.awards', 1, action, 'Add Alert to Ada', 'hero', 'talent:alert')
     show('tables.add_beady_eye_to_morgan.pulp', 'morgan', 4, action,
          'Add Beady Eye to Morgan', 'hero', 'talent:beady_eye')

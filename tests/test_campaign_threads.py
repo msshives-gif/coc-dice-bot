@@ -1,7 +1,7 @@
 """Scene posts belong to their thread, and play follows the current campaign link."""
 from tests.fakes import press_offer
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import discord
 
@@ -61,6 +61,27 @@ class ThreadTests(rs.KeeperAdjustBase):
         args, kw = (it.followup.calls[-1] if it.followup.calls else it.response.calls[-1][1:])
         self.assertTrue(kw["ephemeral"])
         return play.text_of(("send_message", args, kw)), kw
+
+    def test_keepers_private_controls_follow_recipient(self):
+        from apps.discord_bot.recovery import roll_controls
+        from engine.discord.post_views import JoinedView
+
+        async def page():
+            parts = [discord.ui.View().add_item(discord.ui.Select(options=[discord.SelectOption(label=str(i))]))
+                     for i in range(6)]
+            original = JoinedView(parts, page_owner=ALICE, page_key="rollpage:1")
+            with patch.object(roll_controls, "_controls", return_value=(original, None)):
+                view, _ = roll_controls.recover_roll_controls(self.bot, KEEPER, 1, SCENE, "Keeper", "en")
+            arrow = view.children[-1]
+            self.assertIn(f"rollpage:1:{KEEPER}:", bare(arrow.custom_id))
+            outsider = on_private_button(self.scene(ALICE), arrow)
+            await arrow.callback(outsider)
+            self.assertTrue(outsider.response.calls[0][2]["ephemeral"])
+            self.assertEqual(view._page, 0)
+            await arrow.callback(on_private_button(self.scene(KEEPER), arrow))
+            self.assertEqual(view._page, 1)
+
+        self.arun(page())
 
     def test_dead_button_recognizes_the_parent_campaign_keeper(self):
         message = SimpleNamespace(created_at=discord.utils.utcnow())

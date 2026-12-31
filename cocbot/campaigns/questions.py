@@ -247,6 +247,12 @@ def changed_injury(conn, q):
 
 def check_subject(conn, q):
     """Cheap checks shared by recovery and the final answer."""
+    if q["kind"] in ("receipt", "wound"):
+        data = q["snapshot"].get("data") or {}
+        payment = data.get("event_id" if q["kind"] == "receipt" else "payment")
+        if payment is not None:
+            from cocbot.pulp import tough_guy
+            tough_guy.receipt_payment(conn, q["campaign_id"], q["investigator_id"], payment)
     if q["campaign_id"] is not None:
         row = conn.execute("SELECT status FROM campaigns WHERE campaign_id=?", (q["campaign_id"],)).fetchone()
         if not row or row[0] != "active":

@@ -402,7 +402,8 @@ class Dispatch:
                 async def stop(*args, **kwargs):
                     raise Stopped
 
-                with patch.object(r.announcer, "announce", stop):
+                boundary = (i.response, "send_message") if action.get("stop_response") else (r.announcer, "announce")
+                with patch.object(*boundary, stop):
                     try:
                         await invoke(i)
                     except Stopped:

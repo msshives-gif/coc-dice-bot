@@ -5,23 +5,7 @@ from cases._coc_ways import offers, run
 
 # Run a quarantined set with register(add, include_findings=True) during investigation.
 # Keep its original assertions. The group gate also checks the exact identity of each gap.
-FINDINGS = {
-    "rolls.reopen.std": "defence in depth, private button: another player opens the push form",
-    "rolls.reopen.pulp": "defence in depth, private button: another player opens the push form",
-    "rolls.more.reopen.pulp_zh": "defence in depth, private button: another player opens the Keeper’s loss form",
-    # Harness-joined Luck pages lack a restart key. Discord cannot deliver
-    # the other player's private press. The actual Offers arrows run below.
-    "luck.next.pulp": "harness only, no restart route and no owner check (defence in depth)",
-    "luck.previous.pulp": "harness only, no restart route and no owner check (defence in depth)",
-    "combat.soak.pulp": "live, mild: no reopen button after restart. Forged submit misdiagnosed (defence in depth)",
-    "wounds.repost.std": "double tap only, before the view stops: two recovery posts",
-    # These three offers fail only in one state. The same identities still
-    # require all five checks on an eligible hit or a finished character.
-    "tables.draft_eye.pulp": "live, explained: talent offered to an unfinished character",
-    "tables.draft_will.pulp": "live, explained: talent offered to an unfinished character",
-    "pulp.already_covered.pulp": "live, explained: no damage left on the offered hit",
-    "pulp.casting.pulp": "live: every repeat rerolls the effect",
-}
+FINDINGS = {}
 
 
 def sets():
@@ -55,6 +39,8 @@ def sets():
 def register(add, include_findings=False):
     add("luck.offers.next", offers, -1)
     add("luck.offers.previous", offers, -2)
+    from cases import _coc_delivery
+    _coc_delivery.register(add)
     groups = sets()
     assert FINDINGS.keys() <= groups.keys()
     for name, ((source, step, std, zh), checks) in groups.items():

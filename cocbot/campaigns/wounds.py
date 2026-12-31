@@ -143,12 +143,14 @@ class RecoveryPost:
     left_out: Tuple[Tuple[str, str], ...] = ()      # (name, why) of each with a Major Wound who makes no roll now
 
 
-def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> RecoveryPost:
+def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int, *, previous=None) -> RecoveryPost:
     """/keeper recovery: the post's event, each active participant with a Major Wound who is due the roll, whether the
     campaign plays Pulp, and those left out with why (not_due)."""
     svc = CampaignService(conn)
     with one_tx(conn):
         svc.require_keeper(actor_id, campaign_id)
+        if previous is not None and latest_post(conn, campaign_id) != previous:
+            raise InvalidState(Msg("s3_rec_newer"))
         out: List[Wounded] = []
         left: List[Tuple[str, str]] = []
         for p in svc.active_participants(campaign_id):
@@ -164,6 +166,11 @@ def post_recovery(conn: sqlite3.Connection, actor_id: object, campaign_id: int) 
         ev = svc.log_event(campaign_id, actor_id, RECOVERY_POST, new=len(out))
         pulp = S._pulp(svc, campaign_id)
     return RecoveryPost(ev, tuple(out), pulp, tuple(left))
+
+
+def latest_post(conn, campaign_id):
+    return conn.execute("SELECT max(event_id) FROM campaign_events WHERE campaign_id=? AND kind=?",
+                        (campaign_id, RECOVERY_POST)).fetchone()[0]
 
 
 def last_recovery_post(conn: sqlite3.Connection, campaign_id: int) -> Optional[Tuple[str, str]]:

@@ -17,6 +17,9 @@ from cocbot.pulp.psychic import AlreadyPaid, needs_amount, pending_gate
 
 
 def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
+    if kind == "roll.casting":
+        from apps.discord_bot.play.rolls.failed_casting import restore_casting
+        return restore_casting(conn, db_path, q, lang)
     if kind in ("therapy", "therapy.month", "fatal.pick", "fatal.rule", "heal", "heal.again") or (
             kind == "bout" and data and "therapy" in data):
         from apps.discord_bot.play.rolls.roll_views import RollActionsView
