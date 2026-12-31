@@ -89,14 +89,20 @@ def fight_offers():
         assert bool(item.forfeit) == (n == 1)
 
 
-def check_kinds(db, game, n, owner):
-    if game == "eote":
-        fight_offers()
+def inventory(game):
     kinds, sealed = ({"campaign.unlink"} if game == "eote" else set()), set()
     for folder in ("engine", GAMES[game].app, GAMES[game].rules):
         asked, sites = writers(folder)
         kinds.update(asked)
         sealed.update(sites)
+    return sorted(kinds), sorted(sealed)
+
+
+def check_kinds(db, game, n, owner, *, scanned=None):
+    if game == "eote":
+        fight_offers()
+    kinds, sealed = scanned if scanned is not None else inventory(game)
+    sealed = set(sealed)
     assert sealed == ({"moshbot/death.py"} if game == "mosh" else set())
     with one_tx(db, dry=True) as tx:
         policy = contracts._read("housekeeping", tx, n, owner, "404", None, 100)

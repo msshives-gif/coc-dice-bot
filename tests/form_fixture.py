@@ -136,3 +136,39 @@ def isolated_check(script, *, timeout):
         assert result.returncode == 0, result.stdout + result.stderr
 
     return check
+
+
+def prepared_forms(make):
+    """Prepare one fixture's PDFs with the real one-shot workers, before the test needs them.
+
+    Run the producer separately so another test's patches of subprocess, the clock or
+    the environment cannot affect it. Only the selected examples request a fixture.
+    """
+    from importlib.util import find_spec
+    import json
+    from pathlib import Path
+    import sys
+    from tests import early
+
+    root = Path(__file__).resolve().parents[1]
+
+    def produce(env):
+        code = ("import json, sys; sys.path.insert(0, sys.argv[1]); "
+                "from tests import test_forms; print(json.dumps(getattr(test_forms, sys.argv[2])()))")
+        result = early.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", code, str(root), make.__name__],
+                           env=env, cwd=root, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return json.loads(result.stdout)
+
+    def start():
+        if find_spec("pypdf") is not None:
+            return early.start(("pdf samples", make.__name__), produce, early.environ())
+
+    return start
+
+
+def filled_form(blank, kinds, values, **options):
+    """Send the actual filled bytes and the independent import back to pytest."""
+    from engine import forms
+    data, fit = forms.run("fill", blank, kinds, values, **options)
+    return data.hex(), fit, forms.run("read", data, kinds, **options)

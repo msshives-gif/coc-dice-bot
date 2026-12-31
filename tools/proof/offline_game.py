@@ -37,10 +37,13 @@ def install(harness):
 
 def shared_clock(state):
     """Install before engine imports bind function defaults."""
+    state.clock_table = lambda: None
+
     class Clock(dt.datetime):
         @classmethod
         def now(cls, tz=None):
-            now = state.stepping.instant if state.stepping else epoch
+            table = state.clock_table()
+            now = table.instant if table is not None else epoch
             return now.astimezone(tz) if tz else now.replace(tzinfo=None)
 
     epoch = Clock.fromtimestamp(EPOCH, dt.timezone.utc)
@@ -60,9 +63,16 @@ def open_trees(root, games, host):
     connect = sqlite3.connect
     writes = {sqlite3.SQLITE_INSERT: "insert", sqlite3.SQLITE_UPDATE: "update", sqlite3.SQLITE_DELETE: "delete"}
 
+    def table_for(owner):
+        # A restart runs ready tasks for every game. Only game-free gateway
+        # work follows the step that triggered it.
+        return tables.get(owner.key) if owner else host.stepping
+
+    host.args.clock_table = lambda: table_for(launch.peek())
+
     def watched(database, *args, **kwargs):
         owner = launch.peek()
-        table = tables.get(owner.key) if owner else host.stepping
+        table = table_for(owner)
         record, trace = host.opened(database, owner)
         db = host.watch.open(connect, database, *args, **kwargs)
         if trace:

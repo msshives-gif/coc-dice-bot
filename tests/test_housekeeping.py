@@ -22,6 +22,19 @@ from tests import test_keeper_adjust as table
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _question_inventory():
+    """Prepare the source-only part alongside the other offline source scans."""
+    def scan(env):
+        code = ("import json, sys; sys.path.insert(0, sys.argv[1]); "
+                "from tests.housekeeping_kinds import inventory; print(json.dumps(inventory('coc')))")
+        run = early.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", code, str(ROOT)],
+                        env=env, cwd=ROOT, timeout=120)
+        assert run.returncode == 0, run.stdout + run.stderr
+        return json.loads(run.stdout)
+
+    return early.start("question inventory", scan, early.environ())
+
+
 def enable_give(case):
     from dataclasses import replace
     from engine import config
@@ -335,12 +348,13 @@ class TransferTests(play.Base):
         from tests.housekeeping_kinds import check_give_switch
         asyncio.run(check_give_switch(self.conn, ":memory:", self.ada.id, play.ALICE))
 
+    @early.ahead(_question_inventory)
     def test_question_kinds(self):
         from tests.housekeeping_kinds import check_kinds
         from cocbot.campaigns import questions as store
 
         db, n, owner = self.conn, self.ada.id, play.ALICE
-        check_kinds(db, "coc", n, owner)
+        check_kinds(db, "coc", n, owner, scanned=_question_inventory().result())
         self.camps.leave(owner, self.camp.id)
         for kind in ("personal.heal", "wound", "preview", "roll.effect", "table"):
             store.ask(db, kind, {}, "opener", user=owner, investigator=n)

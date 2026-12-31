@@ -470,12 +470,11 @@ at twelve or more jobs and scales by 12/jobs below twelve. The independent
 `--timeout` caps each process at 1650 seconds by default. Allow extra time
 for the join after the workers exit. The example gives the failed-start
 workers extra time. On a busy host, increase `--shards` to shorten the
-main workers. Some joined views leave expiry callbacks scheduled after a
-simulated restart. A callback firing after its request drained fails the
-worker even if the screen has since closed. Keep the check and replay
-complete rounds in shorter workers. A 12-job diagnostic sample with the
-access audit took about 21 minutes on a busy machine. The largest worker
-alone needed almost 19 minutes for that sample.
+main workers. Work in a game's context reads that game's tape clock,
+including when another game triggers a restart. Retiring a client cancels
+every event-loop timer armed while it was current. A 12-job diagnostic
+sample with the access audit took about 21 minutes on a busy machine.
+The largest worker alone needed almost 19 minutes for that sample.
 
 Both sides play the recorded inputs through the gateway parser. Each separate
 worker imports its game's launcher, runs GameBot setup with uploads stubbed
@@ -543,6 +542,8 @@ The `cases` log covers matching controls and switched markers (M4),
 successful ready callbacks and recovery (M5), linked channels (M7),
 concurrent commands (M8), projected payloads (M9), routing reads (M11),
 merged options (M12), private refusals (M13) and autocomplete (M14).
+M24 replays three rounds to check the CoC roll deadline at an EotE
+restart and checks for timers left behind at each change of client.
 
 R9 and M7 apply the channel rule to every game command. A sole owner
 no longer selects the game. A linked campaign outranks a channel choice,

@@ -418,6 +418,46 @@ class Cases:
             answer = await self.request("M5", k, press=old[k])
             assert answer.view and answer.view.back_button
 
+    async def clocks(self):
+        """An EotE restart sweeps a recent CoC roll. Neither client's timers survive retirement."""
+        from mixed import Capture
+        from apps.discord_bot.play.rolls import deadlines
+
+        schedule = [
+            dict(coc="pending_answers.rejoin.talent", eote="eote_open.restart"),
+            dict(coc="pending_answers.rejoin.therapy.month", eote="eote_progress_controls.Gear.back.fresh"),
+            dict(coc="phone_creation.press.second.0"),
+        ]
+        host = self.host
+        first_round = host.number + 1
+        rows = host.load(schedule)
+        loop = asyncio.get_running_loop()
+        later, start = loop.call_later, host.start
+        delays, survivors = [], []
+
+        def observe(delay, callback, *args, **kwargs):
+            if (host.number == first_round and host.readying and host.stepping is host.tables["eote"]
+                    and getattr(callback, "__module__", None) == deadlines.__name__
+                    and callback.__defaults__ == ("roll", 1)):
+                delays.append(delay)
+            return later(delay, callback, *args, **kwargs)
+
+        async def restart(*args, **kwargs):
+            # Inspect the worker loop independently of the host's timer accounting.
+            previous = tuple(loop._scheduled)
+            await start(*args, **kwargs)
+            survivors.append(sum(not timer.cancelled() for timer in previous))
+
+        with ExitStack() as stack:
+            Capture(stack, host.args.out, "clocks", ("coc", "eote"))
+            stack.enter_context(patch.object(loop, "call_later", observe))
+            stack.enter_context(patch.object(host, "start", restart))
+            for group in schedule:
+                await host.round({k: rows[k, name] for k, name in group.items()})
+        print("M24 CoC roll delays at EotE restart", delays, "timers surviving each restart", survivors)
+        assert len(delays) == 1 and delays[0] > 1700
+        assert not any(survivors)
+
 
 def prepare_failure(host):
     from dataclasses import replace
@@ -483,7 +523,7 @@ async def run(host):
                        ("M15", cases.old_commands), ("M16", cases.layout), ("M17", cases.foreign),
                        ("M18", cases.arsenal), ("M19", cases.encounter), ("M20", cases.patients),
                        ("M21", cases.foreign_spend), ("M22", cases.foreign_mark), ("M23", cases.foreign_creation),
-                       ("M4", cases.identical), ("M5", cases.restart)):
+                       ("M4", cases.identical), ("M5", cases.restart), ("M24", cases.clocks)):
         try:
             await test()
             print(case, "PASS")

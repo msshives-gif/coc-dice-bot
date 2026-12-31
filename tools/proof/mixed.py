@@ -125,7 +125,6 @@ async def worker(args):
     isolate(read_settings=True)
     logging.disable(logging.CRITICAL)
     import offline_game
-    args.stepping = None
     offline_game.shared_clock(args)
     from engine import launch
     from proof_watch import Watch
@@ -137,6 +136,7 @@ async def worker(args):
             launch.universal()
         from universal_host import run
         status, counts = await run(args, Capture)
+        print("Bot timers cancelled with under 60 s remaining", args.watch.short_bot_timers)
         print("SQLite opens audited", args.watch.count)
         return int(bool(status or args.watch.errors)), counts
 

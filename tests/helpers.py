@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, List, Optional
@@ -23,21 +23,37 @@ def mkdir_unless_there(self, mode=0o777, parents=False, exist_ok=False):
 
 @contextmanager
 def shared_file_schema(path):
-    """Share SQLite's parsed schema for serial presses between restarts.
+    """Keep the parsed schema between presses without sharing a cache between readers.
 
-    Each press still opens a separate connection to the file. Shared caches have
-    different locks, so keep them out of concurrency checks and close the last
-    connection before a restart.
+    Only the idle keeper and one live connection may use this cache. An overlapping
+    connection (including a worker thread) takes its own cache and therefore meets
+    SQLite's normal file locks, including when a reader delays a writer's commit.
     """
+    from threading import get_ident
     from unittest.mock import patch
 
     name = str(Path(path).resolve())
     uri = Path(name).as_uri() + "?mode=rw&cache=shared"
     connect = sqlite3.connect
+    owner = get_ident()
+    active = None
+
+    class CachedConnection(sqlite3.Connection):
+        def deserialize(self, *args, **kwargs):
+            raise AssertionError("Replacing a database image needs prepared_db(..., share_schema=False)")
+
+        def close(self):
+            nonlocal active
+            super().close()
+            if active is self:
+                active = None
 
     def open_db(database, *args, **kwargs):
-        if database == name:
-            return connect(uri, *args, uri=True, **kwargs)
+        nonlocal active
+        if (database == name and active is None and get_ident() == owner
+                and not args and kwargs.keys() <= {"timeout"}):
+            active = connect(uri, uri=True, factory=CachedConnection, **kwargs)
+            return active
         return connect(database, *args, **kwargs)
 
     with closing(connect(uri, uri=True)), patch.object(sqlite3, "connect", open_db):
@@ -197,11 +213,13 @@ def prepared_image(seed=None):
 
 
 @contextmanager
-def prepared_db(seed=None, *, in_memory=False):
+def prepared_db(seed=None, *, in_memory=False, share_schema=True):
     """Give each play test a private copy, shared by its command connections.
 
     Without a seed it is the bootstrapped database. Use a normal file by default, including for
     tests of event ordering, threads and a commit against another connection's open read.
+    Set share_schema=False for files whose image is replaced by deserialize: the
+    parsed schema would belong to the old database, still open on the keeper.
     ``in_memory`` is a named in-memory database with SQLite's table locks, for fixtures that drive
     commands one after another: opening a file reads and parses the whole schema again (1.4 ms),
     while connections to the named database share one parsed schema. It stays open between button
@@ -217,7 +235,8 @@ def prepared_db(seed=None, *, in_memory=False):
             path = os.path.join(tmp, "bot.sqlite3")
             with open(path, "xb") as fh:
                 fh.write(image)
-            yield path, ids
+            with shared_file_schema(path) if share_schema else nullcontext():
+                yield path, ids
         return
 
     uri = f"file:play-{uuid4().hex}?mode=memory&cache=shared"

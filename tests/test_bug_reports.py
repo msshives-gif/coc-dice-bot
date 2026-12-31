@@ -179,7 +179,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
 
     def test_private_activity_cannot_displace_or_count_against_visible_entries(self):
         from engine.storage import questions as stored
-        path, ids = self.enterContext(prepared_db(_table))
+        path, ids = self.enterContext(prepared_db(_table, share_schema=False))
         with get_conn(path) as conn:
             now = int(time.time())
             self.enterContext(patch("time.time", return_value=now))
@@ -198,7 +198,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(clean, report(conn, ALICE, GUILD, TABLE, None, TEXT).body)
 
     def test_private_activity_before_a_wound_cannot_shift_its_references(self):
-        path, (iid, cid, bob) = self.enterContext(prepared_db(_table))
+        path, (iid, cid, bob) = self.enterContext(prepared_db(_table, share_schema=False))
         with get_conn(path) as conn:
             self._freeze_time(conn)
 

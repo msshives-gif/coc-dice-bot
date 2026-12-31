@@ -10,23 +10,35 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from engine import forms
-from tests.form_fixture import form
+from tests import early
+from tests.form_fixture import filled_form, form, prepared_forms
 
 
+BOXES = dict(Title="text", Ready="check", Waiting="check", Group="group", Example="omit_text")
+NORTH = dict(Title="North", Ready=True, Waiting=False)
+
+
+def _boxes():
+    blank = form(BOXES, {"Example": "discard"})
+    return forms.run("blank", blank, BOXES), filled_form(blank, BOXES, NORTH)
+
+
+boxes = prepared_forms(_boxes)
+
+
+@early.ahead(boxes)
 def test_editable_boxes_and_exclusions():
     reader = pytest.importorskip("pypdf").PdfReader
-    kinds = dict(Title="text", Ready="check", Waiting="check", Group="group", Example="omit_text")
-    blank = form(kinds, {"Example": "discard"})
-    assert forms.run("blank", blank, kinds) == dict(Title="", Ready=False, Waiting=False)
-    values = dict(Title="North", Ready=True, Waiting=False)
-    data, _ = forms.run("fill", blank, kinds, values)
+    empty, (pdf, _, imported) = boxes().result()
+    assert empty == dict(Title="", Ready=False, Waiting=False)
+    data = bytes.fromhex(pdf)
     widgets = reader(BytesIO(data)).pages[0]["/Annots"]
     assert widgets[1].get_object()["/AS"] == "/Marked"
     assert widgets[2].get_object()["/AS"] == "/Off"
     assert not widgets[-1].get_object().get("/V")
-    assert forms.run("read", data, kinds) == values
+    assert imported == NORTH
     with pytest.raises(forms.Failure, match="nonblank"):
-        forms.run("blank", data, kinds)
+        forms.run("blank", data, BOXES)
 
 
 def test_flat_form_with_older_worker_header():
@@ -43,24 +55,44 @@ def test_flat_form_with_older_worker_header():
     assert worker._fields(filled, kinds, header) == {"Meadow": "sunny"}
 
 
-def test_declared_samples_and_exclusive_choices():
-    pdf = pytest.importorskip("pypdf")
-    from engine.forms import worker
-
+def _radio_options():
     kinds = dict(Band="radio", Title="text", Waiting="check", Extra="group", Label="text_group")
     presets = dict(Band="/Pick2", Title="Sample ", Waiting=True)
     limits = forms.Limits(report_groups=True, presets=tuple(presets.items()),
                           radios=(("Band", tuple(f"/Pick{i}" for i in range(4))),))
+    return kinds, presets, limits
+
+
+def _choices():
+    kinds, presets, limits = _radio_options()
     blank = form(kinds, dict(presets, Extra=True, Label="Sample"), radios={"Band": 4})
-    assert forms.run("blank", blank, kinds, limits=limits) == presets
-    assert forms.run("read", blank, kinds, limits=limits) == dict(presets, Extra=True, Label=True)
+    checked = forms.run("blank", blank, kinds, limits=limits)
+    sample = forms.run("read", blank, kinds, limits=limits)
+    filled = {key: filled_form(blank, kinds, dict(Band=key, Title="", Waiting=False), limits=limits)
+              for key in ("/Pick0", "")}
+    return blank.hex(), checked, sample, filled
+
+
+choices = prepared_forms(_choices)
+
+
+@early.ahead(choices)
+def test_declared_samples_and_exclusive_choices():
+    pdf = pytest.importorskip("pypdf")
+    from engine.forms import worker
+
+    kinds, presets, limits = _radio_options()
+    original, checked, sample, filled = choices().result()
+    blank = bytes.fromhex(original)
+    assert checked == presets
+    assert sample == dict(presets, Extra=True, Label=True)
     for selection in ("/Pick0", ""):
-        values = dict(Band=selection, Title="", Waiting=False)
-        data, _ = forms.run("fill", blank, kinds, values, limits=limits)
+        data, _, imported = filled[selection]
+        data = bytes.fromhex(data)
         root = pdf.PdfReader(BytesIO(data)).root_object["/AcroForm"]["/Fields"][0].get_object()
         assert "/DV" not in root and root["/V"] == (selection or "/Off")
         assert [c.get_object()["/AS"] for c in root["/Kids"]] == [selection or "/Off"] + ["/Off"] * 3
-        assert forms.run("read", data, kinds, limits=limits) == values
+        assert imported == dict(Band=selection, Title="", Waiting=False)
 
     from dataclasses import asdict
     for change in (dict(Band="/Pick1"), dict(Title="Sample"), dict(Waiting=False)):
@@ -237,19 +269,29 @@ def test_timed_download_without_timeout_context(monkeypatch):
     asyncio.run(exercise())
 
 
+NESTED = dict.fromkeys(("top", "orchard.top", "orchard.west", "lake.top"), "text")
+PLACES = dict(zip(NESTED, ("sun", "soil", "q" * 100, "")))
+
+
+def _terminals():
+    sample = form(NESTED, {"lake.top": "mint"}, nested=True, pages=2)
+    limits = forms.Limits(nested=True, presets=(("lake.top", "mint"),))
+    centres = forms.run("positions", sample, NESTED, limits=limits)
+    return sample.hex(), centres, filled_form(sample, NESTED, PLACES, limits=limits)
+
+
+terminals = prepared_forms(_terminals)
+
+
+@early.ahead(terminals)
 def test_qualified_terminals_require_opt_in():
     reader = pytest.importorskip("pypdf").PdfReader
-    kinds = dict.fromkeys(("top", "orchard.top", "orchard.west", "lake.top"), "text")
-    sample = form(kinds, {"lake.top": "mint"}, nested=True, pages=2)
+    sample, centres, (pdf, fit, imported) = terminals().result()
     with pytest.raises(forms.Failure):
-        forms.run("blank", sample, kinds)
-    limits = forms.Limits(nested=True, presets=(("lake.top", "mint"),))
-    centres = forms.run("positions", sample, kinds, limits=limits)
+        forms.run("blank", bytes.fromhex(sample), NESTED)
     assert centres["orchard.top"][0] == 1 and centres["lake.top"][0] == 2
-    values = dict(zip(kinds, ("sun", "soil", "q" * 100, "")))
-    data, fit = forms.run("fill", sample, kinds, values, limits=limits)
     assert fit == ["orchard.west"]
-    fields = reader(BytesIO(data)).get_fields()
+    fields = reader(BytesIO(bytes.fromhex(pdf))).get_fields()
     assert "/V" not in fields["orchard"] and len(fields["orchard"]["/Kids"]) == 2
-    assert {k: fields[k]["/V"] for k in kinds} == values
-    assert forms.run("read", data, kinds, limits=limits) == values
+    assert {k: fields[k]["/V"] for k in NESTED} == PLACES
+    assert imported == PLACES

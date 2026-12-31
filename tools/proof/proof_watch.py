@@ -1,11 +1,15 @@
-"""Worker-lifetime accounting for SQLite handles and gateway descendants."""
+"""Track SQLite handles, gateway descendants and each offline client's timers."""
 import asyncio
 from contextvars import ContextVar
 from functools import cache
 import sqlite3
 import sys
+from unittest.mock import patch
 
+import games
 import wire
+
+BOT_PACKAGES = {"engine", "apps", *(game.rules for game in games.GAMES.values())}
 
 
 @cache
@@ -38,12 +42,48 @@ class Watch:
         self.pending = {}
         self.expected = ContextVar("expected_open", default=None)
         self.count = 0
+        self.short_bot_timers = 0
         sys.addaudithook(self.audit)
         loop = asyncio.get_running_loop()
         if loop.get_task_factory() is not None:
             raise RuntimeError("expected a fresh worker loop")
         loop.set_task_factory(self.child)
         stack.callback(loop.set_task_factory, None)
+        self.timers = None
+        call_at = loop.call_at
+
+        def arm(*args, **kwargs):
+            # This worker loop runs one client at a time. asyncio's call_later
+            # delegates to call_at, including calls with an empty context.
+            timer = call_at(*args, **kwargs)
+            if self.timers is not None:
+                self.timers.append(timer)
+            return timer
+        stack.enter_context(patch.object(loop, "call_at", arm))
+
+    def start_client(self, factory, **kwargs):
+        self.timers = []
+        return factory(**kwargs)
+
+    def cancel_timers(self):
+        now = asyncio.get_running_loop().time()
+        for timer in self.timers:
+            # The list also retains timers that already fired or were cancelled.
+            if timer._scheduled and not timer.cancelled() and timer.when() - now < 60:
+                module = getattr(timer._callback, "__module__", None) or ""
+                if module.partition(".")[0] in BOT_PACKAGES:
+                    self.short_bot_timers += 1
+            timer.cancel()
+        self.timers.clear()
+
+    async def close_client(self, client):
+        # Stop callbacks before close can yield, then catch any armed during close.
+        self.cancel_timers()
+        try:
+            await client.close()
+        finally:
+            self.cancel_timers()
+            self.timers = None
 
     def owner(self):
         if request := wire.current.get():

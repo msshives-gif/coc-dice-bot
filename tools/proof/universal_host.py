@@ -291,7 +291,7 @@ class Host(wire.Inputs):
 
     async def close(self):
         if self.client:
-            await self.client.close()
+            await self.watch.close_client(self.client)
             # Keep identities alive until worker exit. Drop heavy command/view graphs.
             if not self.single:
                 self.client.game_commands.clear()
@@ -307,6 +307,7 @@ class Host(wire.Inputs):
     def restore(self, keys):
         start = time.perf_counter()
         for k in keys:
+            self.tables[k].instant = self.tables[k].epoch
             path = self.paths[k]
             if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal", "-shm")):
                 raise RuntimeError("leftover database sidecar")
@@ -333,7 +334,7 @@ class Host(wire.Inputs):
                 registry.clear()
         self.starting = True
         self.store_opens.clear()
-        client = self.client = Client() if self.single else Client(store=self.store)
+        client = self.client = self.watch.start_client(Client, **({} if self.single else {"store": self.store}))
         await client._async_setup_hook()
         client._connection.user = discord.ClientUser(state=client._connection, data=wire.user(wire.APPLICATION))
         client.get_channel = self.channel
@@ -589,7 +590,7 @@ class Host(wire.Inputs):
                 self.deliveries = 0
                 g.tape_step = row["step"]
                 previous = self.switches
-                self.args.stepping = self.stepping = g.r
+                self.stepping = g.r
                 if not (row["input"].get("restart") or row["input"].get("replace")):
                     self.enable(k)
                 self.outcome, self.missing = [], None
@@ -603,7 +604,7 @@ class Host(wire.Inputs):
                 if self.switches != previous + int(not self.single):
                     self.errors.append("enablement count")
                 await self.drain()
-                self.args.stepping = self.stepping = None
+                self.stepping = None
                 done.set()
         await self.worlds[k].scenario(spec, emit, execute)
 
