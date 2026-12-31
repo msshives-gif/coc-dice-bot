@@ -56,6 +56,15 @@ def colours(visible, kinds, unfinished):
         forward[0].style = discord.ButtonStyle.primary
 
 
+def last_page(at, panel, display):
+    if at.step == "review":
+        count = len(panel.findings) if panel and panel.findings is not None else len(display)
+        maximum = findings_window(count, 65535)[0]
+    else:
+        maximum = 65535 if panel and any(not c.many and len(c.choices) > limits.OPTIONS for c in panel.actions()) else 0
+    return maximum
+
+
 def step_menu(view, display, panel, navigate, lang, page=0):
     """A restricted panel keeps its allow-list. The default also routes ahead to unfinished work."""
     at = view.place

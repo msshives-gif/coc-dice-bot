@@ -137,6 +137,8 @@ including its header. Review registration changes as in section 6.
 ### Shared mechanisms
 
 - For guided creation, give `engine/discord/steps.py` the game's ordered `Step` values and a `Panel` per step from `engine/table/steps.py`. The frame supplies the heading, step menu, Review links, missing work and overflow controls through `engine/discord/step_layout.py`.
+- For several picks use `Control.choices` with `many=ticks.Many(most, ticked=saved)`. Register the `step_ticks` operation and callback, and `take` in `step_commits`.
+  The verdict supplies live guidance in place of saved progress. Recheck it and every group under lock with `steps.checked_ticks` before saving together.
 - Declare a forward button with `Control.kind="step"`, a safe save with `"commit"` and a loss with `"discard"`. The default is `"plain"`. The frame recognises `Panel.finish` and preview saves. Only a unique, enabled forward button on an unfinished step can be blue.
 - Register keys for confirmed saves in `Game.step_commits` and irreversible actions in `Game.step_discards`. A discard that asks first has a grey opener and a red confirmation. Use `Game.confirmation_kind(action, need)` for other game-specific consequences. An undeclared confirmation stays blue unless the caller already marks it dangerous. Keep presentation separate from the checks on late answers.
 - Leave `Panel.jumps` empty for the ordered steps plus Review. Above 25 entries, each menu page holds up to 23 destinations and arrows. An allow-list restricts links to available steps. Bound previews keep their guarded exits. For different name prompts, use a pair of captions in `Game.sheet_starts`, guided first.

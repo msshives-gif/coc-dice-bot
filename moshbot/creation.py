@@ -1,14 +1,17 @@
 """Creation projections and panels. Only Finish writes the playable sheet."""
+from collections import Counter
 import json
 
 from engine.table import contracts as c
-from engine.table.steps import Control, Panel, Step, paused
+from engine.table.steps import Control, Panel, Step, Verdict, paused
+from engine.table.ticks import Many
+from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed as escape
 
 from moshbot import gear
 from moshbot.content import content
-from moshbot.creation_content import allowed, can_complete
+from moshbot.creation_content import allowed
 
 
 ORDER = ("stats", "saves", "class", "health", "skills", "kit", "credits", "identity")
@@ -37,16 +40,20 @@ def skills(a):
     return career(a)["fixed"] + a["picks"]
 
 
+def linked_names(code):
+    return " / ".join(content().skills[k]["name"] for k in rules()["prerequisites"].get(code, ()))
+
+
 def prerequisite(code, known):
     if rules() and not allowed(rules(), code, known):
         return render("build_requires", skill=content().skills[code]["name"],
-                      skills=" / ".join(content().skills[k]["name"] for k in rules()["prerequisites"][code]))
+                      skills=linked_names(code))
     return ""
 
 
 def skill_flags(codes, known):
     from engine.table.exceptions_log import Flag
-    return [Flag(render("build_prereq_note", why=why), "skill", code)
+    return [Flag(render("build_warning", why=why), "skill", code)
             for code in codes if (why := prerequisite(code, known))]
 
 
@@ -60,8 +67,21 @@ def scores(a):
     return result
 
 
+def counts(picks):
+    return Counter(rules()["tiers"].index(content().skills[k]["tier"]) for k in picks)
+
+
 def route(a):
-    return career(a)["routes"][a["route"]][len(a["picks"]):]
+    taken = counts(a["picks"])
+    matches = [i for i, path in enumerate(career(a)["routes"]) if Counter(path) == taken]
+    return matches[0] if len(matches) == 1 else None
+
+
+def choices(row):
+    paths = []
+    for path in row["routes"]:
+        paths.append(" + ".join(f"{path.count(i)} {tier}" for i, tier in enumerate(rules()["tiers"]) if i in path))
+    return render("build_route", paths=render("build_or").join(paths))
 
 
 def kit(a):
@@ -131,6 +151,10 @@ def adjustments(row):
     return ", ".join(parts + [render("build_wounds", maximum=row["wounds"])])
 
 
+def skill_names(a):
+    return ", ".join(f'{content().skills[k]["name"]} +{content().skills[k]["bonus"]}' for k in skills(a))
+
+
 def summary(a, step):
     row = career(a)
     if step in ("stats", "saves") and step in a:
@@ -143,7 +167,7 @@ def summary(a, step):
         vitals = render("build_vitals", value=a["health"]["value"], floor=content().rules["minimum"])
         return vitals
     if step == "skills" and row:
-        return ", ".join(f'{content().skills[k]["name"]} +{content().skills[k]["bonus"]}' for k in skills(a))
+        return "\n".join([skill_names(a), *(f.text for f in skill_flags(a["picks"], set(skills(a))))])
     if step == "kit" and step in a:
         if item := kit(a):
             suit, weapons = gear_items(item)
@@ -174,10 +198,10 @@ def need(a, step):
         if career(a)["choice"] and not a.get("stat"):
             return render("build_bonus", amount=career(a)["choice"])
     elif step == "skills":
-        if "route" not in a:
-            return render("build_route")
-        if left := route(a):
-            return render("build_need", tier=rules()["tiers"][left[0]])
+        if not career(a):
+            return render("build_skills")
+        if route(a) is None:
+            return choices(career(a))
     elif step == "identity":
         if "name" not in a:
             return render("build_personal")
@@ -239,31 +263,39 @@ def class_panel(a):
 
 
 def skill_panel(a):
-    paths = career(a)["routes"]
-    controls, lines = [], []
-    if "route" not in a:
-        controls.extend(Control(f"path_{i}", route_label(path)) for i, path in enumerate(paths))
-    elif left := route(a):
-        known = set(skills(a))
-        stranded = []
-        for code in rules()["by_tier"][left[0]]:
-            if code in known:
+    row = career(a)
+    controls, hints = [], []
+    for i, tier in enumerate(rules()["tiers"]):
+        most = max(path.count(i) for path in row["routes"])
+        if not most:
+            continue
+        options = []
+        for code in rules()["by_tier"][i]:
+            if code in row["fixed"]:
                 continue
             skill = content().skills[code]
-            why = prerequisite(code, known)
-            if why:
-                lines.append(why)
-            blocked = not can_complete(rules(), left[1:], known | {code})
-            if blocked:
-                stranded.append(skill["name"])
-            controls.append(Control("pick_" + code, f'{skill["name"]} +{skill["bonus"]}', disabled=blocked, confirm=bool(why)))
-        if stranded:
-            lines.append(render("build_stranded", skills=", ".join(stranded)))
-    if a["picks"]:
-        controls.append(Control("undo", render("build_back"), kind="plain"))
-    elif len(paths) > 1 and "route" in a:
-        controls.append(Control("paths", render("build_path")))
-    return panel(controls, *lines)
+            links = linked_names(code)
+            if len(links) > limits.OPTION_TEXT:
+                hints.append(prerequisite(code, set()))
+            options.append(c.Entry(code, f'{skill["name"]} +{skill["bonus"]}', links))
+        saved = tuple(k for k in a["picks"] if k in rules()["by_tier"][i])
+        controls.append(Control(str(i), tier, choices=tuple(options), many=Many(most, ticked=saved)))
+    fixed = ", ".join(content().skills[k]["name"] for k in row["fixed"])
+    return panel(controls, fixed, *hints)
+
+
+def selected(selections):
+    # The stored list stays readable for old drafts. Its order no longer selects a slot.
+    return [code for tier in sorted(selections) for code in selections[tier]]
+
+
+def step_ticks(tx, character, step, selections):
+    a = draft(tx, character)
+    a["picks"] = selected(selections)
+    lines = [flag.text for flag in skill_flags(a["picks"], set(skills(a)))]
+    if route(a) is None:
+        lines.insert(0, choices(career(a)))
+    return Verdict(tuple(lines))
 
 
 def step_view(tx, character, key, detail):

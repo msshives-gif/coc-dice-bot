@@ -1,15 +1,18 @@
 """Extended steps on the made-up game's explicit host."""
 import __main__ as kit
+import asyncio
 import discord
 from dataclasses import replace
 from functools import partial
 import json
 from unittest import TestCase
 
-from engine.discord import sheets, step_place, step_preview, steps
+from engine.discord import delivery, sheets, step_place, step_preview, steps
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
+from engine.table.steps import Verdict, checked_ticks
+from engine.table.ticks import Many
 from engine.table.steps import Control, Finding, Panel, Pending, Preview, Question, Step, Subpage, Target
 from engine.text import preferences
 from step_screens import enter, sample_game
@@ -346,3 +349,133 @@ async def review_checks(bot, number):
         assert (await path(bot, fixed, "Back")).place.step == "trim"
         closed = await path(bot, fixed, "Complete")
         assert closed.place.revision == fixed.place.revision+1
+
+
+def tick_order(tx, number):
+    return (*kit.order(tx, number), *(Step(f"tail{i}", f"Tail {i}") for i in range(25)))
+
+
+def swatches(tx, number, key, detail):
+    if key != "fringe":
+        return None
+    fringe, trim = tx.execute("SELECT fringe, trim FROM hems WHERE owner=?", (number,)).fetchone()
+    options = tuple(kit.c.Entry(str(i), f"Spool {i}") for i in range(29))
+    return Panel((Control("first", "Thread", choices=options, many=Many(3, ticked=tuple(fringe.split()))),
+                  Control("last", "Trim", choices=options[:3], many=Many(1, ticked=tuple(trim.split()))),
+                  Control("leave", "Leave", to=Target("review")),
+                  Control("again", "Again", detail="")))
+
+
+def match(tx, number, key, picks):
+    if set(picks["first"]).intersection(picks["last"]):
+        return Verdict(blocked="Use different spools")
+    return Verdict(("Loose ends",) if picks["last"] else ())
+
+
+def sew(call, change):
+    panel = swatches(call.tx, call.character, "fringe", "")
+    picks, issue = checked_ticks(call.tx, panel, change, "tuck_flat")
+    if issue:
+        return issue
+    fields = tuple(kit.c.Edit(field, "set", " ".join(picks[k])) for field, k in
+                   (("fringe", "first"), ("trim", "last")))
+    return kit.edit(call, replace(change, fields=fields))
+
+
+async def ticks(bot, number):
+    def menus(view):
+        return [item for item in view.children if isinstance(item, discord.ui.Select) and item.row < 3]
+
+    async def tick(view, row, *keys):
+        select = menus(view)[row]
+        it = kit.interaction(bot)
+        assert await view.interaction_check(it)
+        select._values = ["e:" + key for key in keys]
+        await select.callback(it)
+        return kit.answer(it)
+
+    async def jump(view, key):
+        item, = [c for c in view.children if c.row == 3]
+        it = kit.interaction(bot)
+        assert await view.interaction_check(it)
+        item._values = [key]
+        await item.callback(it)
+        return kit.answer(it)
+
+    with sample_game(operations=(*kit.game.operations, "step_ticks"), step_commits=("take",),
+                     creation_steps="step_journeys:tick_order",
+                     step_view="step_journeys:swatches", step_ticks="step_journeys:match",
+                     make_change="step_journeys:sew"):
+        before = snapshot()
+        with get_conn(kit.DB) as tx:
+            panel = swatches(tx, number, "fringe", "")
+            for groups in ({"first": ["2"]}, {"first": ["2"], "third": []},
+                           {"first": ["2", "2"], "last": []}, {"first": ["29"], "last": []},
+                           {"first": ["0", "1", "2", "3"], "last": []}, {"first": ["1"], "last": ["1"]}):
+                data = dict(control="take", step="fringe", ticks=groups)
+                change = kit.c.Change("step", number, (), "", data)
+                assert checked_ticks(tx, panel, change, "tuck_flat")[1].status == "refused"
+        text, start = await enter(bot, number)
+        assert kit.button(start, "Take").disabled
+        assert [len(m.options) for m in menus(start)] == [25, 4]
+        assert "Spool 28" in text and "Spool 24" in menus(start)[0].placeholder
+        _, first = await tick(start, 0, "0", "4")
+        _, both = await tick(first, 1, "27")
+        _, more = await kit.press(bot, both, "More choices ›")
+        text, clash = await tick(more, 0, "0")
+        assert "Use different spools" in text and kit.button(clash, "Take").disabled
+        text, ok = await tick(clash, 0, "1")
+        assert "Loose ends" in text and kit.button(ok, "Take").style == discord.ButtonStyle.success
+        text, reset = await tick(ok, 0, "1", "2")
+        assert "At most 1" in text and [o.default for o in menus(reset)[0].options] == [False, True, False]
+        assert menus(reset)[0].custom_id != menus(ok)[0].custom_id
+        _, empty = await tick(reset, 0)
+        assert not any(o.default for o in menus(empty)[0].options)
+        _, ready = await kit.press(bot, (await tick(empty, 0, "1"))[1], "‹ Earlier choices")
+        assert menus(ready)[1].options[2].default and menus(ready)[0].options[4].default
+        for item in (menus(start)[0], kit.button(ready, "Take")):
+            text, restored = await kit.stale(bot, item.custom_id)
+            assert "Screen reopened" in text and kit.button(restored, "Take").disabled
+            assert ("Unsaved ticks" in text) == (item is kit.button(ready, "Take"))
+        # 7844727a marked both clean and dirty tick steps with b, like the picker.
+        prefix, suffix = kit.button(ready, "Take").custom_id.rsplit(":", 1)
+        assert suffix.startswith("d")
+        text, legacy = await kit.stale(bot, prefix + ":b" + suffix[1:])
+        assert "Unsaved ticks" in text and "filters" not in text and kit.button(legacy, "Take").disabled
+        _, other = await tick(restored, 0, "3")
+        assert snapshot() == before
+        _, saved = await kit.press(bot, ready, "Take")
+        assert saved.place.step == "fringe" and kit.button(saved, "Take").disabled
+        assert kit.query(f"SELECT fringe,trim FROM hems WHERE owner={number}") == [("0 4 27", "1")]
+        assert kit.query(f"SELECT count(*) FROM events WHERE character_id={number}") == [(1,)]
+        after = snapshot()
+        text, fresh = await kit.press(bot, other, "Take")
+        assert "The sheet changed" in text and menus(fresh)[0].options[0].default
+        assert snapshot() == after
+
+        # Queue both callbacks before either gets the message. The tick wins, even
+        # though the sheet revision alone still authorizes the old Next.
+        menu, onward = menus(saved)[0], kit.button(saved, "Next")
+        assert not onward.disabled
+        menu._values = ["e:2", "e:4"]
+        one, two = (kit.on_private_button(kit.interaction(bot), c) for c in (menu, onward))
+        async with delivery.edit_lock(kit.DB, kit.CHANNEL, 4243):
+            pending = []
+            for it, item in ((one, menu), (two, onward)):
+                it.message.id = 4243
+                delivery.watch(it, control=True)
+                assert await saved.interaction_check(it)
+                pending.append(asyncio.create_task(item.callback(it)))
+            await asyncio.sleep(0)
+            assert not any(task.done() for task in pending)
+        await asyncio.gather(*pending)
+        assert "wasn't applied" in kit.answer(two)[0] and not two.edited
+        changed, = one.edited
+        assert "unsaved until" in changed["content"]
+        _, turned = await jump(changed["view"], "more")
+        assert menus(turned)[0].options[2].default and menus(turned)[1].options[2].default
+        _, returned = await jump(turned, "back")
+        text, edge = await jump(returned, "1")
+        assert edge.place.step == "trim" and "Not saved · Ends" in text
+        assert "Thread + Spool 2" in text and "Thread − Spool 0" in text
+        assert snapshot() == after

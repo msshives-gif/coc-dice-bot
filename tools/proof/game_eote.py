@@ -22,6 +22,9 @@ PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaign": "campaign", "target": "sheet", "sheet": "sheet", "roll": "roll", "number": "roll"}
+# Old pick and undo buttons shared the full-length address of a clean step.
+LEGACY = {f"{group}_{kind}": (lambda custom, view: custom)
+          for group in ("basic", "bonus", "species", "outside") for kind in ("pick", "undo")}
 ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = (

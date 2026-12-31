@@ -88,7 +88,7 @@ def test_bad_trees_and_creation():
         assert str(value) not in error and "private" not in error.lower() and "Spindle" not in error
 
 
-def test_fear_references_and_private_errors(tmp_path):
+def test_fear_references_and_private_errors(tmp_path, monkeypatch):
     data = json.loads(Path(__file__).with_name("eote_fixture.json").read_text(encoding="utf8"))
     path = tmp_path / "input.json"
     fear = data["fear"]
@@ -96,6 +96,12 @@ def test_fear_references_and_private_errors(tmp_path):
         rows.reverse()
     path.write_text(json.dumps(data), encoding="utf8")
     installed = read_file(path)
+    from eotebot import foundation
+    monkeypatch.setattr(foundation, "content", lambda: installed)
+    draft = dict(species="reed", career="weaver", spec="spindle")
+    _, outside, count = list(foundation.groups(draft))[-1]
+    assert count == 2 and len(outside) == 22 and "spark_tending" in outside
+    assert not {"kite_mending", "ice_weaving"}.intersection(outside)
     assert installed.social["kite_mending"] == ("ice_weaving", "river_tuning")
     level = installed.difficulties["fear:hum:chime"]
     assert (level["count"], level["upgrades"]) == (1, 2)

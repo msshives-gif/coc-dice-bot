@@ -224,8 +224,9 @@ Enter the arrows from the character sheet, including every incoming alternative.
 Give each class one row in `creation.classes` using its existing name and response.
 Use `adjust` for fixed changes by score code, `choice` for a signed change to
 one Stat (zero for none), `wounds` for the final maximum and `fixed` for granted
-skill codes. Each alternative in `routes` is an ordered list of zero-based tier
-indices. Put prerequisites before dependent picks. Each path needs a legal finish.
+skill codes. Each alternative in `routes` lists zero-based tier indices. Use
+different counts for each alternative so that a set of ticks identifies one
+path. The order of the ticks does not matter. Each path needs a legal finish.
 
 Each class's `loadouts` has one row per face in order from 0 through 9. Include
 face, armour, weapons and note. Use a profile name for armour, or name and ap
@@ -351,11 +352,12 @@ Check the report for anything left out.
    and sheet number. Keep personal details for the final private form.
 2. **Roll Stats**, then **Roll Saves**. Choose a class and any requested Stat.
    **Roll Health**. Check starting Health, Stress and what triggers the response.
-3. Choose a skill path when offered. Pick one skill at a time. The lines above
-   the buttons name missing prerequisites (PSG p. 5). Confirm a pick without
-   one to flag it for the Warden. A path still needs enough distinct skills.
-   **Undo last pick** backs up one slot. With all picks undone, choose another
-   path if the class offers one. Changing class clears its grants and choices.
+3. Tick skills by tier and press **Take**. You can save a partial set, change
+   ticks and take again. The counts determine the class path. Changing class
+   clears its grants and choices. The book requires a linked skill one tier
+   below each Expert or Master choice (PSG pp. 5, 24, 43). We allow an exception
+   after a warning and confirmation. Guided creation, typed entry and PDF import
+   all flag it for the Warden. Review shows missing links until corrected.
 4. **Roll loadout** or **Skip loadout**. Both draw a trinket and a patch.
    To change class, review the lost skills and class equipment and press the
    red **Confirm**. A new class gets one loadout roll (PSG p. 7). Returning to a class restores its earlier face.

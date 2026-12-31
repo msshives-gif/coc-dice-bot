@@ -5,8 +5,9 @@ import json
 from dataclasses import dataclass
 from typing import Literal
 
-from engine.table import contracts as c
+from engine.table import contracts as c, ticks
 from engine.table.outcomes import refuse
+from engine.table.records import Outcome
 
 
 def _index(value, low=0, high=65535):
@@ -81,8 +82,15 @@ class Control:
     confirm: bool = False  # plain button using the sheet writer's restartable confirmation
     kind: Literal["step", "commit", "discard", "plain"] = "plain"
     finished_notice: str = ""  # response if this old control outlives the draft
+    many: ticks.Many | None = None
 
     def __post_init__(self):
+        if self.many is not None:
+            keys = {e.key for e in self.choices}
+            if (ticks.checked(self.many).least or not keys or len(keys) != len(self.choices)
+                    or self.fields or self.detail is not None or self.after or self.to or self.disabled
+                    or any(e.disabled for e in self.choices)):
+                raise ValueError("Step ticks require distinct, live choices and allow partial saves")
         if self.kind not in ("step", "commit", "discard", "plain"):
             raise ValueError("Unknown step control kind")
         if self.confirm and (self.host or self.picker or self.after or self.to or self.fields
@@ -177,6 +185,10 @@ class Panel:
     findings: tuple[Finding, ...] | None = None  # None keeps the per-step Review
 
     def __post_init__(self):
+        if self.groups():
+            keys = [a.key for a in self.actions()]
+            if "take" in keys or len(keys) != len(set(keys)):
+                raise ValueError("Step tick controls need distinct keys and reserve take")
         if len(self.jumps) > 25:
             raise ValueError("Panel.jumps allows at most 25 destinations")
         if self.finish and self.finish.choices:
@@ -188,6 +200,9 @@ class Panel:
                 raise ValueError("Bound Panel.preview only composes with host controls")
         if any(c.to and c.to.step == "stay" for c in self.controls):
             raise ValueError("Control.to needs a destination")
+
+    def groups(self):
+        return {a.key: a for a in self.controls if a.many}
 
     def actions(self):
         items = self.controls
@@ -234,10 +249,54 @@ def panel(tx, character, key, detail):
     return c._read("step_view", tx, character, key, detail)
 
 
+@dataclass(frozen=True)
+class Verdict:
+    """Live guidance replaces the saved progress while dirty. Use a localized refusal for blocked."""
+    lines: tuple[str, ...] = ()
+    blocked: str = ""
+    omitted: tuple[tuple[str, str], ...] = ()  # (group, choice) hidden by the current combination
+
+
+def verdict(tx, character, step, selections):
+    return c._read("step_ticks", tx, character, step, selections)
+
+
+def checked_step(tx, panel, change, invalid, *, bad_fields=None):
+    if change.data.get("control") == "take":
+        return checked_ticks(tx, panel, change, invalid)
+    return checked(panel, change, invalid, bad_fields=bad_fields)
+
+
+def checked_ticks(tx, panel, change, invalid):
+    """Recheck the whole offer under lock, including unchanged groups and game limits."""
+    groups = panel.groups()
+    values = change.data.get("ticks")
+    if (not groups or change.fields or change.data.get("choice") or change.data.get("control") != "take"
+            or not isinstance(values, dict) or groups.keys() != values.keys()):
+        return None, refuse(invalid)
+    dirty = False
+    for key, group in groups.items():
+        keys = values[key]
+        if (not isinstance(keys, (list, tuple)) or len(keys) > group.many.most
+                or not all(isinstance(k, str) for k in keys) or len(keys) != len(set(keys))
+                or not set(keys) <= {e.key for e in group.choices}):
+            return None, refuse(invalid)
+        dirty |= set(keys) != set(group.many.ticked)
+    if not dirty:
+        return None, refuse(invalid)
+    picks = {key: list(values[key]) for key in groups}
+    result = verdict(tx, change.target, change.data["step"], picks)
+    if result.blocked:
+        return None, Outcome("refused", why=result.blocked)
+    if any(k in picks[group] for group, k in result.omitted):
+        return None, refuse(invalid)
+    return picks, None
+
+
 def checked(panel, change, invalid, *, bad_fields=None):
     """Accept only a live writer action. Pass a panel rebuilt under the write lock."""
     key = change.data.get("control")
-    control = next((a for a in panel.actions() if a.key == key and not a.disabled and not a.to
+    control = next((a for a in panel.actions() if a.key == key and not a.many and not a.disabled and not a.to
                     and a.detail is None and not a.host and not a.picker), None)
     if not control or change.data.get("choice", "") not in ([e.key for e in control.choices] or [""]):
         return None, refuse(invalid)

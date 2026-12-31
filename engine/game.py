@@ -43,6 +43,7 @@ OPERATIONS = {
     "attack_options": ("check_options", "attack_prompt"),
     "steps": (*_CHARACTER, "creation_steps", "step_view", "make_change", "tell"),
     # A host can open the frame itself and keep its existing list, editor and final action.
+    "step_ticks": ("step_ticks",),
     "step_entry": (),
     "step_start": ("start_sheet",),
     "step_delete": ("forget_sheet",),
@@ -324,6 +325,7 @@ class Game:
     creation_steps: str | None = None
     step_view: str | None = None
     step_valid: str | None = None
+    step_ticks: str | None = None
     creation_state: str | None = None
     start_sheet: str | None = None
     finish_sheet: str | None = None
@@ -499,6 +501,8 @@ class Game:
         screens = self.screens()
         if ("help" in screens) != (self.help is not None):
             raise SystemExit(f"{self.title} needs both the help operation and the help target.")
+        if "step_ticks" in self.operations and ("steps" not in screens or "take" not in self.step_commits):
+            raise SystemExit(f"{self.title} needs steps and take in step_commits for step_ticks.")
         if "step_start" in screens and (not isinstance(self.sheet_starts, tuple) or len(self.sheet_starts) != 5):
             raise SystemExit(f"{self.title} needs field sheet_starts for step_start as a five-entry tuple "
                              "(variant, limit, caption, guided, ordinary).")

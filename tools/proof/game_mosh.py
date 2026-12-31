@@ -20,7 +20,9 @@ PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
 HANDLES = {"source": "sheet", "item": "ship_item", "enemy": "sheet", "ship": "sheet", "helper": "sheet", "card": "sheet", "attack": "armament", "patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
-LEGACY = {"required": lambda custom, view: custom.rsplit(":", 1)[0]}
+# Earlier jstep buttons used the full random suffix without the tick marker.
+LEGACY = {key: (lambda custom, view: custom) for key in ("pick", "undo", "path", "paths")}
+LEGACY["required"] = lambda custom, view: custom.rsplit(":", 1)[0]
 ACTIONS = True
 FOUR_WAYS = False
 # Shared confirmations as shown, including the revision and choice encoded by gear controls.
@@ -143,6 +145,10 @@ def prepare(g, instructions):
                     target.write_bytes(blank(kind))
                 else:
                     target.unlink(missing_ok=True)
+        elif op == "old_route":
+            g.db.execute("UPDATE mosh_drafts SET answers=json_set(answers, '$.route', 0, "
+                         "'$.picks', json_array('cloud_pleating','tea_dowsing','sky_tending'))")
+            g.db.commit()
         elif op == "prerequisite_form":
             from moshbot.content import catalogue, read_file
             data = json.loads(g.r.CONTENT.read_text("utf8"))

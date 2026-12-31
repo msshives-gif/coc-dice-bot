@@ -1,7 +1,10 @@
 """Guided foundation. Navigation and the Review index belong to the shared frame."""
+from dataclasses import replace
+
 from engine.table import contracts as c
-from engine.table.steps import Control, Finding, Panel, Step, Target, paused
-from engine.text.i18n import render
+from engine.table.steps import Control, Finding, Panel, Step, Target, Verdict, paused
+from engine.table.ticks import Many
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
 
 from eotebot import foundation as f, trees
@@ -136,7 +139,7 @@ def step_valid(tx, character, key, detail, page):
     from eotebot import creation_later as later
     if key == "editor":
         return later.editor_valid(tx, character, detail)
-    return not detail
+    return not detail or key == "species" and detail == "swap"
 
 
 def obligation_panel(a):
@@ -188,11 +191,14 @@ def extras_panel(a):
     return panel([*controls, button("none")], *lines, word("shared"))
 
 
-def species_panel(a):
+def species_panel(a, swapping=False):
     row = f.species(a)
-    if not row:
+    if not row or swapping:
         rows = content().creation["species"]
-        return panel([menu("species", rows), typed("unlisted")], word("new_species"),
+        choice = menu("species", rows)
+        if swapping:
+            choice = replace(choice, after=Target("species"))
+        return panel([choice, typed("unlisted")], word("new_species"),
                      *(" · ".join((r["label"], f.scores(r), f.bases(r))) for r in rows))
     controls = []
     lines = [f.scores(row), f.bases(row), f.totals(a)]
@@ -207,10 +213,12 @@ def species_panel(a):
         elif len(keys) == count:
             lines.append(word("fixed", skills=f.names(keys)))
         else:
+            if not any(c.many for c in controls):
+                lines.insert(0, row["label"])
             picks(a, key, keys, count, controls, lines)
     if free := f.talents(a):
         lines.append(word("talents", talents=", ".join(free)))
-    return panel([*controls, button("reset_species")], *lines, word("abilities", page=row["page"]),
+    return panel([*controls, Control("reset_species", word("reset_species"), detail="swap")], *lines, word("abilities", page=row["page"]),
                  word("species_warning"))
 
 
@@ -234,25 +242,39 @@ def tree_panel(a, key):
 def picks(a, key, keys, count, controls, lines):
     chosen = a.get(key, ())
     family = "grant" if key.startswith("grant") else key
-    label = word("group_" + family)
-    lines.append(progress(a, key, count))
-    if chosen:
-        lines.append(word("chosen") + " · " + f.names(chosen))
-    ranks = f.ranks(a)
-    capped = [k for k in keys if k not in chosen and ranks[k] >= 2]
-    if family == "grant" and capped:
-        if len(chosen) < count:
+    label = word("group_" + family).capitalize()
+    if family == "grant":
+        ranks = f.ranks(a)
+        capped = [k for k in keys if k not in chosen and ranks[k] >= 2]
+        if capped:
             lines.append(word("replace_bonus", skills=f.names(capped)))
-        capped = []
-    if capped:
-        lines.append(word("limit") + " · " + f.names(capped))
-    full = len(chosen) >= count
-    if full:
-        lines.append(word("done"))
-    for code in keys:
-        controls.append(button(key + "_" + code, label.capitalize() + " · " + f.skill(code),
-                               disabled=full or code in chosen or code in capped))
-    controls.append(button("undo_" + key, word("undo", group=label), disabled=not chosen))
+    entries = tuple(c.Entry(k, f.skill(k)) for k in keys)
+    controls.append(Control(key, label, choices=entries, many=Many(count, ticked=tuple(chosen))))
+
+
+def step_ticks(tx, character, step, selections):
+    a = f.draft(tx, character)
+    saved = f.ranks(a)
+    a.update(selections)
+    ranks = f.ranks(a)
+    if step == "species":
+        # A new species grant has priority over the old specialisation pick.
+        for key in a.get("bonus", ()):
+            if ranks[key] > 2:
+                ranks[key] -= 1
+    omitted = ()
+    lines = []
+    if step in ("basic", "bonus", "ranks", "outside_pick"):
+        # An existing cap can be released by another menu. A new clash stays editable.
+        omitted = tuple((group, k) for group, keys, _ in groups(a, step) for k in keys
+                        if k not in selections[group] and saved[k] >= 2 and ranks[k] >= 2)
+        if omitted:
+            lines.append(word("limit", skills=f.names(dict.fromkeys(k for _, k in omitted))))
+        if not any(missing(a, step)):
+            lines.append(word("done"))
+    over = [k for k in ranks if ranks[k] > 2]
+    blocked = Msg("build_limit", skills=f.names(over)) if over else ""
+    return Verdict(tuple(lines), blocked, omitted)
 
 
 def view(a, key):
@@ -288,4 +310,6 @@ def step_view(tx, character, key, detail):
     a = f.draft(tx, character)
     if a and a.get("applied"):
         return later.view(tx, character, a, key)
+    if key == "species" and detail == "swap" and a and f.species(a):
+        return species_panel(a, swapping=True)
     return view(a, key) if not detail else panel([])

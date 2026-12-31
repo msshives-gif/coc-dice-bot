@@ -242,8 +242,9 @@ def _back(it, terms):
     """The page or section a question replaced, as it is now."""
     change = terms.get("change", {})
     if terms.get("origin_step"):
-        from engine.discord import steps
-        return steps._screen(it, steps.Place(terms["character"], **terms["origin_step"]))
+        from engine.discord import step_ticks, steps
+        at = steps.Place(terms["character"], **terms["origin_step"])
+        return steps._screen(it, at, ticks=step_ticks.resume(change.get("data", {}), at.revision))
     if change.get("kind") == "step":
         from engine.discord import steps
         return steps._screen(it, steps.Place(terms["character"], terms["revision"], change["data"]["step"]))

@@ -13,7 +13,7 @@ from engine.discord import (
     announcer, delivery, interactions, picker, pick_listing, replies, screen_tags, sheet_fields, sheets,
     sheet_viewer,
 )
-from engine.discord import step_layout, step_place, step_preview
+from engine.discord import step_layout, step_place, step_preview, step_ticks
 from engine.discord.step_place import Place, tag as _tag
 from engine.game import resolve
 from engine.storage import builds
@@ -128,6 +128,8 @@ class Frame(sheets.Controls):
             self.place = self.place._replace(window=window)
         self._pending = None
         step_layout.colours(visible, self.kinds, unfinished)
+        if self.selection:
+            self.selection.bind(visible)
         for item in visible:
             self.add_item(item)
         return info
@@ -138,7 +140,7 @@ class Frame(sheets.Controls):
     interaction_check = check_build
 
 
-def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, leaving=False, menu_page=0):
+def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, leaving=False, menu_page=0, ticks=()):
     """In one snapshot, read the summary, missing work, panel and revision together."""
     revision = at.revision if at else None
     at = at or Place(character)
@@ -158,14 +160,17 @@ def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, 
         order = steps.ordered(snapshot, character)
         if not order:
             return None
-        return _frame(snapshot, it, at, owner, order, saved, replies.language(tx, it), after, proposal, leaving, menu_page)
+        return _frame(snapshot, it, at, owner, order, saved, replies.language(tx, it), after, proposal, leaving, menu_page, ticks)
 
 
-def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu_page):
+def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu_page, ticks):
     name = display_name(owner[1], markdown=True)
     keys = [s.key for s in order]
     display = sorted(order, key=lambda s: s.position)
     origin = at
+    changed = ticks and at.revision != owner[2]
+    if changed:
+        at = at._replace(revision=owner[2])  # stay here and let tick_menu.read explain the replacement
     at, notice = step_place.locate(tx, at, order, display, owner[2], saved, after)
     if at.editor:
         return EditorLink(at, it.channel_id)
@@ -182,11 +187,7 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
     panel = session.panel if session and session.live else steps.panel(tx, at.character, at.step, at.detail)
     commands = launch.current().commands
     step_layout.validate(panel, at, commands, lang)
-    if at.step == "review":
-        count = len(panel.findings) if panel and panel.findings is not None else len(display)
-        maximum = step_layout.findings_window(count, 65535)[0]
-    else:
-        maximum = 65535 if panel and any(len(c.choices) > limits.OPTIONS for c in panel.actions()) else 0
+    maximum = step_layout.last_page(at, panel, display)
     if at.page > maximum:
         if not saved:
             view.notice = "action_gone"
@@ -199,8 +200,18 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
             raise ValueError("The preview must match the addressed question")
         session = session or Proposal(panel)
 
+    selection = None
+    if panel and panel.groups():
+        if at.step == "review" or "step_ticks" not in launch.current().operations:
+            raise ValueError("Tick groups need the step_ticks operation on an ordinary step")
+        selection = step_ticks.Selection(tx, at, panel, lang, order[keys.index(at.step)].title, *ticks)
+    view.selection = selection
+
     def go(label, destination, key, disabled=False, row=4):
-        view.add(label, partial(navigate, at=at, destination=destination, key=key), row=row, disabled=disabled)
+        callback = partial(navigate, at=at, destination=destination, key=key, previous=selection)
+        view.add(label, callback, row=row, disabled=disabled)
+        if selection:
+            selection.handled.add(view.children[-1])
 
     def action(label, key, disabled, row):
         view.add(label, partial(host_action, at=at, key=key, session=session, disabled=disabled),
@@ -219,7 +230,7 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
         step = order[i]
         number = display.index(step)
         lines.append("**" + step_layout.heading(name, localize(step.title, lang), number+1, len(order), lang) + "**")
-        lines.append(localize(step.summary, lang))
+        lines.append("" if selection else localize(step.summary, lang))
         needed = [localize(m, lang) for m in step.missing]
         unfinished = bool(needed) or step.resume
         route = [s.key for s in order if s.available or s.key == at.step] + ["review"]
@@ -238,10 +249,11 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
             go(back, parent, "back", not (previous or at.detail or at.fixing or panel and panel.parent))
             if not at.fixing:
                 caption = render("sheets_next", lang)
-                if panel and any(len(a.choices) > limits.OPTIONS for a in panel.actions()):
+                if panel and any(not a.many and len(a.choices) > limits.OPTIONS for a in panel.actions()):
                     destination = localize(order[i+1].title, lang) if i+1 < len(order) else review
                     caption += " · "+destination
-                go(caption, Place(at.character, step=following), "next", bool(step.missing))
+                go(caption, Place(at.character, step=following), "next",
+                   bool(step.missing or selection and selection.dirty))
             go(review, at.route(steps.Target("review")), "review")
     if not pending and launch.current().uses("step_delete"):
         view.add(render("sheets_delete", lang), partial(discard, at=at), row=4)
@@ -266,6 +278,9 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
                 if issue:
                     lines.append(label+" · "+step_layout.message(issue, lang))
                 go(label, at.route(target), control.key, control.disabled or bool(issue), row=row)
+            elif control.many:
+                selection.menus(view, control, label, partial(retick, at=at))
+                continue
             elif control.choices:
                 pick = partial(choose, at=at, key=control.key, after=control.after)
                 if len(control.choices) <= limits.OPTIONS:
@@ -284,6 +299,11 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
                 view.add(label, partial(press, at=at, key=control.key, control=control), row=row,
                          disabled=control.disabled)
             view.kinds[view.children[-1]] = kind
+    if selection:
+        lines.extend(selection.lines)
+        # The game's saved progress can contradict the live counts before Take.
+        needed = [] if selection.dirty else [m for m in needed if m not in selection.lines]
+        selection.button(view, panel, lang, partial(take, at=at))
     if host := commands.step_host:
         start = len(view.children)
         resolve(host)(it, view, panel, lang)
@@ -293,7 +313,10 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
                     raise ValueError("Bound Preview step_host exits require live buttons. Use Control.host for actions")
                 item.callback = partial(session.exit, at=at, callback=item.callback)
     if not pending:
-        step_layout.step_menu(view, display, panel, partial(navigate, at=at, key="jump"), lang, menu_page)
+        jump = partial(navigate, at=at, key="jump", previous=selection)
+        step_layout.step_menu(view, display, panel, jump, lang, menu_page)
+        if selection:
+            selection.handled.update(item for item in view.children if item.row == 3)
     else:
         def go(title, destination, key, disabled, row):
             view.add(title, partial(session.turn, at=at, destination=destination, leaving=leaving),
@@ -307,7 +330,8 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
     if panel and panel.hint:
         lines.append(panel.hint)
     tag = view.place._replace(live=bool(pending and session.live))
-    return "\n".join(localize(line, lang) for line in lines if line), _tag(view, it, tag)
+    marker = "d" if selection and selection.dirty else ""
+    return "\n".join(localize(line, lang) for line in lines if line), _tag(view, it, tag, marker=marker)
 
 
 class Proposal(step_preview.Claim):
@@ -466,7 +490,9 @@ async def _show(it, at, notice=None, *, proposal=None):
             text = render("action_gone", replies.language(it.client.db_path, it))+"\n"+text
         # Issued uncoded screens keep their original stale or completed-sheet recovery wording.
         legacy = at.code is None and failed == "steps_stale"
-        if notice and (not failed or legacy or notice in ("preview_lost", "ticks_return", "sheets_unsaved")):
+        if notice == "ticks_return" and getattr(view, "selection", None):
+            notice = "ticks_reopen"  # earlier step posts and the picker shared marker b
+        if notice and (not failed or legacy or notice in ("preview_lost", "ticks_return", "ticks_reopen", "sheets_unsaved")):
             text = render(notice, replies.language(it.client.db_path, it)) + "\n" + text
         if failed and at.code is not None:
             return await replies.private(it, text, view)
@@ -505,7 +531,11 @@ def _screen(it, at, **options):
         page = draw(tx, it, at.character, at, **options)
     if isinstance(page, EditorLink):
         return resolve(launch.current().commands.step_editor)(it, page)
-    return page or sheets.draw(it, at.character)
+    text, view = page or sheets.draw(it, at.character)
+    if (drafts := options.get("ticks")) and (not getattr(view, "selection", None)
+            or view.place.step != at.step or drafts[0].keys() != view.selection.drafts.keys()):
+        text = render("ticks_stale", replies.language(it.client.db_path, it)) + "\n" + text
+    return text, view
 
 
 def _fresh(it, at):
@@ -521,14 +551,17 @@ async def _stale(it, at):
     await replies.private(it, text if text.startswith(warning) else warning+"\n"+text, view)
 
 
-async def navigate(it, *, at, destination, key, proposal=None, leaving=False, hint="", menu_page=0):
+async def navigate(it, *, at, destination, key, proposal=None, leaving=False, hint="", menu_page=0, previous=None):
     async with replies.host_lock(it):
         if not _fresh(it, at):
+            if previous:
+                return await retick(it, at=at, previous=previous)
             return await _stale(it, at)
         if proposal and proposal.closed:
             return await proposal.refuse(it, at, proposal.closed)
+        ticks, hint = previous.route(at, destination, hint) if previous else ((), hint)
         text, view = _screen(it, destination._replace(revision=at.revision), proposal=proposal,
-                             leaving=leaving, menu_page=menu_page)
+                             leaving=leaving, menu_page=menu_page, ticks=ticks)
         if hint:
             text = hint+"\n"+text
         if getattr(view, "notice", None) and at.code is not None:
@@ -582,6 +615,19 @@ async def press(it, *, at, key, control):
         await change_step(it, at, key, after=control.after)
 
 
+async def retick(it, change=None, *, at, previous, key=None):
+    text, view = _screen(it, at, ticks=(previous.drafts, key, change))
+    await replies.screen(it, text, view)
+
+
+async def take(it, *, at, previous):
+    if not _fresh(it, at):
+        return await retick(it, at=at, previous=previous)
+    if previous.disabled:
+        return await previous.old(it)
+    await change_step(it, at, "take", ticks=previous.values, after=steps.Target("stay"))
+
+
 async def choose(it, value, *, at, key, after):
     await change_step(it, at, key, choice=value, after=after)
 
@@ -610,7 +656,7 @@ class Inputs(announcer.Modal):
         await change_step(interaction, self.at, self.form_key, values, form_id=self.custom_id, after=self.after)
 
 
-async def change_step(it, at, key, fields=(), choice="", form_id=None, after=None, pending=None, withdraw=False):
+async def change_step(it, at, key, fields=(), choice="", form_id=None, after=None, pending=None, withdraw=False, ticks=None):
     subject = _checked(it, at)
     await _update(it)
     detail = at.detail
@@ -619,6 +665,8 @@ async def change_step(it, at, key, fields=(), choice="", form_id=None, after=Non
     elif isinstance(detail, steps.Question):
         detail = dict(question=detail.number)
     data = dict(step=at.step, detail=detail, control=key, choice=choice)
+    if ticks is not None:
+        data["ticks"] = ticks
     if pending:
         data["origin"] = pending.revision
         data["withdraw"] = withdraw
@@ -645,11 +693,5 @@ async def restore(it, custom):
     channel, at = result
     if await _admit(it, at, channel):
         await _update(it)
-        notice = "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "sheets_again"
-        if at.code is not None and (screen_tags.marked(custom, "b") or screen_tags.marked(custom, "a")):
-            notice = "ticks_return"
-        elif at.code is not None and screen_tags.marked(custom, "c"):
-            notice = "browse_lost"
-        elif at.code is not None and screen_tags.marked(custom, "e"):
-            notice = "action_again"
-        await _show(it, at._replace(live=False), "preview_lost" if at.live else notice)
+        notice = step_place.reopened(at, custom, it.type is discord.InteractionType.modal_submit)
+        await _show(it, at._replace(live=False), notice)

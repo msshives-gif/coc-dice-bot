@@ -16,7 +16,7 @@ class Flag(NamedTuple):
     value: str | int
 
 
-def warning(call, notes=(), loss="", *, reason="exception", stamp=""):
+def warning(call, notes=(), loss="", *, reason="exception", stamp="", changes=()):
     notes = tuple(dict.fromkeys(notes))
     if not notes and not loss:
         return
@@ -26,15 +26,15 @@ def warning(call, notes=(), loss="", *, reason="exception", stamp=""):
     if not call.confirmed:
         text = "\n".join(filter(None, (loss, *lines, render(texts.notice) if notes else "")))
         return Outcome("needs", need=Need((reason,), text, {"terms": text, "version": stamp}))
-    record_flags(call, flags)
+    record_flags(call, flags, changes=changes)
 
 
-def record_flags(call, flags):
+def record_flags(call, flags, *, changes=()):
     """Record only confirmed terms, including a previously confirmed conditional consequence."""
     if flags:
         texts = launch.current().texts.exceptions
         call.journal.event("outside", call.character, lines=tuple(
-            Line("flag", flag.value, render(texts.line, detail=flag.text), flag.field) for flag in flags))
+            Line("flag", flag.value, render(texts.line, detail=flag.text), flag.field) for flag in flags) + changes)
 
 
 def pending(tx, character):

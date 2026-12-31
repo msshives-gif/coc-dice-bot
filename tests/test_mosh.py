@@ -190,6 +190,30 @@ async def check_lists():
 
     async def lists(g):
         install_death(g)
+        import json
+        from copy import deepcopy
+        from unittest import TestCase
+        from unittest.mock import patch
+        from moshbot import creation, creation_content
+
+        raw = json.loads(Path(__file__).with_name("mosh_fixture.json").read_text(encoding="utf8"))["creation"]
+        raw["classes"][3]["routes"].append([1, 0])
+        with TestCase().assertRaisesRegex(ValueError, r"classes\[3\]\.routes\[1\].*duplicate"):
+            creation_content.validate(raw, creation.content())
+
+        book = deepcopy(creation.content())
+        names = ["Dew " + letter * 33 for letter in "ABC"]
+        codes = ["cloud_pleating", "moth_song", "puddle_sketching"]
+        book.creation["prerequisites"]["tea_dowsing"] = codes
+        for code, name in zip(codes, names):
+            book.skills[code]["name"] = name
+        with patch.object(creation, "content", return_value=book):
+            panel = creation.skill_panel({"class": "Lantern Tender", "picks": []})
+            assert any("Tea Dowsing" in line and all(name in line for name in names) for line in panel.page.lines)
+        old = {"class": "Lantern Tender", "route": 0, "picks": ["cloud_pleating", "tea_dowsing", "sky_tending"]}
+        assert creation.need(old, "skills")
+        assert not creation.need(dict(old, picks=["kite_bells", *old["picks"]]), "skills")
+        assert creation.route(dict(old, picks=[*old["picks"], "frost_painting"])) is None
         n = await cast(g)  # finished, and seated in a campaign whose play channel is the test's channel
         assert [tuple(row) for row in g.db.execute("SELECT finished FROM mosh_sheets")] == [(1,)]
         for section, button in (("Armour & Bleeding", "Choose armour"), ("Weapons", "Choose weapon"),

@@ -1,6 +1,5 @@
 """Guided drafts on the invented starting tables. Every press uses the displayed edition."""
 import json
-from pathlib import Path
 
 from cases import _housekeeping as house
 from cases.eote_controls import attempt, then
@@ -31,14 +30,11 @@ SPECIES = (*EXTRAS, "Spark", "Nest", "Next")
 BURR = (*SPECIES, ("Species", 2), "Next")
 TREE = (*BURR, ("Career", 0), "Next")
 PICKS = (*TREE, ("Specialisation", 0), "Next")
-CAREER = ("Kite Mending", "Star Sewing", "Wind Riding", "Cloud Painting", "Dew Tasting", "Frost Calling",
-          "River Tuning", "Hill Folding")
-BONUS = ("Kite Mending", "Ice Weaving", "Pearl Sorting", "Marsh Mapping")
-BASIC = tuple("Career · " + name for name in CAREER)
-EXTRA = tuple("Bonus · " + name for name in BONUS)
-READY = (*PICKS, *BASIC[:6], *EXTRA[:3], "Next")
+BASIC = ("Career", (0, 1, 2, 3, 4, 5))
+EXTRA = ("Bonus", (0, 1, 2))
+READY = (*PICKS, BASIC, EXTRA, "Take", "Next")
 OUTSIDE = (*SPECIES, ("Species", 1), "Next", ("Career", 0), "Next", ("Specialisation", 0),
-           "Next", *BASIC[:3], "Next", *EXTRA[:2], "Next")
+           "Next", ("Career", (0, 1, 2)), "Take", "Next", ("Bonus", (0, 1)), "Take", "Next")
 
 
 async def applied(g):
@@ -94,12 +90,21 @@ async def forms(g):
     page = await g.option(await g.press(page, "Next"), "Career", 0)
     page = await g.option(await g.press(page, "Next"), "Specialisation", 0)
     page = await g.press(page, "Next")
-    first = await g.press(page, BASIC[0])
-    assert first.get(BASIC[0])[2].disabled and first.get(EXTRA[0])[2].disabled
-    await g.press(page, BASIC[0])
-    assert answers(g)["basic"] == ["kite_mending"]
-    page = await g.press(first, "Undo last career pick")
-    for key in (*BASIC[:3], *EXTRA[1:3], "Next", "Apply", "Confirm"):
+    first = await g.option(page, "Career", 0)
+    conflict = await g.option(first, "Bonus", 0)
+    assert conflict.get("Take")[2].disabled and "Rank 2 limit (p. 92) · Kite Mending" in messages(g)
+    assert "basic" not in answers(g)
+    page = await g.press(await g.option(conflict, "Bonus", ()), "Take")
+    assert answers(g)["basic"] == ["kite_mending"] and page.get("Next")[2].disabled
+    assert "Kite Mending" not in [o.label for o in page.get("Bonus")[2].options]
+    page = await g.option(page, "Career", (1, 2))
+    assert "Kite Mending" in [o.label for o in page.get("Bonus")[2].options]
+    page = await g.press(await g.option(page, "Bonus", 0), "Take")
+    assert answers(g)["basic"] == ["star_sewing", "wind_riding"] and answers(g)["bonus"] == ["kite_mending"]
+    page = await g.option(page, "Bonus", ())
+    page = await g.option(page, "Career", (0, 1, 2))
+    page = await g.option(page, "Bonus", (1, 2))
+    for key in ("Take", "Next", "Apply", "Confirm"):
         page = await g.press(page, key)
     assert tuple(g.db.execute("SELECT species,experience,earned,credits FROM eote_sheets").fetchone()) == (
         "Plume", 70, 70, 317)
@@ -149,16 +154,18 @@ async def rolls(g):
 
 
 async def changes(g):
-    page = await steps(g, *SPECIES, ("Species", 0), "Species · River Tuning")
-    page = await g.press(page, "Change species")
-    assert "grant0" not in answers(g)
+    page = await steps(g, *SPECIES, ("Species", 0), ("Species", 1))
+    page = await g.option(page, "Species", (0, 1))
+    assert "At most 1" in messages(g) and [o.default for o in page.get("Species")[2].options] == [False, True]
+    page = await g.press(await g.press(page, "Take"), "Change species")
+    assert answers(g)["grant0"] == ["river_tuning"]
     page = await g.option(page, "Species", 0)
-    page = await g.press(page, "Species · Kite Mending")
+    page = await g.press(await g.option(page, "Species", 0), "Take")
     page = await g.option(await g.press(page, "Next"), "Career", 0)
     page = await g.option(await g.press(page, "Next"), "Specialisation", 1)
     page = await g.press(page, "Change specialisation")
     page = await g.option(page, "Specialisation", 0)
-    page = await g.press(await g.press(page, "Next"), BASIC[0])
+    page = await g.press(await g.option(await g.press(page, "Next"), "Career"), "Take")
     page = await g.press(await g.press(page, "Review"), "Edit Career")
     page = await g.press(page, "Change career")
     assert not {"spec", "basic", "bonus"}.intersection(answers(g))
@@ -177,8 +184,8 @@ async def revisit(g, page, title):
 
 async def river_bonus(g, fresh):
     setup(g, "overlapping_skills")
-    label = "Bonus · River Tuning"
-    page = await steps(g, *PICKS, BASIC[6])
+    label = "Take"
+    page = await steps(g, *PICKS, ("Career", 6), ("Bonus", 1))
     before = answers(g)
     revision = scalar(g, "SELECT revision FROM eote_creation")
     sheet = tuple(g.db.execute("SELECT * FROM eote_sheets").fetchone())
@@ -186,10 +193,10 @@ async def river_bonus(g, fresh):
     def check(reply, picked):
         private(g)
         assert any(reply in (m.get("content") or "") for m in g.line["messages"]), messages(g)
-        assert answers(g) == (dict(before, bonus=["river_tuning"]) if picked else before)
+        assert answers(g) == (dict(before, basic=["river_tuning"], bonus=["river_tuning"]) if picked else before)
         assert scalar(g, "SELECT revision FROM eote_creation") == revision + int(picked)
         assert scalar(g, "SELECT count(*) FROM events WHERE kind='creation' "
-                         "AND lines LIKE '%bonus_river_tuning%'") == int(picked)
+                         "AND lines LIKE '%take%river_tuning%river_tuning%'") == int(picked)
         assert tuple(g.db.execute("SELECT * FROM eote_sheets").fetchone()) == sheet
         assert not scalar(g, "SELECT count(*) FROM eote_skills")
 
@@ -201,12 +208,13 @@ async def river_bonus(g, fresh):
         check("Sheet saved", True)
         assert saved.get(label)[2].disabled
         await g.press(page, label)
-        check("This draft changed", True)
+        check("screen changed", True)
     reopened = await g.restart(page, label)
-    check("Screen reopened", not fresh)
-    assert reopened.get(label)[2].disabled == (not fresh)
+    check("Unsaved ticks", not fresh)
+    assert reopened.get(label)[2].disabled
     if fresh:
-        await g.press(reopened, label)
+        page = await g.option(await g.option(reopened, "Career", 6), "Bonus", 1)
+        await g.press(page, label)
         check("Sheet saved", True)
     setup(g, "restore")
     await reopen(g)
@@ -214,20 +222,35 @@ async def river_bonus(g, fresh):
 
 async def overlap(g):
     setup(g, "overlapping_skills")
-    page = await steps(g, *PICKS, BASIC[0], BASIC[6], *BASIC[1:5], EXTRA[0], "Bonus · River Tuning", EXTRA[2], "Next")
+    page = await steps(g, *PICKS, ("Career", (0, 6)), ("Bonus", (0, 1)), "Take",
+                       ("Career", (0, 1, 2, 3, 4, 6)), EXTRA, "Take", "Next")
     assert not page.get("Apply")[2].disabled
     page = await g.press(await revisit(g, page, "Species"), "Change species")
     page = await g.option(page, "Species", 0)
-    assert all(not page.get("Species · " + name)[2].disabled for name in (CAREER[0], CAREER[6]))
+    assert "Cloud Painting" in messages(g) and "Kite Mending" not in messages(g)
+    page = await accept(g, page)
+    assert len(page.get("Species")[2].options) == 2
     assert "Pick 1 skill" in messages(g) and "clears its bonus pick" in messages(g)
-    page = await g.press(page, "Species · Kite Mending")
+    page = await g.press(await g.option(page, "Species", 0), "Take")
     assert "Cleared" in messages(g) and "bonus · Kite Mending" in messages(g)
     assert answers(g)["bonus"] == ["river_tuning"]
-    page = await g.press(await revisit(g, page, "Free ranks"), EXTRA[2])
+    page = await g.press(await g.option(await revisit(g, page, "Free ranks"), "Bonus", (0, 1)), "Take")
     await accept(g, await g.press(await g.press(page, "Review"), "Apply"))
     assert scalar(g, "SELECT count(*) FROM eote_skills WHERE rank=2") == 2
     setup(g, "restore")
     await reopen(g)
+
+
+async def species_loss(g):
+    page = await steps(g, *READY)
+    before = answers(g)
+    revision = scalar(g, "SELECT revision FROM eote_creation")
+    choose = await g.press(await revisit(g, page, "Species"), "Change species")
+    prompt = await g.option(choose, "Species", 3)
+    assert all(name in messages(g) for name in ("Plume", "Cloud Painting", "Dew Tasting",
+                                                "Frost Calling", "bonus · Kite Mending"))
+    assert before == answers(g) and revision == scalar(g, "SELECT revision FROM eote_creation")
+    return prompt
 
 
 async def species_walk(g):
@@ -235,21 +258,31 @@ async def species_walk(g):
     page = await steps(g, *READY)
     for species in (0, 1, 2, 3, 0, 2, 1, 3, 1, 0, 3, 2):
         page = await g.press(await revisit(g, page, "Species"), "Change species")
+        before = answers(g)
         page = await g.option(page, "Species", species)
+        if page.has("Confirm"):
+            assert answers(g) == before
+            if before.get("grant0") and before["species"] == "reed":
+                assert "Pebble Polishing" in messages(g) and "Root Binding" in messages(g)
+            page = await accept(g, page)
+        else:
+            assert before["species"] == "burr" and len(before["basic"]) <= 3
         if species == 0:
-            page = await g.press(page, "Species · River Tuning")
+            page = await g.press(await g.option(page, "Species", 1), "Take")
         elif species == 3:
             page = await g.press(page, "Tufted +13")
         assert "option" not in answers(g) or species == 3
-        groups = (("Free ranks", BASIC + EXTRA),)
+        groups = (("Free ranks", ("Career", "Bonus")),)
         if species == 1:
-            groups = (("Career ranks", BASIC), ("Specialisation ranks", EXTRA),
-                      ("Species ranks", ("Species · Root Binding", "Species · Pebble Polishing")))
-        for title, buttons in groups:
+            groups = (("Career ranks", ("Career",)), ("Specialisation ranks", ("Bonus",)),
+                      ("Species ranks", ("Species",)))
+        for title, menus in groups:
             page = await revisit(g, page, title)
-            for button in buttons:
-                if not page.get(button)[2].disabled:
-                    page = await g.press(page, button)
+            for menu_name in menus:
+                item = page.get(menu_name)[2]
+                page = await g.option(page, menu_name, tuple(range(item.max_values)))
+            if not page.get("Take")[2].disabled:
+                page = await g.press(page, "Take")
         page = await g.press(page, "Review")
         assert not page.get("Apply")[2].disabled, (species, answers(g))
         page = await g.press(page, "Edit Apply")
@@ -290,7 +323,7 @@ async def high(g):
 
 
 async def convert(g):
-    page = await steps(g, *OUTSIDE, "Species · Root Binding", "Species · Pebble Polishing", "Next")
+    page = await steps(g, *OUTSIDE, ("Species", (0, 1)), "Take", "Next")
     await accept(g, await g.press(page, "Apply"))
     query = "SELECT count(*) FROM eote_skills WHERE NOT career_skill AND rank=1"
     prompt = await select(g, await menu(g, "Buy specialisation"), "Bobbin")
@@ -304,12 +337,13 @@ async def convert(g):
 
 async def outside(g):
     page = await steps(g, *OUTSIDE)
-    assert not page.has("Species · Kite Mending") and not page.has("Species · Ice Weaving")
-    page = await g.press(page, "Species · Root Binding")
-    page = await g.press(page, "More choices ›")
-    page = await g.press(page, "Species · Spark Tending")
-    page = await g.press(page, "Undo last species pick")
-    page = await g.press(page, "Species · Spark Tending")
+    labels = [o.label for o in page.get("Species")[2].options]
+    assert len(labels) == 22 and not {"Kite Mending", "Ice Weaving"}.intersection(labels)
+    page = await g.press(await g.option(page, "Species", (1, 21)), "Take")
+    assert set(answers(g)["grant0"]) == {"root_binding", "spark_tending"}
+    page = await g.press(await g.option(page, "Species", (1,)), "Take")
+    assert page.get("Next")[2].disabled
+    page = await g.press(await g.option(page, "Species", (1, 21)), "Take")
     await accept(g, await g.press(await g.press(page, "Next"), "Apply"))
     assert scalar(g, "SELECT count(*) FROM eote_skills WHERE NOT career_skill AND rank=1") == 2
 
@@ -323,7 +357,7 @@ async def stale(g):
     setup(g, "restore")
     preview = await g.press(await reopen(g), "Apply")
     other = await g.press(await reopen(g), "Edit Free ranks")
-    await g.press(other, "Undo last bonus pick")
+    await g.press(await g.option(other, "Bonus", (0, 1)), "Take")
     await g.press(preview, "Confirm")
     assert not scalar(g, "SELECT count(*) FROM eote_scores") and len(answers(g)["bonus"]) == 2
     private(g)
@@ -500,7 +534,7 @@ def register(add):
     attempts(add, "restart", paused_version, "Start guided again")
     attempts(add, "reviewed", gm_page, "Mark exception reviewed", owner="third")
     attempts(add, "draft", incomplete_sheet, "Finish")
-    for reach in (high_pdf, high_score, restart_prompt, beyond, blanks_prompt):
+    for reach in (high_pdf, high_score, restart_prompt, beyond, blanks_prompt, species_loss):
         attempts(add, reach.__name__, reach, "Confirm", "Cancel")
 
     for fn in (applied, forms, rolls, changes, outside, stale, paused, overlap, species_walk, lower, high, convert):
@@ -538,13 +572,17 @@ def register(add):
     for key in ("Spark", "Nest", "Crest"):
         control(route(*EXTRAS, key), "Remove " + key)
     control(route(*SPECIES), "Not listed · continue typed")
-    control(route(*SPECIES, ("Species", 0)), "Change species", "Species · River Tuning", "Species · Kite Mending")
-    control(route(*SPECIES, ("Species", 0), "Species · Kite Mending"), "Undo last species pick")
+    grant = (*SPECIES, ("Species", 0))
+    control(route(*grant), "Change species")
+    for kind, path, label in (("species", grant, "Species"), ("basic", PICKS, "Career"),
+                              ("bonus", PICKS, "Bonus"), ("outside", OUTSIDE, "Species")):
+        for fresh in (False, True):
+            add(f"ticks.{kind}.{int(fresh)}", menu_attempt, route(*path), label, fresh)
+        add(f"legacy.{kind}", old_press, path, kind)
+        control(route(*path, (label, 0)), "Take")
     control(route(*SPECIES, ("Species", 3)), "Fringed +0", "Tufted +13")
     control(route(*BURR, ("Career", 0)), "Change career")
     control(route(*TREE, ("Specialisation", 0)), "Change specialisation")
-    control(route(*PICKS), *BASIC, *EXTRA)
-    control(route(*PICKS, BASIC[0], EXTRA[1]), "Undo last career pick", "Undo last bonus pick")
     control(route(*READY), "Apply")
     control(then(start, "Review"), "Continue typed")
     for source in (route(*READY, "Apply"), route(*SPECIES, "Not listed · continue typed")):
@@ -552,9 +590,12 @@ def register(add):
     control(route(*READY, "Review"), *("Edit " + name for name in
             ("Obligation", "Extra Obligation", "Species", "Career", "Specialisation", "Free ranks", "Apply")))
     control(route(*OUTSIDE, "Review"), "Edit Career ranks", "Edit Specialisation ranks", "Edit Species ranks")
-    control(route(*OUTSIDE), "More choices ›")
-    control(route(*OUTSIDE, "More choices ›"), "‹ Earlier choices")
-    skills = json.loads((Path(__file__).parents[3] / "tests/eote_fixture.json").read_text("utf8"))["skills"]
-    for i, row in enumerate(skills[11:]):
-        page = ("More choices ›",) if i >= 14 else ()
-        control(route(*OUTSIDE, *page), "Species · " + row["label"])
+
+
+async def old_press(g, path, group):
+    page = await steps(g, *path)
+    before = answers(g)
+    await g.restart()
+    for kind in ("pick", "undo"):
+        restored = await g.dead(page, "Review", "hero", True, legacy=f"{group}_{kind}")
+        assert "Screen reopened" in messages(g) and restored.has("Take") and answers(g) == before

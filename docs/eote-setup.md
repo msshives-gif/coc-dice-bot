@@ -291,11 +291,13 @@ to typed entry also ends sharing.
    leave a zero share on a split. Settle exceptions and the allocation of extras
    with the GM and correct Notes. The GM handles group debts, the chart and the
    session roll (pp. 40–41).
-4. Choose a species and any form or skill it offers. Check its scores, bases, XP,
+4. Choose a species and any form it offers. Tick any skill choices and press **Take**. Check its scores, bases, XP,
    free ranks and page. Handle other abilities, equipment, recovery and implant
    exceptions by hand (pp. 43–53). For an unlisted species, continue typed.
 5. Choose a career, then a free specialisation within it. Pick different skills
-   within each group. Usually take four and two, or six and three where specified
+   within each group. Tick both menus and press **Take** together. For outside
+   grants, save each group on its own step. To revise a choice, untick it and
+   press **Take** again. Usually take four and two, or six and three where specified
    (pp. 34–35, 46–47). Overlap can give rank 2. The cap includes species ranks
    (p. 92). Our reading treats both sets of flagged skills as career skills before
    picking any outside grants. A later tree can turn a ranked skill into a career

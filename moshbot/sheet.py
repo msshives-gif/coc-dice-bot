@@ -228,8 +228,8 @@ def skill_line(skill):
 
 
 def skill_hint(code=None, known=None):
-    if code and (why := creation.prerequisite(code, known)):
-        return render("build_warning", why=why)
+    if code and (flags := creation.skill_flags([code], known)):
+        return flags[0].text
     return "" if code else render("build_free" if content().creation else "sheet_prereq")
 
 

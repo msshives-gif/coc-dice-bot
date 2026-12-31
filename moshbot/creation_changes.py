@@ -6,7 +6,7 @@ from engine.table.changes import valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.outcomes import refuse, sheet_done
-from engine.table.steps import checked, roll_receipt, saved_answers
+from engine.table.steps import checked_step, roll_receipt, saved_answers
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
 
@@ -45,18 +45,13 @@ def record(call, a, step, key, choice, fields):
         a["class"] = choice
         if choice in a.get("loadouts", {}):
             a.update(kit="kit", loadout=a["loadouts"][choice])
-        if len(flow.career(a)["routes"]) == 1:
-            a["route"] = 0
     elif key.startswith("stat_"):
         a["stat"] = key[5:]
-    elif key.startswith("path_"):
-        a["route"] = int(key[5:])
-    elif key == "paths":
-        del a["route"]
-    elif key.startswith("pick_"):
-        a["picks"].append(key[5:])
-    elif key == "undo":
-        a["picks"].pop()
+    elif key == "take":
+        a["picks"] = flow.selected(fields)
+        a.pop("route", None)
+        if (route := flow.route(a)) is not None:
+            a["route"] = route
     elif step == "kit":
         a["kit"] = key
         if key == "kit":
@@ -113,12 +108,11 @@ def make(call, change, a, save):
     if a is None or (step != "review" and
             not any(s.key == step and s.available for s in flow.order(a))):
         return refuse("build_invalid")
-    # Rebuild the live options under the writer lock, including disabled skill buttons.
+    tx, n = call.tx, call.character
     panel = flow.view(a, step, change.data.get("detail", ""))
-    fields, issue = checked(panel, change, "build_invalid", bad_fields="sheet_invalid")
+    fields, issue = checked_step(tx, panel, change, "build_invalid", bad_fields="sheet_invalid")
     if issue:
         return issue
-    tx, n = call.tx, call.character
     if key in ("manual", "restart"):
         raw, = tx.execute("SELECT answers FROM mosh_drafts WHERE character_id=?", (n,)).fetchone()
         text = render("build_restart_loss" if key == "restart" else "build_switch_question")
@@ -140,17 +134,21 @@ def make(call, change, a, save):
     if key == "finish":
         return finish(call, a, save)
     if key == "reset":
-        items = [flow.summary(a, "class"), flow.summary(a, "skills")]
-        if "route" in a:
-            items.append(flow.route_label(flow.career(a)["routes"][a["route"]]))
+        items = [flow.summary(a, "class"), flow.skill_names(a)]
         lost = render("build_drop_class", items=escape_typed(" · ".join(filter(None, items))))
         if flow.kit(a):
             lost += "\n" + render("build_drop_kit", items=escape_typed(next(flow.readings(a, "kit"))))
         if issue := warning(call, loss=lost, reason="discard", stamp=flow.rules()["version"]):
             return issue
-    if key.startswith("pick_"):
-        flags = flow.skill_flags([key[5:]], set(flow.skills(a)))
-        if issue := warning(call, flags, stamp=flow.rules()["version"]):
+    flags = []
+    if key == "take":
+        picks = flow.selected(fields)
+        known = set(flow.career(a)["fixed"] + picks)
+        previous = flow.skill_flags(a["picks"], set(flow.skills(a)))
+        flags = [flag for flag in flow.skill_flags(picks, known) if flag not in previous]
+        choice = json.dumps(fields)
+        if issue := warning(call, flags, stamp=flow.rules()["version"],
+                            changes=(Line("creation", step, key, choice),)):
             return issue
     replacing = step == "kit" and "trinket" in a
     if why := record(call, a, step, key, choice, fields):
@@ -168,7 +166,8 @@ def make(call, change, a, save):
     if rolls:
         lines.append(Line("draft_name", None, name))
         lines.extend(Line("creation_roll", None, line) for line in rolls)
-    call.journal.event("creation", n, lines=tuple(lines))
+    if not flags:  # A confirmed exception already carries this change.
+        call.journal.event("creation", n, lines=tuple(lines))
     return sheet_done(n)
 
 

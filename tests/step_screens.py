@@ -70,6 +70,7 @@ async def check():
         await shared(bot, number)
         import step_journeys
         await step_journeys.check(bot, number)
+        await step_journeys.ticks(bot, wrap(kit.USER))
     finally:
         await bot.close()
 

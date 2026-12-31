@@ -21,7 +21,18 @@ def register(add):
     attempts(add, "editor", editor, "Stats", "Saves", "Details")
     attempts(add, "numbers", editor, "Stats", "Saves", values=("-2", "101"))
     attempts(add, "text", editor, "Details", values=("Mist", "Navigator", ""))
-    attempts(add, "picks", picks, "Frost Painting +10")
+    attempts(add, "picks", warned, "Take")
+    attempts(add, "partial", picks, "Take")
+    attempts(add, "master", master, "Take")
+    attempts(add, "links", master, "Back", "Review", "Delete")
+    attempts(add, "advance", complete, "Next")
+    add("mixed", mixed)
+    add("master_gap", master_gap)
+    add("old_route", old_route)
+    add("old_presses", old_presses)
+    for tier in ("Silver", "Ruby", "Opal", "Go to another step…"):
+        for fresh in (False, True):
+            add(f"menu.{tier.split()[0]}.{int(fresh)}", menu_attempt, tier, fresh)
     attempts(add, "class", loaded, "Change class and reset skills")
     attempts(add, "reviewed", flagged, "Mark exception reviewed", owner="third")
     attempts(add, "typed_skill", typed_card, "Take")
@@ -63,25 +74,32 @@ async def guided(g, index):
         assert "Health 14/14" in str(g.line["messages"]) and not g.line["dice"]
         page = await g.press(review, "Edit Skills")
     if index == 0:
-        page = await g.press(page, "Cloud Pleating +7")
-        assert not page.get("Frost Painting +10")[2].disabled and "Puddle Sketching" in str(g.line["messages"])
-        page = await g.press(await g.press(page, "Tea Dowsing +10"), "Sky Tending +13")
-        page = await g.press(page, "Kite Bells +7")
+        page = await g.option(page, "Opal")
+        assert "Tea Dowsing" in str(g.line["messages"])
+        page = await g.option(page, "Silver", (0, 1))
+        page = await g.option(page, "Ruby", 0)
     elif index == 1:
-        page = await g.press(await g.press(page, "Ruby"), "Tea Dowsing +10")
-        page = await g.cmd("sheet", sheet=saved(g, "SELECT character_id FROM characters")[0][0])
+        page = await g.option(page, "Ruby", 0)
     elif index == 2:
-        page = await g.press(page, "Silver + Silver")
-        page = await g.press(await g.press(page, "Kite Bells +7"), "Cloud Pleating +7")
+        page = await g.option(page, "Silver", (0, 1))
     else:
-        page = await g.press(page, "Cloud Pleating +7")
-        assert not page.get("Frost Painting +10")[2].disabled and "Puddle Sketching" in str(g.line["messages"])
-        enabled = await g.press(await g.press(page, "Undo last pick"), "Puddle Sketching +7")
-        page = await g.press(await g.press(enabled, "Undo last pick"), "Cloud Pleating +7")
-        await g.press(enabled, "Frost Painting +10")
-        assert not g.line["dice"] and "Frost Painting" in str(g.line["messages"])
-        page = await g.press(await g.press(page, "Undo last pick"), "Puddle Sketching +7")
-        page = await g.press(page, "Frost Painting +10")
+        page = await g.option(page, "Silver", 0)
+        page = await g.option(page, "Ruby", 1)
+        prior = page.get("Silver")[2].custom_id
+        page = await g.option(page, "Silver", (0, 1))
+        assert "At most 1" in str(g.line["messages"]) and page.get("Silver")[2].custom_id != prior
+        assert [o.default for o in page.get("Silver")[2].options][:2] == [True, False]
+        assert page.get("Ruby")[2].options[1].default
+        assert "Puddle Sketching" in str(g.line["messages"])
+        page = await g.option(page, "Silver", 2)
+    page = await g.press(page, "Take")
+    assert page.get("Take")[2].disabled
+    if index == 3:
+        other = await g.option(page, "Silver", 1)
+    if index in (1, 3):
+        page = await g.cmd("sheet", sheet=saved(g, "SELECT character_id FROM characters")[0][0])
+    else:
+        page = await g.press(page, "Next")
     if index == 2:
         page = await g.press(page, "Skip loadout", feed=[100, 99])
         assert "starting clothing" in str(g.line["messages"])
@@ -96,6 +114,9 @@ async def guided(g, index):
     if index == 0:
         await g.again("hero", same=True)
     assert page.has("Edit") and not saved(g, "SELECT * FROM mosh_drafts")
+    if index == 3:
+        current = await g.press(other, "Take")
+        assert current.has("Edit") and "draft changed. These ticks weren't saved" in str(g.line["messages"])
     assert saved(g, "SELECT health,max_health,wounds,max_wounds,stress,minimum FROM mosh_sheets") == [
         (14, 14, 0, (4, 5, 5, 4)[index], 1, 1)]
     assert dict(saved(g, "SELECT code,score FROM mosh_scores")) == dict(zip(
@@ -268,22 +289,101 @@ async def removal_prompt(g):
     return prompt
 
 
-async def picks(g):
+async def skills(g, lantern=False):
     page = await g.cmd("sheet", name="Mist", guided=True)
     page = await g.press(page, "Roll Stats", feed=[1, 2, 3, 4])
     page = await g.press(page, "Roll Saves", feed=[2, 3, 4, 5])
-    page = await g.pick(page, "Wind Dancer")
-    page = await g.press(page, "Roll Health", feed=[7])
-    return await g.press(page, "Cloud Pleating +7")
+    page = await g.pick(page, "Lantern Tender" if lantern else "Wind Dancer")
+    if lantern:
+        page = await g.press(page, "Glint +3")
+    return await g.press(page, "Roll Health", feed=[7])
+
+
+async def picks(g):
+    return await g.option(await skills(g), "Silver", 0)
+
+
+async def warned(g):
+    return await g.option(await picks(g), "Ruby", 1)
 
 
 async def skill_prompt(g):
-    return await g.press(await picks(g), "Frost Painting +10")
+    return await g.press(await warned(g), "Take")
+
+
+async def master(g):
+    page = await g.option(await skills(g, True), "Opal")
+    assert page.get("Opal")[2].options[0].description == "Tea Dowsing"
+    assert "Check with the Warden" in str(g.line["messages"])
+    return page
+
+
+async def complete(g):
+    page = await g.option(await picks(g), "Ruby")
+    return await g.press(page, "Take")
+
+
+async def mixed(g):
+    page = await g.cmd("sheet", name="Reef", guided=True)
+    page = await g.press(page, "Roll Stats", feed=[1, 2, 3, 4])
+    page = await g.press(page, "Roll Saves", feed=[2, 3, 4, 5])
+    page = await g.pick(page, "Pond Singer")
+    page = await g.press(page, "Roll Health", feed=[7])
+    page = await g.option(await g.option(page, "Silver"), "Ruby")
+    page = await g.press(page, "Take")
+    assert page.get("Next")[2].disabled and "1 Ruby or 2 Silver" in str(g.line["messages"])
+    page = await g.press(await g.option(page, "Silver", ()), "Take")
+    assert not page.get("Next")[2].disabled
+
+
+async def master_gap(g):
+    from engine.table.exceptions_log import latest
+    page = await master(g)
+    n = saved(g, "SELECT character_id FROM characters")[0][0]
+    before = saved(g, "SELECT count(*) FROM events")[0][0]
+    page = await g.press(await g.press(page, "Take"), "Cancel")
+    assert page.get("Opal")[2].options[0].default and not page.get("Take")[2].disabled
+    assert "Check with the Warden" in str(g.line["messages"])
+    page = await g.press(await g.press(page, "Take"), "Confirm")
+    assert page.get("Next")[2].disabled and "Tea Dowsing" in latest(g.db, n)[1]
+    assert saved(g, "SELECT count(*) FROM events") == [(before + 1,)]
+    page = await g.option(await g.option(page, "Ruby"), "Silver", (0, 1))
+    page = await g.press(page, "Take")
+    assert not latest(g.db, n) and not page.get("Next")[2].disabled
+
+
+async def menu_attempt(g, tier, fresh):
+    page = await skills(g, True)
+    if not fresh:
+        for who in ("peer", "hero", "hero"):
+            await g.option(page, tier, who=who)
+    await g.restart(page, tier, value=page.get(tier)[2].options[0].value)
+    assert "Screen reopened" in str(g.line["messages"]) and "Unsaved ticks" not in str(g.line["messages"])
+
+
+async def old_presses(g):
+    page = await skills(g)
+    await g.restart()
+    for key in ("pick", "undo", "path", "paths"):
+        restored = await g.dead(page, "Review", "hero", True, legacy=key)
+        assert restored.has("Silver") and "Screen reopened" in str(g.line["messages"])
+
+
+async def old_route(g):
+    await skills(g, True)
+    g.game.prepare(g, [("old_route",)])
+    g.setup.append(["old_route"])
+    page = await g.cmd("sheet", sheet=saved(g, "SELECT character_id FROM characters")[0][0])
+    assert page.get("Next")[2].disabled
+    for tier in ("Silver", "Ruby", "Opal"):
+        assert page.get(tier)[2].options[0].default
+    page = await g.press(await g.option(page, "Silver", (0, 1)), "Take")
+    assert not page.get("Next")[2].disabled
 
 
 async def loaded(g):
     page = await g.press(await skill_prompt(g), "Confirm")
-    page = await g.press(page, "Roll loadout", feed=[10, 100, 99])
+    page = await g.press(await g.press(page, "Next"), "Roll loadout", feed=[10, 100, 99])
     page = await g.press(page, "Roll Credits", feed=[4, 5])
     review = await g.fill(await g.press(page, "Name and details"), "Mist", "", "Fog")
     return await g.press(review, "Edit Class")
@@ -295,15 +395,15 @@ async def reset_prompt(g):
 
 async def replacement(g):
     prompt = await reset_prompt(g)
+    assert "Check with the Warden" not in str(g.line["messages"]) and "path" not in str(g.line["messages"])
     assert all(word in str(g.line["messages"]) for word in ("Willow hoop", "Frost Painting", "Cloud Pleating"))
     assert prompt.get("Confirm")[2].style.name == "danger"
     choose = await g.restart(prompt, "Confirm")
     page = await g.pick(choose, "Pond Singer")
     if page.has("Edit Skills"):
         page = await g.press(page, "Edit Skills")
-    page = await g.press(await g.press(page, "Ruby"), "Tea Dowsing +10")
-    if page.has("Edit Kit"):
-        page = await g.press(page, "Edit Kit")
+    page = await g.press(await g.option(page, "Ruby", 0), "Take")
+    page = await g.press(await g.press(page, "Review"), "Edit Starting gear")
     return page
 
 
@@ -322,6 +422,9 @@ async def class_change(g):
 
 async def exceptional(g):
     page = await g.restart(await skill_prompt(g), "Confirm")
+    review = await g.press(page, "Review")
+    assert "Puddle Sketching" in str(g.line["messages"])
+    page = await g.cmd("sheet", sheet=saved(g, "SELECT character_id FROM characters")[0][0])
     page = await g.press(page, "Skip loadout", feed=[100, 99])
     page = await g.press(page, "Roll Credits", feed=[4, 5])
     review = await g.fill(await g.press(page, "Name and details"), "Mist", "", "")
@@ -419,7 +522,7 @@ async def same_class(g):
     assert not latest(g.db, saved(g, "SELECT character_id FROM characters")[0][0])
     if page.has("Edit Skills"):
         page = await g.press(page, "Edit Skills")
-    page = await g.press(await g.press(page, "Cloud Pleating +7"), "Tea Dowsing +10")
+    page = await g.press(await g.option(await g.option(page, "Silver"), "Ruby"), "Take")
     assert not page.has("Roll loadout") and not g.line["dice"]
 
 

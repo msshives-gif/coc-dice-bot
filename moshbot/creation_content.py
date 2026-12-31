@@ -1,4 +1,5 @@
 """Optional starting tables. Routes spend slots in prerequisite order, lowest tier first."""
+from collections import Counter
 from hashlib import sha256
 import json
 
@@ -116,8 +117,8 @@ def validate(raw, book):
             place = f"{here}.routes[{j}]"
             for tier in entries(route, place, 5):
                 integer(tier, place, 0, 2)
-            require(route not in row["routes"][:j] and can_complete(data, route, fixed), place,
-                    "duplicate or impossible skill route")
+            require(Counter(route) not in map(Counter, row["routes"][:j]), place, "duplicate skill route counts")
+            require(can_complete(data, route, fixed), place, "impossible skill route")
         kits = entries(row["loadouts"], here + ".loadouts", 10)
         require(len(kits) == 10, here + ".loadouts", "one row per face")
         for face, kit in enumerate(kits):

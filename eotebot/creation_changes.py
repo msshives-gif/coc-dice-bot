@@ -10,7 +10,7 @@ from engine.table.changes import counter_edit, InvalidEdit
 from engine.table.contracts import Bounds, Edit
 from engine.table.exceptions_log import Flag, warning
 from engine.table.records import Need, Outcome
-from engine.table.steps import checked, roll_receipt, saved_answers
+from engine.table.steps import checked_step, roll_receipt, saved_answers
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_typed as escape
 
@@ -145,18 +145,29 @@ def record(call, a, key, choice, fields):
             extras.append(code)
     elif key == "none":
         a["extras"] = []
-    elif key in ("species", "career", "spec"):
+    elif key == "species":
+        projected = a.copy()
+        if f.species(a) and choice != a["species"]:
+            reset(projected, "species")
+        projected[key] = choice
+        fit_picks(projected)
+        if lost := " · ".join(removed(a, projected)):
+            loss = render("build_species_loss", species=f.species(projected)["label"], items=escape(lost))
+            if issue := warning(call, loss=loss, reason="discard", stamp=content().creation["digest"]):
+                return issue
+        a.clear()
+        a.update(projected)
+    elif key in ("career", "spec"):
         a[key] = choice
     elif key.startswith("form_"):
         a["option"] = key[5:]
     elif key.startswith("reset_"):
         reset(a, key[6:])
-    elif key.startswith("undo_"):
-        a[key[5:]].pop()
+    elif key == "take":
+        a.update(fields)
     else:
-        group, _, code = key.partition("_")
-        a[group] = [*a.get(group, ()), code]
-    if key == "species" or key.startswith("grant"):
+        return refuse("build_invalid")
+    if key == "take" and any(k.startswith("grant") for k in fields):
         fit_picks(a)
     after = (a.get("value"), f.costs(a)["cost"], "extras" in a)
     if after != before and a.get("value"):
@@ -381,10 +392,12 @@ def make(call, change):
     a = f.draft(tx, n)
     if a is None and key == "finish" and sheet.sheet(tx, n)["finished"]:
         return refuse("build_already")
-    if (a is None or change.data.get("detail") or
+    detail = change.data.get("detail", "")
+    if (a is None or detail and (step != "species" or detail != "swap" or a.get("applied")) or
             step != "review" and not any(s.key == step and s.available for s in flow.creation_steps(tx, n))):
         return refuse("build_invalid")
-    fields, problem = checked(flow.step_view(tx, n, step, ""), change, "build_invalid")
+    panel = flow.step_view(tx, n, step, detail)
+    fields, problem = checked_step(tx, panel, change, "build_invalid")
     if problem:
         return problem
     if key == "restart":
@@ -393,7 +406,7 @@ def make(call, change):
         return handoff(call, a, key)
     choice = change.data.get("choice", "")
     before = a.copy()
-    lines = [Line("creation", step, key, choice)]
+    lines = [Line("creation", step, key, json.dumps(fields) if key == "take" else choice)]
     if a.pop("applied", False):
         update(call, a, key, choice, fields, lines)
         save(call, a, "applied")
@@ -409,7 +422,7 @@ def make(call, change):
         lost = [flow.word(k) for k in ("motive", "front") if k in before and before[k] != a.get(k)]
         if lost:
             return replace(sheet_done(n), detail=Msg("build_cleared", items=", ".join(lost)))
-    if key in ("species", "party", "agreed") or key.startswith(("grant", "reset_")):
+    if key in ("species", "party", "agreed", "take") or key.startswith("reset_"):
         if dropped := " · ".join(removed(before, a)):
             return replace(sheet_done(n), detail=Msg("build_cleared", items=escape(dropped)))
     return sheet_done(n)

@@ -80,11 +80,11 @@ def address(at):
     return "~"+urlsafe_b64encode(raw).decode("ascii")
 
 
-def tag(view, it, at):
+def tag(view, it, at, *, marker=""):
     text = address(at)
     if not screen_tags.fits("jstep", it.channel_id, at.character, text):
         raise ValueError("Step address too long")
-    return screen_tags.tag(view, "jstep", at.character, text, ctx=it)
+    return screen_tags.tag(view, "jstep", at.character, text, ctx=it, marker=marker)
 
 
 def parse(custom, *, unbound=False):
@@ -186,3 +186,17 @@ def locate(tx, at, order, display, revision, saved, after):
             at = at._replace(step=here, detail="", page=0)
     code = (0 if at.step == "review" else by_key[at.step].code) if coded else None
     return at._replace(revision=revision, code=code, editor=editor), notice
+
+
+def reopened(at, custom, modal):
+    if at.live:
+        return "preview_lost"
+    if screen_tags.marked(custom, "d"):
+        return "ticks_reopen"
+    if screen_tags.marked(custom, "b") or screen_tags.marked(custom, "a"):
+        return "ticks_return"
+    if at.code is not None and screen_tags.marked(custom, "c"):
+        return "browse_lost"
+    if at.code is not None and screen_tags.marked(custom, "e"):
+        return "action_again"
+    return "sheets_unsaved" if modal else "sheets_again"
