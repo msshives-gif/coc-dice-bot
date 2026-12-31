@@ -29,7 +29,7 @@ from engine.text.post_text import escape_markdown
 from apps.im_bot import corruption, extended, influence, patrons, pdf, standing
 from apps.im_bot.combatants import Profile
 from imbot.catalogue_standing import STANDING
-from imbot import cast, combatants, influence as influence_requests, superiority, talent_requests, xp_sheet
+from imbot import cast, combatants, corruption_changes, influence as influence_requests, superiority, talent_requests, xp_sheet
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
 from imbot.rolls import COUNT_LIMIT, MODIFIER_LIMIT, SL_LIMIT
@@ -435,6 +435,8 @@ def _matching(names, current):
 class CampaignScreen(NumberedSheetScreen):
     async def refresh_retired(self, interaction, post):
         from apps.im_bot.extended import redraw
+        if isinstance(post, corruption_changes.Retired):
+            return await corruption.refresh_retired(interaction, post)
         await redraw(interaction, None, retired=post)
 
     warn_secrets = True
@@ -506,7 +508,7 @@ async def _reopen(it, custom):
     if it.type is discord.InteractionType.modal_submit and custom.startswith(Profile.PREFIX):
         return await Profile.expired(it)
     if custom.startswith("corruption:"):
-        return await replies.private(it, render("corr_expired"))
+        return await replies.private(it, corruption.closed(it) or render("corr_expired"))
     if custom.startswith("inf:"):
         return await influence.reopen(it, custom)
     if custom.startswith("patron:"):

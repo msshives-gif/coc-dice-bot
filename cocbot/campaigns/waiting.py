@@ -6,15 +6,14 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 
-from cocbot.campaigns import standing
-from cocbot.campaigns.membership import Membership, roll_access
+from cocbot.campaigns.membership import roll_access
 from cocbot.campaigns.questions import (
     DAMAGE_OFFERS, KEEPER_AUDIENCES, OPEN_OR_APPLIED, PARTIAL_DAMAGE_HOURS, UNAPPLIED_DAMAGE_HOURS, _same_payment,
     allowed, check_subject,
 )
 from cocbot.event_kinds import SANITY_MYTHOS
 from engine.errors import CharacterError, InvalidState
-from engine.table import audience, results
+from engine.table import audience, results, waiting_feed
 from engine.text.i18n import stored_time
 from engine.storage.channel_links import linked_channel
 
@@ -88,7 +87,7 @@ def _talent_live(conn, q):
 def _cost_due(conn, q):
     from cocbot.campaigns.hits import dead
     from cocbot.pulp import psychic
-    if dead(conn, q["campaign_id"], q["subject_id"]):
+    if dead(conn, q["campaign_id"], q["investigator_id"]):
         return False
     try:
         if q["kind"] in ("psychic", "psychic.hit"):
@@ -122,6 +121,11 @@ def _keeper_offer(conn, q, data, *, default=True):
         return shock_events(conn, event)[1] == event and not int_rolled(conn, cid, iid, event)
     if q["kind"] in ("defence", "swap") and q["roll_id"]:
         from cocbot.combat_attacks import attacker_swapped, defence_of
+        if q["kind"] == "swap":
+            from cocbot.combat import damage_rolled
+            if any(damage_rolled(conn, rid) for rid, in conn.execute(
+                    "SELECT roll_id FROM rolls WHERE opposed_of=?", (q["roll_id"],))):
+                return False
         # Choosing the attacker can settle the defence on the same post, and vice versa.
         return not attacker_swapped(conn, q["roll_id"]) and not defence_of(conn, q["roll_id"])
     if q["kind"] == "run.verdict" and q["roll_id"]:
@@ -259,6 +263,7 @@ def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
     rolls = RollService(conn)
     rows = conn.execute(
         "SELECT r.roll_id FROM rolls r JOIN campaigns c ON c.campaign_id=r.campaign_id "
+        "JOIN tests t ON t.test_id=r.roll_id AND NOT (t.character_id IS NULL AND t.was_character) "
         "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
         "AND utc_epoch(r.created_at)>=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now'))-? "
         "AND utc_epoch(r.created_at)<=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) "
@@ -267,6 +272,9 @@ def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
     for row in rows:
         roll = rolls._get(row[0])
         if not roll or (held and (roll.subject_key != "SAN" or roll.opposed_of)):
+            continue
+        # Departure and retirement previews still need to name held work while away.
+        if not held and roll.investigator_id and not waiting_feed.present(conn, campaign_id, roll.investigator_id):
             continue
         access = roll_access(conn, campaign_id, roll.id, roll.user_id, keeper, roll.visibility)
         if access is None:
@@ -300,17 +308,17 @@ def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
                               other_roller=concealed and roll.user_id != str(keeper))
 
 
-def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[WaitingQuestion]:
+def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing=False) -> list[WaitingQuestion]:
     """Private Console items in posting order. Never rebuild a view here."""
     from cocbot.campaigns.sanity_loss import can_enter
-    from cocbot.handover import CONSEQUENCES
+    from cocbot.handover import decision_sheet
     if not audience.is_gm(conn, campaign_id, keeper):
         return []
     rows = conn.execute(
         "SELECT q.*, src.visibility, src.roller, src.campaign_id AS roll_campaign, "
         "coalesce(i.name,json_extract(v.record,'$.investigator_name')) AS name, "
         "json_extract(v.record,'$.guild_id') AS guild_id, t.test_id AS stored_roll, "
-        "coalesce(q.investigator_id,src.character_id) AS subject_id "
+        "src.character_id AS opener, src.was_character "
         "FROM questions q LEFT JOIN tests src ON src.test_id=q.roll_id "
         # Only the original channel can supply a local roll shortcut and the historical subject fallback.
         "LEFT JOIN tests t ON t.test_id=src.test_id AND t.local_channel=0 AND t.channel=q.channel_id "
@@ -324,8 +332,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
         "AND (? IS NULL OR coalesce(q.investigator_id,t.character_id)=?) "
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
-    items = [item for roll, item in roll_reminders(conn, campaign_id, investigator_id, keeper)
-             if item.kind not in CONSEQUENCES or not standing.refusal(conn, campaign_id, roll.investigator_id)]
+    items = [item for _, item in roll_reminders(conn, campaign_id, investigator_id, keeper)]
     losses = {item.roll_id for item in items if item.kind in ("loss", "involuntary", "loss.reverted") and item.can_reopen}
     payments = dict(_payments(conn, campaign_id, investigator_id))
     links = {}
@@ -350,8 +357,10 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
             check_subject(conn, q)
         except InvalidState:
             continue
-        if (q["kind"] in CONSEQUENCES or _player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent", "damage.ring")
-                or q["kind"].startswith("psychic")) and standing.refusal(conn, campaign_id, q["subject_id"]):
+        sheet = decision_sheet(q["kind"], q["audience"], q["investigator_id"])
+        if departing and sheet != investigator_id:
+            continue
+        if sheet and not waiting_feed.present(conn, campaign_id, sheet):
             continue
         snapshot = json.loads(q["snapshot"])
         place = (q["channel_id"], snapshot.get("thread", {}).get(q["channel_id"]))
@@ -412,12 +421,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
             if payments.pop(q["investigator_id"], None) is None:
                 continue  # one payment can cover several hits
             kind, subject = "payment", str(data["left"])
-        reopen = True
-        # Ending a fight and choosing a damage target still work after the roller leaves.
-        needs_roller = kind != "run.end" and not (q["kind"] in DAMAGE_OFFERS and not q["investigator_id"])
-        if q["stored_roll"] and q["subject_id"] and needs_roller:
-            participant = Membership(conn).participant(campaign_id, q["subject_id"])
-            reopen = bool(participant and participant.status == "active")
+        reopen = not (q["opener"] or q["was_character"]) or waiting_feed.present(conn, campaign_id, q["opener"])
         if q["stored_roll"] and kind in ("bonus", "npc"):
             from cocbot.campaigns.standing import may_roll_damage
             from cocbot.combat_damage import damage_choices

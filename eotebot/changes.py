@@ -333,7 +333,7 @@ def retire(n, now, tx, item, deleting):
         return
     test = results.recorded_test(tx, item.record)
     parts = hits.opened(tx, test, now)
-    if hits.attack(test)["target"] != n:
+    if hits.decision_sheet(test, 1) != n:
         # The target owns damage and injuries. Only the purchase belongs to the shooter.
         if 0 in parts:
             purchase = replace(item, kind="fight_buy")

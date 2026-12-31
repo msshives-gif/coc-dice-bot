@@ -8,7 +8,7 @@ from typing import List, Optional, Sequence
 import discord
 
 from engine.discord import announcer, sheet_receipts, delivery, replies
-from engine.table import audience
+from engine.table import audience, contracts
 from apps.discord_bot.play.combat import damage_offers
 from cocbot import damage_offers as rules
 from apps.discord_bot.posts.questions import QuestionView, Receipt
@@ -182,6 +182,9 @@ class ApplyPickView(QuestionView):
                     standing, _, done = rules.standing(conn, d)
                     if done:
                         receipt = damage_text(standing, self.lang, luck=False, db_path=self.parent.db_path)
+                if not receipt:
+                    # Reject a vanished target before asking which hits to apply.
+                    contracts.sheet_revision(conn, int(values[0]))
             if receipt:
                 return await replies.private(interaction, receipt, allowed_mentions=discord.AllowedMentions.none())
         except CharacterError as exc:

@@ -47,12 +47,14 @@ def fatal_result(conn, roll):
                         "AND reverted_by_event_id IS NULL", (*kinds, roll.id)).fetchone()
 
 
-def fatal_patients(conn, roll):
+def fatal_patients(conn, roll, *, ruling=False):
     """One specific wound mark per patient. Standard First Aid leaves a temporary HP until Medicine."""
     svc = CampaignService(conn)
     cid = roll.campaign_id
     here = svc.campaign_for_channel(roll.channel_id, parent_id=roll.thread_parent)
-    if (not here or here.id != cid or refusal(conn, cid, roll.investigator_id)
+    # Only a ruling on the original wound can outlive the healer's seat.
+    # Picking a patient or reissuing the question on rejoin still needs it.
+    if (not here or here.id != cid or (not ruling and refusal(conn, cid, roll.investigator_id))
             or svc.channel_rules(cid)[1].ruleset != roll.rules.ruleset):
         return {}
     people = {}

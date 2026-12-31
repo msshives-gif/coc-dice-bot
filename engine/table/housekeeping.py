@@ -50,6 +50,7 @@ class Policy:
     archive_ends_build: bool = False
     retire: Callable | None = None
     retirement_work: Callable | None = None
+    keeps_question: Callable | None = None
 
     def __post_init__(self):
         if self.ineligible not in ("", "give_archived", "give_name", "give_full"):
@@ -255,6 +256,9 @@ def inspect(tx, n, owner, now, policy=None, *, retiring=False, deleting=False):
             # Request cancellation handles the matching join and denial. Other
             # campaign controls recheck the roster and keep their own audience.
             continue
+        elif retiring and policy.keeps_question and policy.keeps_question(
+                kind, audience, direct, rolled, n, asked_owner=user == owner):
+            continue  # The retiring sheet is a historical reference, not the decision's subject.
         elif deleting and kind in policy.retained + policy.follows:
             effect = "close"
         elif kind in policy.retained:
@@ -380,6 +384,7 @@ def clear_request(tx, cid, user, n, *, reason="replaced"):
 
 def toggle(call, *, reviewing=False, lang="en"):
     posts = ()
+    refresh = ()
     tx, n, actor = call.tx, call.character, call.actor
     row = tx.execute("SELECT variant,revision FROM characters WHERE character_id=? AND owner=?", (n, actor)).fetchone()
     restore = call.action.kind == "sheet.restore"
@@ -401,6 +406,7 @@ def toggle(call, *, reviewing=False, lang="en"):
             prompt = work.terms(Msg("archive_ask", n=n), shown)
             return Outcome("needs", need=Need(("archive",), prompt, shown))
         posts = settle_archive(tx, n, actor, work, lang=lang, call=call)
+        refresh = tuple(c.refresh for c in work.shared if c.refresh)
         tx.execute("INSERT INTO archived_characters VALUES (?,?,?)", (n, call.now, actor))
     revise(tx, n, actor, row[1])
     call.journal.event("sheet.restore" if restore else "sheet.archive", n, lines=(Line("archived", restore, not restore),))
@@ -408,4 +414,4 @@ def toggle(call, *, reviewing=False, lang="en"):
     message = Msg("archive_restored" if restore else archived_key, n=n)
     if not restore and (notice := work.notice()):
         message = Msg("archive_result", message=message, notice=notice)
-    return Outcome("done", detail=message, announcements=posts)
+    return Outcome("done", detail=message, announcements=posts, retired_posts=refresh)

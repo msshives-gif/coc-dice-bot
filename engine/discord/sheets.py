@@ -379,11 +379,7 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
     async def after(interaction, result):
         if launch.current().housekeeping:
             from engine.discord import transfer
-            await transfer.retired(interaction, character, "deleted")
-            if result.retired_posts:
-                from engine.discord.campaign_screen import screen
-                for post in result.retired_posts:
-                    await screen().refresh_retired(interaction, post)
+            await transfer.retired(interaction, character, "deleted", posts=result.retired_posts)
 
     def terms(context):
         return action_preview.preview_input(context, write, Expect())

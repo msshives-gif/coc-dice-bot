@@ -409,7 +409,8 @@ async def dispatch(it, view, callback, args, kwargs):
     if lock.locked():
         if refused_form and (text := refused_form(None, replies.presser_language(None, it))):
             return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
-        return await notice(it, "build_busy", id=b.character)
+        # The card's own edit lock, not the database: the same words in a universal bot.
+        return await replies.private(it, words("build_busy", replies.presser_language(None, it), id=b.character))
     async with lock:
         press = builds.Press(b, str(it.id), str(it.user.id), guard_link, acknowledged=it.response.is_done())
         token = builds.current.set(press)

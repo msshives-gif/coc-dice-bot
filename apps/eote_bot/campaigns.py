@@ -19,7 +19,7 @@ from engine.text.i18n import render
 from apps.eote_bot import checks, encounters, pdf
 from apps.eote_bot.commands import Short
 from engine.discord.channels import at_channel
-from eotebot import campaigns as policy, cards, destiny, hits
+from eotebot import campaigns as policy, cards, destiny, healing, hits
 from eotebot.catalogue_campaigns import CAMPAIGNS
 from eotebot.catalogue_fights import FIGHTS
 from eotebot.content import content
@@ -29,16 +29,31 @@ Reason = app_commands.Range[str, 1, 100]
 Total = app_commands.Range[int, 0, 999]
 
 
+def departing_work(tx, campaign, character):
+    for test, due in hits.decisions(tx, campaign, departing=character):
+        names = [render("retire_part_hit" if p == 1 else "retire_part_injury", part=p) for p in due if p]
+        if 0 in due:
+            names.append(render("away_purchase"))
+        yield render("away_roll", number=test.shown, channel=test.channel, work=", ".join(names))
+    for test, _ in healing.decisions(tx, campaign, departing=character):
+        yield render("away_roll", number=test.shown, channel=test.channel, work=render("away_healing"))
+
+
 class CampaignScreen(TableScreen):
     words = campaign_words(CAMPAIGNS)
 
     end_cleanup = unlink_cleanup = staticmethod(encounters.cleanup)
+    multipart_departures = True
 
     def confirmation_warning(self, tx, campaign, kind, target):
-        return destiny.release_notice(tx, campaign, preview=True, leaving=None if kind == "end" else target)
+        notice = destiny.release_notice(tx, campaign, preview=True, leaving=None if kind == "end" else target)
+        seat = policy.Roster(tx).seat(campaign, target) if kind != "end" else None
+        if seat:
+            return "\n".join(filter(None, (notice, *departing_work(tx, campaign, seat.character_id))))
+        return notice
 
     def leave_line(self, tx, character, campaign, lang):
-        return destiny.release_notice(tx, campaign)
+        return "\n".join(filter(None, (destiny.release_notice(tx, campaign), *departing_work(tx, campaign, character))))
 
     def end_lines(self, tx, campaign, lang):
         notice = destiny.release_notice(tx, campaign)

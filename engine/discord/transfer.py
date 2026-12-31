@@ -66,7 +66,7 @@ async def refresh(it):
         await grey(it, path, key, replies.language(path, it))
 
 
-async def retired(it, character, answer, *, path=None):
+async def retired(it, character, answer, *, path=None, posts=()):
     path = path or it.client.db_path
     with get_conn(path) as tx:
         row = tx.execute("SELECT question_id FROM question_records WHERE kind=? AND character_id=? "
@@ -74,6 +74,14 @@ async def retired(it, character, answer, *, path=None):
                          (housekeeping.OFFER, character, answer)).fetchone()
     if row:
         await grey(it, path, row[0], replies.language(path, it))
+    if posts:
+        from engine.discord.campaign_screen import screen
+        for post in posts:
+            try:
+                await screen().refresh_retired(it, post)
+            except Exception as exc:
+                tasks.propagate(exc)
+                log.exception("Could not update retired post for request %s", it.id)
 
 
 async def toggle(it, *, character, key, revision, confirm=None, asked=None):
@@ -105,7 +113,7 @@ async def toggle(it, *, character, key, revision, confirm=None, asked=None):
         return await replies.private(it, localize(result.why, lang) if hasattr(result.why, "code")
                                      else render("give_changed", lang))
     if key == "archive":
-        await retired(it, character, "archived")
+        await retired(it, character, "archived", posts=result.retired_posts)
         await interactions.announcements(it, result)
     text, view = sheets.draw(it, key="list", listing=dict(category="archived" if key == "archive" else "live"))
     return await replies.screen(it, localize(result.detail, lang) + "\n" + text, view)

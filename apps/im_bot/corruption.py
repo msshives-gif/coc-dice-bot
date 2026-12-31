@@ -1,15 +1,17 @@
 """Public choices use the same locked changes and signed GM log as the Wounds section."""
 from functools import partial
+import logging
 
 import discord
 from discord import app_commands
 
 from engine.discord import (
-    announcer, sheet_receipts, contests, delivery, interactions, replies, roll_posts, rolls, sheets,
+    announcer, confirm, contests, controls, delivery, interactions, post_views, replies, roll_posts, rolls,
+    roll_redraw, sheet_receipts, sheets,
 )
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.table import actions, audience, contracts
+from engine.table import actions, audience, contracts, results
 from engine.table.journal import version_of
 from engine.table.records import Expect, Request, Viewer
 from engine.text.i18n import render
@@ -27,6 +29,41 @@ describe = dict(amount=CORRUPTION["corr_amount"], modifier=CORRUPTION["corr_modi
                 correction=CORRUPTION["corr_correction"])
 row_help = {k: CORRUPTION["corr_"+k] for k in ("kind", "name", "summary", "row")}
 row_help["remove"] = CORRUPTION["corr_remove_arg"]
+log = logging.getLogger(__name__)
+
+
+def _code(event, suffix):
+    return f"corruption:{event}:{suffix}" if event else "corruption:" + suffix
+
+
+def _retirement(tx, event):
+    return tx.execute("SELECT reason FROM events WHERE event_id>? AND follows=? AND kind='corruption' "
+                      "AND reason IN ('archived','deleted')", (event, event)).fetchone()
+
+
+def closed(it):
+    """An expired view and a live press can both identify the exact cancelled offer."""
+    custom = controls.bare(it.data.get("custom_id", ""))
+    event, sep, _ = custom.removeprefix("corruption:").partition(":")
+    if sep and event.isdecimal() and int(event) < 2**63:
+        with get_conn(it.client.db_path) as tx:
+            row = _retirement(tx, int(event))
+        if row:
+            return confirm.settled("stale", row[0], "en")
+
+
+async def refresh_retired(it, offer):
+    with get_conn(it.client.db_path) as tx:
+        copies = tx.execute("SELECT destination,message_id FROM posts WHERE about_kind='event' AND about_id=? "
+                            "AND private=0 AND json_extract(context,'$') LIKE 'corruption:%'", (offer.event,)).fetchall()
+        test = results.recorded_test(tx, offer.test) if offer.test else None
+        message = results.post_id(tx, test.id, test.channel) if test else None
+    for channel, post in copies:
+        if not await post_views.edit_at(it, channel, post):
+            log.warning("Could not retire Corruption offer on %s", post)
+    if message:
+        if not await roll_redraw.redraw_saved(it, rolls.press, test.channel, test.id, message, controls_only=True):
+            log.warning("Could not retire Corruption test on %s", message)
 
 
 def sheet_link(tx, viewer, view):
@@ -40,9 +77,9 @@ def sheet_link(tx, viewer, view):
 
 
 class TestOptions(announcer.Modal):
-    def __init__(self, sheet, revision, key):
+    def __init__(self, sheet, revision, key, event):
         super().__init__(title=render("corr_dice"), timeout=900)
-        self.custom_id = "corruption:" + self.custom_id
+        self.custom_id = _code(event, self.custom_id)
         self.sheet, self.revision, self.key = sheet, revision, key
         self.fields = {k: self.add_text(render(label), required=False, max_length=4)
                        for k, label in (("buy", "corr_buy"), ("buy_extra", "corr_extra_buy"),
@@ -50,6 +87,8 @@ class TestOptions(announcer.Modal):
                                         ("disadvantage", "opt_disadvantage"))}
 
     async def on_submit(self, interaction):
+        if reason := closed(interaction):
+            return await replies.private(interaction, reason)
         values = {k: v.value.strip() for k, v in self.fields.items() if v.value.strip()}
         if any(not s.isdecimal() for s in values.values()):
             return await replies.private(interaction, render("roll_options"))
@@ -62,9 +101,9 @@ async def start(it, sheet, revision, key, campaign, params):
                              character=sheet, campaign=campaign, expect=Expect.sheet(sheet, revision))
 
 
-def _button(label, *, disabled=False):
+def _button(label, event, *, disabled=False):
     item = discord.ui.Button(label=label[:80], disabled=disabled)
-    item.custom_id = "corruption:" + item.custom_id
+    item.custom_id = _code(event, item.custom_id)
     return item
 
 
@@ -73,14 +112,18 @@ def roll_controls(tx, test, buttons):
                                             (test.character, test.id)).fetchone():
         return
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (test.character,)).fetchone()
-    for key, label in corruption_changes.options(corruption.read(tx, test.character)):
-        button = _button(label)
+    track = corruption.read(tx, test.character)
+    event = corruption_changes.offer_event(tx, test.character, track)
+    for key, label in corruption_changes.options(track):
+        button = _button(label, event)
         button.callback = partial(settle, sheet=test.character, choice=key, revision=revision,
                                   test=test.id, version=test.version, channel=test.channel)
         buttons.append(button)
 
 
 async def settle(it, *, sheet, choice, revision, test, version, channel):
+    if reason := closed(it):
+        return await replies.private(it, reason)
     actor = str(it.user.id)
     with get_conn(it.client.db_path) as tx:
         link = linked_channel(tx, it.channel_id)
@@ -96,11 +139,13 @@ async def settle(it, *, sheet, choice, revision, test, version, channel):
 
 
 class Choices(announcer.View):
-    def __init__(self, tx, sheet, track, campaign, channel, link, private, *, detail=False):
+    def __init__(self, tx, sheet, track, campaign, channel, link, private, *, path, detail=False):
         super().__init__(timeout=900)
         self.sheet, self.campaign, self.channel, self.link = sheet, campaign, channel, link
         self.private, self.pending, self.detail = private, track.pending, detail
         self.test = track.test
+        self.path, self.event = path, corruption_changes.offer_event(tx, sheet, track)
+        self.closed_during_send = False
         self.version = version_of(tx, track.test) if track.test else None
         self.revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (sheet,)).fetchone()
         for key, label in corruption_changes.options(track):
@@ -122,12 +167,21 @@ class Choices(announcer.View):
         if not detail and not private:
             self.button("view", render("corr_view"))
 
+    def on_held(self):
+        if not self.event or self.private or self.detail:
+            return
+        saved = post_views.remember_event(self, self.path, self.event, "corruption",
+                                          multiple=True, closed=_retirement)
+        self.closed_during_send = saved is False
+
     def button(self, key, label, disabled=False):
-        button = _button(label, disabled=disabled)
+        button = _button(label, self.event, disabled=disabled)
         button.callback = partial(self.choose, key=key)
         self.add_item(button)
 
     async def choose(self, it, *, key):
+        if reason := closed(it):
+            return await replies.private(it, reason)
         actor = str(it.user.id)
         with get_conn(it.client.db_path) as tx:
             same = str(it.channel_id) == self.channel and tuple(linked_channel(tx, it.channel_id) or ()) == self.link
@@ -151,7 +205,7 @@ class Choices(announcer.View):
         if key.startswith("pre"):
             if not owner:
                 return await replies.private(it, render("corr_owner_options"))
-            return await it.response.send_modal(TestOptions(self.sheet, self.revision, key[3:]))
+            return await it.response.send_modal(TestOptions(self.sheet, self.revision, key[3:], self.event))
         if key in corruption_changes.TEST_KEYS:
             return await start(it, self.sheet, self.revision, key, campaign, {})
         return await post(it, self.sheet, campaign=campaign, choice=None if key == "view" else key,
@@ -207,7 +261,7 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
             viewer = Viewer(actor, None if campaign else sheet)
             track = corruption.read(tx, sheet)
             cid = campaign or (link[0] if link and cast.eligible(tx, link[0], sheet) else None)
-            view = Choices(tx, sheet, track, cid, channel, link, private, detail=details)
+            view = Choices(tx, sheet, track, cid, channel, link, private, path=path, detail=details)
             # A review without an amount writes no event: point to GM changes only once the owner's sheet has them.
             unlinked = [render("corr_unlinked")] if private and cast.logged(tx, sheet) else []
             if result:
@@ -229,6 +283,8 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
                 sheet_receipts.guard_link(tx, channel)
         sent = await announcer.post(it, public, view, check=check, standalone=standalone or bool(result),
                                     notify=result.notify if result else ())
+        if view.closed_during_send:
+            await post_views.edit_at(it, view.post_channel_id, view.message.id)
         if sent is delivery.Status.DELIVERED and source and choice in ("take", "apply"):
             await contests.retire(it, path, it.message, view=source)
         if test and choice in ("apply", "discard"):

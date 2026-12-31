@@ -312,11 +312,15 @@ class Handles:
         if table == "events" and raw["kind"] == "sheet.retired" and column in ("ref", "lines"):
             # An unfinished save belongs to the injury event. A sealed result and
             # other roll decisions refer to the test itself. Check both addresses.
-            line, = json.loads(raw["lines"])
-            group = "event" if line["key"] == "death" else "roll"
+            lines = json.loads(raw["lines"])
+
+            def group(line):
+                return "event" if line["key"] == "death" else "roll"
+
             if column == "ref":
-                return self.get(group, value)
-            return [dict(line, old=self.get(group, line["old"]))]
+                primary = next((group(line) for line in lines if line["old"] == value), "roll")
+                return self.get(primary, value)
+            return [dict(line, old=self.get(group(line), line["old"])) for line in lines]
         if table == "events" and raw["kind"] == "sheet.forfeit":
             if column == "ref":
                 return self.get("roll", value)

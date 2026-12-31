@@ -9,7 +9,7 @@ from apps.discord_bot.campaigns.rejoin import announce_join
 from apps.discord_bot.keeper import party_status
 from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.posts.questions import old_key as _old_key, owns_decision as _owns
-from cocbot.handover import consequences, consequence_lines, seat_choices
+from cocbot.handover import consequences, consequence_lines, departure_work, seat_choices
 from cocbot.campaigns.carried import end_lines, leave_line
 from cocbot.campaigns.roster import public_join_notes
 from cocbot.rolls.improvement import ticks as held_ticks
@@ -60,6 +60,7 @@ class CampaignScreen(Screen):
     roster = staticmethod(render_roster)
     announce_join = staticmethod(announce_join)
     informational_warning = True
+    multipart_departures = True
 
     def _warning(self, tx, campaign, kind, target, *, include_held=True):
         from engine.table.roster import roster
@@ -68,12 +69,13 @@ class CampaignScreen(Screen):
         choices = list(seat_choices(tx, campaign, seat.character_id, target, int(time.time()),
                                     public_only=kind == "remove"))
         held = consequences(tx, campaign, seat.character_id) if include_held else []
-        if not choices and not held:
+        work = departure_work(tx, campaign, seat.character_id) if include_held else None
+        if not choices and not held and not work:
             return {}
         names = {lang: sep.join(localize(m, lang) for m in choices)
                  for lang, sep in (("en", ", "), ("zh", "、"))}
         return {lang: "\n".join(filter(None, [render("seat_controls", lang, choices=names) if choices else "",
-                                             *consequence_lines(held, lang)]))
+                                             *consequence_lines(held, lang), localize(work, lang) if work else ""]))
                 for lang in ("en", "zh", "both")}
 
     def confirmation_warning(self, tx, campaign, kind, target):
@@ -83,8 +85,14 @@ class CampaignScreen(Screen):
         # The post's held line is also appended to the private receipt.
         return self._warning(tx, campaign, "leave", actor, include_held=False).get(lang)
 
-    leave_cleanup = staticmethod(party_status.leave_cleanup)
-    leave_line = staticmethod(leave_line)
+    def leave_cleanup(self, call, character):
+        call.tx._coc_departure = departure_work(call.tx, call.ask.campaign, character)
+        return party_status.leave_cleanup(call, character)
+
+    def leave_line(self, tx, character, campaign, lang):
+        work = getattr(tx, "_coc_departure", None)
+        return "\n".join(filter(None, (leave_line(tx, character, campaign, lang), localize(work, lang) if work else "")))
+
     end_lines = staticmethod(end_lines)
 
     def end_summary(self, tx, campaign, lang, terms):

@@ -3,6 +3,21 @@ from engine.table import results
 from engine.table.console_text import Waiting
 
 
+def player(tx, campaign, character):
+    """The active player of this live sheet, independent of who rolled."""
+    row = tx.execute("""
+        SELECT a.user_id FROM campaign_cast a JOIN live_characters c USING(character_id)
+        WHERE a.campaign_id=? AND a.character_id=? AND a.status='active' AND a.user_id=c.owner
+    """, (campaign, character)).fetchone()
+    return row[0] if row else None
+
+
+def present(tx, campaign, character, *, card=False):
+    if card:
+        return tx.execute("SELECT 1 FROM live_characters WHERE character_id=?", (character,)).fetchone() is not None
+    return player(tx, campaign, character) is not None
+
+
 def on_roll(tx, test, detail, **options):
     return Waiting("test", detail=detail, asked_at=test.created_at, channel=test.channel,
                    public_post=results.post_id(tx, test.id, test.channel), **options)

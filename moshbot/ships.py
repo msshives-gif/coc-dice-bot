@@ -614,8 +614,10 @@ def waiting(tx, cid):
         roll = results.recorded_test(tx, test)
         linked = linked_to_campaign(tx, roll.channel, cid)
         title = render("ship_wait" if linked else "ship_relink", roll=roll.shown, channel=roll.channel)
-        lines = crew.status_lines(tx, roll, crew.effects(roll)[0], history=True)
-        yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)))
+        effect = next(item for item in crew.effects(roll) if item["slot"] == slot)
+        lines = list(crew.status_lines(tx, roll, effect, history=True, only_open=True))
+        if lines:
+            yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)))
 
 
 def open_calls(tx, cid):

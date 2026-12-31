@@ -36,7 +36,7 @@ def spend(call, row):
     call.journal.event("session_edge", call.character, lines=(Line("session_edge", 1, 0),))
 
 
-def ask(call, event, subject, *, character=None, note=None, minus=False):
+def ask(call, event, subject, *, character=None, note=None, minus=False, ship_call=None):
     character = character or call.character
     owner = campaigns.player(call.tx, call.campaign, character)
     terms = dict(subject=subject, label=content().saves.get(subject, render("roll_panic")))
@@ -44,6 +44,8 @@ def ask(call, event, subject, *, character=None, note=None, minus=False):
         terms["distress_minus"] = True
     if note:
         terms["note"] = note
+    if ship_call:
+        terms["ship_call"] = ship_call
     career, = call.tx.execute("SELECT career FROM mosh_sheets WHERE character_id=?", (character,)).fetchone()
     terms["class_use"] = bool(content().classes[career].get("session_edge"))
     return questions.ask(call.tx, "crew_check", json.dumps(terms), audience.ACTOR, campaign=call.campaign,
@@ -281,7 +283,7 @@ def passenger_names(saved):
         yield n, show(name)
 
 
-def status_lines(tx, test, effect, *, history=False):
+def status_lines(tx, test, effect, *, history=False, only_open=False):
     states = dict(tx.execute("SELECT character_id,status FROM mosh_offers WHERE test_id=? AND slot=?",
                              (test.id, effect["slot"])))
     active = results.active(tx, test.campaign)
@@ -289,6 +291,8 @@ def status_lines(tx, test, effect, *, history=False):
         yield description(effect)
     for n, name in passenger_names(test.history[0].record):
         status = states.get(n)
+        if only_open and (not active or status != "open" or not campaigns.player(tx, test.campaign, n)):
+            continue
         if status == "taken":
             result = tx.execute("SELECT lines FROM events WHERE character_id=? AND kind='crew' "
                                 "AND json_extract(lines,'$[0].asked')=? AND json_extract(lines,'$[0].row')=?",

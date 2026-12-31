@@ -144,7 +144,7 @@ def waiting_to_roll(tx, campaign):
         yield waiting_feed.on_event(tx, row["event_id"], text, None if carried else "wound")
 
 
-def waiting(tx, campaign, leaving=None):
+def waiting(tx, campaign, leaving=None, *, warning=False):
     rows = tx.execute(READ + """
         WHERE d.campaign_id=? AND d.test_id IS NOT NULL
           AND (? IS NULL OR EXISTS (SELECT 1 FROM campaign_cast a WHERE a.campaign_id=d.campaign_id
@@ -152,7 +152,8 @@ def waiting(tx, campaign, leaving=None):
           AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.about_kind='reveal' AND p.about_id=d.test_id
               AND p.side=0 AND p.part=0 AND p.private=0)
         ORDER BY d.test_id""", (campaign, leaving, leaving)).fetchall()
-    rows = [row for row in rows if not recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"])]
+    rows = [row for row in rows if (warning or campaigns.player(tx, campaign, row["character_id"]))
+            and not recovery.abandoned(tx, row["character_id"], "sealed", row["test_id"])]
     shown = shown_ids.shown_many(tx, (row["test_id"] for row in rows))
     for row in rows:
         text = render("death_pending", name=escape(row["name"]), number=shown[row["test_id"]],
@@ -201,8 +202,10 @@ def manual(tx, row, moves, *, ended, departed=False):
 
 def waiting_steps(tx, campaign):
     for row, moves in followups(tx, campaign):
+        if not campaigns.player(tx, campaign, row["character_id"]):
+            continue
         latest = row["duration_event"] or row["loss_event"]
-        if campaigns.player(tx, campaign, row["character_id"]) and original_link(tx, row):
+        if original_link(tx, row):
             text = render("death_due_here", due=steps_due(tx, row, moves),
                           sheet=row["character_id"], channel=row["channel"])
         else:
@@ -211,7 +214,7 @@ def waiting_steps(tx, campaign):
 
 
 def warning(tx, campaign, leaving):
-    lines = [item.detail for item in waiting(tx, campaign, leaving)]
+    lines = [item.detail for item in waiting(tx, campaign, leaving, warning=True)]
     if lines:
         lines.insert(0, render("death_leave" if leaving is not None else "death_end"))
     for row, moves in followups(tx, campaign):

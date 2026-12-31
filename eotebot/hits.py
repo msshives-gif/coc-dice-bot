@@ -129,17 +129,40 @@ def instructions(tx, test, current):
                      budget=spending.budget("good", left))
 
 
-def waiting(tx, cid, user):
+def decision_sheet(test, part):
+    """A purchase belongs to the shooter. Each resulting injury belongs to the target."""
+    return test.character if part == 0 else attack(test)["target"]
+
+
+def decisions(tx, cid, *, departing=None):
     now = int(time.time())
-    gm = audience.is_gm(tx, cid, user)
     for test in campaign_attacks(tx, cid):
+        shot = attack(test)
+        due = opened(tx, test, now)
+        if not due or not tx.execute("SELECT 1 FROM live_characters WHERE character_id=?", (shot["target"],)).fetchone():
+            continue
+        for part in tuple(due):
+            n = decision_sheet(test, part)
+            card = shot["card"] if part == 0 else shot["variant"] != "eote"
+            if departing is not None:
+                keep = n == departing
+            else:
+                keep = waiting_feed.present(tx, cid, n, card=card)
+            if not keep:
+                del due[part]
+        if due:
+            yield test, due
+
+
+def waiting(tx, cid, user):
+    gm = audience.is_gm(tx, cid, user)
+    for test, due in decisions(tx, cid):
         shot = attack(test)
         if not gm and str(user) != test.roller and str(user) not in results.holder(tx, shot["target"])[0]:
             continue
-        if due := opened(tx, test, now):
-            name = escape_typed(shot.get("target_name", ""))
-            text = f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
-            yield waiting_feed.on_roll(tx, test, text)
+        name = escape_typed(shot.get("target_name", ""))
+        text = f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
+        yield waiting_feed.on_roll(tx, test, text)
 
 
 def offers(tx, state):
@@ -152,7 +175,7 @@ def offers(tx, state):
     reads = (*state.reads, Version("sheet", target, found[0])) if found else state.reads
     current = opened(tx, test, state.now)
     for part, keys in [(1, HIT), (0, BUY), *((e.version, INJURY) for e in test.history[1:] if "roll" in e.record or e.record.get("share_due"))]:
-        n = test.character if keys == BUY else target
+        n = decision_sheet(test, part)
         if not n:
             continue
         why = None

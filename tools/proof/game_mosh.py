@@ -341,7 +341,8 @@ class Balances(journal.Balances):
         self.scores = {s["name"]: s["code"] for group in ("stats", "saves") for s in fixture[group]}
 
     def pages(self, text):
-        if match := journal.TITLE.search(text):
+        # Numbered crew call statuses can outlive the sheet. A sheet title also has a build status.
+        if match := re.search(r"^#⟨(s\d+)⟩ · [^\n]+ · (?:Ready|Draft|Missing scores)$", text, re.M):
             yield match[1], text
 
     def page(self, handle, text):

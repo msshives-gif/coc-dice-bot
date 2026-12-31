@@ -356,10 +356,20 @@ def undecided(tx, *, patient=None, campaign=None):
             yield test
 
 
+def decisions(tx, cid, *, departing=None):
+    for test in undecided(tx, campaign=cid):
+        plan = reading(test)
+        n = plan["target"]
+        if departing is not None:
+            if n == departing:
+                yield test, n
+        elif waiting_feed.present(tx, cid, n, card=plan["variant"] != "eote"):
+            yield test, n
+
+
 def pending_list(tx, cid, user):
     gm = audience.is_gm(tx, cid, user)
-    for test in undecided(tx, campaign=cid):
-        n = reading(test)["target"]
+    for test, n in decisions(tx, cid):
         if gm or str(user) == test.roller or str(user) in results.holder(tx, n)[0]:
             text = render("care_listed", n=test.shown, channel=test.channel, patient=n)
             yield waiting_feed.on_roll(tx, test, text)

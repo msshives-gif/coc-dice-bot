@@ -370,13 +370,16 @@ def consequences(call, row, item, lines, players, hires, owners):
         for n in players:
             kind = content().ships["rules"].get("explosion", "fire")
             ready = content().combat and kind in content().combat["wounds"]
+            consequence = render("ship_breach_effect" if ready else "ship_breach_manual_effect", sheet=n, kind=kind)
             note = render("ship_breach" if ready else "ship_breach_manual", sheet=n,
-                          save=content().saves[save], kind=kind)
+                          save=content().saves[save], consequence=consequence)
             event = call.journal.event("call", n, lines=(Line("call", None, note),))
-            crew.ask(call, event, save, character=n, note=note)
             owner = campaigns.player(call.tx, call.campaign, n)
+            block = render("ship_breach_for", owner=owner, note=note)
+            crew.ask(call, event, save, character=n, note=note,
+                     ship_call=dict(block=block, consequence=consequence))
             owners.append(owner)
-            lines.append(render("ship_breach_for", owner=owner, note=note))
+            lines.append(block)
         if not players:
             lines.append(render("ship_no_calls"))
         if hires or row["others"]:

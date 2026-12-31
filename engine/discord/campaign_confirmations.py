@@ -20,7 +20,6 @@ from engine.table.console_text import mention
 from engine.table.lifecycle import check_end, closing, end as end_campaign
 from engine.table.records import LinkNotice, Post
 from engine.table.roster import roster
-from engine.text import limits
 from engine.text.i18n import Msg, label
 
 
@@ -263,12 +262,7 @@ def _leave(call):
         reply += "\n" + private
     if carries:
         post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
-    # Keep short departures on one message. The sender splits longer lists of work.
-    if (carries and getattr(screen(), "multipart_departures", False)
-            or (carries or private) and max(len(post), len(reply)) > limits.MESSAGE):
-        return decision_types.Outcome(reply, (Post(post, cid),), stored="leave", after_commit=cleanup)
-    public = Post(limits.fit(post, limits.MESSAGE), campaign=cid)
-    return decision_types.Outcome(limits.fit(reply, limits.MESSAGE), (public,), stored="leave", after_commit=cleanup)
+    return decision_types.Outcome(reply, (Post(post, cid),), stored="leave", after_commit=cleanup)
 
 
 def _remove(call):
@@ -289,17 +283,15 @@ def _remove(call):
     carries = screen().leave_line(tx, character.id, cid, lang) if character else None
     named = {c: text("post_removed_name", c, name=character.name) if character else "" for c in ("en", "zh")}
     post = text("post_removed", lang, user=mention(target), campaign=camp.name, name=named)
-    if carries and getattr(screen(), "multipart_departures", False):
-        reply = text("removed", lang, user=mention(target), campaign=camp.name)
-        notice = Post(f"{post}\n{carries}", cid, notify=pings.recipients(call.presser, waiting=(target,)))
-        return decision_types.Outcome(f"{reply}\n{carries}", (notice,), stored="remove", after_commit=cleanup)
-    if carries:
-        post = f"{post}\n{carries}"
     reply = text("removed", lang, user=mention(target), campaign=camp.name)
     if character and (lines := screen().closed_receipt(tx, cid, character.id, lang)):
         reply = "\n".join([reply, *lines])
-    return decision_types.Outcome(reply, (Post(post, campaign=cid, notify=pings.recipients(call.presser, waiting=(target,))),),
-                                  stored="remove", after_commit=cleanup)
+    if carries:
+        post += "\n" + carries
+        if getattr(screen(), "multipart_departures", False):
+            reply += "\n" + carries
+    notice = Post(post, cid, notify=pings.recipients(call.presser, waiting=(target,)))
+    return decision_types.Outcome(reply, (notice,), stored="remove", after_commit=cleanup)
 
 
 def channel_messages(camp, place, lang, *, link, changed, forum, parent, inherited):

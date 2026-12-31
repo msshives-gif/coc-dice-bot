@@ -5,7 +5,7 @@ import sqlite3
 
 import discord
 
-from engine.discord import post_views, roll_posts, rolls, tasks
+from engine.discord import post_views, roll_redraw, rolls, tasks
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -19,11 +19,11 @@ from moshbot import accounts, campaigns, care as procedures, combat, contractors
 def remember(view, path, event, calls=(), *, kind=None):
     """The shared sender calls on_held only for the public message with the controls."""
     def posted():
+        if kind:
+            return post_views.remember_event(view, path, event, kind)
         try:
             with get_conn(path) as conn, one_tx(conn) as tx:
-                if kind:
-                    results.note_receipt(tx, event, kind, str(view.post_channel_id), str(view.message.id))
-                elif calls:
+                if calls:
                     for key, _ in calls:
                         questions.posted(tx, key, str(view.message.id), None)
                 else:
@@ -48,19 +48,23 @@ async def refresh_post(it, channel, message, *, roll=None, closed=False, event=N
             if not await post_views.edit_at(it, channel, message, content=text or None, view=view):
                 raise LookupError("Receipt no longer editable")
         else:
-            posts = roll_posts.Posts(it, rolls.press)
-            posts.channel = channel
-
-            def destination():
-                if str(it.channel_id) == channel and hasattr(it.channel, "get_partial_message"):
-                    return it.channel
-                return it.client.get_partial_messageable(int(channel))
-
-            if not await posts.redraw_post(roll, message, resolve_channel=destination,
-                                           closed_text=render("camp_closed") if closed else None):
+            if not await roll_redraw.redraw_saved(it, rolls.press, channel, roll, message,
+                                                  closed_text=render("camp_closed") if closed else None):
                 raise LookupError("Roll no longer editable")
     except (discord.HTTPException, OSError, LookupError):
         logging.getLogger(__name__).warning("Could not refresh completed controls on %s in %s", message, channel)
+
+
+def _ship_call(call, text):
+    """Use the exact original block. Only legacy calls stored a single combined note."""
+    if saved := json.loads(call["snapshot"]).get("ship_call"):
+        return saved["block"], saved["consequence"], saved.get("common")
+    user, n, note = call["user_id"], call["character_id"], call["note"]
+    block = render("ship_breach_for", owner=user, note=note)
+    if block in text:
+        return block, note.partition("/campaign required. ")[2], None
+    common, separator, routes = note.partition("\n")
+    return f"<@{user}> · #{n}" + separator + routes, routes, common
 
 
 def ship_calls(tx, calls):
@@ -70,19 +74,12 @@ def ship_calls(tx, calls):
     text, = ships.receipts(tx, events, "channel")
     summary, consequences = [], {}
     for call in calls:
-        user, n, note = call["user_id"], call["character_id"], call["note"]
+        n = call["character_id"]
         status = crew.call_status(call["question_id"], call["label"], call["status"])
         short = f"#{n} · {status}"
-        block = render("ship_breach_for", owner=user, note=note)
-        if block in text:
-            consequence = note.partition("/campaign required. ")[2]
-        else:
-            # Distress prints the common Save and loss once, then each owner's routes.
-            common, separator, routes = note.partition("\n")
-            block = f"<@{user}> · #{n}" + separator + routes
-            consequence = routes
-            if not summary:
-                summary.append(common)
+        block, consequence, common = _ship_call(call, text)
+        if common and not summary:
+            summary.append(common)
         summary.append(short)
         if call["status"] == "answered" and consequence:
             short += "\n" + consequence
@@ -168,7 +165,8 @@ def clear(tx, it, event, kind, **fields):
 
 def vitals_edits(tx, row, previous):
     if previous and (post := results.receipt_address(tx, previous, "remaining")):
-        yield post, dict(text=next(death.receipts(tx, (previous,))))
+        if text := next(death.receipts(tx, (previous,)), None):
+            yield post, dict(text=text)
     if post := results.receipt_address(tx, row["seal_event"], "revealed"):
         yield post, dict(roll=row["test_id"])
 
@@ -268,7 +266,8 @@ def end_cleanup(tx, campaign, character=None):
             posts[tuple(post)] = row["test_id"]
         latest = row["duration_event"] or row["loss_event"]
         if latest and (post := results.receipt_address(tx, latest, "remaining")):
-            replacements.append((*post, next(death.receipts(tx, (latest,))) + "\n" + notice))
+            if text := next(death.receipts(tx, (latest,)), None):
+                replacements.append((*post, text + "\n" + notice))
     for number, channel in tx.execute(
             "SELECT DISTINCT t.test_id,t.channel FROM mosh_offers o JOIN tests t USING(test_id) "
             "WHERE t.campaign_id=? AND o.status='open' "

@@ -98,15 +98,63 @@ async def exposure(g, action, rolled=False):
     n = g.number("Amber")
     await seated(g)
     opened = await g.cmd("cast corruption", sheet=n, amount=3, who=GM)
+    copies = [(opened, "Take full"), (await g.cmd("wound corruption", sheet=n), "Cancel exposure")]
     if rolled:
-        await g.press(opened, "Resist · Whistling", who=GM, feed=(1, 2))
+        rolled_post = await g.press(opened, "Resist · Whistling", who=GM, feed=(1, 2))
+        copies.append((rolled_post, "Apply Corruption"))
         assert g.has("tests", character_id=n), g.line["messages"]
     await leave(g)
     prompt = await g.press(await card(g, n), action)
     assert g.shows("pending Corruption choice"), g.line["messages"]
-    await g.restart(prompt, "Confirm")
+    live = action == "Archive" and not rolled
+    await (g.press if live else g.restart)(prompt, "Confirm")
     notice(g, "pending Corruption choice")
     assert g.has("events", character_id=n, kind="corruption", actor=str(g.uid("hero")))
+    edits = [m for m in g.line["messages"] if m["kind"] == "edit" and not m["private"]]
+    assert len(edits) == len(copies) and all(not m["controls"] for m in edits), edits
+    for old, key in copies:
+        if live:
+            await g.press(old, key, who=GM)
+        else:
+            await g.dead(old, key, GM, True)
+        assert g.shows("closed because a sheet was " + action.lower() + "d"), g.line["messages"]
+        assert not g.line["dice"] and all(m["private"] for m in g.line["messages"])
+
+
+async def threshold(g, action):
+    from cases.im_corruption import gain
+    n = g.sheet(Sp=44, Bl=24, Fl=26)
+    first = await gain(g, n, 8)
+    test = await g.press(first, "Test · Whistling", feed=(1, 2))
+    resumed = await g.cmd("wound corruption", sheet=n)
+    await g.press(await g.press(await card(g, n), action), "Confirm")
+    edits = [m for m in g.line["messages"] if m["kind"] == "edit" and not m["private"]]
+    assert len(edits) == 3 and all(not m["controls"] for m in edits), g.line["messages"]
+    if action == "Archive":
+        assert g.db.execute("SELECT 1 FROM im_corruption WHERE character_id=? AND due=1 AND test_id IS NULL",
+                            (n,)).fetchone()
+    for post, key in ((first, "Test · Whistling"), (test, "Apply Corruption"), (resumed, "Apply Corruption")):
+        await g.press(post, key)
+        assert g.shows("closed because a sheet was " + action.lower() + "d") and not g.line["dice"]
+    await g.dead(first, "Test · Whistling", "hero", True)
+    assert g.shows("closed because a sheet was " + action.lower() + "d") and not g.line["dice"]
+
+
+async def granted_threshold(g):
+    from cases.im_talents import take
+    n = g.number("Amber")
+    g.fixture("score", "Amber", "Bl", 29)
+    g.fixture("score", "Amber", "Fl", 25)
+    await take(g, "Blue String", "Harbour")
+    assert g.has("events", character_id=n) and not g.has("events", character_id=n, kind="corruption")
+    post = await g.cmd("wound corruption", sheet=n)
+    test = await g.press(post, "Test · Kiting", feed=(1, 2))
+    assert g.has("im_corruption", character_id=n, due=1)
+    opening, = g.db.execute("SELECT follows FROM events WHERE character_id=? AND kind='corruption'", (n,)).fetchone()
+    assert opening is None
+    await g.press(await g.press(await card(g, n), "Archive"), "Confirm")
+    await g.press(test, "Apply Corruption")
+    assert g.shows("closed because a sheet was archived") and not g.line["dice"]
 
 
 async def fumble(g):
@@ -228,6 +276,7 @@ async def discarded_request(g):
 
 
 def register(add):
+    add("threshold.granted", granted_threshold)
     add("discarded", discarded_request)
     add("unrelated", unrelated)
     add("manual.shooter", manual, True)
@@ -239,6 +288,7 @@ def register(add):
     add("reapplied", reapplied)
     for action in ("Delete", "Archive"):
         add("exposure." + action, exposure, action)
+        add("threshold." + action, threshold, action)
     add("lead", lead, False)
     add("changed", lead, True)
     add("join", application)

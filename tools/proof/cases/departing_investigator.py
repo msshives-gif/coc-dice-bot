@@ -1,5 +1,5 @@
 """Departures name outstanding decisions, with one confirmation for the current terms."""
-from cases.pending_answers import Answer, combat, member, membership, rolls, sanity
+from cases.pending_answers import Answer, combat, member, membership, rolls, sanity, wounds
 
 
 def visible(g, private=None):
@@ -89,20 +89,140 @@ async def retiring(g, opened):
     else:
         await g.check("SAN", 89)
     expected = "resist the injury" if opened else "apply the injury"
+    await g.keep("panel")
+    assert "involuntary action" in visible(g), visible(g)
+
+    async def hidden():
+        await g.keep("panel")
+        assert "involuntary action" not in visible(g) and expected not in visible(g), visible(g)
+
     await g.leave()
     assert "involuntary action" in visible(g, False) and expected in visible(g, False), visible(g)
+    await hidden()
     prompt = await g.cmd("character archive", g.name["hero"])
     assert "Held until" in visible(g) and "involuntary action" in visible(g) and expected in visible(g), visible(g)
     await g.press(prompt, "~Confirm")
     kinds = ("apply.injury", "injury", "loss")
     sql = "SELECT count(*) FROM questions WHERE kind IN (?,?,?) AND "
     assert g.db.execute(sql + "status='open'", kinds).fetchone()[0] == (2 if opened else 1)
+    await hidden()
     prompt = await g.cmd("character delete", g.name["hero"])
     assert "involuntary action" in visible(g) and expected in visible(g), visible(g)
     await g.press(prompt, "~Confirm")
     announced(g, "resolve them by hand")
     assert expected in visible(g, False) and "involuntary action" in visible(g, False)
     assert g.db.execute(sql + "status='stale' AND answer='deleted'", kinds).fetchone()[0] == (2 if opened else 1)
+    await hidden()
+
+
+async def retire_player(g, who):
+    await g.cmd("character archive", g.name[who], who=who)
+    assert "** archived" in visible(g, True), visible(g)
+    prompt = await g.cmd("character delete", g.name[who], who=who)
+    await g.press(prompt, "~Confirm", who)
+    assert "Investigator deleted" in visible(g, True), visible(g)
+
+
+async def ruling(g, typed, delete):
+    k = g.r.K
+    old = await combat(g, "defence" if typed else "tie")
+    if not typed:
+        assert "**Ada** wins" in visible(g, False)
+    mid, = g.db.execute("SELECT message_id FROM questions WHERE kind='swap' AND status='open'").fetchone()
+    await g.press(await g.keep("remove", member(g)), "confirm_button", k)
+    if delete:
+        await retire_player(g, "hero")
+    await g.keep("panel")
+    panel = visible(g, True)
+    assert "switch the attacker?" in panel and f"/{mid})" in panel and "/rolls roll:" not in panel, panel
+    if typed:
+        assert "dodge or fight back?" in panel
+        await old.send(g, k)
+        assert "**NPC** fights back" in visible(g, False), visible(g)
+    else:
+        await g.press(old.posts, "swap_button", k)
+        assert "**Erin** wins" in visible(g, False), visible(g)
+    await g.keep("panel")
+    assert "switch the attacker?" not in visible(g) and "dodge or fight back?" not in visible(g)
+
+
+async def shooter(g, route):
+    r = g.r
+    if route == "resist":
+        old = await combat(g, "damage.resist")
+        label = "resist the hit?"
+    else:
+        post = await r.attack(g, route)
+        await r.apply(g, route, post, index=1)
+        label = "blast shares left" if route == "blast" else "hits left to apply"
+    await g.press(await g.keep("remove", member(g, "peer")), "confirm_button", r.K)
+    await retire_player(g, "peer")
+    await g.keep("panel")
+    assert label in visible(g), visible(g)
+    if route == "resist":
+        await g.press(old.posts, "resist", feed=r.dice(21))
+        assert "HP 24 → 20" in visible(g, False), visible(g)
+    else:
+        target = await g.press(post, "apply_button", r.K)
+        assert target.has("select"), visible(g)
+        await g.press(target, "select", r.K, g.iid["third"])
+        assert "Cy" in visible(g), visible(g)
+
+
+async def personal(g, kind):
+    runner = kind == "run.end"
+    who = "hero" if runner else "peer"
+    old = await (combat if runner else wounds)(g, kind)
+    await g.press(await g.keep("remove", member(g, who)), "confirm_button", g.r.K)
+    await g.cmd("character archive", g.name[who], who=who)
+    assert "** archived" in visible(g, True), visible(g)
+    await g.keep("panel")
+    assert "end the talent" not in visible(g), visible(g)
+    await old.send(g, g.r.K if runner else who)
+    assert "used already" in visible(g, True) and not visible(g, False), visible(g)
+
+
+async def patient(g):
+    old = await wounds(g, "fatal.rule")
+    await g.press(await g.keep("remove", member(g, "peer")), "confirm_button", g.r.K)
+    await g.keep("panel")
+    assert "patient’s fate" in visible(g, True), visible(g)
+    await old.send(g, g.r.K)
+    assert "**Bob** died" in visible(g, False), visible(g)
+    await g.keep("panel")
+    assert "patient’s fate" not in visible(g), visible(g)
+
+
+async def deleted_target(g, route):
+    k = g.r.K
+    target = await g.press(await g.r.attack(g, route), "apply_button", k)
+    await g.press(await g.keep("remove", member(g, "third")), "confirm_button", k)
+    await retire_player(g, "third")
+    await g.press(target, "select", k, g.iid["third"])
+    assert "sheet was deleted" in visible(g, True) and not visible(g, False), visible(g)
+
+
+async def pushed(g, remove):
+    form = await g.press(await g.check("Spot Hidden", 88), "push_button")
+    await g.submit(form, "hero", g.r.dice(97), line="Look behind the curtain")
+    prompt = await membership(g, "campaign.remove" if remove else "campaign.leave")
+    assert "Failed push #2" in visible(g) and "by hand if still due" in visible(g), visible(g)
+    await prompt.send(g, prompt.who)
+    for private in (True, False):
+        assert "Failed push #2" in visible(g, private), visible(g)
+    await g.keep("panel")
+    assert "pushed roll failed" not in visible(g)
+
+
+async def verdict(g):
+    await combat(g, "run.verdict")
+    prompt = await membership(g, "campaign.leave")
+    assert "hit or miss? · roll #2" in visible(g), visible(g)
+    await prompt.send(g, prompt.who)
+    for private in (True, False):
+        assert "hit or miss? · roll #2" in visible(g, private), visible(g)
+    await g.keep("panel")
+    assert "hit or miss?" not in visible(g)
 
 
 async def party(g):
@@ -163,6 +283,19 @@ async def lowest(g):
 
 
 def register(add):
+    for kind in ("run.end", "heal.again"):
+        add(kind, personal, kind)
+    add("patient", patient, std=True)
+    for route in ("single", "auto", "shots", "sweep", "blast"):
+        add("target." + route, deleted_target, route)
+    for delete in (False, True):
+        add(f"winner.{delete}", ruling, False, delete)
+        add(f"defence.{delete}", ruling, True, delete)
+    for route in ("resist", "blast", "sweep"):
+        add("shooter." + route, shooter, route)
+    add("push.leave", pushed, False)
+    add("push.remove", pushed, True)
+    add("verdict", verdict)
     add("lowest", lowest)
     add("award", award)
     add("live", live, "Spot Hidden")

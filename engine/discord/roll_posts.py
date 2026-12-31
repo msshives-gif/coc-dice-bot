@@ -9,7 +9,7 @@ from functools import partial
 
 import discord
 
-from engine.table import pings, shown_ids
+from engine.table import journal, pings, shown_ids
 from engine.config import GAME
 from engine.launch import logger
 from engine.game import resolve
@@ -545,8 +545,10 @@ class Posts:
                     SELECT 1 FROM test_versions WHERE test_id=? AND version>1
                     UNION ALL SELECT 1 FROM tests WHERE replaces=? LIMIT 1
                 """, (number, number)).fetchone()
-            if moved:
-                return await self.redraw(number, saved=True)
+                # Retirement can close the controls without writing a new test version.
+                retired = any(c.reason in ("deleted", "archived") for c in journal.closed(tx, number))
+            if moved or retired:
+                return await self.redraw(number, saved=True, controls_only=not moved)
 
     async def redraw_post(self, number, post, *, controls_only=False, resolve_channel=None, closed_text=None):
         """Edit one saved public post under its page lock. The caller handles failed delivery."""

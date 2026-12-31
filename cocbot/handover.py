@@ -3,7 +3,7 @@ from dataclasses import replace
 from functools import partial
 from datetime import datetime, timezone
 
-from engine.table import recovery, results
+from engine.table import recovery, results, shown_ids
 from engine.table.recovery import Item, NEVER
 from engine.table.housekeeping import Closure, Policy, forfeit, retire_reading
 from engine.table.records import About, Viewer
@@ -11,7 +11,7 @@ from engine.text.i18n import Msg, render, utc_epoch
 from engine.text.post_text import escape_markdown
 from cocbot import combat, combat_damage
 from cocbot.campaigns import standing
-from cocbot.campaigns.questions import PARTIAL_DAMAGE_HOURS, PLAYER_ROLLS
+from cocbot.campaigns.questions import DAMAGE_OFFERS, PARTIAL_DAMAGE_HOURS, PLAYER_ROLLS
 from cocbot.pulp import psychic, runs
 from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService
@@ -125,6 +125,34 @@ def consequence_lines(entries, lang, *, end=False):
         groups.setdefault(tuple(entry[1:3]), []).append(_label(entry))
     return [render("held_end" if end else "held_return", lang, name=escape_markdown(name), choices=tuple(labels))
             for (_, name), labels in groups.items()]
+
+
+def departure_work(tx, campaign, n):
+    """Capture the sheet's live Console entries before releasing its seat."""
+    from cocbot.campaigns.waiting import keeper_waiting
+    keeper, = tx.execute("SELECT created_by FROM campaigns WHERE campaign_id=?", (campaign,)).fetchone()
+    choices = []
+    for item in keeper_waiting(tx, campaign, n, keeper=keeper, departing=True):
+        if item.kind == "psychic":
+            # The Console groups the initial bill and the later CON check.
+            # Only the latter is already named by the held-consequence scan.
+            if (payment := psychic.stored(tx, item.roll_id)) and payment.pending:
+                continue
+        elif item.kind in CONSEQUENCES or item.kind == "party":
+            continue  # Already named as held, or closed by the party post.
+        if item.concealed:
+            choices.append(Msg("held_private"))
+            continue
+        if item.kind == "push_failed":
+            choices.append(Msg("seat_push", number=shown_ids.shown(tx, item.roll_id)))
+            continue
+        label = (Msg("sfa_payment", left=item.subject) if item.kind == "payment"
+                 else Msg("wl_" + item.kind.replace(".", "_")))
+        if item.roll_id:
+            label = Msg("seat_roll", what=label, number=shown_ids.shown(tx, item.roll_id))
+        choices.append(label)
+    if choices:
+        return Msg("seat_open", choices=tuple(choices))
 
 
 def _delete_held(n, entries, tx, actor, why, call):
@@ -259,10 +287,35 @@ def pending(tx, n, owner, campaign, now):
                 yield Item(choice.key, rid, choice.until, "owner", choice.label, "give_window", details=details)
 
 
+def keeper_ruling(kind, audience):
+    return kind in ("defence", "swap") and audience in ("keeper", "opener_keeper")
+
+
+def table_decision(kind, audience, named):
+    return (keeper_ruling(kind, audience) or kind == "run.end"
+            or (kind in DAMAGE_OFFERS and named is None))
+
+
+def decision_sheet(kind, audience, named):
+    """A roll is evidence. Only a decision that acts on a sheet needs that seat."""
+    return None if table_decision(kind, audience, named) else named
+
+
+def keeps_question(kind, audience, direct, rolled, retiring, *, asked_owner):
+    if rolled != retiring or direct == retiring:
+        return False
+    # An opener-only decision can name the beneficiary instead of the actor.
+    if audience == "opener" and asked_owner:
+        return False
+    return table_decision(kind, audience, direct) or direct is not None
+
+
 def question(tx, kind, test, key, now, audience):
     # These writers really ask different people. A Keeper ruling can outlive
     # the player's seat, but a private offer or a pair of rollers cannot.
-    if kind in ("table", "table.hit", "apply.injury", "magic", "defence", "swap"):
+    if kind in ("defence", "swap"):
+        return "retain" if keeper_ruling(kind, audience) else "close"
+    if kind in ("table", "table.hit", "apply.injury", "magic"):
         return "retain" if audience in ("keeper", "opener_keeper") else "close"
     if kind != "run.verdict":
         return None
@@ -307,7 +360,7 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
     else:
         hits = [f"#{r.shown}" for r in older_hits(tx, n, owner, now)]
     return Policy(retirement_work=bound_work, retire=partial(retire, n), collection_checked=True,
-                  archive_ends_build=True, question=question,
+                  archive_ends_build=True, question=question, keeps_question=keeps_question,
                   reviews=dict(review_old_damage=len(hits)),
                   notes=(Msg("give_old_damage", rolls=", ".join(hits)),) if hits else (),
                   imported_contest_until=imported_contest_until,

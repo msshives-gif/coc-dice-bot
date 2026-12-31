@@ -159,10 +159,12 @@ SHIPS = {
     "ship_burn_route": "Warden · /warden damage for each victim in a burning area. Choose the sheet and Wound kind.",
     "ship_air": "Warden · /warden oxygen move:roll amount:{capacity} people:{people}. Replace people with the breathing count.",
     "ship_air_manual": "Check crew capacity and the breathing count. Resolve oxygen by hand until care data and capacity are set.",
-    "ship_breach": "#{sheet} · {save} required here via /campaign required. On failure the Warden gives one explosive "
-                   "Wound with /warden damage sheet:{sheet} kind:{kind} direct:True. Critical failure also ejects you.",
-    "ship_breach_manual": "#{sheet} · {save} via /campaign required. Handle the explosive Wound on failure "
-                          "and ejection on critical failure manually. No matching Wound table.",
+    "ship_breach": "#{sheet} · {save} required here via /campaign required. {consequence}",
+    "ship_breach_manual": "#{sheet} · {save} via /campaign required. {consequence}",
+    "ship_breach_effect": "On failure the Warden gives one explosive Wound with /warden damage "
+                          "sheet:{sheet} kind:{kind} direct:True. Critical failure also ejects you.",
+    "ship_breach_manual_effect": "Handle the explosive Wound on failure and ejection on critical failure manually. "
+                                 "No matching Wound table.",
     "ship_no_calls": "No eligible sheets for a Save.",
     "ship_manual_body": "Resolve the breach by hand for contractors and unlisted people.",
     "ship_help": "Wardens use /ship new, /ship damage, /ship adjust and /ship retire. Members read /ship list. "

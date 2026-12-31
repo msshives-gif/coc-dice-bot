@@ -106,14 +106,14 @@ class FatalPickView(Question, OwnedView):
             self.ask(parent.db_path, "fatal.pick", "opener", user=user, campaign=roll.campaign_id,
                      roll=roll.id, data=self.details)
 
-    def _current(self, conn, iid):
+    def _current(self, conn, iid, *, ruling=False):
         roll = RollService(conn)._get(self.roll_id)
         if (fatal_kind(roll) != self.kind or roll.campaign_id != self.campaign_id
                 or fatal_result(conn, roll)):
             raise InvalidState(Msg("sw_w_fa_fatal_none"))
         if roll.rules.ruleset == PULP:
             require_pulp(conn, roll.campaign_id)
-        patient = fatal_patients(conn, roll).get(iid)
+        patient = fatal_patients(conn, roll, ruling=ruling).get(iid)
         if not patient or patient != self.people.get(iid):
             raise InvalidState(Msg("fx17c2_patient_changed"))
         return roll, patient
@@ -153,7 +153,7 @@ class FatalPickView(Question, OwnedView):
             with (question or self).answering(interaction, (iid, dies)) as conn:
                 svc = CampaignService(conn)
                 svc.require_keeper(actor, cid)
-                roll, (name, mark) = self._current(conn, iid)
+                roll, (name, mark) = self._current(conn, iid, ruling=question is not None)
                 changed = self.direct and _withdraw_fatal(conn, self.roll_id, actor, iid)
                 changes = ()
                 event = ek.FIRST_AID_SPARED

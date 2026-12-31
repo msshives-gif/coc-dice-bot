@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import contextmanager
 from copy import copy
+import sqlite3
 import time
 from typing import Optional
 from weakref import WeakValueDictionary
@@ -15,6 +16,8 @@ from engine.text import limits
 from engine.storage import builds, campaigns, requests
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+from engine.table import results
 from engine.discord.channels import FORUMS, THREADS, _resolve, resolve_destination
 from engine.config import GAME
 from engine.launch import logger
@@ -22,6 +25,22 @@ from engine.game import resolve
 from engine.text.i18n import render
 
 log = logger(__name__)
+
+
+def remember_event(view, path, event, purpose, *, multiple=False, closed=None):
+    """Save the delivered public copy atomically. Return False if closure overtook delivery."""
+    try:
+        with get_conn(path) as conn, one_tx(conn) as tx:
+            if closed and closed(tx, event):
+                return False
+            if multiple:
+                count, = tx.execute("SELECT count(*) FROM posts WHERE about_kind='event' AND about_id=?",
+                                    (event,)).fetchone()
+                purpose = f"{purpose}:{count}"
+            results.note_receipt(tx, event, purpose, str(view.post_channel_id), str(view.message.id))
+            return True
+    except sqlite3.Error:
+        log.warning("Could not save control address for event %s", event)
 
 
 async def edit_at(it, channel, message, *, content=None, view=None) -> bool:

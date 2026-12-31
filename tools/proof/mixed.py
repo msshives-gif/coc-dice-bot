@@ -470,13 +470,13 @@ def gate(out, started, results, tapes, mixed, single, failure, failures):
             total += ids
             gaps += failed
         except Exception as exc:
-            print("join failed", key, type(exc).__name__)
+            print("join failed", key, type(exc).__name__, exc)
             errors.append(key + " join")
     for key, names in failure.items():
         try:
             compare_game(out, key, names, failures, single[key], failure=True)
         except Exception as exc:
-            print("M6 join failed", key, type(exc).__name__)
+            print("M6 join failed", key, type(exc).__name__, exc)
             errors.append("M6 " + key)
     print(gaps, "reviewed undelivered steps in both modes, excluded from delivered counts")
     print("wall", round(time.monotonic() - started, 2), "max worker", round(max(t for _, t in results.values()), 2))

@@ -119,6 +119,10 @@ class Handles(journal_facts.Handles):
         return super().tag(value)
 
     def field(self, table, column, value, raw, messages, links, interactions=None):
+        if table == "im_corruption" and column == "pending":
+            pending = json.loads(value)
+            if "event" in pending:
+                return self.nested(pending, table=table)
         if table == "im_corruption" and column == "takings":
             return self.nested(json.loads(value), table=table)
         return super().field(table, column, value, raw, messages, links, interactions)

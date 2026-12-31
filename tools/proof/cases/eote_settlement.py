@@ -50,6 +50,8 @@ async def pending(g):
     assert "Bud" in messages(g) and "Pass critical" in messages(g), messages(g)
     await g.press(post, "Decline hit", who="peer")
     await confirm(g, "campaign leave", "hero")
+    await g.cmd("rolls", pending=True, who=GM)
+    assert "No open attack or healing decisions" in messages(g), messages(g)
     page = await g.cmd("sheet", sheet=scalar(g, "SELECT min(character_id) FROM characters"))
     deletion = await g.press(page, "Delete")
     assert "optional critical" in messages(g), messages(g)
@@ -61,6 +63,35 @@ async def pending(g):
     assert scalar(g, "SELECT count(*) FROM characters") == 1
     await g.cmd("rolls", who="peer", roll=scalar(g, "SELECT test_id FROM tests"))
     private(g)
+
+
+async def away(g, purchase):
+    post = await opening(g)
+    if purchase:
+        await g.fill(await g.press(post, "Buy critical (1–1)"), "1", feed=(13,))
+    else:
+        await g.press(post, "Decline hit", who="peer")
+    number = scalar(g, "SELECT coalesce(shown_id,test_id) FROM tests")
+    prompt = await g.cmd("campaign leave", who="peer")
+
+    def check(private):
+        text = " ".join(str(m.get("content")) for m in g.line["messages"] if m["private"] == private)
+        assert "optional critical purchase" not in text, text
+        if purchase:
+            assert "unapplied hit" in text and "unapplied injury" in text and f"/rolls number:{number}" in text, text
+
+    check(True)
+    await g.press(prompt, "Confirm", who="peer")
+    check(True)
+    check(False)
+    for viewer in ("hero", GM):
+        await g.cmd("rolls", pending=True, who=viewer)
+        assert ("Pass critical" in messages(g)) != purchase, messages(g)
+        assert "Apply hit" not in messages(g) and "pending injury" not in messages(g)
+    if not purchase:
+        page = await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
+        await g.press(page, "Pass critical")
+        assert scalar(g, "SELECT json_extract(record,'$.key') FROM test_versions ORDER BY version DESC") == "crit_pass"
 
 
 async def card_hit(g):
@@ -212,6 +243,8 @@ async def shooter(g):
     deleting = await g.press(page, "Delete", who=GM)
     assert "stays with the target" in messages(g)
     await g.press(deleting, "Confirm", who=GM)
+    await g.cmd("rolls", pending=True, who=GM)
+    assert "Apply hit" in messages(g) and "Pass critical" not in messages(g), messages(g)
     fresh = await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
     await g.press(fresh, "Apply hit", feed=(13,))
     assert scalar(g, "SELECT max(wounds) FROM eote_sheets") > 0, messages(g)
@@ -241,6 +274,8 @@ def register(add):
     add("guide", guide)
     add("expiry", expiry)
     add("pending", pending)
+    add("buyer", away, False)
+    add("target", away, True)
     add("unlink", unlink)
     add("end", end)
     add("assistant", other_gm)

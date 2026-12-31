@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field, replace
 from sqlite3 import Connection
 from typing import Literal
 
+from engine.errors import InvalidState
 from engine.launch import current
 from engine.storage import builds
 from engine.storage.one_tx import Shared
@@ -16,6 +17,7 @@ from engine.table.records import (
     About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
     Options, Outcome, Place, Position, Request, Result, Rules, Scalar, Subject, Test, Viewer,
 )
+from engine.text.i18n import Msg
 
 Reader = Connection | Shared
 Operation = Literal["set", "add", "subtract", "clear"]
@@ -352,10 +354,18 @@ def sheet_forms() -> tuple[Form, ...]:
     return _function("sheet_forms")()
 
 
+def sheet_revision(tx: Reader, character: int) -> int:
+    """An old menu can still refer to a deleted sheet."""
+    row = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
+    if row is None:
+        raise InvalidState(Msg("sheet_was_deleted"))
+    return row[0]
+
+
 def read_values(tx: Reader, character: int, keys: tuple[str, ...] | None, viewer: Viewer,
                 place: Place, purpose: Literal["show", "edit", "rule"], *, token: str = "") -> Values:
     """Read selected keys (None selects all), retaining blanks, row numbers and revision."""
-    revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
+    revision = sheet_revision(tx, character)
     if token and keys is not None and token not in keys:
         keys = (*keys, token)
     values = _function("read_values")(tx, character, keys, viewer, place, purpose)

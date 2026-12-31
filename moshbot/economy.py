@@ -321,9 +321,11 @@ def distress(call, row, data):
                 route = "".join(render("eco_loss_route", sheet=n, field=code) for code in content().scores)
             personal = note + route
             event = call.journal.event("call", n, lines=(Line("call", None, personal),))
-            crew.ask(call, event, save, character=n, note=personal, minus=bool(entry.get("sign")))
             owners.append(campaigns.player(call.tx, call.campaign, n))
-            lines.append(f"<@{owners[-1]}> · #{n}" + route)
+            block = f"<@{owners[-1]}> · #{n}" + route
+            crew.ask(call, event, save, character=n, note=personal, minus=bool(entry.get("sign")),
+                     ship_call=dict(block=block, consequence=route.strip(), common=note))
+            lines.append(block)
         lines.append(render("eco_manual_people"))
         if not players:
             lines.append(render("ship_no_calls"))

@@ -2,7 +2,7 @@
 from engine.errors import InvalidState, NotFound
 from engine.storage import questions
 from engine.storage.channel_links import linked_to_campaign
-from engine.table import audience, authority, campaign_actions, campaign_events, contracts, results
+from engine.table import audience, authority, campaign_actions, campaign_events, contracts, results, waiting_feed
 from engine.table.outcomes import refuse
 from engine.table.roster import cast_delete_refusal, CampaignRoster
 from engine.text import refusals
@@ -90,10 +90,8 @@ def seat_for(tx, cid, user):
 
 
 def player(tx, cid, character):
-    seat = tx.execute("SELECT user_id FROM campaign_cast JOIN characters USING(character_id) "
-                      "JOIN mosh_sheets USING(character_id) WHERE campaign_id=? AND character_id=? "
-                      "AND status='active' AND user_id=owner AND finished=1", (cid, character)).fetchone()
-    return seat[0] if seat else None
+    if tx.execute("SELECT 1 FROM mosh_sheets WHERE character_id=? AND finished=1", (character,)).fetchone():
+        return waiting_feed.player(tx, cid, character)
 
 
 def departure(tx, event):

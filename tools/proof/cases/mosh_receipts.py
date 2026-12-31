@@ -17,6 +17,8 @@ def register(add):
     add("healer_left", healer_left)
     add("shared_remove", shared_remove)
     add("shared_breach", shared_breach)
+    add("open_share", open_share)
+    add("deleted_call", deleted_call)
     for case in (failed_breach, single_breach, distress, many_calls, care_costs, unlinked_save):
         add(case.__name__, case)
     for case in (separate, together, shore, departure, covered, rejoin, overflow, loyalty):
@@ -115,6 +117,43 @@ async def shared_breach(g):
     text = changed(g, "Open my required check")["content"]
     assert "4 MDMG" in text and "Hush · closed" in text and "Hush · open" in text, text
     assert f"<@{g.uid('hero')}>" not in text and f"<@{g.uid('peer')}>" in text
+
+
+async def shared_ship(g):
+    n = await cast(g, mate=True)
+    ship = await make(g)
+    await board(g, ship)
+    await board(g, ship, "peer")
+    return n, ship
+
+
+async def delete_passenger(g, n):
+    from cases._housekeeping import card
+    await confirmed(g, "campaign leave")
+    await g.press(await g.press(await card(g, n), "Delete"), "Confirm")
+    assert not g.db.execute("SELECT 1 FROM characters WHERE character_id=?", (n,)).fetchone()
+
+
+async def open_share(g):
+    n, ship = await shared_ship(g)
+    await g.cmd("ship check", ship=ship, subject="systems", feed=[93])
+    await delete_passenger(g, n)
+    await g.cmd("warden waiting", who=WARDEN)
+    waiting = str(g.line["messages"])
+    assert "Open ship offer" in waiting and "Ash" in waiting and "Elm" not in waiting, waiting
+    await g.cmd("rolls", roll=scalar(g, "SELECT max(test_id) FROM tests"), who=WARDEN)
+    history = str(g.line["messages"])
+    assert "Elm" in history and "Ash" in history, history
+
+
+async def deleted_call(g):
+    n, ship = await shared_ship(g)
+    await hit(g, ship, scalar(g, "SELECT hull FROM mosh_ships") + 4)
+    await delete_passenger(g, n)
+    last = scalar(g, "SELECT question_id FROM question_records WHERE kind='crew_check' AND status='open'")
+    await confirmed(g, "warden withdraw", WARDEN, call=last)
+    text = changed(g)["content"]
+    assert "Hush · closed" in text and "Hush · withdrawn" in text, text
 
 
 async def failed_breach(g):
@@ -298,9 +337,13 @@ async def revealed_return(g):
     for post in edits(g):
         assert "by hand while away" in str(post) and "needs duration" not in str(post)
     assert not (await g.cmd("vitals", sheet=n)).has("Lose Max Health")
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "No called checks waiting" in str(g.line["messages"]), g.line["messages"]
     await g.cmd("warden invite", player=person(g), who=WARDEN)
     await g.cmd("campaign join", sheet=str(n))
     assert len(edits(g)) == 2 and "still needs" not in str(edits(g)), g.line["messages"]
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "Elm still needs maximum Health loss" in str(g.line["messages"])
     controls = await g.cmd("vitals", sheet=n)
     assert not controls.has("Roll duration")
     await g.restart(controls, "Lose Max Health", feed=[2])
@@ -341,8 +384,12 @@ async def covered(g, remove=False):
     else:
         await confirmed(g, "campaign leave")
     assert not edits(g)
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "No called checks waiting" in str(g.line["messages"]), g.line["messages"]
     await g.cmd("warden invite", who=WARDEN, player=person(g))
     await g.cmd("campaign join", sheet=str(n))
+    await g.cmd("warden waiting", who=WARDEN)
+    assert f"/vitals sheet:{n}" in str(g.line["messages"])
     await g.restart(seal, "Check vitals · one turn")
     changed(g)
     if remove:

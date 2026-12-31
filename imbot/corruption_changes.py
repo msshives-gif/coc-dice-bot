@@ -1,4 +1,6 @@
 """A person's choice advances one part of the track, under the sheet write lock."""
+from dataclasses import dataclass
+
 from engine.table import shown_ids
 from engine.table import audience, contracts, results
 from engine.table.journal import Line, closed
@@ -15,8 +17,7 @@ from imbot.wound_text import sheet_name
 APPLY_REASON = "corruption_apply"
 
 
-def _write(call, track, text, row=None, *, public=None, causes=(), reason="", closing_campaign=None):
-    track.save(call.tx, call.character)
+def _write(call, track, text, row=None, *, public=None, causes=(), reason="", closing_campaign=None, follows=None):
     if call.action.kind not in ("archive", "delete"):
         payments.revise(call.tx, call.character)
     body = "\n".join(text)
@@ -25,8 +26,12 @@ def _write(call, track, text, row=None, *, public=None, causes=(), reason="", cl
         name = sheet_name(call.tx, call.character)
         body = render("corr_owner", name=name, change=body)
         public = render("corr_owner", name=name, change=public)
-    call.journal.event("corruption", call.character, causes=causes, reason=reason, closing_campaign=closing_campaign,
-                       lines=(Line("corruption", None, body, public, row),))
+    event = call.journal.event("corruption", call.character, causes=causes, reason=reason, follows=follows,
+                               closing_campaign=closing_campaign, lines=(Line("corruption", None, body, public, row),))
+    if track.pending.get("stage") == "exposure":
+        # A resistance test and its discard change the latest event, but keep the same offer.
+        track.pending.setdefault("event", event)
+    track.save(call.tx, call.character)
     return Outcome("done", redraw=(f"sheet:{call.character}",) + ((f"row:{row}",) if row else ()))
 
 
@@ -317,9 +322,14 @@ def bonus_notes(track, data):
 
 
 def started(call, track, test):
+    opening = offer_event(call.tx, call.character, track)
+    if track.pending and "event" not in track.pending:
+        # Keep a reopened legacy offer attached to the event its posted copies used.
+        track.pending["event"] = opening
     track.test = test
     track.shown = shown_ids.shown(call.tx, test)
-    return _write(call, track, [render("corr_wait_roll", id=track.shown)])
+    return _write(call, track, [render("corr_wait_roll", id=track.shown)],
+                  follows=None if track.pending else opening)
 
 
 def _draw(call, track, paired, text):
@@ -487,6 +497,30 @@ def settled(tx, sheet, choice, test):
                 return "corr_applied"
 
 
+@dataclass(frozen=True)
+class Retired:
+    event: int | None
+    test: int | None
+
+
+def offer_event(tx, character, track):
+    if event := track.pending.get("event"):
+        return event
+    if track.test or track.pending.get("stage") == "exposure" or (track.due and not track.pending):
+        # A threshold is a debt, not a pending exposure. Its start and discard
+        # point back to the offer. Restoring after retirement opens a new offer.
+        # A copy can inherit a due track, and a talent can create one.
+        # Neither supplies a Corruption event. Leave the offer unlinked
+        # until its first Corruption write, even if other events exist.
+        row = tx.execute("""
+            SELECT coalesce(opening.event_id, e.event_id)
+            FROM events e LEFT JOIN events opening ON e.reason='' AND opening.event_id=e.follows
+                AND opening.character_id=e.character_id AND opening.kind='corruption'
+            WHERE e.character_id=? AND e.kind='corruption' ORDER BY e.event_id DESC LIMIT 1
+        """, (character,)).fetchone()
+        return row and row[0]
+
+
 def retirement(tx, character):
     from functools import partial
     from engine.table.housekeeping import Closure
@@ -504,11 +538,12 @@ def retirement(tx, character):
                      "ORDER BY event_id DESC LIMIT 1", (character,)).fetchone()
     campaign = (test and test.campaign) or (row and row[1])
     key = (row and row[0], stage, track.test, test and test.version)
+    event = offer_event(tx, character, track)
     yield Closure(f"corruption:{key}", Msg("retire_corruption"), campaign,
-                  finish=partial(_cancel_retired, track, test, campaign))
+                  finish=partial(_cancel_retired, track, test, campaign, event), refresh=Retired(event, track.test))
 
 
-def _cancel_retired(track, test, campaign, tx, actor, why, call):
+def _cancel_retired(track, test, campaign, event, tx, actor, why, call):
     text, causes = [], ()
     if test:
         causes = (Version("test", test.id, test.version),)
@@ -516,7 +551,7 @@ def _cancel_retired(track, test, campaign, tx, actor, why, call):
         _resolve(call, track, "discard", text, None)
     if track.pending:
         _resolve(call, track, "cancel", text, None)
-    _write(call, track, text, causes=causes, reason=why, closing_campaign=campaign)
+    _write(call, track, text, causes=causes, reason=why, closing_campaign=campaign, follows=event)
 
 
 def make(call, data):
@@ -524,7 +559,7 @@ def make(call, data):
         return refused("corr_denied")
     track = corruption.read(call.tx, call.character)
     amount, key = data.get("amount"), data.get("choice")
-    text, causes, public = [], (), None
+    text, causes, public, follows = [], (), None, None
     if data.get("manual"):
         return gm_row(call, data)
     if key:
@@ -539,6 +574,8 @@ def make(call, data):
             if key == "apply":
                 level = results.position(call.tx, results.About("test", test.id), call.now).result.detail.final
                 text.append(render("corr_final", id=test.shown, sl=str(level)))
+            if key == "discard" and not track.pending:
+                follows = offer_event(call.tx, call.character, track)
             causes = (Version("test", test.id, test.version),)
             track.test = None
         old = track.total
@@ -592,5 +629,5 @@ def make(call, data):
     else:
         return refused("corr_late")
     text.extend(details(track))
-    return _write(call, track, text, public=public, causes=causes,
+    return _write(call, track, text, public=public, causes=causes, follows=follows,
                   reason=APPLY_REASON if key == "apply" else "")
