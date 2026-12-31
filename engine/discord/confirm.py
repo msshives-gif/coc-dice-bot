@@ -99,16 +99,19 @@ class Option(NamedTuple):
     withdraws: bool = False
 
 
-def pair(yes, no, *, danger=False, emoji=None):
-    return (Option("confirm", yes, discord.ButtonStyle.danger if danger else discord.ButtonStyle.primary, emoji),
+def pair(yes, no, *, danger=False, emoji=None, kind=None):
+    style = discord.ButtonStyle.success if kind == "commit" else discord.ButtonStyle.primary
+    if danger or kind == "discard":
+        style = discord.ButtonStyle.danger
+    return (Option("confirm", yes, style, emoji),
             Option("cancel", no, discord.ButtonStyle.secondary, withdraws=True))
 
 
 def buttons(yes: str, no: str, *, danger: bool = False, emoji: str | None = None, codes=(None, None),
-            row: int | None = None) -> tuple[discord.ui.Button, discord.ui.Button]:
+            row: int | None = None, kind=None) -> tuple[discord.ui.Button, discord.ui.Button]:
     """Draw the same pair on every confirmation."""
     return tuple(discord.ui.Button(label=item.label, style=item.style, emoji=item.emoji, custom_id=code, row=row)
-                 for item, code in zip(pair(yes, no, danger=danger, emoji=emoji), codes, strict=True))
+                 for item, code in zip(pair(yes, no, danger=danger, emoji=emoji, kind=kind), codes, strict=True))
 
 
 class TermsChanged(Exception):
@@ -162,10 +165,11 @@ class Decision(announcer.View):
         self.asked = (ask or Ask("")).stored()
         self.button = prompts.for_screen(Button.shown(parts), self.asked)
         code = self.button.encode()
+        # Ask.danger also checks that a late press still belongs to the post.
+        # A colour declaration never changes that check, except a declared step discard, which sets both.
+        kind = GAME.confirmation_kind(parts.action, parts.need)
         yes, no = buttons(render("action_confirm", lang), render("action_cancel", lang),
-                          danger=bool(ask and ask.danger), codes=(code, "x" + code[1:]))
-        if ask and ask.asker == "sheet" and not ask.danger and GAME.commands.sheet_confirm_success:
-            yes.style = discord.ButtonStyle.success
+                          danger=bool(ask and ask.danger), kind=kind, codes=(code, "x" + code[1:]))
         yes.callback = partial(answer, confirm=self.button)
         no.callback = partial(cancel, button=self.button, ask=ask)
         self.asks = identity(parts, ask)

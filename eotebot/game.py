@@ -3,6 +3,13 @@ from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 class Edge(Game):
+    def confirmation_kind(self, action, need):
+        if "end" in need.reasons or action.kind == "pay":
+            return "discard"
+        if {"award", "advance"} & set(need.reasons) or action.kind == "take" and "gear" in need.reasons:
+            return "commit"
+        return super().confirmation_kind(action, need)
+
     def uses(self, screen):
         if screen == "step_start":
             from eotebot.content import content  # Read only after the installation is selected.
@@ -40,6 +47,8 @@ GAME = Edge(
     waiting_members=True,
     waiting_host="apps.eote_bot.combat:waiting_host",
     sheet_starts=("eote", None, "build_name", "build_start", "build_entry"),
+    step_commits=("apply", "finish"),
+    step_discards=("undo", "typed", "reset_species", "reset_career", "reset_spec"),
     creation_steps="eotebot.creation:creation_steps", step_view="eotebot.creation:step_view",
     step_valid="eotebot.creation:step_valid",
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
@@ -49,7 +58,6 @@ GAME = Edge(
                        "apps.eote_bot.campaigns:Cast", "apps.eote_bot.campaigns:Destiny",
                        "apps.eote_bot.pdf:Pdf"), ("apps.eote_bot.commands:register",),
                       step_editor="apps.eote_bot.commands:step_editor",
-                      sheet_confirm_success=True, destructive_steps=("undo", "typed"),
                       open_draft="eotebot.creation:open_draft", build_text="eotebot.creation:build_text",
                       sheet_answer=("match_field", "eotebot.campaigns:check_table"),
                       cast_invitations=True, reveal_notify="eotebot.rolls:reveal_notify",

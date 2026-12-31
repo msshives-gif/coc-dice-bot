@@ -98,6 +98,7 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | Language | standing | English only to start. |
 | Readings | standing | From the book's text each time, never from earlier work (section 4). |
 | Controls | standing | The same in every screen of every game: a control the thing has but cannot use now is greyed; one it never has is not shown; a two-way switch shows only the side that applies; a refusal is private and says who can act. |
+| Creation screens | standing | Follow [Guided character creation](#guided-character-creation) for steps, spending and the way back. |
 | Pushes and deploys | standing | As the Pushing bullet in AGENTS.md says: reviewed work may be pushed and the live bots restarted without asking each time; a force push always asks. |
 | What players see | default | Each secret number gets one switch, starting as the book has it. NPC cards' exact numbers stay with the GM. |
 | Pings | default | Use the same recipients for each event in every game. Name any exception in the setup guide. |
@@ -135,6 +136,10 @@ including its header. Review registration changes as in section 6.
 
 ### Shared mechanisms
 
+- For guided creation, give `engine/discord/steps.py` the game's ordered `Step` values and a `Panel` per step from `engine/table/steps.py`. The frame supplies the heading, step menu, Review links, missing work and overflow controls through `engine/discord/step_layout.py`.
+- Declare a forward button with `Control.kind="step"`, a safe save with `"commit"` and a loss with `"discard"`. The default is `"plain"`. The frame recognises `Panel.finish` and preview saves. Only a unique, enabled forward button on an unfinished step can be blue.
+- Register keys for confirmed saves in `Game.step_commits` and irreversible actions in `Game.step_discards`. A discard that asks first has a grey opener and a red confirmation. Use `Game.confirmation_kind(action, need)` for other game-specific consequences. An undeclared confirmation stays blue unless the caller already marks it dangerous. Keep presentation separate from the checks on late answers.
+- Leave `Panel.jumps` empty for the ordered steps plus Review. Above 25 entries, each menu page holds up to 23 destinations and arrows. An allow-list restricts links to available steps. Bound previews keep their guarded exits. For different name prompts, use a pair of captions in `Game.sheet_starts`, guided first.
 - For GM cards, set `Game.made_variants`, `made_campaign` and `made_requires_gm` in the game description (`engine/game.py`).
 - For roll decisions, supply `Offer` through `engine/table/contracts.py::offers_for` and use `engine/table/pending.py::part` for named targets.
 - For work that blocks archiving or transfer, return `engine/table/recovery.py::Item` entries.
@@ -199,10 +204,11 @@ including its header. Review registration changes as in section 6.
   for public rolls. For a button that ends guidance, set `Control.confirm` and
   return a need with the draft revision and content versions. The sheet confirmation
   then survives a restart. Cancel returns to the originating step. Exercise
-  Confirm and Cancel on both sides of a restart. Use `Control.primary` for
-  one main action and `Control.commit` for a direct save. A Finish preview
+  Confirm and Cancel on both sides of a restart. Use `Control.kind="step"` for
+  one forward action and `Control.kind="commit"` for a direct save. A Finish preview
   can supply `finished_notice` for a repeat press on a completed sheet.
-  Set `Commands.sheet_confirm_success` for green sheet confirmations.
+  A confirmed step in `Game.step_discards` also requires the confirmation
+  to remain on the original post when a late press arrives.
   Use stable codes on every step and supply `step_valid` for Review findings and
   editor subpages. Validate editor destinations against the current draft too.
   `Step.resume` includes an optional stop in the resume order without disabling
@@ -502,6 +508,35 @@ including its header. Review registration changes as in section 6.
   entire page. The text renderer reserves names for localization.
   In the proof adapter map the Python option name as well as any Discord rename
   that carries a record ID. For shared history these are roll and number.
+
+### Guided character creation
+
+The engine treats the shared sheet Finish as a commit.
+The shared frame numbers step titles and gives Review its own heading. Ordinary steps
+and Review have a “Go to another step…” menu with no preselected option. The default
+menu includes Review. A host supplies any link to the sheet. An unavailable destination
+can lead to the first available unfinished step with a short explanation. Review
+disables unavailable edits. Restricted panels and bound previews follow the exceptions
+under [Shared mechanisms](#shared-mechanisms).
+
+Use these design goals for new games and when revising an existing flow.
+
+- **Steps.** Follow the book's order and give typed answers a step too. Offer the
+  completion action on Review. A game can also offer Apply on its last step and
+  leave Finish to the editor. Explain what each action saves or locks.
+- **A way back.** Let players revisit answers from Review and return to the same page.
+  Warn before a change clears earlier work or later choices. Name what will be lost.
+- **No dead ends.** Prefer letting the player proceed with a warning. When an answer
+  must come first, take the player there. After a restart, reopen privately or explain
+  how to resume and whether the last answer was saved.
+- **Colour.** Reserve blue for one forward action at most. Equal alternatives, navigation
+  and reversible edits stay grey. Use green for safe commits and red for discards,
+  replacement rolls and permanent costs. A finished sheet needs no blue button.
+- **Spending goal.** Aim for one typed box per pool of points, money or experience.
+  Start with current entries, use lists to find and add lines, then preview before
+  saving. The step frame supplies no shared spending form.
+- **One way to do each thing.** Avoid duplicate routes. Cut a line only if the same
+  screen already shows the fact. Keep consequences visible before the press.
 
 ## 6. How the work is done
 

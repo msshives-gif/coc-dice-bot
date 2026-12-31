@@ -149,5 +149,6 @@ def card_actions(view, card, lang, callback, *, blocked=False):
     """Draw the actions this card has, including those it cannot use right now."""
     for kind, name in card.actions:
         greyed = kind in card.greyed or (kind == "take" and blocked)
+        style = discord.ButtonStyle.success if kind == "take" else discord.ButtonStyle.secondary
         view.add(localize(name, lang) or render("browse_take", lang), callback(kind), disabled=greyed,
-                 style=discord.ButtonStyle.danger if kind in card.danger else discord.ButtonStyle.secondary)
+                 style=discord.ButtonStyle.danger if kind in card.danger else style)

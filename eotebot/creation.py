@@ -151,7 +151,8 @@ def obligation_panel(a):
         lines.append(title)
     lines.extend((word("agree"), word("permission")))
     lines.extend(readings(a))
-    controls = [button("party", choices=tuple(entries)), menu("type", table["types"]), button("roll", primary=True)]
+    controls = [button("party", choices=tuple(entries)), menu("type", table["types"]),
+                button("roll", kind="discard" if f.labels(a) else "step")]
     for key, field, limit in (("agreed", "value", 3), ("own", "label", 40)):
         controls.append(button(key, fields=(c.FormField(field, "", maximum=limit, required=True, caption=word(field)),)))
     if f.odd(a):
@@ -261,7 +262,7 @@ def view(a, key):
         return panel([typed()])
     if key == "review":
         return panel([typed(), Control("apply", word("apply"), disabled=not order(a)[-1].available,
-                                       confirm=True, primary=True)])
+                                       confirm=True)])
     if key == "obligation":
         return obligation_panel(a)
     if key == "extras":
@@ -271,7 +272,7 @@ def view(a, key):
     if key in ("career", "spec"):
         return tree_panel(a, key)
     if key == "apply":
-        return panel([Control("apply", word("apply"), confirm=True, primary=True), typed()], *f.foundation(a))
+        return panel([Control("apply", word("apply"), confirm=True), typed()], *f.foundation(a))
     lines, controls = [], []
     for group, keys, count in f.grants(a):
         if keys:

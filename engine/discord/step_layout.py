@@ -1,6 +1,8 @@
 """Compose one step with its host, keeping navigation in place across overflow pages."""
 from __future__ import annotations
 
+from functools import partial
+
 import discord
 
 from engine.discord import replies, sheets, step_place
@@ -20,6 +22,74 @@ def heading(name, title, number, count, lang, *, name_once=False):
 def neighbours(order, current):
     i = order.index(current)
     return order[i-1] if i else "", order[i+1] if i+1 < len(order) else ""
+
+
+def kind(panel, control, game):
+    if control.key in game.step_discards:
+        return "plain" if control.confirm else "discard"
+    if control.kind == "discard":
+        return "discard"
+    if (control is panel.finish or control.key in game.step_commits
+            or panel.preview and control is panel.preview.save):
+        return "commit"
+    if control.to or control.detail is not None:
+        return "plain"
+    return control.kind
+
+
+def colours(visible, kinds, unfinished):
+    """Highlight a unique, declared forward action only while that step needs an answer."""
+    forward = []
+    for item in visible:
+        if not isinstance(item, discord.ui.Button):
+            continue
+        role = kinds.get(item)
+        if role == "commit":
+            item.style = discord.ButtonStyle.success
+        elif role == "discard":
+            item.style = discord.ButtonStyle.danger
+        elif item.style == discord.ButtonStyle.primary:
+            item.style = discord.ButtonStyle.secondary
+        if role == "step" and not item.disabled:
+            forward.append(item)
+    if unfinished and len(forward) == 1:
+        forward[0].style = discord.ButtonStyle.primary
+
+
+def step_menu(view, display, panel, navigate, lang, page=0):
+    """A restricted panel keeps its allow-list. The default also routes ahead to unfinished work."""
+    at = view.place
+    allowed = panel.jumps if panel else ()
+    first = next((s for s in display if s.available and s.missing), None)
+    links = []
+    for step in display:
+        if allowed and (step.key not in allowed or not step.available):
+            continue
+        target = step if step.available else first
+        if target:
+            hint = "" if step.available else render("steps_first", lang, title=localize(target.title, lang))
+            callback = partial(navigate, destination=at.route(steps.Target(target.key)), hint=hint)
+            links.append((step.key, localize(step.title, lang), callback, None))
+    if not allowed:
+        links.append(("review", render("steps_review", lang),
+                      partial(navigate, destination=at.route(steps.Target("review"))), None))
+    if len(links) > limits.OPTIONS:
+        # The menu window is local to this view. A restart restores the step itself.
+        size = limits.OPTIONS - 2
+        page = min(page, (len(links) - 1) // size)
+        start = page * size
+        # Use local indices so that a game key cannot collide with an arrow.
+        window = [(str(i), title, callback, icon)
+                  for i, (_, title, callback, icon) in enumerate(links[start:start+size])]
+        if page:
+            window.insert(0, ("back", render("steps_previous_page", lang),
+                              partial(navigate, destination=at, menu_page=page-1), None))
+        if start + size < len(links):
+            window.append(("more", render("steps_next_page", lang),
+                           partial(navigate, destination=at, menu_page=page+1), None))
+        links = window
+    if links:
+        jumps(view, "", links, row=3, placeholder=render("steps_jump", lang))
 
 
 def jumps(view, current, links, *, order=(), row=4, placeholder="", primary=""):
@@ -106,8 +176,8 @@ def arrange(items, place, go, lang):
         room[row] -= 2
         windows = _windows(items, room)
         page = min(place.window, len(windows)-1)
-        go("‹ "+render("sheets_previous", lang), place._replace(window=max(0, page-1)), "earlier", not page, row)
-        go(render("sheets_next", lang)+" ›", place._replace(window=page+1), "later", page+1 == len(windows), row)
+        go("‹ "+render("steps_earlier", lang), place._replace(window=max(0, page-1)), "earlier", not page, row)
+        go(render("steps_more", lang)+" ›", place._replace(window=page+1), "later", page+1 == len(windows), row)
     else:
         page = 0
     visible = []

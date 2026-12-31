@@ -165,7 +165,7 @@ def panel(tx, n, key):
     saved = values(tx, n, key)
     lines = []
     controls = []
-    done = Control("done", "Accept step")
+    done = Control("done", "Accept step", kind="commit")
     if key == "story":
         saved.setdefault("name", tx.execute("SELECT name FROM characters WHERE character_id=?", (n,)).fetchone()[0])
         controls = [_roll_menu(), _form("story", "Name, goals and connections", STORY, saved),
@@ -175,7 +175,7 @@ def panel(tx, n, key):
         names = [f"q{i}" for i in range(len(content().creation["questions"]))]
         for i in range(0, len(names), 5):
             controls.append(_form(f"answer{i}", f"Questions {i+1}–{min(i+5,len(names))}", names[i:i+5], saved))
-        lines.append("Optional. Change earlier steps from Review.")
+        lines.append(render("build_optional"))
         for k in names:
             saved.setdefault(k, "")
     else:

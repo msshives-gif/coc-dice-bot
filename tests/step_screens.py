@@ -60,7 +60,7 @@ async def check():
         assert kit.saved() == before
         _, review = await kit.press(bot, first, "Review")
         assert kit.button(review, "Edit Ends")
-        assert not {"Delete", "Finish"}.intersection(b.label for b in review.children)
+        assert not {"Delete", "Finish"}.intersection(getattr(b, "label", None) for b in review.children)
         _, first = await kit.stale(bot, kit.button(review, "Back").custom_id)
         _, fix = await kit.press(bot, first, "Edit Ends")
         _, updated = await kit.press(bot, fix, "Sew")
@@ -171,7 +171,7 @@ async def composed(bot, number):
         assert "Step 2 of 3" in text and view.place.step == "trim"
         it = kit.interaction(bot)
         assert await view.interaction_check(it)
-        await kit.button(view, "Next ›").callback(it)
+        await kit.button(view, "More choices ›").callback(it)
         _, last = parts(it)
         assert kit.button(last, "Stitch 15") and "Hem 1" in (await kit.press(bot, last, "Sheet"))[0]
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from engine.table import contracts as c
 from engine.table.outcomes import refuse
@@ -77,11 +78,12 @@ class Control:
     picker: str = ""  # registered host key, with a step return
     host: bool = False  # invoke the checked step_action adapter, not a navigation link
     confirm: bool = False  # plain button using the sheet writer's restartable confirmation
-    primary: bool = False
-    commit: bool = False
+    kind: Literal["step", "commit", "discard", "plain"] = "plain"
     finished_notice: str = ""  # response if this old control outlives the draft
 
     def __post_init__(self):
+        if self.kind not in ("step", "commit", "discard", "plain"):
+            raise ValueError("Unknown step control kind")
         if self.confirm and (self.host or self.picker or self.after or self.to or self.fields
                              or self.choices or self.detail is not None):
             raise ValueError("A confirmed step requires a plain button")

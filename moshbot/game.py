@@ -3,6 +3,13 @@ from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
 class Mothership(Game):
+    def confirmation_kind(self, action, need):
+        if action.kind == "contractor" and action.data["data"].get("loadout"):
+            return "discard"
+        if action.kind in ("ship_new", "enemy_new"):
+            return "commit"
+        return super().confirmation_kind(action, need)
+
     def uses(self, screen):
         if screen == "step_start":
             # The shared list offers its pair of starts only with the optional tables.
@@ -44,7 +51,8 @@ GAME = Mothership(
             "question_records": "engine.table.housekeeping.inspect",
         },
         folders=("moshbot/schema", "engine/schema")),
-    sheet_starts=("mosh", None, "build_name", "build_start", "build_entry"),
+    sheet_starts=("mosh", None, ("build_name", "field_name"), "build_start", "build_entry"),
+    step_discards=("manual",),
     creation_steps="moshbot.creation:creation_steps", step_view="moshbot.creation:step_view",
     waiting_host="apps.mosh_bot.campaigns:waiting_host",
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",

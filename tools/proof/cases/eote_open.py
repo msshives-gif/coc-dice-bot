@@ -25,7 +25,9 @@ async def share(g):
     await g.cmd("sheet", name="Leaf", open_build=True)
     private(g)
     assert not scalar(g, "SELECT count(*) FROM eote_sheets")
-    first = await start(g)
+    form = await g.cmd("sheet", guided=True, open_build=True)
+    first = await g.fill(form, "Leaf")
+    assert first.has("Stop sharing") and first.has("Party size"), messages(g)
     page = await g.option(first, "Party size", 0, who="peer")
     assert page.has("Choose type"), messages(g)
     await g.press(first, "Stop sharing", who="peer")
@@ -34,6 +36,9 @@ async def share(g):
     assert not scalar(g, "SELECT count(*) FROM open_builds")
     await g.option(page, "Choose type", 0, who="peer")
     private(g)
+    await g.cmd("sheet", sheet=house.sheet(g), guided=True, open_build=True)
+    private(g)
+    assert not scalar(g, "SELECT count(*) FROM open_builds")
 
 
 async def journey(g):

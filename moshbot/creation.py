@@ -135,7 +135,7 @@ def summary(a, step):
         return a["class"] + choice + " · " + render("build_wounds", maximum=row["wounds"])
     if step == "health" and step in a:
         vitals = render("build_vitals", value=a["health"]["value"], floor=content().rules["minimum"])
-        return vitals + "\n" + response(a["class"]) if row else vitals
+        return vitals
     if step == "skills" and row:
         return ", ".join(f'{content().skills[k]["name"]} +{content().skills[k]["bonus"]}' for k in skills(a))
     if step == "kit" and step in a:
@@ -215,7 +215,7 @@ def class_panel(a):
             lines.append(render("build_adjust"))
             controls.extend(Control("stat_" + k, f'{name} {row["choice"]:+}', disabled=a.get("stat") == k)
                             for k, name in content().stats.items())
-        controls.append(Control("reset", render("build_change"), disabled=bool(kit(a))))
+        controls.append(Control("reset", render("build_change"), disabled=bool(kit(a)), kind="discard"))
         if kit(a):
             lines.append(render("build_locked"))
         return panel(controls, *lines)
@@ -230,7 +230,7 @@ def class_panel(a):
 
 def skill_panel(a):
     paths = career(a)["routes"]
-    controls, lines = [], [summary(a, "health")]
+    controls, lines = [], []
     if "route" not in a:
         controls.extend(Control(f"path_{i}", route_label(path)) for i, path in enumerate(paths))
     elif left := route(a):
@@ -250,7 +250,7 @@ def skill_panel(a):
         if stranded:
             lines.append(render("build_stranded", skills=", ".join(stranded)))
     if a["picks"]:
-        controls.append(Control("undo", render("build_back")))
+        controls.append(Control("undo", render("build_back"), kind="plain"))
     elif len(paths) > 1 and "route" in a:
         controls.append(Control("paths", render("build_path")))
     return panel(controls, *lines)
@@ -272,8 +272,8 @@ def view(a, key, detail="", archive=()):
         return panel([Control("switch", render("build_manual"), to=Target("paused", "switch"))],
                      render("build_transfer"), *archive)
     if key == "review":
-        return panel([], render("build_final"), finish=Control("finish", render("sheets_finish"),
-                                                              disabled=any(s.missing for s in order(a))))
+        finish = Control("finish", render("sheets_finish"), disabled=any(s.missing for s in order(a)))
+        return panel([], response(a["class"]) if career(a) else "", render("build_final"), finish=finish)
     if key == "class":
         return class_panel(a)
     if key == "skills":
@@ -284,19 +284,19 @@ def view(a, key, detail="", archive=()):
                               initial=a.get("name", a["draft_name"])),
                   c.FormField("pronouns", "", maximum=32, caption=render("build_pronouns"), initial=a.get("pronouns")),
                   c.FormField("notes", "", maximum=room, paragraph=True, caption=render("field_notes"), initial=a.get("notes")))
-        return panel([Control("profile", render("build_personal"), fields)])
+        return panel([Control("profile", render("build_personal"), fields, kind="step")])
     if key == "kit":
         pools = rules()["credits"]
         if key not in a:
             return panel([Control("kit", render("build_draw")), Control("cash", render("build_cash"))],
-                         render("build_equipment", kit=pools["kit"], cash=pools["cash"]))
+                         render("build_equipment", kit=pools["kit"], cash=pools["cash"]), render("build_final_roll"))
         return panel([], *map(escape, readings(a, key)), render("build_loose"))
     pool = rules()[key]
     label = roll_label(key)
     if key in a:
-        return panel([Control("roll", label, disabled=True)], *map(escape, readings(a, key)), render("build_keep"))
+        rolls = () if key == "credits" else readings(a, key)
+        return panel([Control("roll", label, disabled=True)], *map(escape, rolls))
     formula = (f'{pool["dice"]}d{pool["sides"]} × {pool[a["kit"]]}' if key == "credits" else
                render("build_pool", count=pool["dice"], sides=pool["sides"], add=pool["add"]))
-    if key == "credits" and a["kit"] == "cash":
-        return panel([Control("roll", label)], render("build_shop"), formula)
-    return panel([Control("roll", label)], formula)
+    note = render("build_shop") if key == "credits" and a["kit"] == "cash" else ""
+    return panel([Control("roll", label, kind="step")], note, formula, render("build_final_roll"))

@@ -34,7 +34,6 @@ SUPPRESS = "This origin grants no starting Influence. Agree contacts with the GM
 POWERS = "Choose a discipline. Record a minor power and one power from that discipline in Notes (p. 114)."
 TRAINED = "Already trained · record another minor power and a power from a known discipline in Notes (p. 76)."
 ACCESS = "Extra restricted training needs matching field and topic. Agree exceptions with the GM for manual entry."
-REPLACE = "Redo clears only this step and its XP. Reset picks keeps the award. Rolls stay on record."
 RANDOM = "Optional random talent · use Roll random talent on Review after Role, or ask the GM."
 MANUAL_RANDOM = "If your group uses random talents, resolve the draw with the GM and add the grant in Talents."
 RESTRICTED = "The required talent is missing. Ask the GM for permission or reset your picks."
@@ -245,7 +244,7 @@ def step_notes(tx, n, row, selected):
     yield from row["reminders"].splitlines()
 
 
-def reminders(tx, n, rows):
+def reminders(tx, n, rows, *, review=False):
     guided = active(tx, n)
     if guided:
         if personal.pending(tx, n):
@@ -260,12 +259,15 @@ def reminders(tx, n, rows):
     yield personal.BONDS
     if personal.values(tx, n, "final").get("omen"):
         yield personal.OMEN
-    yield from outfitting.manual(tx, n, guided=guided)
+    if review:
+        yield render("build_manual_checks")
+    else:
+        yield from outfitting.manual(tx, n, guided=guided)
     for name, in tx.execute("SELECT label FROM im_xp_active WHERE character_id=? AND "
                             "(target LIKE 'spec:%' OR target LIKE 'steps:%') ORDER BY entry", (n,)):
         yield escape_markdown(name)+" · "+personal.SUITABILITY
     if not dice(tx, n, "bonus"):
-        yield RANDOM if guided else MANUAL_RANDOM
+        yield render("build_random") if review else (RANDOM if guided else MANUAL_RANDOM)
     for step, row in rows.items():
         yield from step_notes(tx, n, row, picks(tx, n, step))
     saved, = tx.execute("SELECT reminders FROM im_creation WHERE character_id=?", (n,)).fetchone()
@@ -428,17 +430,17 @@ def progress(tx, character, row):
         p = selected[slot]
         fields, notes = more(tx, character, p)
         if fields:
-            return selected, Control("details", "Add details", fields), list(dict.fromkeys([*step_notes(tx, character, row, selected), grant.title, *notes]))
+            return selected, Control("details", "Add details", fields, kind="step"), list(dict.fromkeys([*step_notes(tx, character, row, selected), grant.title, *notes]))
     if needs_permission(tx, character, selected):
         if selected[-1]["kind"] != "permission":
             selected.append(dict(kind="permission", value="GM permission", option="", subject=""))
         if not selected[-1]["subject"]:
-            return selected, Control("details", "Add details", (field("subject", "Who allowed this training?"),)), lines+[RESTRICTED]
+            return selected, Control("details", "Add details", (field("subject", "Who allowed this training?"),), kind="step"), lines+[RESTRICTED]
     if "solars" in data:
         amount = data["solars"]
         price = "d".join(map(str, amount)) if isinstance(amount, list) else str(amount)
         lines.append(f"{price} solars · {data['influence']}")
-    return selected, Control("apply", "Apply grants"), [*step_notes(tx, character, row, selected), *lines]
+    return selected, Control("apply", "Apply grants", kind="commit"), [*step_notes(tx, character, row, selected), *lines]
 
 
 def creation_steps(tx, character):
@@ -487,18 +489,18 @@ def score_panel(tx, character):
     stats = ", ".join(content().characteristics)
     rolled = last_scores(tx, character)
     again = len(dice(tx, character, "scores")) > len(rolled)
-    lines = [stats, f"Point buy · start at {r['base']}, split {r['pool']} points ({r['minimum']}–{r['maximum']} each)."]
+    lines = [stats, render("build_points", base=r["base"], pool=r["pool"], low=r["minimum"], high=r["maximum"])]
     buttons = []
     if rolled:
         scores = " ".join(map(str, rolled))
-        lines.append("Roll · "+scores)
-        buttons.extend([Control("keep", f"Keep · {0 if again else r['keep']} XP"),
+        lines.extend(("Roll · "+scores, render("build_reroll")))
+        buttons.extend([Control("keep", f"Keep · {0 if again else r['keep']} XP", kind="commit"),
                         Control("arrange", f"Arrange · {0 if again else r['arrange']} XP",
                                 (field("numbers", "Scores in order", 100, default=scores),))])
-    buttons.extend([Control("roll", "Reroll · 0 XP" if rolled else "Roll"),
+    buttons.extend([Control("roll", "Reroll · 0 XP" if rolled else "Roll", kind="discard" if rolled else "step"),
                     Control("buy", "Point buy · 0 XP", (field("numbers", "Points to add in order", 100, stats),))])
     buttons.append(personal.suggestions(""))
-    return _panel(buttons, *lines, "Rolls are public. A reroll replaces the full set.")
+    return _panel(buttons, *lines, render("build_public"))
 
 
 def _select(tx, character, key, detail):
@@ -508,10 +510,11 @@ def _select(tx, character, key, detail):
         return _panel([menu("patron" if patron else "choose", "Patron’s choice" if patron else "Choose",
                             [(k, v["name"]) for k, v in table.items()])] +
                       ([] if patron else [Control("prelude", "No role · prelude"), Control("assigned", f"Patron decides · {rules()['patron']} XP", detail="patron")]),
-                      PATRON if patron else "Choose your own role for 0 XP, or record the patron’s choice.")
+                      PATRON if patron else render("build_role"))
     books = roll_options(tx, character, key)
     buttons = [Control("roll_"+name, f"Roll · {title} · {rules()[key]} XP", disabled=bool(
         [r for r in dice(tx, character, key) if r["label"].startswith("Roll ")])) for name, title in books.items()]
+    public = render("build_public") if any(not b.disabled for b in buttons) else ""
     if key == "origin":
         for book, title in books.items():
             buttons.append(menu("choose_"+book, "Choose · "+title, [(v["id"], v["name"]) for v in origin_options(book)]))
@@ -521,7 +524,7 @@ def _select(tx, character, key, detail):
     if result := prior(tx, character, key):
         buttons.append(Control("reuse", "Use saved roll"))
         hint = f"Keep {table[result['result']]['name']} for {rules()[key]} XP or choose for 0 XP."
-    return _panel(buttons, "Choose for 0 XP. Ask the GM which chart to roll on. Rolls are public.", hint, VARIANT)
+    return _panel(buttons, hint or render("build_chart"), public, VARIANT)
 
 
 def random_choices(value):
@@ -555,20 +558,20 @@ def step_view(tx, character, key, detail):
         order = creation_steps(tx, character)
         complete = all(not s.missing for s in order if s.key in ORDER)
         ready = all(not s.missing for s in order)
-        rolls = dice(tx, character)
-        history = [show_roll(r, history=True) for r in rolls[-16:]]
-        if len(rolls) > 16:
-            history.insert(0, "Latest rolls · see Details after continuing for earlier rolls.")
-        if complete:
-            history.extend(note for _, note in bonuses(tx, character))
         blocked = personal.unsettled(tx, character)
         can_leave = complete and not personal.pending(tx, character) and not (blocked and personal.paid_advance(tx, character))
-        controls = [Control("continue", "Continue to editor", disabled=not can_leave)]
-        controls.append(Control("random", "Roll random talent", disabled=not complete or bool(dice(tx, character, "bonus"))))
+        controls = [Control("continue", "Continue to editor", disabled=not can_leave, kind="commit")]
+        controls.append(Control("random", "Roll random talent", kind="plain",
+                                disabled=not complete or bool(dice(tx, character, "bonus"))))
+        notes = list(dict.fromkeys(reminders(tx, character, rows, review=True)))
+        rolls = dice(tx, character)
+        if len(rolls) > 16:
+            notes.append(render("build_history"))
+        notes.extend(show_roll(r, history=True) for r in rolls[-16:])
         if complete:
-            history.insert(0, personal.measurements(tx, character))
-        panel = _panel(controls, f"Creation · {total} XP", *dict.fromkeys(reminders(tx, character, rows)), *history,
-                       "Finish starts play. Continue locks the guided steps for manual completion in the editor.")
+            notes.insert(0, personal.measurements(tx, character))
+            notes.extend(note for _, note in bonuses(tx, character))
+        panel = _panel(controls, f"Creation · {total} XP", *notes, render("build_continue"))
         return replace(panel, finish=Control("finish", "Finish", disabled=not ready or blocked))
     if key in personal.TITLES:
         return personal.panel(tx, character, key)
@@ -577,17 +580,18 @@ def step_view(tx, character, key, detail):
     row = rows.get(key)
     if row and row["complete"]:
         selected = picks(tx, character, key)
-        controls = [Control("redo", "Redo")]
+        controls = [Control("redo", "Redo", kind="discard")]
         if key != "scores" and row["method"] != "prelude":
-            controls.append(Control("clear", "Reset picks"))
+            controls.append(Control("clear", "Reset picks", kind="discard"))
         return _panel(controls, *step_notes(tx, character, row, selected),
-                      *(describe(p) for p in selected), REPLACE if len(controls) > 1 else
-                      "Redo clears only this step and its XP. Rolls stay on record.")
+                      *(describe(p) for p in selected), render("build_redo"),
+                      render("build_reset") if len(controls) > 1 else "")
     if key == "scores":
         return score_panel(tx, character)
     if not row:
         return _select(tx, character, key, detail)
     selected, action, lines = progress(tx, character, row)
     can_reset = picks(tx, character, key) or key == "faction" and not row["method"].endswith("?")
-    return _panel([action, Control("clear", "Reset picks", disabled=not can_reset),
-                   Control("redo", "Redo")], *lines, *(describe(p) for p in selected), REPLACE)
+    return _panel([action, Control("clear", "Reset picks", disabled=not can_reset, kind="discard"),
+                   Control("redo", "Redo", kind="discard")], *lines, *(describe(p) for p in selected),
+                  render("build_redo"), render("build_reset"))

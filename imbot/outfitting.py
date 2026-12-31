@@ -102,7 +102,8 @@ def panel(tx, n):
              *manual(tx, n, guided=True)]
     lines.extend(f"{name} · {price}" for name, price, _ in purchases)
     return Panel((Control("buy", "Buy equipment", choices=entries),
-                  Control("redo", "Redo", disabled=not purchases), Control("done", "Equipment ready")),
+                  Control("redo", "Redo", disabled=not purchases, kind="plain"),
+                  Control("done", "Equipment ready", kind="commit")),
                  c.Page("", (), tuple(lines), "", ()))
 
 

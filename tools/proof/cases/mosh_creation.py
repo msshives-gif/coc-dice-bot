@@ -6,6 +6,8 @@ from types import SimpleNamespace
 def register(add):
     for i, label in enumerate(("lantern", "pond", "rain", "wind")):
         add(label, guided, i)
+    for fresh in (False, True):
+        add(f"jump.{int(fresh)}", jump, fresh)
     add("discard", discard)
     add("paused", paused)
     add("typed", typed)
@@ -130,6 +132,32 @@ async def viewers(g, note):
     assert saved(g, "SELECT DISTINCT score FROM mosh_scores WHERE code='glint'") == [(31,)]
     await g.cmd("sheet", sheet=saved(g, "SELECT character_id FROM characters WHERE name='Sprout'")[0][0])
     check()
+
+
+async def jump(g, fresh):
+    """Start from the command form, resume by number and jump without spending a roll."""
+    menu = "Go to another step…"
+    form = await g.cmd("sheet", guided=True)
+    if fresh:
+        await g.restart(form, "form", fields={"#0": "Bud"})
+        return_form = await g.cmd("sheet", guided=True)
+        first = await g.fill(return_form, "Bud")
+    else:
+        await g.fill(form, "Bud", who="peer")
+        first = await g.fill(form, "Bud")
+        await g.fill(form, "Bud")
+        await g.restart(form, "form", fields={"#0": "Bud"})
+    ((n,),) = saved(g, "SELECT character_id FROM characters")
+    page = await g.cmd("sheet", sheet=n, guided=True)
+    assert page.has("Roll Stats") and first.has("Roll Stats")
+    if not fresh:
+        await g.press(page, menu, who="peer", value="skills")
+        early = await g.press(page, menu, value="skills")
+        assert early.has("Roll Stats") and "Complete Stats first" in str(g.line["messages"])
+        review = await g.press(page, menu, value="review")
+        assert review.has("Edit Stats")
+    restored = await g.restart(page, menu, value="review")
+    assert restored.has("Roll Stats") and not saved(g, "SELECT * FROM events WHERE kind='creation'")
 
 
 async def discard(g):

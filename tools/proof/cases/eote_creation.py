@@ -295,7 +295,7 @@ async def outside(g):
     page = await steps(g, *OUTSIDE)
     assert not page.has("Species · Kite Mending") and not page.has("Species · Ice Weaving")
     page = await g.press(page, "Species · Root Binding")
-    page = await g.press(page, "Next ›")
+    page = await g.press(page, "More choices ›")
     page = await g.press(page, "Species · Spark Tending")
     page = await g.press(page, "Undo last species pick")
     page = await g.press(page, "Species · Spark Tending")
@@ -403,7 +403,8 @@ def register(add):
     control(start, "Roll d100", feed=(13,))
     control(split, "Larger half · Fog", "Larger half · Tide")
     for i, (path, name) in enumerate((((), "Party size"), ((), "Choose type"), (SPECIES, "Species"),
-                                      (BURR, "Career"), (TREE, "Specialisation"))):
+                                      (BURR, "Career"), (TREE, "Specialisation"),
+                                      (EXTRAS, "Go to another step…"))):
         for fresh in (False, True):
             add(f"menu{i}.{int(fresh)}", menu_attempt, route(*path), name, fresh)
     control(route(*SPECIES), "Back")
@@ -426,9 +427,9 @@ def register(add):
     control(route(*READY, "Review"), *("Edit " + name for name in
             ("Obligation", "Extra Obligation", "Species", "Career", "Specialisation", "Free ranks", "Apply")))
     control(route(*OUTSIDE, "Review"), "Edit Career ranks", "Edit Specialisation ranks", "Edit Species ranks")
-    control(route(*OUTSIDE), "Next ›")
-    control(route(*OUTSIDE, "Next ›"), "‹ Previous")
+    control(route(*OUTSIDE), "More choices ›")
+    control(route(*OUTSIDE, "More choices ›"), "‹ Earlier choices")
     skills = json.loads((Path(__file__).parents[3] / "tests/eote_fixture.json").read_text("utf8"))["skills"]
     for i, row in enumerate(skills[11:]):
-        page = ("Next ›",) if i >= 19 else ()
+        page = ("More choices ›",) if i >= 14 else ()
         control(route(*OUTSIDE, *page), "Species · " + row["label"])

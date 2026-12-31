@@ -2,7 +2,27 @@
 from engine.game import Commands, FreeRoll, Game, Reports, Schema, Texts
 
 
-GAME = Game(
+class Imperium(Game):
+    def confirmation_kind(self, action, need):
+        if "burn" in need.reasons:
+            return "discard"
+        if action.kind == "gm":
+            operation = action.data["data"].get("operation")
+            if operation in ("superiority", "refund"):
+                return "discard"
+            if operation == "xp_award":
+                return "commit"
+        if "xp" in need.reasons:
+            if action.kind == "refund":
+                return "discard" if not need.shown["target"] else None
+            if action.kind == "xp_award":
+                return "commit"
+        if need.reasons in (("heal",), ("treatment",), ("repaired",)):
+            return "commit"
+        return super().confirmation_kind(action, need)
+
+
+GAME = Imperium(
     command_counterparts={"keeper": "gm", "warden": "gm",
                           "check": "test", "character": "sheet"},
     key="im", title="Imperium Maledictum", env_prefix="IM_", env_file="im.settings",

@@ -16,11 +16,9 @@ CREATION = {
     "build_paused": "Paused draft",
     "build_changed": "The tables or sheet changed. Ask the bot operator to restore the matching file or backup to resume.",
     "build_manual": "Switch to typed entry",
-    "build_switch_question": "Permanently switch this draft to typed entry? Guided Finish will no longer be available. "
-                             "Your rolls stay saved. Enter final scores and choices by hand.",
+    "build_switch_question": "Permanently leave guided creation and enter the final values by hand?",
     "build_switch_confirm": "Confirm switch",
-    "build_transfer": "Or leave the guide permanently on this sheet. Enter choices and final values by hand with the Warden. "
-                      "Saved rolls remain in Creation rolls. No automatic adjustments or rerolls.",
+    "build_transfer": "Typed entry keeps your rolls but leaves adjustments to you and the Warden.",
     "build_stats": "Stats",
     "build_saves": "Saves",
     "build_class": "Class",
@@ -30,7 +28,8 @@ CREATION = {
     "build_credits": "Credits",
     "build_identity": "Profile",
     "build_roll": "Roll {label}",
-    "build_pool": "{count}d{sides} + {add} each. Rolls are public and final. Agree exceptions with the Warden.",
+    "build_final_roll": "Rolls are public and final. Agree exceptions with the Warden.",
+    "build_pool": "{count}d{sides} + {add} each",
     "build_choose": "Choose a class",
     "build_bonus": "{amount:+} to one Stat",
     "build_wounds": "Wounds 0/{maximum}",
@@ -52,8 +51,8 @@ CREATION = {
     "build_free": "Typed entry is unrestricted. Check missing prerequisites with the Warden.",
     "build_draw": "Roll loadout",
     "build_cash": "Skip loadout",
-    "build_equipment": "Choose before rolling. Loadout locks class and gives ×{kit} credits. Skip for ×{cash} and buy by hand. "
-                       "If skipping, agree starting clothing and cost with the Warden. Both choices roll a trinket and a patch.",
+    "build_equipment": "Loadout · ×{kit} credits, locks class. Skip · ×{cash} credits, buy gear by hand. "
+                       "Agree clothing costs with the Warden before skipping. Both include a trinket and a patch.",
     "build_shop": "No loadout or automatic charge. Agree starting clothing and its cost with the Warden. Equip it before play and buy gear by hand.",
     "build_loose": "Check spare ammo and loose items with the Warden. Enter purchases and corrections after Finish.",
     "build_trinket": "Trinket",
@@ -61,10 +60,9 @@ CREATION = {
     "build_personal": "Name and details",
     "build_pronouns": "Pronouns",
     "build_notes": "High Score 0 · {credits} cr",
-    "build_final": "Finish saves these values and puts personal details, credits, trinket, patch and loose items in Notes. "
-                   "See /sheet for current credits and High Score.",
+    "build_final": "Personal details, starting credits, trinket, patch and loose items go in Notes. "
+                   "Check current credits and High Score in /sheet.",
     "build_public": "{name} · Creation rolls · /sheet #{sheet}",
     "build_history": "Creation rolls",
-    "build_keep": "Rolls stay fixed. Use Review to revisit choices. Agree any reroll with the Warden and correct by hand.",
-    "build_adjust": "Choose the Stat to adjust. Check with the Warden before stacking changes on the same Stat.",
+    "build_adjust": "Ask the Warden before stacking changes on one Stat.",
 }

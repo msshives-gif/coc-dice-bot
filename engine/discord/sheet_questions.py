@@ -29,7 +29,7 @@ def _ask(it, terms, *, danger=False, asked=None, attach_report=False):
     if step:
         in_place = True
         terms["page"] = 0
-        danger = danger or data.get("control") in launch.current().commands.destructive_steps
+        danger = danger or data.get("control") in launch.current().step_discards
     section = data.get("section") if isinstance(data, dict) else None
     name = "section_remove" if terms.get("token") and change.get("kind") == "remove" else "sheet"
     return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}",

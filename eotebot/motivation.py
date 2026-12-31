@@ -48,7 +48,7 @@ def missing(a):
 def view(a, *, shared=False):
     secret = a.get("secret")
     lines = [word("permission_motive"), word("stop_secret" if shared else "privacy" if secret else "announce")]
-    controls = [button("mot_roll", primary=True),
+    controls = [button("mot_roll", kind="discard" if a.get("motive") else "step"),
                 button("mot_own", fields=(c.FormField("label", "", maximum=40, required=True,
                                                       caption=word("motive")),)),
                 button("secret", word("reveal" if secret else "secret"), disabled=shared)]

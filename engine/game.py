@@ -198,8 +198,6 @@ class Commands:
     roll_controls: str | None = None  # (connection, position, viewer, place, buttons) -> related actions
     post_controls: str | None = None  # (connection, test) -> additional controls for its public post
     step_restore: str | None = None  # (interaction, channel, coded place) -> host admission and fresh screen
-    sheet_confirm_success: bool = False  # use the commit colour on ordinary sheet confirmations
-    destructive_steps: tuple[str, ...] = ()  # control keys whose confirmation discards work
 
 
 @dataclass(frozen=True)
@@ -306,7 +304,9 @@ class Game:
     sheet_forms: str | None = None
     read_values: str | None = None
     # List starts, with variant, collection limit and the name, guided and ordinary text keys.
-    sheet_starts: tuple[str, int | None, str, str, str] | None = None
+    sheet_starts: tuple[str, int | None, str | tuple[str, str], str, str] | None = None
+    step_commits: tuple[str, ...] = ()  # step buttons opening a confirmed save
+    step_discards: tuple[str, ...] = ()  # action keys that permanently discard guided answers
     creation_steps: str | None = None
     step_view: str | None = None
     step_valid: str | None = None
@@ -359,6 +359,18 @@ class Game:
     campaign_participant: str | None = None  # (tx, participant) -> extended cast record or None (engine/table/campaigns.py)
     test_token: Callable[[], str] | None = field(default=None, repr=False)  # test launcher only, on demand
     command_counterparts: Mapping[str, str] = field(default_factory=dict)
+
+    def confirmation_kind(self, action, need):
+        """Presentation only. A game can classify a question without changing its stored terms."""
+        if action.kind == "finish":
+            return "commit"
+        if action.kind == "step":
+            key = action.data["data"]["control"]
+            if key in self.step_discards:
+                return "discard"
+            if key in self.step_commits:
+                return "commit"
+        return None
 
     def screens(self) -> set[str]:
         """The shared screens the game switched on, alone or with their family."""

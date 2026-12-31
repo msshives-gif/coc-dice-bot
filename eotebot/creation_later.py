@@ -140,7 +140,7 @@ def review(tx, n, a, row):
         findings.append(Finding(key, word(key), Target(key), "\n".join(filter(None, notes))))
     ready = not any(step.missing for step in order(tx, n, a))
     return Panel((typed(),), findings=tuple(findings),
-                 finish=Control("finish", render("sheets_finish"), confirm=True, primary=True,
+                 finish=Control("finish", render("sheets_finish"), confirm=True,
                                 finished_notice=word("already"), disabled=not ready))
 
 
@@ -166,7 +166,7 @@ def shopping(a, row, *, shared=False):
         lines.append(word("overflow"))
     if row["notes"]:
         lines.append(escape_lines(row["notes"]))
-    controls.append(button("details", fields=tuple(fields), primary=True))
+    controls.append(button("details", fields=tuple(fields), kind="step"))
     return panel(controls, *lines)
 
 
@@ -178,7 +178,7 @@ def view(tx, n, a, key):
         return panel([link(1, "sheet_skills"), link(2, "advance_title"), link(3, "tree_title")],
                      f.spending(a), word("limits"), word("tree_limits"), word("carry"))
     if key == "thresholds":
-        return panel([button("save", commit=True)], *threshold_lines(a, row, sheet.scores(tx, n)))
+        return panel([button("save", kind="commit")], *threshold_lines(a, row, sheet.scores(tx, n)))
     if key == "motivation":
         return motivation.view(a, shared=bool(builds.read(tx, n)))
     if key == "shopping":

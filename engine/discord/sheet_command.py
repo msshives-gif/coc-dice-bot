@@ -63,8 +63,17 @@ async def guided_sheet(it, sheet, name, guided, variant, *, usage, limit=None, o
     if open_build and (not guided or not it.guild_id or not it.channel_id or not contracts.current().commands.open_draft):
         return await replies.private(it, render(usage))
     if guided:
-        if sheet is not None or not name:
+        if sheet is not None and (name or open_build):
             return await replies.private(it, render(usage))
+        if sheet is not None:
+            return await typed_sheet(it, sheet, None, variant, limit=limit)
+        if not name or not name.strip():
+            from engine.discord import steps
+            game = contracts.current()
+            if not game.uses("step_start"):
+                return await replies.private(it, render(usage))
+            return await steps.begin(it, key="guided", config=game.sheet_starts, share=open_build,
+                                     lang=replies.language(it.client.db_path, it))
         await replies.defer_private(it)
         return await sheets.start(it, name, variant, limit=limit, data={"guided": True}, share=open_build)
     return await typed_sheet(it, sheet, name, variant, limit=limit)

@@ -697,6 +697,7 @@ def guided_controls(add):
         typed(slug, reach, f"Arrange · {xp} XP", "20 20 20 20 20 20 20 20 20")
     path("accept", again, "Keep · 0 XP")
     origin = path("keep", rolled, "Keep · 31 XP")
+    path("jump", origin, "Go to another step…", "scores")
     back = path("back", origin, "Back")
     path("next", back, "Next")
     path("redo", back, "Redo")

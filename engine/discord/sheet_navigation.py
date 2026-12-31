@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from functools import partial
 
-import discord
-
 from engine import launch
 from engine.storage import builds
 from engine.discord import screen_tags
@@ -61,8 +59,7 @@ def _tabs(view, it, page, index, character, campaign=None):
     for number, tab in enumerate(page.tabs):
         here = number == index
         view.add(tab.label, partial(sheet_open.turn, character=character, index=number, campaign=campaign,
-                                    pressed=view), disabled=here, emoji=tab.emoji,
-                 style=discord.ButtonStyle.primary if here else discord.ButtonStyle.secondary)
+                                    pressed=view), disabled=here, emoji=tab.emoji)
         detail = f"{builds.owner(it.user.id)}.{number}"
         if campaign is not None:
             scoped = f"{detail}.{campaign}"

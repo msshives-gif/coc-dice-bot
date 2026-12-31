@@ -1303,7 +1303,7 @@ def panel(tx, character, key, detail):
     if key != "review":
         choices = tuple(c.Entry(str(i), f"Thread {i}") for i in range(26))
         more = (steps.Control("type", "Type", (c.FormField("fringe", "Leave bare", caption="Fringe"),)),) if explicit else ()
-        return steps.Panel((*more, steps.Control("sew", "Sew"), steps.Control("sample", "Preview", detail="sample"),
+        return steps.Panel((*more, steps.Control("sew", "Sew", kind="step"), steps.Control("sample", "Preview", detail="sample"),
                             steps.Control("small", "Small", choices=choices[:25], disabled=True),
                             steps.Control("large", "Large", choices=choices, disabled=key != "trim")))
 
@@ -1320,7 +1320,10 @@ async def guided(bot):
     text, first = sheets.draw(interaction(bot), mine)
     assert "Step 1 of 11" in text and button(first, "Back").disabled
     assert button(first, "Delete")
-    assert [m.disabled for m in first.children if isinstance(m, discord.ui.Select)] == [True, True]
+    menus = [m for m in first.children if isinstance(m, discord.ui.Select)]
+    assert [m.disabled for m in menus] == [True, True, False]
+    assert menus[-1].placeholder == "Go to another step…" and not any(o.default for o in menus[-1].options)
+    assert [b.label for b in first.children if getattr(b, "style", None) == discord.ButtonStyle.primary] == ["Sew"]
     assert button(first, "Next · Pin 0").disabled
     assert not button(first, "Next").disabled
     _, listing = sheets.draw(interaction(bot), key="list")

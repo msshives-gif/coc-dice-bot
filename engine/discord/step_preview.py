@@ -18,6 +18,8 @@ def strip(view, preview, lang, *, save, edit=None, cancel=None, back="", leave=N
         if not callback or not title:
             raise ValueError(f"Missing preview action: {role}")
         options = {}
+        if not embedded and role in ("save", "discard"):
+            options["style"] = discord.ButtonStyle.success if role == "save" else discord.ButtonStyle.danger
         if embedded:
             options["row"] = 0
             if role == "save":

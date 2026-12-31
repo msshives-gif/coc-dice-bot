@@ -5,7 +5,8 @@ async def build(g):
     """All the way from a public throw to a still-unfinished sheet (core pp. 50, 55, 74, 90)."""
     first = await g.cmd("sheet", name="Ripple", guided=True)
     n = g.number("Ripple")
-    await g.cmd("sheet", guided=True)
+    prompt = await g.cmd("sheet", guided=True)
+    assert prompt.form()[0].title == "Guided creation"
     await g.cmd("sheet", sheet=n, name="Sprout", guided=True)
     for command, options in (("xp award", dict(amount=9)), ("xp spend", {}), ("fumble", {}),
                              ("attack", dict(weapon=1, target=g.number("Amber")))):

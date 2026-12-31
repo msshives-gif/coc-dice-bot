@@ -29,7 +29,7 @@ def panel(tx, n):
     if pending:
         kind = pending["kind"]
         if kind == "advance" and details.unsettled(tx, n):
-            return Panel((Control("cancel", "Cancel"),), c.Page("", (), ("Cancel this proposal.", *details.warnings(tx, n)), "", ()))
+            return Panel((Control("cancel", "Cancel", kind="plain"),), c.Page("", (), tuple(details.warnings(tx, n)), "", ()))
         edit = Control(kind, "Edit again", _form(kind, pending))
         preview = Preview(Control("save", "Save"), edit, Control("cancel", "Cancel"))
         directions = ("Leaving keeps this proposal. Use Edit again for another price. For a combined cost "
@@ -43,7 +43,7 @@ def panel(tx, n):
         "SELECT label,amount FROM im_xp_active WHERE character_id=? AND amount<0 ORDER BY entry", (n,))]
     return Panel((Control("advance", "Price advance", _form("advance", {}), disabled=spent >= award or details.unsettled(tx, n)),
                   Control("talent", "Price talent", _form("talent", {}), disabled=spent >= award),
-                  Control("redo", "Redo", disabled=not spent), Control("done", "XP ready")),
+                  Control("redo", "Redo", disabled=not spent, kind="plain"), Control("done", "XP ready", kind="commit")),
                  c.Page("", (), tuple(lines), "", ()))
 
 

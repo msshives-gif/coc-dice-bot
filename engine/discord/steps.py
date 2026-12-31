@@ -27,26 +27,30 @@ from engine.text.post_text import display_name
 
 def starts(it, view, lang, config):
     """Add starts without replacing the list's own navigation IDs."""
-    variant, limit, caption, guided, ordinary = config
-    if limit is None:
-        limit = launch.current().live_sheet_limit
+    _, _, _, guided, ordinary = config
     for key, label in (("guided", guided), ("ordinary", ordinary)):
         title = render(label, lang)
-        button = view.add(title, partial(begin, key=key, title=title, variant=variant, limit=limit,
-                                         caption=render(caption, lang)))
+        button = view.add(title, partial(begin, key=key, config=config, lang=lang))
         screen_tags.tag_item(button, "jbegin", detail=str(it.user.id), ctx=it)
     return view
 
 
-async def begin(it, *, key, title, variant, limit, caption):
-    await it.response.send_modal(Name(it, title, caption, variant, limit, key))
+async def begin(it, *, key, config, lang, share=False):
+    variant, limit, caption, guided, ordinary = config
+    if limit is None:
+        limit = launch.current().live_sheet_limit
+    if isinstance(caption, tuple):
+        caption = caption[0 if key == "guided" else 1]
+    title = render(guided if key == "guided" else ordinary, lang)
+    await it.response.send_modal(Name(it, title, render(caption, lang), variant, limit, key, share=share))
 
 
 class Name(announcer.Modal):
-    def __init__(self, it, title, caption, variant, limit, key):
+    def __init__(self, it, title, caption, variant, limit, key, *, share=False):
         super().__init__(title=title)
         self.owner, self.channel = it.user.id, it.channel_id
         self.variant, self.limit, self.form_key = variant, limit, key
+        self.share = share
         self.name = self.add_text(caption, required=True, max_length=70)
         screen_tags.tag(self, "jbegin", detail=str(it.user.id), ctx=it)
 
@@ -56,9 +60,9 @@ class Name(announcer.Modal):
 
     async def on_submit(self, interaction):
         name = sheet_fields.submitted(interaction, self.name)
-        await _update(interaction)
+        await replies.defer_private(interaction)
         await sheets.start(interaction, name, self.variant, limit=self.limit, form_id=self.custom_id,
-                           data={"guided": True} if self.form_key == "guided" else None)
+                           data={"guided": True} if self.form_key == "guided" else None, share=self.share)
 
 
 async def expired_start(it, custom):
@@ -103,6 +107,7 @@ class Frame(sheets.Controls):
     """Collect host and step controls before attaching the visible page and its callbacks."""
     def __init__(self, it):
         self._pending = []
+        self.kinds = {}
         super().__init__(it)
 
     @property
@@ -115,12 +120,13 @@ class Frame(sheets.Controls):
         self._pending.append(item)
         return self
 
-    def arrange(self, go, lang):
+    def arrange(self, go, lang, unfinished):
         visible, info, window = step_layout.arrange(self._pending, self.place, go, lang)
         if window != self.place.window:
             self.notice = "action_gone"
             self.place = self.place._replace(window=window)
         self._pending = None
+        step_layout.colours(visible, self.kinds, unfinished)
         for item in visible:
             self.add_item(item)
         return info
@@ -131,7 +137,7 @@ class Frame(sheets.Controls):
     interaction_check = check_build
 
 
-def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, leaving=False):
+def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, leaving=False, menu_page=0):
     """In one snapshot, read the summary, missing work, panel and revision together."""
     revision = at.revision if at else None
     at = at or Place(character)
@@ -151,10 +157,10 @@ def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, 
         order = steps.ordered(snapshot, character)
         if not order:
             return None
-        return _frame(snapshot, it, at, owner, order, saved, replies.language(tx, it), after, proposal, leaving)
+        return _frame(snapshot, it, at, owner, order, saved, replies.language(tx, it), after, proposal, leaving, menu_page)
 
 
-def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
+def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu_page):
     name = display_name(owner[1], markdown=True)
     keys = [s.key for s in order]
     display = sorted(order, key=lambda s: s.position)
@@ -169,6 +175,8 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
     review = render("steps_review", lang)
     back = render("history_back", lang)
     lines = []
+    needed = []
+    unfinished = False
     session = proposal if origin == at else None
     panel = session.panel if session and session.live else steps.panel(tx, at.character, at.step, at.detail)
     commands = launch.current().commands
@@ -204,14 +212,15 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
         go(back, Place(at.character, step=previous), "back", not previous)
         if panel is None and launch.current().uses("step_finish"):
             view.add(render("sheets_finish", lang), partial(finish, at=at), row=4,
-                     disabled=any(s.missing for s in order))
+                     disabled=any(s.missing for s in order), style=discord.ButtonStyle.success)
     else:
         i = keys.index(at.step)
         step = order[i]
         number = display.index(step)
         lines.append("**" + step_layout.heading(name, localize(step.title, lang), number+1, len(order), lang) + "**")
         lines.append(localize(step.summary, lang))
-        lines.extend(render("steps_needed", lang, what=localize(m, lang)) for m in step.missing)
+        needed = [localize(m, lang) for m in step.missing]
+        unfinished = bool(needed) or step.resume
         route = [s.key for s in order if s.available or s.key == at.step] + ["review"]
         previous, following = step_layout.neighbours(route, at.step)
         page = number//10 if at.review_page is None else at.review_page
@@ -238,14 +247,8 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
     if panel:
         if page := panel.page:
             lines.extend(step_layout.page_lines(page, lang))
-        if panel.jumps:
-            allowed = [s for s in display if s.available and s.key in panel.jumps]
-            if allowed:
-                links = [(s.key, localize(s.title, lang),
-                          partial(navigate, at=at, destination=at.route(steps.Target(s.key)), key="jump"), None)
-                         for s in allowed]
-                step_layout.jumps(view, at.step, links, row=3, placeholder=render("sheets_pick", lang))
         for control in (panel.controls if pending else panel.actions()):
+            kind = step_layout.kind(panel, control, launch.current())
             completion = control is panel.finish and panel.findings is not None and at.step == "review"
             row = 4 if completion else None
             if control is panel.finish and not completion and (at.step != "review" or any(s.missing for s in order)):
@@ -275,11 +278,11 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
                         view.notice = "action_gone"
                         view.place = at._replace(page=spot.page)
                     lines.extend(rows)
+                continue
             else:
-                style = (discord.ButtonStyle.success if control.commit else
-                         discord.ButtonStyle.primary if control.primary else discord.ButtonStyle.secondary)
                 view.add(label, partial(press, at=at, key=control.key, control=control), row=row,
-                         disabled=control.disabled, style=style)
+                         disabled=control.disabled)
+            view.kinds[view.children[-1]] = kind
     if host := commands.step_host:
         start = len(view.children)
         resolve(host)(it, view, panel, lang)
@@ -288,11 +291,16 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
                 if not isinstance(item, discord.ui.Button) or not session.live or item.url:
                     raise ValueError("Bound Preview step_host exits require live buttons. Use Control.host for actions")
                 item.callback = partial(session.exit, at=at, callback=item.callback)
-    if pending:
+    if not pending:
+        step_layout.step_menu(view, display, panel, partial(navigate, at=at, key="jump"), lang, menu_page)
+    else:
         def go(title, destination, key, disabled, row):
             view.add(title, partial(session.turn, at=at, destination=destination, leaving=leaving),
                      row=row, disabled=disabled)
-    lines.append(view.arrange(go, lang))
+    lines.append(view.arrange(go, lang, unfinished))
+    if needed:
+        labels = {b.label for b in view.children if isinstance(b, discord.ui.Button)}
+        lines[2:2] = [render("steps_needed", lang, what=m) for m in needed if m not in labels]
     if view.notice:
         lines.insert(0, step_layout.message(view.notice, lang))
     if panel and panel.hint:
@@ -512,13 +520,16 @@ async def _stale(it, at):
     await replies.private(it, text if text.startswith(warning) else warning+"\n"+text, view)
 
 
-async def navigate(it, *, at, destination, key, proposal=None, leaving=False):
+async def navigate(it, *, at, destination, key, proposal=None, leaving=False, hint="", menu_page=0):
     async with replies.host_lock(it):
         if not _fresh(it, at):
             return await _stale(it, at)
         if proposal and proposal.closed:
             return await proposal.refuse(it, at, proposal.closed)
-        text, view = _screen(it, destination._replace(revision=at.revision), proposal=proposal, leaving=leaving)
+        text, view = _screen(it, destination._replace(revision=at.revision), proposal=proposal,
+                             leaving=leaving, menu_page=menu_page)
+        if hint:
+            text = hint+"\n"+text
         if getattr(view, "notice", None) and at.code is not None:
             return await replies.private(it, text, view)
         return await replies.screen(it, text, view)

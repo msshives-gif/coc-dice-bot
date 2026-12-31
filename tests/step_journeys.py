@@ -1,5 +1,6 @@
 """Extended steps on the made-up game's explicit host."""
 import __main__ as kit
+import discord
 from dataclasses import replace
 from functools import partial
 import json
@@ -212,7 +213,7 @@ async def previews(bot, number):
         assert "navy" not in custom and "Unsaved changes were lost" in (await kit.stale(bot, custom))[0]
         for labels in (("Back", "Discard"), ("Cancel",)):
             result = await path(bot, edited, *labels)
-            assert result.place == at and not any(b.label == "Save" for b in result.children)
+            assert result.place == at and not any(getattr(b, "label", None) == "Save" for b in result.children)
             assert "already cancelled" in (await kit.press(bot, edited, "Save"))[0]
             it = kit.interaction(bot)
             await steps.present(it, at, strip(Pending(at.revision, "navy!"), "navy!"))
@@ -282,7 +283,7 @@ def findings(tx, character, key, detail):
         if detail == CARD:
             field = kit.c.FormField("trim", "Leave bare", caption="Edge")
             submit = Control("type", "Complete edge", fields=(field,), after=Target("review"))
-            return replace(current, controls=(*current.controls, submit))
+            return replace(current, controls=(*current.controls, submit), jumps=("fringe",))
         return current
     done = tx.execute("SELECT trim FROM hems WHERE owner=?", (character,)).fetchone()[0] == "done"
     repeated = kit.Msg("steps_review")
@@ -312,11 +313,13 @@ async def review_checks(bot, number):
         _, first = await enter(bot, number)
         page = await path(bot, first, "Review")
         assert kit.button(page, "Complete").disabled
-        overflow = await path(bot, page, "Next ›")
+        overflow = page
+        while not kit.button(overflow, "More choices ›").disabled:
+            overflow = await path(bot, overflow, "More choices ›")
         assert kit.button(overflow, "10. Edit Thread 9") and kit.button(overflow, "Extra 17")
         text, later = await kit.press(bot, overflow, "Next")
         assert "Keep this spool." in text and "Wait for dye" in text and "no longer available" in text
-        assert not any(b.label and "Hand sewn" in b.label for b in later.children)
+        assert not any("Hand sewn" in b.label for b in later.children if isinstance(b, discord.ui.Button))
         assert kit.button(later, "14. Edit Silk").disabled and kit.button(later, "15. Edit Retired").disabled
         assert (await path(bot, later, "11. Edit Review")).place.step == "fringe"
         tab = await path(bot, later, "16. Edit Sheet")
@@ -325,7 +328,16 @@ async def review_checks(bot, number):
         _, recovered = await kit.stale(bot, kit.button(back, "12. Edit Review").custom_id)
         edge = await path(bot, recovered, "12. Edit Review", "Sew")
         assert edge.place.detail == CARD and edge.place.fixing
-        edge = await path(bot, edge, "Review", "12. Edit Review")
+        jump, = [item for item in edge.children if isinstance(item, discord.ui.Select)]
+        it = kit.interaction(bot)
+        assert await edge.interaction_check(it)
+        jump._values = ["fringe"]
+        await jump.callback(it)
+        _, linked = kit.answer(it)
+        assert linked.place.step == "fringe" and linked.place.fixing
+        back = await path(bot, linked, "Back")
+        assert back.place.step == "review" and back.place.page == 1
+        edge = await path(bot, back, "12. Edit Review")
         form = await kit.press(bot, edge, "Complete edge")
         text, fixed = await submit(bot, form, "done")
         assert fixed.place.step == "review" and fixed.place.page == 1
