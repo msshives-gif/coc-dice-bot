@@ -7,16 +7,33 @@ def attempts(add, name, reach, *labels, owner="hero", feed=(), values=()):
             add(f"{name}.{label.split()[0].lower()}.{int(fresh)}", attempt, reach, label, owner, fresh, feed, values)
 
 
+async def three_presses(g, press, owner, other=None):
+    if g.game.NAME == "mosh":
+        from cases._mosh_ways import used
+        return await used(g, press, owner, other)
+    for who in (other or ("peer" if owner != "peer" else "hero"), owner, owner):
+        await press(who)
+
+
+def check_used(g, saved):
+    if g.game.NAME == "mosh":
+        from cases._mosh_ways import unchanged
+        unchanged(g, saved)
+
+
 async def attempt(g, reach, label, owner, fresh, feed, values):
     page = await reach(g)
     if values:
         page = await g.press(page, label, who=owner)
+
+    async def press(who):
+        if values:
+            await g.fill(page, *values, who=who)
+        else:
+            await g.press(page, label, who=who, feed=feed)
+
     if not fresh:
-        for who in ("peer" if owner != "peer" else "hero", owner, owner):
-            if values:
-                await g.fill(page, *values, who=who)
-            else:
-                await g.press(page, label, who=who, feed=feed)
+        saved = await three_presses(g, press, owner)
     if values:
         await g.restart(page, "form", who=owner, fields={f"#{i}": v for i, v in enumerate(values)})
     else:
@@ -37,6 +54,8 @@ async def attempt(g, reach, label, owner, fresh, feed, values):
             }[g.r.key]
             assert g.db.execute(query).fetchone()[0] == expected
             assert g.db.execute("SELECT 1 FROM events WHERE kind='outside'").fetchone()
+    if not fresh:
+        check_used(g, saved)
 
 
 async def copied(g, source):

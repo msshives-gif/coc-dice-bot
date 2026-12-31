@@ -412,6 +412,7 @@ def register(add, *, complete=False):
 
 async def controls(g, key):
     """A stranger, the right person twice, then a used and an unused copy across restarts."""
+    from cases._warnings import three_presses, check_used
     n = await loose(g)
     owner = "peer" if key in ("Accept", "Decline", "Confirm transfer", "Offers waiting (1)") else "hero"
     value = None
@@ -451,11 +452,14 @@ async def controls(g, key):
     page = await reach()
     button = "Every category" if key == "categories" else "~Last offer" if key == "Last offer" else key
     original = page.get(button)
-    await g.click(original, button, "third", value)
-    await g.click(original, button, owner, value)
-    await g.click(original, button, owner, value)
+
+    async def click(who):
+        await g.click(original, button, who, value)
+
+    saved = await three_presses(g, click, owner, "third")
     await g.restart()
     await g.dead(page, button, owner, True, value=value, components=True)
+    check_used(g, saved)
     if key in ("Archive", "Confirm transfer"):
         n = await loose(g) if key != "Archive" else n
         if key == "Archive":
@@ -467,6 +471,7 @@ async def controls(g, key):
 
 async def warning(g, action, answer, fresh):
     """Try an owner's warning with another player, twice, and on both sides of a restart."""
+    from cases._warnings import three_presses, check_used
     if g.game.NAME == "coc":
         from cases.pending_answers import membership, rolls
         if action == "Archive":
@@ -531,12 +536,17 @@ async def warning(g, action, answer, fresh):
         status, repeated = "answered", "This was already saved."
     if not fresh:
         original = page.get(key)
-        await g.click(original, key, "peer")
-        check("open", "Only the person who opened this can use it.")
-        await g.click(original, key, "hero")
-        check(status, receipt, first=True)
-        await g.click(original, key, "hero")
-        check(status, repeated)
+        expected = iter((("open", "Only the person who opened this can use it.", False),
+                         (status, receipt, True), (status, repeated, False)))
+
+        async def click(who):
+            await g.click(original, key, who)
+            state, text, first = next(expected)
+            check(state, text, first=first)
+
+        saved = await three_presses(g, click, "hero")
     await g.restart()
     await g.dead(page, key, "hero", True, components=True)
     check(status, receipt if fresh else repeated, first=fresh)
+    if not fresh:
+        check_used(g, saved)

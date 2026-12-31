@@ -9,7 +9,8 @@ python -W ignore tools/proof/record_all.py . .replay/reference
 
 The runner discovers the original replay cases and all case modules,
 including the language example. It builds the inventory, records consecutive
-ranges of up to 420 scenarios, plays each part once with exact comparison,
+ranges of up to 420 scenarios (90 for Mothership, set by the adapter's
+`PART_SIZE` for its longer setups), plays each part once with exact comparison,
 joins them and checks the resulting names against discovery. It then runs
 coverage, audits balances and replays the joined tape with shifted numbers
 in the same ranges. Each subprocess has a 235-second limit. Only one

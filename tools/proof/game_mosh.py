@@ -16,6 +16,7 @@ else:
 
 NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
 ID_START = 70000
+PART_SIZE = 90  # Many controls need a full campaign or battle before the first press.
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
@@ -24,7 +25,13 @@ HANDLES = {"source": "sheet", "item": "ship_item", "enemy": "sheet", "ship": "sh
 LEGACY = {key: (lambda custom, view: custom) for key in ("pick", "undo", "path", "paths")}
 LEGACY["required"] = lambda custom, view: custom.rsplit(":", 1)[0]
 ACTIONS = True
-FOUR_WAYS = False
+FOUR_WAYS = True
+# With no row selected the disabled button only points back to the list.
+GREYED_PAIRS = tuple(
+    (("engine.discord.sheets.show,key=rows,section=" + section, "Remove"),
+     ("engine.discord.sheets.change,section=" + section, "Remove"))
+    for section in ("conditions", "skills", "weapons")
+)
 # Shared confirmations as shown, including the revision and choice encoded by gear controls.
 QUESTIONS = (
     "sheet/take//exception/False/change:skills",
@@ -55,6 +62,19 @@ QUESTIONS = (
     "sheet/horror//combat/False/change:",
     "sheet/manifest//manifest/False/change:",
     "sheet/manifest//ship/False/change:",
+    "sheet/review10_r3060a08418//combat/False/change:armour",
+    "sheet/review10_r60c7ec0f22//combat/False/change:armour",
+    "sheet/review10_r9b37ea511e//combat/False/change:armour",
+    "sheet/review10_rfbeddf82c2//combat/False/change:armour",
+    "sheet/review7_effect_minus//combat/False/change:armour",
+    "sheet/review7_keep_0//combat/False/change:armour",
+    "sheet/review7_keep_2//combat/False/change:armour",
+    "sheet/review8_keep_7//combat/False/change:armour",
+    "sheet/review8_keep_9//combat/False/change:armour",
+    "sheet/review8_r3060a08418//combat/False/change:armour",
+    "sheet/review8_r60c7ec0f22//combat/False/change:armour",
+    "sheet/review8_r9b37ea511e//combat/False/change:armour",
+    "sheet/round2_c90ff17c69609a26//combat/False/change:armour",
     "sheet/review11_effect_plus//combat/False/change:armour",
     "sheet/review11_r9b37ea511e//combat/False/change:armour",
     "sheet/review12_effect_minus//combat/False/change:armour",
@@ -80,8 +100,77 @@ QUESTIONS = (
 )
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
-randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
+randomness, Setup = adapter.randomness, adapter.Setup
 shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions", "mosh_weapons", "mosh_attacks", "mosh_contractor_attacks"))
+
+
+class Mixin(adapter.Mixin):
+    def campaign_here(self):
+        from engine.storage.channel_links import linked_channel
+        link = linked_channel(self.db, self.ch, (self.place or {}).get("parent"))
+        return link and link[0]
+
+    def warden(self, campaign):
+        from engine import launch
+        from engine.table import audience
+        rows = self.db.execute("SELECT user_id FROM campaign_people WHERE campaign_id=? AND status='active' "
+                               "ORDER BY role=? DESC, user_id", (campaign, launch.current().campaign_gm_role))
+        for user, in rows:
+            if audience.is_gm(self.db, campaign, user):
+                return self.actor_name(user)
+        raise AssertionError(f"No active Warden in campaign {campaign}")
+
+    def actor_name(self, user):
+        return next((name for name, ids in self.players.items() if str(ids[0]) == user), user)
+
+    def person(self, item, msg):
+        """A public receipt can ask someone other than its poster to act."""
+        from engine.discord.controls import bare
+
+        if msg is not None and not msg.flags.ephemeral:
+            code = bare(item.custom_id or "")
+            if code.startswith("ship:fight:crew:"):
+                row = self.db.execute("SELECT owner FROM mosh_ship_movements JOIN mosh_engagements USING(open_event) "
+                                      "JOIN mosh_ship_crew USING(ship_id) JOIN characters USING(character_id) "
+                                      "WHERE seal_event=? ORDER BY character_id LIMIT 1", (code.split(":")[3],)).fetchone()
+                if row:
+                    return self.actor_name(row[0])
+            elif code.startswith(("ship:same:", "ship:fight:", "hire:override:", "hire:clear:")) or code.endswith(":all"):
+                return self.warden(self.campaign_here())
+            if user := self.recipient(code):
+                return self.actor_name(user)
+        return super().person(item, msg)
+
+    def recipient(self, code):
+        family, _, rest = code.partition(":")
+        key, _, action = rest.partition(":")
+        if not key.isdecimal():
+            return
+        if family == "jd":
+            row = self.db.execute("SELECT user_id FROM question_records WHERE question_id=? AND kind='crew_check'",
+                                  (key,)).fetchone()
+            return row and row[0]
+        if family == "crew":
+            # Any open recipient can take a group effect. Exercise the first seat.
+            row = self.db.execute("SELECT owner FROM mosh_offers JOIN characters USING(character_id) "
+                                  "WHERE test_id=? AND slot=? AND status='open' ORDER BY character_id LIMIT 1",
+                                  (key, action)).fetchone()
+            return row and row[0]
+        if family == "care":
+            from moshbot import care
+            row = self.db.execute("SELECT owner,snapshot,stage,campaign_id FROM mosh_care JOIN characters USING(character_id) "
+                                  "WHERE event_id=?", (key,)).fetchone()
+            if row:
+                return self.warden(row[3]) if care.warden_only(json.loads(row[1]), row[2]) else row[0]
+        if family == "dock":
+            table = "mosh_survivors" if action == "survived" else "mosh_projects"
+        elif family == "vitals":
+            table = "mosh_deaths"
+        else:
+            return
+        row = self.db.execute(f"SELECT owner FROM {table} JOIN characters USING(character_id) "
+                              "WHERE event_id=? ORDER BY character_id LIMIT 1", (key,)).fetchone()
+        return row and row[0]
 
 
 class Hooks:
@@ -351,6 +440,7 @@ class Inventory(scan.Inventory):
 def inventory(root, tree, r):
     inv = adapter.build_inventory(root, tree, r, Inventory, facts, missing="Missing text definition")
     inv.finish()
+    inv.items["greyed_pairs"] = GREYED_PAIRS
     for name in QUESTIONS:
         inv.add("question", name, "tools/proof/game_mosh.py")
         inv.items["question"][name]["uses"] = 1

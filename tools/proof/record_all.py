@@ -88,12 +88,13 @@ def main():
     summary("Inventory OK")
     exclude = [s for name in args.exclude for s in ("--exclude", name)]
     parts = []
-    for offset in range(0, len(expected), PART_SIZE):
-        count = min(PART_SIZE, len(expected) - offset)
+    part_size = getattr(game, "PART_SIZE", PART_SIZE)
+    for offset in range(0, len(expected), part_size):
+        count = min(part_size, len(expected) - offset)
         parts.append((out / f"part-{len(parts)+1:03}.gz", ["--skip", str(offset), "--limit", str(count)]))
     for part, selection in parts:
         run(out, part.stem + "-record", "tape", root, part, *selection, *exclude)
-    summary(f"Record OK, {len(parts)} parts, up to {PART_SIZE} scenarios each")
+    summary(f"Record OK, {len(parts)} parts, up to {part_size} scenarios each")
     for part, _ in parts:
         lines = run(out, part.stem + "-play", "play", root, part)
         if lines[-1] != "0 differences, 0 intended, 0 unused":

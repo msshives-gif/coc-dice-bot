@@ -2,6 +2,8 @@
 import json
 from types import SimpleNamespace
 
+from cases._mosh_ways import challenge, events, unchanged, used
+
 
 def register(add):
     for i, label in enumerate(("lantern", "pond", "rain", "wind")):
@@ -183,20 +185,27 @@ async def jump(g, fresh):
         return_form = await g.cmd("sheet", guided=True)
         first = await g.fill(return_form, "Bud")
     else:
-        await g.fill(form, "Bud", who="peer")
+        await challenge(g, lambda who: g.fill(form, "Bud", who=who), "hero")
         first = await g.fill(form, "Bud")
+        count = events(g)
         await g.fill(form, "Bud")
+        unchanged(g, count)
         await g.restart(form, "form", fields={"#0": "Bud"})
+        unchanged(g, count)
     ((n,),) = saved(g, "SELECT character_id FROM characters")
     page = await g.cmd("sheet", sheet=n, guided=True)
     assert page.has("Roll Stats") and first.has("Roll Stats")
     if not fresh:
-        await g.press(page, menu, who="peer", value="skills")
+        await challenge(g, lambda who: g.press(page, menu, who=who, value="skills"), "hero")
         early = await g.press(page, menu, value="skills")
         assert early.has("Roll Stats") and "Complete Stats first" in str(g.line["messages"])
+        count = events(g)
         review = await g.press(page, menu, value="review")
+        unchanged(g, count)
         assert review.has("Edit Stats")
     restored = await g.restart(page, menu, value="review")
+    if not fresh:
+        unchanged(g, count)
     assert restored.has("Roll Stats") and not saved(g, "SELECT * FROM events WHERE kind='creation'")
 
 
@@ -355,9 +364,10 @@ async def master_gap(g):
 async def menu_attempt(g, tier, fresh):
     page = await skills(g, True)
     if not fresh:
-        for who in ("peer", "hero", "hero"):
-            await g.option(page, tier, who=who)
+        count = await used(g, lambda who: g.option(page, tier, who=who), "hero")
     await g.restart(page, tier, value=page.get(tier)[2].options[0].value)
+    if not fresh:
+        unchanged(g, count)
     assert "Screen reopened" in str(g.line["messages"]) and "Unsaved ticks" not in str(g.line["messages"])
 
 

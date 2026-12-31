@@ -186,6 +186,7 @@ async def single_breach(g):
 
 
 async def distress(g):
+    from cases._mosh_ways import challenge, events, unchanged
     from cases.mosh_economy import accept, begin
     ship = await begin(g, True)
     await board(g, ship, "peer")
@@ -199,8 +200,13 @@ async def distress(g):
         assert reply["private"] and f"Required · #{sheet} · Glee" in reply["content"], reply
         assert opened.has("Glee required") and not g.line["dice"]
 
-    for press in (g.press, g.press, g.restart):
+    # This shared button must open each player's own pending check.
+    await challenge(g, lambda who: opens(g.press, calls, who, n+1), "hero", other="peer", screen=True)
+    await opens(g.press, calls, "hero", n)
+    count = events(g)
+    for press in (g.press, g.restart):
         await opens(press, calls, "hero", n)
+        unchanged(g, count)
     redrawn = await confirmed(g, "campaign leave")
     text = changed(g, button)["content"]
     assert f"/warden adjust sheet:{n} " not in text and f"/warden adjust sheet:{n+1} " in text, text

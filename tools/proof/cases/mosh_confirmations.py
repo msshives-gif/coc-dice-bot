@@ -1,6 +1,7 @@
 """Shared confirmations, including both fresh and already answered copies at restart."""
 from unittest.mock import patch
 
+from cases._mosh_ways import other_player
 from cases import mosh_battle as battle, mosh_contractors as contractors, mosh_downtime as downtime
 from cases import mosh_economy as economy, mosh_notices as notices, mosh_receipts as receipts
 from cases import mosh_sheet_forms as forms, mosh_ships as ships, mosh_table as table
@@ -90,12 +91,17 @@ async def press(g, answer, fresh, name, script, feed=(), *args):
         assert messages and all(m["private"] for m in messages), messages
         assert any(word in (m.get("content") or "") for m in messages), messages
 
+    if not fresh:
+        player = await other_player(g, owner)
+        assert g.uid(player) != g.uid(owner)
     before = state()
     assert before[0] == "open"
     if not fresh:
-        await g.click(button, answer, "peer" if owner != "peer" else "hero")
+        facts = g.reader.output.copy(), g.reader.computed.copy()
+        await g.click(button, answer, player)
         reply("Only the person who opened this can use it.")
-        assert state() == before
+        assert not g.line["dice"] and state() == before
+        assert (g.reader.output, g.reader.computed) == facts
         await g.click(button, answer, owner, feed=feed)
     else:
         await g.restart()
@@ -129,11 +135,11 @@ async def press(g, answer, fresh, name, script, feed=(), *args):
     if not fresh:
         await g.click(button, answer, owner)
         reply(repeated)
-        assert state() == saved
+        assert not g.line["dice"] and state() == saved
         await g.restart()
         await g.dead(page, answer, owner, True, components=True)
         reply(repeated)
-        assert state() == saved
+        assert not g.line["dice"] and state() == saved
 
 
 def register(add):
