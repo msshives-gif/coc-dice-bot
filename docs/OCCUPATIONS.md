@@ -142,7 +142,7 @@ checked against the final totals (`rules.evaluate_batch`).
 * If the batch would exceed a budget, nothing is saved and the reply states the exact excess (e.g. "exceed the budget by 15 (315 of 300; 60 occupation points were left)").
 * Per-skill rules (occupation-only spending, 99 cap, Credit Rating maximum, Cthulhu Mythos, unreconciled hand-entered values) apply to each changed skill in the batch.
 * A budget that is already over its limit (e.g. after EDU was lowered) may be reduced in steps; a batch is refused only if it *increases* spending in a budget that ends over the limit.
-* A number typed with a sign is refused. **Edit one skill…** opens one skill's form (its occupation and interest points), and **Other skill** gives interest points to one skill from the picker.
+* A number typed with a sign is refused. **Edit one skill…** opens one skill's form (its occupation and interest points), and **Interest skills** finds skills to add to the interest box.
 
 ### Skill picker
 

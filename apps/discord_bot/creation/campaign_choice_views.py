@@ -35,15 +35,6 @@ def _rules_msg(ruleset: str) -> Msg:
     return Msg("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e")
 
 
-def header_line(conn, inv: Investigator, lang: str) -> Optional[str]:
-    """The line every creation step carries: the campaign the draft is made for and the cap in force; None when
-    it is made for no campaign."""
-    cr = creation_rules(conn, inv)
-    if cr.campaign is None:
-        return None
-    return render("ha_header", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
-
-
 def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional[str]:
     """After /character create: the campaign it is made for and the cap in force, and how to change it; when no
     campaign was chosen, that, and (with more than one to choose from) that there are several. Nothing when the
@@ -190,6 +181,6 @@ async def show_campaign_choice(interaction: discord.Interaction, ctx: Ctx, inves
     await replies.update(interaction, content=None, embed=embed, view=view)
 
 
-__all__: List[str] = ["CampaignChoiceView", "NO_CAMPAIGN", "created_campaign_line", "header_line",
+__all__: List[str] = ["CampaignChoiceView", "NO_CAMPAIGN", "created_campaign_line",
                       "render_campaign_choice", "show_campaign_choice", "campaign_control_shown",
                       "created_override_line"]

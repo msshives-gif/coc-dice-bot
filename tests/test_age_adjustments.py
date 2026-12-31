@@ -707,7 +707,7 @@ class AgeDecisionTests(unittest.TestCase):
                 self.assertEqual(refused.exception.args[0].code, code)
                 _, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=f"question:{other}:0d0d"))
                 notice = "This was already cancelled.\n" if step == "review" else ""
-                self.assertEqual(text, notice + "Resume the draft with `/character creation investigator:%d`." % inv_id)
+                self.assertEqual(text, notice + "Resume the draft with `/character edit investigator:%d` → **Occupation & skills**." % inv_id)
 
     def test_a_plain_age_write_from_another_channel_is_refused(self):
         from apps.discord_bot.creation.creation_views import render_step

@@ -1823,6 +1823,10 @@ async def occupation(g, page, name="Accountant"):
     return await g.press(card, "take_button")
 
 
+def first_skill(form, points):
+    return form.form()[0].box.default.split(":")[0] + f": {points}"
+
+
 async def allocate(g, page, pool, values):
     text = "\n".join(f"{skill}: {n}" for skill, n in values.items())
     preview = await g.form(page, "box_buttons."+pool, box=text)
@@ -1886,7 +1890,7 @@ def emoji(page, symbol):
     raise Missing(f"{symbol} unavailable")
 
 
-async def draft(g, mode):
+async def draft(g, mode, stop_before_pick=False):
     form = await new_sheet(g, "free")
     page = await g.submit(form, **BIO)
     if mode in ("duplicate", "twice"):
@@ -1928,7 +1932,7 @@ async def draft(g, mode):
             await g.press(preview, "save_button")
         if mode == "restart":
             await g.restart(points, "all_button")
-        await g.cmd("character creation", HERO)
+        await g.press(await g.edit(HERO), "creation_button")
         await g.edit(HERO)
     elif mode == "age":
         age = await g.press(page, "creation_button")
@@ -1959,18 +1963,23 @@ async def draft(g, mode):
             page = await g.form(page, "skill_button", skill_input="Climb", value_input="55")
         points = await accountant(g, page)
         if mode == "interest":
-            interest = await g.press(points, emoji(points, "🎯"))
-            picker = await g.press(interest, "add_button")
+            picker = await g.press(points, emoji(points, "🎯"))
             found = await g.form(picker, emoji(picker, "🔎"), query_input="Navigate")
-            add = await g.press(found, "skill_select", value="navigate")
-            interest = await g.submit(add, points_input="30")
-            interest = await g.form(interest, "edit_button", points_input="25")
-            await g.press(interest, "remove_button")
+            # A menu opening a modal also refreshes the posted menu on the gateway.
+            if hasattr(g, "live_press") and not stop_before_pick:
+                add = await g.live_press(found, "skill_select", 0)
+            else:
+                add = await g.press(found, "skill_select", value="navigate")
+            saved = await g.press(await g.submit(add, box="Navigate: 30"), "save_button")
+            edited = await allocate(g, saved, "interest", {"Navigate": 25})
+            await allocate(g, edited, "interest", {"Navigate": 0})
         elif mode == "specialization":
-            picker = await g.press(points, emoji(points, "➕"))
+            picker = await g.press(points, emoji(points, "🎯"))
             found = await g.form(picker, emoji(picker, "🔎"), query_input="Language")
             spec = await g.press(found, "skill_select", value="language_foreign")
-            await g.form(spec, "type_button", name_input="Norwegian", points_input="25")
+            named = await g.form(spec, "type_button", name_input="Norwegian")
+            preview = await g.form(named, "box_button", box="Language (Norwegian): 25")
+            await g.press(preview, "save_button")
         elif mode in ("package","mythos"):
             package = await g.press(points, emoji(points, "🎖️"))
             if mode == "mythos":
@@ -1978,15 +1987,13 @@ async def draft(g, mode):
                 await g.submit(form, value="12", believer="yes")
             else:
                 chosen = await g.option(package, "pick")
-                form = await g.press(chosen, "edit_button")
-                await g.submit(form, **{next(iter(screen(form).inputs)): "15"})
+                form = await g.press(chosen, "box_button")
+                await g.press(await g.submit(form, box=first_skill(form, 15)), "save_button")
             review = await g.press(await g.edit(HERO), "finish_button")
             form = await g.press(review, fix_key(review, "form"))
             await g.submit(form, **{key:"A storm at sea" for key in screen(form).inputs})
         elif mode == "archetype":
-            arch = await g.press(points, emoji(points, "🦸"))
-            form = await g.press(arch, "edit_button")
-            await g.submit(form, **{next(iter(screen(form).inputs)): "15"})
+            await allocate(g, points, "archetype", {"Climb": 15})
         elif mode == "review":
             await allocate(g, points, "occupation", {"Credit Rating":40})
             review = await g.press(await g.edit(HERO), "finish_button")
@@ -2094,22 +2101,24 @@ async def special(g, route):
     else:
         points = await accountant(g, page)
         if route == "arch-spec":
-            pool = await g.press(points, emoji(points, "🦸"))
+            pool = await g.press(points, emoji(points, "🔎"))
+            found = await g.form(pool, emoji(pool, "🔎"), query_input="Fighting")
+            spec = await g.press(found, "skill_select", value="fighting")
         else:
             pool = await g.press(await g.press(points, emoji(points, "🎖️")), "pick", value="war:rank_and_file")
-        spec = await g.press(pool, "add_buttons.0")
+            spec = await g.press(pool, "add_buttons.0")
         name = "Oar" if route=="arch-spec" else "Coastal"
         extra = {"base_input":"10"} if route=="arch-spec" else {}
         named = await g.form(spec, "type_button", name_input=name, **extra)
-        form = await g.press(named, "edit_button")
-        key = next((k for k in screen(form).inputs if name.lower() in k), None)
-        if not key:
-            raise Missing("new specialization missing from points form")
-        spent = await g.submit(form, **{key:"10"})
+        form = await g.press(named, "box_button")
+        line = next(line for line in form.form()[0].box.default.splitlines() if name in line)
+        preview = await g.submit(form, box=line.split(":")[0]+": 10")
+        saved = await g.press(preview, "save_button")
         if route == "package-spec":
+            spent = await g.press(saved, emoji(saved, "🎖️"))
             discard = await g.press(spent, "pick", value="none")
             await g.press(discard, 0)
-    await g.cmd("character creation", HERO)
+    await g.press(await g.edit(HERO), "creation_button")
 
 
 for route in ("choice-spec","package-spec","arch-spec","multi","radio"):
@@ -3307,7 +3316,7 @@ async def r_draft(g, method, stage, target):
             if stage=="unspent":
                 page = await g.press(page, "finish_btn")
         elif stage in ("age","aged","occupation","search","card","choices","categories","choose","points","credit") or "-" in stage:
-            page = await g.cmd("character creation", HERO)
+            page = await g.press(await g.edit(HERO), "creation_button")
             if stage == "card":
                 page = await g.form(page, "search_button", query_input="Accountant")
             if stage in ("categories","choose"):
@@ -3336,7 +3345,12 @@ for std, rule in enumerate(("pulp","7e")):
 
 # Less common branches use D's manual draft so that the saved choices are the only variables.
 async def draft_branch(g, path, mode, target):
-    old, key, value, feed, fields = await pause_sheet(g, path, (mode,), *target)
+    replacements = {"interest": {"add_button": "skill_select", "edit_button": "box_buttons.interest"},
+                    "archetype": {"edit_button": "box_buttons.archetype"},
+                    "arch-spec": {"add_buttons.0": "skill_select"}, "package": {"edit_button": "box_button"}}
+    target = (replacements.get(mode, {}).get(target[0], target[0]), *target[1:])
+    args = (mode, True) if mode == "interest" and target[0] == "skill_select" else (mode,)
+    old, key, value, feed, fields = await pause_sheet(g, path, args, *target)
     live = await g.restart(old, key)
     if live.has("~Reopen"):
         await g.submit(await g.press(live, "~Reopen"), feed=feed, **fields)
@@ -3358,21 +3372,21 @@ async def draft_branch(g, path, mode, target):
         elif mode == "random":
             await g.press(await g.press(page, "talents_button"), key, feed=feed)
         else:
-            page = await g.cmd("character creation", HERO)
-            if mode == "interest":
+            page = await g.press(await g.edit(HERO), "creation_button")
+            if mode == "interest" and key != "form":
                 page = await g.press(page, emoji(page, "🎯"))
-                if key == "form":
-                    page = await g.press(page, "skill_select", value="navigate")
+                page = await g.form(page, emoji(page, "🔎"), query_input="Navigate")
             elif mode == "specialization":
-                page = await g.press(page, emoji(page, "➕"))
+                page = await g.press(page, emoji(page, "🎯"))
                 page = await g.form(page, emoji(page, "🔎"), query_input="Language")
                 page = await g.press(page, "skill_select", value="language_foreign")
             elif mode == "choice-spec":
                 page = await g.press(page, "picker_buttons.0")
                 page = await g.form(page, emoji(page, "🔎"), query_input="Language")
                 page = await g.press(page, "skill_select", value="language_foreign")
-            elif mode in ("archetype","arch-spec"):
-                page = await g.press(page, emoji(page, "🦸"))
+            elif mode == "arch-spec":
+                page = await g.press(page, emoji(page, "🔎"))
+                page = await g.form(page, emoji(page, "🔎"), query_input="Fighting")
             elif mode in ("package","mythos"):
                 page = await g.press(page, emoji(page, "🎖️"))
                 if mode=="mythos":

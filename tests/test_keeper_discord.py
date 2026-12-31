@@ -970,7 +970,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertFalse(self.arun(cog.allocation_autocomplete(it(ALICE), "Italian")))
         self.assertFalse(self.arun(cog.occupation_autocomplete(it(ALICE, LOUNGE), "Beat Cop")))
         cop, = self.arun(cog.occupation_autocomplete(it(ALICE), "Beat Cop"))
-        for action, args in (("creation", ()), ("occupation", (cop.value,)), ("allocate", ("Listen", None, 5))):
+        for action, args in (("occupation", (cop.value,)), ("allocate", ("Listen", None, 5))):
             view = self.call(cog, action, it(ALICE), *args)[2]["view"]
             self.assertEqual(view.investigator_id, draft.id)
         card = self.call(cog, "occupation", it(ALICE), "Beat Cop")[2]

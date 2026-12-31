@@ -187,6 +187,7 @@ class ChoicesFormTests(unittest.TestCase):
                           ("Survival (Desert)", "survival__desert"),
                           ("Survival (Survival)", "survival__survival"), ("Survival", "survival__survival")):
             modal, box = field()
+            self.assertFalse(box.required)
             set_input(box, name)
             self.click(modal.on_submit)
             self.assertEqual(self.picks(i)[5, 0], key)

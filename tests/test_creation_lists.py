@@ -340,7 +340,6 @@ class TalentTableTests(unittest.TestCase):
             embed, full = self.step(iid, "talents", lang)
             check_view_limits(self, full)
             self.assertEqual([s.disabled for s in full.table_selects.values()], [False, True, True, True])
-            self.assertIn("取消勾选一项" if lang == "zh" else "Untick one to choose another", embed.description)
         kw = self.tick(kw["view"], "physical", ["quick_healer"])[2]     # one open: Random fills it, never a held one
         self.assertEqual(kw["view"].random_button.label, "Roll randomly (1 left)")
         with unittest.mock.patch.object(P, "make_rng", lambda: SeqRandom([1, 2, 1, 1])):

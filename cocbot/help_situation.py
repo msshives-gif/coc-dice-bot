@@ -9,7 +9,8 @@ from typing import Optional
 from cocbot.campaigns.creation import campaign_for_creation, channel_campaign, latest_rules
 from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS
 from cocbot.db import repo_investigators
-from cocbot.occupations.creation_steps import resume_in_editor
+from cocbot.occupations.creation_steps import draft_direction
+from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
 from engine.storage import builds, campaigns
 
@@ -28,7 +29,7 @@ class Situation:
     luck_spending: bool
     draft: Optional[str]        # the asker's most recently changed draft
     draft_id: Optional[int]
-    draft_editor: bool
+    draft_action: Optional[Msg]
     shared_channel: Optional[str]
     ready: Optional[str]        # eligible here, or the latest finished investigator outside a campaign
     ready_id: Optional[int]
@@ -79,7 +80,7 @@ def read(conn, user, channel) -> Situation:
         playing=playing[1] if playing else None,
         luck_spending=bool(playing and latest_rules(conn, here.id)[1].luck_spending),
         draft=draft.name if draft else None, draft_id=draft.id if draft else None,
-        draft_editor=bool(draft and resume_in_editor(draft)),
+        draft_action=draft_direction(draft) if draft else None,
         shared_channel=shared.channel if shared else None,
         ready=ready[1] if ready else None, ready_id=ready[0] if ready else None,
         blocked=bool(finished) and ready is None,

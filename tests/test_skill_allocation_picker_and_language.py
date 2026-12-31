@@ -365,7 +365,6 @@ class LocalizationTests(unittest.TestCase):
         check = svc.check(ALICE, inv.id)
         line = budget_line(check, "zh")
         self.assertIn("**职业** 已用", line)
-        self.assertIn("建议", line)
         self.assertIn("剩余", line)
         rows = rows_table(check.rows[:2], skill_names(conn, "zh"), "zh")
         self.assertNotIn("```", rows)                 # list layout for CJK

@@ -79,8 +79,8 @@ async def points(g, route):
         held = await g.option(points, "pulp_nav", 2)
         await g.press(held, "keep_button")
     elif route == "arch":
-        arch = await g.press(points, r.emoji(points, "\U0001f9b8"))
-        arch = await g.press(arch, "~Page \u25b6")
+        arch = await g.press(points, r.emoji(points, "🔎"))
+        arch = await g.form(arch, r.emoji(arch, "🔎"), query_input="Climb")
         await g.press(arch, "~Back")
     elif route == "switch":
         await r.allocate(g, points, "occupation", {"Credit Rating": 35})
@@ -92,33 +92,29 @@ async def points(g, route):
         saved = await r.allocate(g, quick, "quick", {"Accounting": 80, "Law": 70})
         await g.form(saved, "box_buttons.quick", box="Listen: 80")
     elif route in ("interest", "second"):
-        interest = await g.press(points, r.emoji(points, "\U0001f3af"))
-        picker = await g.press(interest, "add_button")
+        picker = await g.press(points, r.emoji(points, "\U0001f3af"))
         found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input="a")
         found = await g.press(found, "~Page \u25b6")
         picker = await g.press(found, "~All categories")
-        interest = await g.press(picker, "~Back")
+        points = await g.press(picker, "~Back")
         for skill in ("Navigate", "Track"):
-            picker = await g.press(interest, "add_button")
-            found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input=skill)
-            interest = await g.submit(await g.option(found, "skill_select"), points_input="25")
-        if route == "second":
-            interest = await g.option(interest, "skill_select", 1)
-            await g.form(interest, "edit_button", points_input="20")
-            return
-        interest = await g.option(interest, "skill_select", 0)
-        form = await g.press(interest, "previous_button")
-        await g.press(await g.submit(form, points_input="15"), "overview_button")
+            picker = await g.press(points, r.emoji(points, "🎯"))
+            found = await g.form(picker, r.emoji(picker, "🔎"), query_input=skill)
+            preview = await g.submit(await g.live_press(found, "skill_select", 0), box=f"{skill}: 25")
+            points = await g.press(preview, "save_button")
+        await r.allocate(g, points, "interest", {"Track": 20} if route == "second" else {"Navigate": 15})
     elif route == "package":
         package = await g.press(points, r.emoji(points, "\U0001f396\ufe0f"))
         chosen = await g.option(package, "pick", 0)
-        chosen = await g.press(chosen, "~Page \u25b6")
+        await g.press(chosen, "box_button")
         await g.press(chosen, "~Back")
     elif route == "discard":
         package = await g.press(points, r.emoji(points, "\U0001f396\ufe0f"))
         chosen = await g.option(package, "pick", 1)
-        form = await g.press(chosen, "edit_button")
-        changed = await g.submit(form, **{next(iter(r.screen(form).inputs)): "15"})
+        form = await g.press(chosen, "box_button")
+        preview = await g.submit(form, box=r.first_skill(form, 15))
+        saved = await g.press(preview, "save_button")
+        changed = await g.press(saved, r.emoji(saved, "🎖️"))
         await g.press(await g.option(changed, "pick", 2), "~Keep the package")
 
 

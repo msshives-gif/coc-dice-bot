@@ -56,18 +56,17 @@ async def draft(g, route):
         form = await g.option(points, "edit_select", 8)
         await g.submit(form, occ_input="98", int_input="0")
     elif route == "interest":
-        interest = await g.press(points, r.emoji(points, "\U0001f3af"))
-        picker = await g.press(interest, "add_button")
+        picker = await g.press(points, r.emoji(points, "\U0001f3af"))
         found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input="Navigate")
-        await g.submit(await g.option(found, "skill_select"), points_input="99")
+        await g.submit(await g.option(found, "skill_select"), box="Navigate: 99")
     elif route in ("package", "arch"):
         if route == "arch":
-            pane = await g.press(points, r.emoji(points, "\U0001f9b8"))
+            await g.form(points, "box_buttons.archetype", box="Climb: 99")
         else:
-            package = await g.press(points, r.emoji(points, "\U0001f396\ufe0f"))
+            package = await g.press(points, r.emoji(points, "🎖️"))
             pane = await g.option(package, "pick", 1)
-        form = await g.press(pane, "edit_button")
-        await g.submit(form, **{next(iter(r.screen(form).inputs)): "99"})
+            form = await g.press(pane, "box_button")
+            await g.submit(form, box=r.first_skill(form, 99))
 
 
 def register(add):

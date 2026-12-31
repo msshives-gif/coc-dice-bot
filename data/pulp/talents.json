@@ -230,7 +230,7 @@
    "table": "physical",
    "roll": 8,
    "page": 24,
-   "summary": "Pay 10 Luck to ignore as much as 5 points of the damage the hero suffers within a single round of a fight.",
+   "summary": "Spend 10 Luck to cancel up to 5 damage taken in one combat round.",
    "luck_cost": 10,
    "parts": [
     {
@@ -515,7 +515,7 @@
    "table": "mental",
    "roll": 9,
    "page": 25,
-   "summary": "Gains one psychic skill (Clairvoyance, Divination, Medium, Psychometry or Telekinesis); spend skill points on it.",
+   "summary": "Pick one psychic skill and invest occupation or personal interest points in it.",
    "choice": {"kind": "skill", "from": ["@psychic"]},
    "luck_cost": null,
    "parts": [
@@ -641,7 +641,7 @@
    "table": "combat",
    "roll": 3,
    "page": 25,
-   "summary": "Choose one Firearms specialization: with it the hero can reload and shoot in a single round without taking a penalty die.",
+   "summary": "Pick a Firearms specialty. Reload and fire it in the same round without a penalty die.",
    "choice": {"kind": "skill", "from": ["bow", "flamethrower", "handgun", "heavy_weapon", "machine_gun", "rifle_shotgun", "submachine_gun"]},
    "luck_cost": null,
    "parts": [
@@ -809,7 +809,7 @@
    "table": "combat",
    "roll": 8,
    "page": 25,
-   "summary": "Pay 10 Luck so that, for a whole fight, foes gain no outnumbering benefit against the hero in hand-to-hand fighting.",
+   "summary": "Spend 10 Luck to deny foes the melee outnumbering bonus for this entire fight.",
    "luck_cost": 10,
    "parts": [
     {
@@ -1018,13 +1018,13 @@
    "table": "miscellaneous",
    "roll": 6,
    "page": 26,
-   "summary": "Stealth one level easier or a bonus die (Keeper's choice); while unseen, two surprise attacks before being located.",
+   "summary": "Stealth: Keeper picks a bonus die or one level easier. If hidden, strike twice before discovery.",
    "luck_cost": null,
    "parts": [
     {
      "id": "stealth",
      "mode": "manual",
-     "text": "Stealth rolls are one difficulty level easier or get a bonus die (picked before the roll).",
+     "text": "Before a Stealth roll, the Keeper picks a bonus die or lowers difficulty by one level.",
      "on": [
       "check:stealth"
      ],
@@ -1052,7 +1052,7 @@
    "table": "miscellaneous",
    "roll": 7,
    "page": 26,
-   "summary": "Operate Heavy Machinery, Mechanical Repair or Electrical Repair rolls: one difficulty level easier or a bonus die, as the Keeper decides.",
+   "summary": "Electrical/Mechanical Repair, Operate Heavy Machinery: Keeper picks a bonus die or one level easier.",
    "luck_cost": null,
    "parts": [
     {
@@ -1107,7 +1107,7 @@
    "table": "miscellaneous",
    "roll": 9,
    "page": 26,
-   "summary": "Spend 10 Luck for a bonus die on Disguise or Acting; can throw voice. Spotting the disguise is a Hard roll.",
+   "summary": "10 Luck buys a bonus die on Disguise or Acting. Throw your voice. Spotting the disguise is Hard.",
    "luck_cost": 10,
    "parts": [
     {

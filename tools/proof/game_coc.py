@@ -93,7 +93,9 @@ def open_tree(root, install):
         # The next round reuses the file path, player IDs and event numbers.
         # These screen preferences live only until a process restart.
         points = r.bot_module("point_forms")
-        r.client_registries = [points._MODE, points._SHOW_ALL]
+        r.client_registries = [points._SHOW_ALL]
+        if hasattr(points, "_MODE"):  # older trees also remembered Add versus Set
+            r.client_registries.append(points._MODE)
         for stem, name in (("combat_views", "damage_posts"), ("wound_followups", "wound_posts"),
                            ("roll_views", "public_rolls"), ("sanity_day_views", "int_posts")):
             module = r.bot_module(stem)

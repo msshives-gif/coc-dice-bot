@@ -219,7 +219,6 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
         declare(view, inv.id, step, state, getattr(view, "waiting_kind", "sheet.step"))
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
     view.drawn_for = inv.id             # type: ignore[attr-defined]
-    view.resume_in_editor = steps.resume_in_editor(inv)  # type: ignore[attr-defined]
     return view
 
 
@@ -260,7 +259,11 @@ def attach(view: discord.ui.View) -> discord.ui.View:
         view.asks.attach()             # type: ignore[attr-defined]  (raises again on a failed one)
         view.asks = None               # type: ignore[attr-defined]
     step, state = view.drawn           # type: ignore[attr-defined]
-    return tag_step(view, view.drawn_for, step, state)     # type: ignore[attr-defined]
+    tag_step(view, view.drawn_for, step, state)     # type: ignore[attr-defined]
+    if step == "allocation" and answers(view):
+        # A search, name or points form opened here borrows the pending names' address.
+        view.recovery_prefix = f"question:{view.question_id}:"
+    return view
 
 
 Pending = Tuple[Tuple, ...]   # (key, family, label[, base]): named on a screen, not saved yet (base: TYPED_BASE)
@@ -292,19 +295,15 @@ def with_pending(r: StepContext, named_specs: Optional[Pending]) -> StepContext:
     return r
 
 
-def base_embed(r: StepContext, step: str, footer_code: str = "footer_saves") -> discord.Embed:
+def base_embed(r: StepContext, step: str, footer_code: Optional[str] = None) -> discord.Embed:
     """Default to navigation alone. Many steps carry unsaved input between screens."""
-    from apps.discord_bot.creation.campaign_choice_views import header_line
     order = steps.heading(r.svc.conn, r.inv)
     code = f"u1_step_{step}"
     title = (step_layout.heading(r.inv.name, Msg(code), order.index(step)+1, len(order), r.lang, name_once=True)
              if step in order else f"{r.inv.name} · {r.t(code)}")
     e = discord.Embed(title=title[:256], color=discord.Color.dark_teal())
-    footer = r.t(footer_code, resume=Msg(steps.footer_hint(r.inv), id=r.inv.id))
-    made_for = header_line(r.svc.conn, r.inv, r.lang)       # the campaign and its cap, read now
-    if made_for:
-        footer += "\n" + made_for
-    e.set_footer(text=footer[:2048])
+    if footer_code:
+        e.set_footer(text=r.t(footer_code)[:2048])
     return e
 
 
@@ -336,7 +335,11 @@ class StepView(OwnedView):
             return
         content = self.children
         self.clear_items()
-        step_layout.jumps(self, step, links, order=order)
+        jumps = step_layout.jumps(self, step, links, order=order)
+        if hasattr(self, "review_focus"):
+            for (key, *_), button in zip(links, jumps):
+                button.style = (discord.ButtonStyle.primary if key == "review" and self.review_focus
+                                else discord.ButtonStyle.secondary)
         for item in content:
             self.add_item(item)
         if code := steps.age_link(r.svc.conn, r.inv, step):
@@ -376,8 +379,12 @@ class StepView(OwnedView):
         try:
             embed, view = render_step(ctx, self.investigator_id, step, **state)
         except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
+            try:
+                note, embed, view = resume_screen(ctx, self.investigator_id, e)
+            except CharacterError as error:
+                return await replies.reply_error(interaction, error, self.ctx.db_path)
+            text = "\n".join(filter(None, (content, note)))
+            return await replies.edit_private(interaction, text, view, embed=embed, fallback=True)
         if ctx.fixing is not None and step != "review" and view.drawn[0] == "review":
             content = for_review(content, self.ctx.lang)
         if lead := getattr(view, "lead", ""):        # Review: terms quoted earlier changed meanwhile
@@ -409,11 +416,49 @@ class StepView(OwnedView):
         it, every value read again from storage (nothing UNSAVED survives, so the new revision goes with
         values of that revision); where that step cannot be drawn now, the step the player has reached."""
         step, state = getattr(self, "drawn", (None, {}))
+        if step == "allocation":
+            with creation(self.ctx) as (service, _):
+                inv = service.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
+            if panel := allocation_fallback(self.ctx, inv, state):
+                return panel
         try:
             return render_step(self.ctx, self.investigator_id, step,
                                **{k: v for k, v in state.items() if k not in UNSAVED})
-        except CharacterError:
-            return render_step(self.ctx, self.investigator_id)
+        except CharacterError as error:
+            note, embed, view = resume_screen(self.ctx, self.investigator_id, error, fallback=True)
+            if note:
+                embed.description = "\n".join(filter(None, (note, embed.description)))
+            return embed, view
+
+
+def allocation_fallback(ctx, inv, state):
+    """An old points post without its prerequisites returns to the sheet editor."""
+    if not steps.recoverable(inv, "allocation", state):
+        from apps.discord_bot.sheet.editor import render_panel
+        return render_panel(ctx, inv.id)
+    return None
+
+
+def resume_screen(ctx, iid, error, *, fallback=False):
+    """Recheck the saved draft without stale step parameters or a Review return link."""
+    from apps.discord_bot.sheet.editor import render_panel
+    ctx = replace(ctx, fixing=None)
+    code = getattr(error.args[0], "code", None)
+    notes = []
+    if code == "pulp_only" or fallback:
+        if code == "pulp_only":
+            notes.append(render(code, ctx.lang))
+        try:
+            return "\n".join(notes), *render_step(ctx, iid)
+        except CharacterError as exc:
+            error = exc
+            code = getattr(exc.args[0], "code", None)
+    if code not in ("pc_chars_next", "enter_chars_first", "not_draft"):
+        raise error
+    # The 7e editor already shows enter_chars_first alongside its disabled button.
+    if code != "enter_chars_first":
+        notes.append(render("draft_finished" if code == "not_draft" else code, ctx.lang))
+    return "\n".join(notes), *render_panel(ctx, iid)
 
 
 # --- step: occupation: apps/discord_bot/creation/occupation_views.py ---------------------------------------
@@ -457,7 +502,7 @@ async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator
             from apps.discord_bot.creation.review_views import resume  # Review imports StepView
             where, state, why = resume(ctx, investigator_id)
             if occupation_skills and where is None:
-                # Only Pulp offers explicit wizard jumps before characteristics are rolled.
+                # Pulp has separate Archetype and Talents buttons and allows occupation first.
                 with creation(ctx) as (inv_svc, _):
                     if inv_svc.get(ctx.owner_id, investigator_id).is_pulp:
                         where = "choices"
@@ -472,8 +517,10 @@ async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator
             return
         content, embed, view = draw()
     except CharacterError as e:
-        await replies.reply_error(interaction, e, ctx.db_path)
-        return
+        try:
+            content, embed, view = resume_screen(ctx, investigator_id, e)
+        except CharacterError as error:
+            return await replies.reply_error(interaction, error, ctx.db_path)
     if edit:
         await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
     else:

@@ -15,30 +15,17 @@ from cocbot import specializations as specs
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, label, localized_names, render
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.point_batches import MODE_ADD, MODE_SET, BatchResult
+from cocbot.occupations.point_batches import MODE_SET, BatchResult
 from cocbot.occupations.allocation import BatchRejected
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import batch_result_text, parse_points, skill_total_label
 
-# Two things a player chooses on the Skill points screens, kept until the bot restarts. The key is the
-# database and the player, so two bots (or two tests) in one process never share them.
+# Remember the player’s display preference until restart.
 _SHOW_ALL: Dict[Tuple[str, int], bool] = {}     # the whole skill list or not
-
-
-_MODE: Dict[Tuple[str, int], str] = {}          # what the point forms do: set, or add and remove
 
 
 def _player(ctx: Ctx) -> Tuple[str, int]:
     return (str(ctx.db_path), int(ctx.owner_id))
-
-
-def point_mode(ctx: Ctx, mode: Optional[str] = None) -> str:
-    """The mode of a player's point forms. Given a mode, remember it; given none (the screen was reached
-    from another step, which carries no mode), use the remembered one. Set is the default."""
-    if mode in (MODE_SET, MODE_ADD):
-        _MODE[_player(ctx)] = mode  # type: ignore[assignment]
-        return mode  # type: ignore[return-value]
-    return _MODE.get(_player(ctx), MODE_SET)
 
 
 _SIGNS = ("+", "-", chr(0xFF0B), chr(0xFF0D), chr(0x2212))    # also the full-width signs and the minus sign

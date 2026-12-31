@@ -51,11 +51,9 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     lang = ctx.lang
     e = discord.Embed(title=f"{inv.name} — {render('pc_btn_options', lang)}"[:256], color=discord.Color.dark_gold())
     body = render("pc_options_body", lang, hp=hp_rule_text(inv, lang))
-    if inv.status == STATUS_DRAFT and decided.talents is not None:
-        body += "\n\n" + render("ha_options_talents_campaign", lang, n=decided.talents, campaign=decided.campaign.name)
-        body += "\n\n" + render("pc_options_switch_note", lang)
-    elif inv.status == STATUS_DRAFT:
-        body += "\n\n" + render("pc_options_talents", lang, n=inv.creation_talents)
+    if inv.status == STATUS_DRAFT:
+        if decided.talents is None:
+            body += "\n\n" + render("pc_options_talents", lang, n=inv.creation_talents)
         body += "\n\n" + render("pc_options_switch_note", lang)
     else:          # both settings are for drafts only
         body += "\n\n" + render("pc_options_finished", lang)
@@ -102,10 +100,8 @@ def _consequences(inv, target, override, lang):
     title, hp, dice, _, skills = text.rsplit("\n• ", 4)
     if low:
         hp = render("cs_k_created_low_hp", lang, campaign=campaign)
-    choices = f"**{render('u1_step_archetype', lang)}** · {render('archetype_required', lang)}"
-    count = render("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", lang,
-                   n=n, campaign=campaign)
-    return "\n• ".join((title, hp, dice, choices, count, skills))
+    choices = render("archetype_required", lang) + " " + render("pc_switch_talents", lang, campaign=campaign, n=n)
+    return "\n• ".join((title, hp, dice, choices, skills))
 
 
 def render_ruleset(ctx: Ctx, investigator_id: int, *, refresh=None) -> Tuple[discord.Embed, "RulesetSwitch"]:

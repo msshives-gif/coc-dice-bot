@@ -204,41 +204,9 @@ class CreationUXDiscordTests(unittest.TestCase):
             self.assertEqual(load_picks(conn, self.inv_id), {(3, 0): "charm", (3, 1): "persuade"})
 
     # --- personal interest management --------------------------------------------------------
-    def interest_screen(self, **state):
-        from apps.discord_bot.creation.allocation_views import InterestScreenView
-        embed, view = self.step("allocation", screen="interest", **state)
-        self.assertIsInstance(view, InterestScreenView)
-        return embed, view
-
     def give_interest(self, values):
         with self.conn() as conn:
             CreationService(conn).allocate_batch(int(ALICE), self.inv_id, {k: (None, v) for k, v in values.items()})
-
-    def test_interest_screen_lists_selects_edits_and_returns(self):
-        from apps.discord_bot.creation.allocation_views import InterestPointsModal, InterestScreenView
-        self.finish_choices()
-        self.give_interest({"climb": 20, "occult": 15})
-        embed, view = self.interest_screen()
-        self.assertIn("Climb: 20 interest", embed.fields[0].value)
-        self.assertIn("Occult: 15 interest", embed.fields[0].value)
-        self.assertTrue(view.edit_button.disabled)
-        _, _, kw = self.press(lambda it: (setattr(view.skill_select, "_values", ["occult"]),
-                                          view.skill_select.callback(it))[1])
-        view = kw["view"]
-        self.assertEqual(view.selected, "occult")
-        kind, (modal,), _ = self.press(lambda it: view.edit_button.callback(it))
-        self.assertIsInstance(modal, InterestPointsModal)
-        set_input(modal.points_input, "25")
-        _, _, kw = self.press(lambda it: modal.on_submit(it))
-        self.assertIn("Occult: Personal interest 15 → 25 (+10)", kw["content"])
-        self.assertIsInstance(kw["view"], InterestScreenView)            # same context, not page 1
-        self.assertEqual(kw["view"].selected, "occult")
-        # pick another skill, then "edit previous" goes back to Occult
-        _, _, kw = self.press(lambda it: (setattr(kw["view"].skill_select, "_values", ["climb"]),
-                                          kw["view"].skill_select.callback(it))[1])
-        self.assertIn("Occult", kw["view"].previous_button.label)
-        kind, (modal,), _ = self.press(lambda it: kw["view"].previous_button.callback(it))
-        self.assertEqual(modal.key, "occult")
 
     def test_more_interest_skills_than_one_menu_holds_page_instead_of_dropping(self):
         from cocbot.occupations.allocation import BatchRejected
@@ -255,20 +223,6 @@ class CreationUXDiscordTests(unittest.TestCase):
                 continue
             if given == 27:
                 break
-        embed, view = self.interest_screen()
-        first = [o.value for o in view.skill_select.options]
-        self.assertEqual(len(first), 25)
-        self.assertTrue(view.skill_select.placeholder.endswith("(page 1/2)"))
-        nxt = next(b for b in view.children if getattr(b, "label", None) == "Page ▶")
-        _, _, kw = self.press(lambda it: nxt.callback(it))
-        rest = [o.value for o in kw["view"].skill_select.options]
-        self.assertEqual(len(first + rest), 27)                         # every skill on a page, none twice
-        self.assertEqual(len(set(first + rest)), 27)
-        self.assertEqual(len(kw["embed"].fields[0].value.splitlines()), 2)   # the list shows that page too
-        # choosing a skill on the second page keeps that page
-        _, _, kw = self.press(lambda it: (setattr(kw["view"].skill_select, "_values", [rest[0]]),
-                                          kw["view"].skill_select.callback(it))[1])
-        self.assertEqual([o.value for o in kw["view"].skill_select.options], rest)
 
         # Edit one also offers occupation skills with no interest points. Reach its 26th row
         # and save through the actual form, then submit the older copy against changed points.
@@ -280,7 +234,7 @@ class CreationUXDiscordTests(unittest.TestCase):
         second = kw["view"].edit_select
         self.assertIn("page 2/2", second.placeholder)
         key = second.options[2].value
-        self.assertIn(key, first + rest)
+        self.assertIn(key, keys)
         self.assertFalse(any(o.value == key for o in turn.options))
         second._values = [key]
         _, (edit,), _ = self.press(second.callback)
@@ -309,9 +263,6 @@ class CreationUXDiscordTests(unittest.TestCase):
             self.assertIn(chosen, [o.value for o in translated.edit_select.options])
             self.assertIn("第 2/2 页", translated.edit_select.placeholder)
             self.assertLessEqual(len(translated.edit_select.placeholder), 150)
-            embed, translated = self.step("allocation", ctx=ctx, screen="interest", selected=key)
-            self.assertLessEqual(len(embed.fields[0].value), 1024)
-            self.assertIn(key, [o.value for o in translated.skill_select.options if o.default])
 
         # Leave 26 editable rows, then remove the last one by setting its interest to zero.
         remaining = [o.value for o in second.options if o.value != "<"]
@@ -368,29 +319,6 @@ class CreationUXDiscordTests(unittest.TestCase):
         self.press(lambda it: kw["view"].save_button.callback(it))
         with self.conn() as conn:
             self.assertEqual(load_picks(conn, self.inv_id), {(5, 0): "climb"})
-
-    def test_remove_needs_confirmation_and_refunds(self):
-        self.finish_choices()
-        self.give_interest({"climb": 20})
-        _, view = self.interest_screen(selected="climb")
-        _, _, kw = self.press(lambda it: view.remove_button.callback(it))
-        self.assertIn("Confirm remove", kw["view"].remove_button.label)
-        self.assertIn("go back to your budget", kw["embed"].fields[1].value)
-        with self.conn() as conn:
-            self.assertEqual(load_points(conn, self.inv_id)["climb"], (0, 20))     # not yet
-            left_before = CreationService(conn).check_for(InvestigatorService(conn).get(int(ALICE),
-                                                                                       self.inv_id)).interest_remaining
-        confirm = kw["view"].remove_button.callback
-        _, _, kw = self.press(confirm)
-        self.assertIn("Climb: Personal interest 20 → 0", kw["content"])
-        with self.assertRaises(StaleScreen):
-            self.press(confirm)
-        self.assertIsNone(kw["view"].selected)
-        with self.conn() as conn:
-            self.assertNotIn("climb", load_points(conn, self.inv_id))
-            left_after = CreationService(conn).check_for(InvestigatorService(conn).get(int(ALICE),
-                                                                                      self.inv_id)).interest_remaining
-        self.assertEqual(left_after, left_before + 20)
 
     def test_method_edit_returns_corrections_when_another_copy_already_decided(self):
         from apps.discord_bot.creation.characteristic_methods import MethodModal
@@ -496,12 +424,12 @@ class CreationUXDiscordTests(unittest.TestCase):
             svc.investigators.set_characteristics(ALICE, inv.id, FULL)
             svc.set_occupation(ALICE, inv.id, "accountant")
             svc.set_slot_picks(ALICE, inv.id, 6, ["psychology", "charm"])
-        text = "\n".join(f"Language (Dialect{'s' if i < 26 else ''} No {i:03d}): 1" for i in range(72))
+        text = "\n".join(f"Language (Dialect{'s' if i < 26 else ''} No {i:03d}): 1" for i in range(80))
         ctx = replace(self.ctx, lang="both")
         card, box = self.build(lambda: preview_screen(ctx, inv.id, "interest", text=text))
         self.assertIn("Too much to show at once", card.description)
         self.assertTrue(box.save_button.disabled)
-        self.assertIn("\n保存前仅预览", card.footer.text)
+        self.assertIn("保存前仅预览", card.footer.text)
 
     def test_points_edit_after_save_returns_the_whole_box_privately(self):
         from apps.discord_bot.creation.points_views import preview_screen
@@ -554,46 +482,6 @@ class CreationUXDiscordTests(unittest.TestCase):
         with self.conn() as conn:
             self.assertEqual(load_points(conn, self.inv_id), {})
 
-    def test_add_skill_from_interest_screen_and_back(self):
-        from apps.discord_bot.creation.allocation_views import InterestPickerView, InterestScreenView
-        self.finish_choices()
-        _, view = self.interest_screen()
-        self.assertIn("No personal interest points yet", self.interest_screen()[0].fields[0].value)
-        _, _, kw = self.press(lambda it: view.add_button.callback(it))
-        picker = kw["view"]
-        self.assertIsInstance(picker, InterestPickerView)
-        _, _, kw = self.press(lambda it: picker._back(it))
-        self.assertIsInstance(kw["view"], InterestScreenView)           # back to where it was opened
-        _, _, kw = self.press(lambda it: view.add_button.callback(it))
-        added = kw["view"]
-        added.category_select._values = ["knowledge"]
-        _, _, kw = self.press(added.category_select.callback)
-        menu = kw["view"].skill_select
-        menu._values = ["history"]
-        _, (old,), _ = self.press(menu.callback)
-        set_input(old.points_input, "20")
-        _, (modal,), _ = self.press(menu.callback)
-        set_input(modal.points_input, "10")
-        _, _, kw = self.press(lambda it: modal.on_submit(it))
-        self.assertIsInstance(kw["view"], InterestScreenView)
-        self.assertEqual((kw["view"].selected, kw["view"].keys), ("history", ["history"]))
-        self.assertTrue(self.press(old.on_submit)[2].get("ephemeral"))
-        with self.conn() as conn:
-            self.assertEqual(load_points(conn, self.inv_id)["history"], (0, 10))
-
-    def test_overview_button_and_bad_input(self):
-        from apps.discord_bot.creation.points_views import AllocationStepView
-        self.finish_choices()
-        self.give_interest({"climb": 20})
-        _, view = self.interest_screen(selected="climb")
-        kind, (modal,), _ = self.press(lambda it: view.edit_button.callback(it))
-        set_input(modal.points_input, "abc")
-        _, _, kw = self.press(lambda it: modal.on_submit(it))
-        self.assertIn("Nothing was saved", kw["content"])
-        _, _, kw = self.press(lambda it: kw["view"].overview_button.callback(it))
-        self.assertIsInstance(kw["view"], AllocationStepView)
-
-    # --- one-skill edits from the overview -----------------------------------------------------
     def test_edit_one_skill_from_overview(self):
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.point_forms import SkillEditModal
@@ -637,7 +525,7 @@ class CreationUXDiscordTests(unittest.TestCase):
 
     def test_edit_one_overflow_with_every_pool_and_unknown_base(self):
         from apps.discord_bot.creation.points_views import AllocationStepView
-        pools = ("occupation", "interest", "archetype", "package")
+        pools = ("archetype", "occupation", "interest", "package")
         names = {str(i): f"Entry {i}" for i in range(26)}
         view = self.build(lambda: AllocationStepView(
             self.ctx, self.inv_id, names, {"25": (None, 1, 2)}, pools, [("DEX", "Dexterity", True)],
@@ -645,7 +533,7 @@ class CreationUXDiscordTests(unittest.TestCase):
             package_points={"25": 4}, unknown={"25"}, page=1))
         self.assertEqual(tuple(view.box_buttons), pools)
         last = next(o for o in view.edit_select.options if o.label == "Entry 25")
-        self.assertEqual(last.description, "occ 1 · int 2 · arch 3 · package 4 · total ?")
+        self.assertEqual(last.description, "arch 3 · occ 1 · int 2 · package 4 · total ?")
         self.assertEqual(view.edit_select.row, 3)
         self.assertEqual(view.stat_select.row, 2)
 
@@ -658,10 +546,8 @@ class CreationUXDiscordTests(unittest.TestCase):
         embed, view = self.step("choices", ctx=zh, group=0)
         self.assertIn("第 1/2 组", embed.description)
         self.assertEqual(view.save_button.label, "保存选择")
-        embed, view = self.step("allocation", ctx=zh, screen="interest", selected="climb")
-        self.assertIn("你的兴趣技能", embed.fields[0].name)
-        self.assertIn("攀爬", embed.fields[0].value)
-        self.assertEqual(view.remove_button.label, "移除")
+        _, view = self.step("allocation", ctx=zh, screen="interest", query="climb")
+        self.assertIn("攀爬", [o.label for o in view.skill_select.options])
         both = Ctx(self.db, int(ALICE), 1, "both")
         _, view = self.step("allocation", ctx=both)
         self.assertIn("Edit one skill", view.edit_select.placeholder)

@@ -442,20 +442,6 @@ class ScreenTests(spec_tests.ScreenTests):
                 self.arun(run(it))
                 self.assertEqual(self.rev(a), before + 1, it.response.calls)
 
-    # --- the four reproductions -------------------------------------------------------------------------
-    def interest_named(self, a, family, text, points, lang="en"):
-        _, view = self.step(a, "allocation", lang=lang, picking=True, query=family.split("_")[0])
-        _, _, kw = self.click(view.picker_selected, family)
-        _, (modal,), _ = self.click(kw["view"].type_button.callback)
-        set_input(modal.name_input, text)
-        set_input(modal.points_input, points)
-        return self.click(modal.on_submit)[2]
-
-    def modal_submit(self, opener, value):
-        _, (modal,), _ = self.click(opener)
-        set_input(modal.points_input, value)
-        return self.click(modal.on_submit)[2]
-
     def test_finish_confirmation_after_a_ruleset_switch_elsewhere_finishes_nothing(self):
         """Review's finish confirmation in one panel, a ruleset switch and new
         characteristics in another; the confirmation used to finish an unchecked sheet that could not be reopened."""
@@ -805,22 +791,6 @@ class ScreenTests(spec_tests.ScreenTests):
         kw = self.stale_save(editor.select_button.callback)
         self.assertTrue(kw["view"].resources_button.disabled)                  # the campaign sheet, as it is now
 
-    def test_edit_again_after_add_skill_and_back_keeps_the_name(self):
-        """Survival (Raft) with zero points, Add skill, Back, Edit again, 12."""
-        a = self.hero()
-        kw = self.interest_named(a, "survival", "Raft", "0")
-        _, _, kw = self.click(kw["view"]._add)
-        _, _, kw = self.click(kw["view"]._back)
-        again = kw["view"].previous_button
-        self.assertIn("Survival (Raft)", again.label)
-        _, (modal,), _ = self.click(again.callback)
-        self.assertIn("Survival (Raft)", modal.title)
-        set_input(modal.points_input, "12")
-        kw = self.click(modal.on_submit)[2]
-        self.assertNotIn("Unknown skill", kw["content"])
-        self.assertEqual(self.points(a)[0]["survival__raft"], (0, 12))
-
-
     def test_back_from_naming_abandons_the_whole_tick(self):
         """Doctor, the two-skill group, tick Language and Lore, name Arabic, Back."""
         from apps.discord_bot.creation.choices_views import ChoicesStepView
@@ -908,91 +878,6 @@ class ScreenTests(spec_tests.ScreenTests):
 
     # an "Edit ... again" button (or any edit on the interest screen) is offered only when pressing it can save.
 
-    def offered_edits(self, view):
-        """The edits the interest screen offers: Edit (a skill selected) and Edit ... again."""
-        out = [] if view.edit_button.disabled else [view.edit_button]
-        again = getattr(view, "previous_button", None)
-        return out + ([again] if again is not None and again in view.children else [])
-
-    def probe_edits(self, view, a):
-        """Press every edit the screen offers, enter 12, and put the database back as it was: each either saves
-        or is answered as out of date, never as an unknown skill; the button and the form name the skill by its
-        display name, never its key."""
-        from apps.discord_bot.creation.allocation_views import InterestScreenView
-        from cocbot.occupations.point_batches import MODE_SET
-        self.assertIsInstance(view, InterestScreenView)
-        for button in self.offered_edits(view):
-            with self.subTest(button=button.label):
-                snap, src = sqlite3.connect(":memory:"), sqlite3.connect(self.db)
-                src.backup(snap)
-                src.close()
-                try:
-                    _, (modal,), _ = self.click(button.callback)
-                    # The skill expected is the one the BUTTON names to the player, looked up in storage by that
-                    # name; it is not taken from the form the press returned (a press that opened another
-                    # skill's form must fail here). The plain Edit button names no skill: the form's title does.
-                    named = re.match(r"^Edit (.+) again$", button.label)
-                    shown = named.group(1) if named else modal.title.rsplit(" = ", 1)[0]
-                    self.assertTrue(modal.title.startswith(shown + " = "), (button.label, modal.title))
-                    self.assertNotIn("__", button.label)
-                    self.assertNotIn("__", modal.title)
-                    before_all, before = self.points(a)[0], self.dump()
-                    set_input(modal.points_input, "12")
-                    _, args_, kw = self.click(modal.on_submit)
-                    text = str(kw.get("content") or "") + (args_[0] if args_ and isinstance(args_[0], str) else "")
-                    self.assertNotIn("Unknown skill", text)
-                    if kw.get("content") == STALE_EN:
-                        self.assertEqual(self.dump(), before)
-                    else:
-                        key = self.key_named(shown)                # after the save: a carried name is defined now
-                        self.assertIsNotNone(key, "no skill named %r in storage after the save" % shown)
-                        want = 12 if view.mode == MODE_SET else before_all.get(key, (0, 0))[1] + 12
-                        after_all = self.points(a)[0]
-                        self.assertEqual(after_all.get(key, (0, 0))[1], want, text)
-                        changed = {k for k in set(before_all) | set(after_all)
-                                   if before_all.get(k, (0, 0)) != after_all.get(k, (0, 0))}
-                        self.assertLessEqual(changed, {key}, "the save changed another skill's points")
-                finally:
-                    self.drop_reader()             # the file is put back; the next read opens it afresh
-                    dst = sqlite3.connect(self.db)
-                    snap.backup(dst)
-                    dst.close()
-                    snap.close()
-
-    def key_named(self, shown):
-        """The key of the skill whose English name is `shown`, read straight from storage."""
-        conn = sqlite3.connect(self.db)
-        try:
-            row = conn.execute("SELECT d.key FROM skill_defs d JOIN skill_def_i18n n ON n.skill_id = d.skill_id "
-                               "WHERE n.lang = 'en' AND n.name = ?", (shown,)).fetchone()
-        finally:
-            conn.close()
-        return row[0] if row else None
-
-    def no_edit_again(self, view):
-        again = getattr(view, "previous_button", None)
-        self.assertFalse(again is not None and again in view.children, "an Edit ... again that cannot save")
-
-    def test_gpt_minor_1_zero_points_add_skill_back_after_a_change_elsewhere(self):
-        """Retry after a refusal."""
-        a = self.hero()
-        kw = self.interest_named(a, "survival", "Raft", "0")                 # Survival (Raft), zero points
-        self.probe_edits(kw["view"], a)
-        self.svc().update_bio(OWNER, a, notes="panel B")                      # B edits the biography
-        _, _, kw = self.click(kw["view"]._add)
-        _, _, kw = self.click(kw["view"]._back)
-        screen = kw["view"]
-        self.probe_edits(screen, a)
-        _, (modal,), _ = self.click(screen.previous_button.callback)          # Edit Survival (Raft) again: 12
-        set_input(modal.points_input, "12")
-        kw = self.stale_save(modal.on_submit)
-        self.no_edit_again(kw["view"])                                        # the key was not kept
-        self.assertIsNone(kw["view"].last)
-        self.probe_edits(kw["view"], a)
-        self.assertEqual(self.points(a)[0], {})
-
-
-    # a screen drawn again from an out-of-date sheet editor shows what the current sheet allows.
     def z5_joined_after_the_editor(self, ruleset="coc7e"):
         from cocbot.campaigns.service import CampaignService
         a = self.fixture("pulp") if ruleset == "pulp" else self.hero(occupation=None)

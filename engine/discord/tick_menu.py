@@ -113,7 +113,7 @@ def reserve(picks, ticked, lang):
     count = render("ticks_range", lang, count=bound, most=bound, least=bound)
     limits_line = max(len(render("ticks_over", lang, count=bound, most=bound)),
                       len(render("ticks_under", lang, count=bound, least=bound)))
-    return len(count) + NAMES + limits_line + len(render("ticks_full", lang)) + 3
+    return len(count) + NAMES + limits_line + 2
 
 
 def lines(picks, ticked, shown, lang):
@@ -128,9 +128,6 @@ def lines(picks, ticked, shown, lang):
         kind, count = problem
         out.append(render("ticks_over" if kind == "over" else "ticks_under", lang, count=count, most=many.most,
                           least=many.least))
-    room, on_page = _room(many, ticked, here)
-    if shown and room <= 0 and not on_page:
-        out.append(render("ticks_full", lang))
     return out
 
 

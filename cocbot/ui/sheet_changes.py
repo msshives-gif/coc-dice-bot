@@ -8,7 +8,7 @@ from cocbot.campaigns.quick_adjust import QuickChange
 from cocbot.characters.check_target import STAT_LABELS
 from engine.storage.requests import current
 from engine.table.console_text import mention
-from engine.text.i18n import decode_msgs, localize, render
+from engine.text.i18n import Msg, decode_msgs, localize, render
 from cocbot.pulp.condition_text import condition_text
 from cocbot.ui.talent_text import talent_display
 from cocbot.ui.quick_adjust_text import change_line
@@ -104,7 +104,12 @@ def _part(conn, row, lang, asked):
     field, key = row["field"], row["detail"]
     a, b = row["old_value"], row["new_value"]
     if field == "creation":
-        return " · ".join(_text(localize(part, lang)) for part in decode_msgs(b))
+        parts = decode_msgs(b)
+        # Keep creation_log_points as the stored key for combining writes from one press.
+        if (row["detail"] == "creation_log_points" and len(parts) > 1
+                and getattr(parts[1], "code", None) == "creation_log_arch_points"):
+            parts = [Msg("creation_log_points_pulp", arch=parts[1].params["n"], **parts[0].params), *parts[2:]]
+        return " · ".join(_text(localize(part, lang)) for part in parts)
     if field in RESOURCES and None not in (a, b, row["maximum"]):
         change = QuickChange(field, int(a), int(b), row["maximum"], asked.get(field))
         return change_line(change, lang).removeprefix("• ")

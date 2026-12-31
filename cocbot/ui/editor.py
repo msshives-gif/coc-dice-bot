@@ -37,7 +37,8 @@ def rolled_text(inv: Investigator, lang: str) -> str:
         name = "Luck" if key == "LUCK" else key
         tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
         parts.append(f"**{name}** {value} = {formula}{tag}")
-    return limits.fit(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), limits.MESSAGE)
+    code = "pc_rolled" if inv.is_pulp else "b16p1_rolled_standard"
+    return limits.fit(render(code, lang, list="\n".join(parts)) + "\n" + render("arr_hint", lang), limits.MESSAGE)
 
 
 def follow_lines(conn, fol, name: str, lang: str) -> list[str]:

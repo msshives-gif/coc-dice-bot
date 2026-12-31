@@ -68,7 +68,8 @@ async def drafts(g):
         view, _, roll = editor.get("roll_button")
         assert view.viewer.character == number and not roll.disabled
         await g.press(editor, "roll_button", who, feed=r.ROLLS)
-        occupation = await _follow_draft(g, who, name, number)
+        editor = await _follow_draft(g, who, name, number)
+        occupation = await g.press(editor, "creation_button", who)
         view, _, search = occupation.get("search_button")
         assert view.investigator_id == number and not search.disabled
 

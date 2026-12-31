@@ -20,7 +20,7 @@ from cocbot.mechanics.derived import CHARACTERISTICS
 def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, post=None):
     """Old hints and shared places use one current draw. Never replay a choice or a form."""
     from apps.discord_bot.creation.creation_views import attach, draw_step
-    from cocbot.occupations.creation_steps import recoverable
+    from cocbot.occupations.creation_steps import draft_direction, recoverable
 
     lang = ctx.lang
     with service(ctx) as svc:
@@ -35,7 +35,7 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
             detail = str(card.id) if card else ""
     if inv.is_archived:
         return render("screen_restore", lang, id=iid), {}
-    hint = "screen_resume_edit"
+    hint = "screen_resume_creation" if inv.status == "draft" else "screen_resume_edit"
     notices = [] if form else [render("screen_picks_expired", lang)]
     try:
         at = at or places.legacy(iid, screen, detail)
@@ -70,14 +70,13 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
         if (view.drawn[0] != step or "group" in state and getattr(view, "group", None) != state["group"]
                 or state.get("category") and getattr(getattr(view, "picker", None), "category", None) != state["category"]):
             notices.append(render("action_gone", lang))
-        if not view.resume_in_editor:
-            hint = "screen_creation" if group_form else "screen_resume_creation"
+        hint = "screen_creation" if group_form else "screen_resume_creation"
     except (CharacterError, KeyError, ValueError, IndexError, OverflowError):
         notices.append(render("action_gone", lang))
         embed, view = editor.render_panel(ctx, iid)
     else:
         attach(view)
-    notices.append(render(hint, lang, id=iid))
+    notices.append(render(hint, lang, id=iid, control=draft_direction(inv)))
     return "\n".join(notices), {"view": view, "embed": embed}
 
 
@@ -93,7 +92,7 @@ def _sheet(ctx, screen, iid, detail):
         if screen == "campaign":
             from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
             return render_campaign_choice(ctx, iid)
-        if screen == "arrange" and detail not in ("leave", "undo"):
+        if screen == "arrange" and detail != "leave":
             from apps.discord_bot.creation.arrange_views import render_arrange
             rev, _, values = detail.partition(".")
             if rev == str(inv.rev) and len(values) == 2 * len(CHARACTERISTICS) and values.isdecimal():

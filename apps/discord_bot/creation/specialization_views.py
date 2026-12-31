@@ -14,7 +14,6 @@ from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.point_batches import MODE_SET
 from cocbot.ui.creation_text import skill_total_labels
 
 def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
@@ -29,8 +28,7 @@ def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, 
 # One screen for every place a family's own skill (Language, Pilot, Survival, Lore) has to be named:
 # a menu of the specializations already named (the hero's own first) and the book's suggestions, and
 # **Type another…** for a new name. What happens to the one chosen depends on where the screen was
-# opened: an occupation choice (ChoiceSpecView), personal interest points (InterestSpecView) or archetype
-# points (ArchetypeSpecView).
+# opened: an occupation choice, a points finder or a package.
 
 PLAIN = ":"  # cannot occur in a saved label
 
@@ -73,7 +71,6 @@ def spec_lines(r: StepContext, family: str, intro: str) -> List[str]:
 class SpecNameView(PickerStep):
     """The naming menu and the **Type another…** button; subclasses say what choosing one does (``use``)."""
 
-    two_fields = False             # the typed form also asks for interest points
     defer_name = False             # acknowledge a naming queue before rebuilding its screen
 
     def __init__(self, ctx: Ctx, investigator_id: int, step: str, family: str, options: Suggestions):
@@ -149,16 +146,15 @@ class SpecNameView(PickerStep):
                 typed += f"\n{label('spec_modal_points', lang, 45)} · {escaped(points)}"
             return await replies.private(interaction, f"{reason}\n{label('creation_unsaved_values', lang, 80)}\n{typed}",
                                          allowed_mentions=discord.AllowedMentions.none())
-        await self.use(interaction, key, points, pend)
+        await self.use(interaction, key, points, pend, from_form=not selected)
 
     async def use(self, interaction: discord.Interaction, key: str, points: Optional[str],
-                  pend: Pending) -> None:  # pragma: no cover - overridden
+                  pend: Pending, *, from_form=False) -> None:  # pragma: no cover - overridden
         raise NotImplementedError
 
 
 class SpecNameModal(announcer.Modal):
-    """**Type another…**: the name (the book's suggestions, or an example, as the placeholder); from the
-    Interest picker also the interest points, so one submission does both."""
+    """Name a specialization and, where needed, supply its base."""
 
     def __init__(self, parent: SpecNameView):
         lang = parent.ctx.lang
@@ -181,14 +177,6 @@ class SpecNameModal(announcer.Modal):
                 label("b2_base_label", lang, 45),
                 max_length=2,
                 placeholder=label("b2_base_ph" if default is None else "b2_base_ph_default", lang, 100, n=default),
-            )
-        self.points_input = None
-        if parent.two_fields:
-            set_mode = getattr(parent, "mode", MODE_SET) == MODE_SET
-            self.points_input = self.add_text(
-                label("spec_modal_points", lang, 45),
-                max_length=3 if set_mode else 4,
-                placeholder=label("field_ph_set" if set_mode else "field_ph_add", lang, 100),
             )
 
     async def _scheduled_task(self, interaction, *args, **kwargs):
@@ -217,7 +205,7 @@ class SpecNameModal(announcer.Modal):
         def value(field):
             return None if field is None else sheet_fields.submitted(interaction, field) or ""
 
-        await self.parent.named(interaction, value(self.name_input), value(self.points_input), value(self.base_input))
+        await self.parent.named(interaction, value(self.name_input), base=value(self.base_input))
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         await self.parent.on_error(interaction, error, None)

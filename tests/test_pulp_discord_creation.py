@@ -182,7 +182,6 @@ class PulpDiscordTests(unittest.TestCase):
         Expected values: docs/PULP.md 1.1-1.3, 1.5, 1.7, 1.8, 1.11, 1.13; archetypes.json (Adventurer:
         DEX or APP, 100 points); talents.json; occupations.json (Pulp Archaeologist: EDU x 4, Credit 10-40)."""
         from apps.discord_bot.creation import pulp_creation_views as P
-        from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal, ArchetypePointsView
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.creation.occupation_views import OccupationCardView, OccupationStepView
@@ -216,7 +215,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("Archetype skills (100 bonus points)", names)
         self.assertIn("Suggested occupations", names)
         self.assertIn("Fighting (any)", kw["embed"].fields[1].value)
-        self.assertIn("choosing the core characteristic", kw["embed"].fields[0].value)
         self.assertEqual([b.label for b in kw["view"].core_buttons],
                          ["Adventurer with core DEX", "Adventurer with core APP"])
         self.assertIsNone(self.inv(inv_id).archetype_key)          # a preview saves nothing
@@ -262,8 +260,6 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIsInstance(alloc, AllocationStepView)
         desc = kw["embed"].description
         self.assertIn("**Archetype** 0 of 100 · 100 left", desc)
-        self.assertIn("for Adventurer's skills only", desc)
-        self.assertIn(f"EDU×4 = {inv.characteristics['EDU'] * 4}", desc)        # occupations.json: EDU x 4
         # The box must offer Survival before a kind is held. Add a line for it alone.
         _, (box,), _ = self.click(alloc.box_buttons["archetype"].callback)
         self.assertIn("Survival", box.box.default)
@@ -272,22 +268,10 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertFalse(preview["view"].save_button.disabled)
         self.assertEqual([c.key for c in preview["view"].outcome.changes], ["survival__desert"])
         # archetype points: only the archetype's skills, three budgets apart (1.13)
-        arch_btn = [c for c in alloc.children if getattr(c, "label", "") == "Archetype points"][0]
-        _, _, kw = self.click(arch_btn.callback)
-        ap = kw["view"]
-        self.assertIsInstance(ap, ArchetypePointsView)
-        self.assertEqual(ap.keys, ["climb", "diving", "drive_auto", "first_aid", "axe"])
-        modal = self.build(lambda: ArchetypePointsModal(ap))
-        self.assertIn("100 left", modal.title)
-        set_input(modal.inputs["climb"][0], "60")
-        set_input(modal.inputs["first_aid"][0], "40")
-        for k in ("diving", "drive_auto", "axe"):
-            set_input(modal.inputs[k][0], "")
-        it = fake_interaction(ALICE)
-        self.arun(modal.on_submit(it))
-        kw = visible_reply(it)[2]
-        self.assertIn("Climb: archetype 0 → 60 (skill now 80)", kw["content"])    # base 20 + 60
-        self.assertIn("Archetype points left: 0.", kw["content"])
+        _, (modal,), _ = self.click(alloc.box_buttons["archetype"].callback)
+        set_input(modal.box, "Climb: 60\nFirst Aid: 40")
+        _, _, kw = self.click(modal.on_submit)
+        _, _, kw = self.click(kw["view"].save_button.callback)
         self.assertIn("**Archetype** 100 of 100 · 0 left ✓", kw["embed"].description)
         # Credit Rating, then review: three budgets, warnings, two-click finish with unspent points
         it = fake_interaction(ALICE)

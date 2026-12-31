@@ -174,15 +174,15 @@ class PanelScreenTests(unittest.TestCase):
             "Navigate **10** · base 10",
             "Credit Rating **25** · base 0 + 25 occupation · range 10–40",     # occupations.json
             "**Skills with interest points**",
-            "Climb **60** · base 20 + 10 interest + 30 archetype",
+            "Climb **60** · base 20 + 30 archetype + 10 interest",
             "Dodge **60** · base 40 + 20 interest",       # DEX 80 / 2
             "**Other skills with points**",
             "Jump **40** · base 20 + 20 archetype",       # archetype points only
         ])
-        self.assertTrue(embed.description.startswith("**Occupation** 105 of 300"))
+        self.assertTrue(embed.description.startswith("**Archetype** 50 of 100"))
         self.assertEqual([f.name for f in embed.fields], ["How"])
         self.assertNotIn("99", embed.fields[0].value)          # no creation cap for a Pulp hero (docs/PULP.md 1.15)
-        self.assertEqual(list(view.box_buttons), ["occupation", "interest", "archetype"])
+        self.assertEqual(list(view.box_buttons), ["archetype", "occupation", "interest"])
         seven, _ = self.step(self.plain, BOB)
         self.assertIn("Max 99 per skill", seven.fields[[f.name for f in seven.fields].index("How")].value)
         zh, _ = self.step(lang="zh")
@@ -263,46 +263,9 @@ class PanelScreenTests(unittest.TestCase):
         self.assertEqual(len(set(options)), 2, options)
 
 
-    def test_archetype_form_follows_the_mode(self):
-        """Climb holds 30 archetype points. In add mode +10 makes 40 (it used to be read as a new total of
-        10); in set mode 10 makes 10."""
-        from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal
-        from cocbot.occupations.point_batches import MODE_ADD, MODE_SET
-        embed, view = self.step(screen="archetype", mode=MODE_ADD)
-        self.assertIn("The forms add or remove points.", embed.description)
-        modal = ArchetypePointsModal(view)
-        self.assertEqual(modal.title, "Add archetype points (50 left)")
-        self.assertEqual(self.labels(modal)["climb"], ("Climb = 60 · archetype 30", None,
-                                                       "10 or +10 to add, -5 to remove"))
-        kw = self.submit(modal, {"climb": "+10"})
-        self.assertIn("Climb: archetype 30 → 40 (skill now 70)", kw["content"])
-        self.assertEqual(self.points()[1]["climb"], 40)
-        kw = self.submit(ArchetypePointsModal(kw["view"]), {"climb": "-15", "diving": "5"})
-        self.assertEqual((self.points()[1]["climb"], self.points()[1]["diving"]), (25, 5))
-        kw = self.submit(ArchetypePointsModal(kw["view"]), {"climb": "-50"})          # more than it holds
-        self.assertIn("Nothing was saved", kw["content"])
-        self.assertEqual(self.points()[1]["climb"], 25)
-        # typing what it already holds is still an addition in add mode (30 held here after +5)
-        kw = self.submit(ArchetypePointsModal(kw["view"]), {"climb": "+5"})
-        kw = self.submit(ArchetypePointsModal(kw["view"]), {"climb": "+30"})
-        self.assertEqual(self.points()[1]["climb"], 60)
-        # the budget holds in add mode: 60 + 5 + Jump 20 = 85 of 100, so +20 is refused whole
-        kw = self.submit(ArchetypePointsModal(kw["view"]), {"climb": "+20"})
-        self.assertIn("Nothing was saved", kw["content"])
-        self.assertEqual(self.points()[1]["climb"], 60)
-        embed, view = self.step(screen="archetype", mode=MODE_SET)
-        self.assertIn("The forms set points.", embed.description)
-        modal = ArchetypePointsModal(view)
-        self.assertEqual(modal.title, "Set archetype points (15 left)")
-        self.assertEqual(self.labels(modal)["climb"][:2], ("Climb = 90 · archetype 60", "60"))
-        self.submit(modal, {"climb": "10"})
-        self.assertEqual(self.points()[1]["climb"], 10)
-
     def test_a_signed_number_is_refused_while_the_forms_set_points(self):
         """+10 in a form that sets points would silently become a total of 10. Each form says so instead."""
-        from apps.discord_bot.creation.allocation_views import InterestPointsModal
         from apps.discord_bot.creation.point_forms import SkillEditModal
-        from apps.discord_bot.creation.archetype_points_views import ArchetypePointsModal
         from tests.fakes import set_input
         before = self.points()
         from apps.discord_bot.creation.point_forms import signed_in_set
@@ -310,21 +273,12 @@ class PanelScreenTests(unittest.TestCase):
         self.assertTrue(all(signed_in_set(s, "set") for s in signs))
         self.assertFalse(any(signed_in_set(s, "set") for s in ("", "0", " 10 ", "1 0")))
         self.assertFalse(signed_in_set("+10", "add"))
-        _, arch = self.step(screen="archetype")
-        kw = self.submit(ArchetypePointsModal(arch), {"climb": "-5"})
-        self.assertIn("has a + or - sign", kw["content"])
         _, view = self.step()
         edit = SkillEditModal(view, "spot_hidden", True)
         set_input(edit.occ_input, "+5")
         set_input(edit.int_input, "10")
         it = fake_interaction(ALICE)
         self.loop.run_until_complete(edit.on_submit(it))
-        self.assertIn("has a + or - sign", visible_reply(it)[2]["content"])
-        _, picker = self.step(picking=True)
-        one = InterestPointsModal(picker, "archaeology")
-        set_input(one.points_input, "+6")
-        it = fake_interaction(ALICE)
-        self.loop.run_until_complete(one.on_submit(it))
         self.assertIn("has a + or - sign", visible_reply(it)[2]["content"])
         self.assertEqual(self.points(), before)                                        # nothing changed anywhere
 

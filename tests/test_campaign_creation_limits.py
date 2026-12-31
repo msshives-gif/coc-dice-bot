@@ -452,16 +452,16 @@ class DiscordTests(unittest.TestCase):
         with self.conn() as conn:
             before = conn.execute("SELECT rev FROM investigators WHERE investigator_id=?", (i,)).fetchone()[0]
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "allocation"))
-        self.assertTrue(embed.footer.text.endswith("\nMade for campaign Night · starting skills capped at 80"))
+        self.assertNotIn("Made for", embed.footer.text or "")
         how = next(f.value for f in embed.fields if f.name == "How")
         self.assertIn("Max 80 per skill with points (campaign **Night**)", how)
         self.assertNotIn("Max 99", how)
         it = interaction(D_KEEPER)
         self.arun(self.keeper.rules.callback(self.keeper, it, campaign=str(cid), skill_cap=90))
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "allocation"))
-        self.assertTrue(embed.footer.text.endswith("Made for campaign Night · starting skills capped at 90"))
+        self.assertNotIn("Made for", embed.footer.text or "")
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "review"))
-        self.assertTrue(embed.footer.text.endswith("Made for campaign Night · starting skills capped at 90"))
+        self.assertNotIn("Made for", embed.footer.text or "")
         with self.conn() as conn:
             self.assertEqual(conn.execute("SELECT rev FROM investigators WHERE investigator_id=?", (i,)).fetchone()[0],
                              before)
@@ -603,7 +603,7 @@ class DiscordTests(unittest.TestCase):
         en, zh = "starting skills capped at 80", "起始技能上限 80"
         cid = self.campaign("Alpha", 7001, ruleset="pulp")
         i = self.draft(cid, occupation="government_officials")               # a 7e draft for a Pulp campaign
-        texts = {"footer": self.build(lambda: render_step(self.ctx("both"), i, "allocation"))[0].footer.text}
+        texts = {}
         embed, view = self.build(lambda: render_campaign_choice(self.ctx("both"), i))
         texts["now"] = next(line for line in embed.description.split("\n") if line.startswith("**Now:**"))
         with self.conn() as conn:
@@ -629,7 +629,6 @@ class DiscordTests(unittest.TestCase):
         cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=1)
         i = self.draft(cid, ruleset="pulp", archetype="adventurer", occupation="pulp_elected_official")
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
-        self.assertIn("This hero takes **1** talent at creation, as campaign **Beta** sets it.", embed.description)
         with self.conn() as conn:
             PulpService(conn).set_creation_talents(D_ALICE, i, ["alert"])
         kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])

@@ -29,9 +29,9 @@ async def refusal(g, route):
         rolled = await g.edit(r.HERO)
     card = await g.press(rolled, "arrange_button", who)
     if route == "revert":
-        assert card.get("approval_button")[2].disabled and card.get("revert_button")[2].disabled
+        assert card.get("approval_button")[2].disabled
         half = await g.press(card, "pick", value=("STR",))
-        assert half.get("revert_button")[2].disabled and half.get("approval_button")[2].disabled
+        assert half.get("approval_button")[2].disabled
         card = await g.press(half, "cancel_button")
     tried = await g.press(card, "pick", who, value=("STR", "SIZ"))
     if route == "copy":
@@ -39,8 +39,8 @@ async def refusal(g, route):
         return
     assert tried.get("save_button")[2].disabled
     if route == "revert":
-        await g.press(tried, "revert_button")
-        assert "Reverted" in str(g.line["messages"]) and not public(g)
+        await g.press(tried, "reset_button")
+        assert "Nothing was saved" in str(g.line["messages"]) and not public(g)
         return
     asked = await g.press(tried, "approval_button", who)
     if route == "self":
@@ -54,7 +54,7 @@ async def refusal(g, route):
         await g.press(pick, "campaign_select", value=g.cid)
         assert "approved by the player" in public(g) and "STR 55, CON 60, SIZ 45" in public(g)
         return
-    assert "**STR 55**" in public(g) and "Not allowed" in public(g), str(g.line["messages"])[:450]
+    assert "**STR 55**" in public(g) and "equal or higher" in public(g), str(g.line["messages"])[:450]
     assert "Waiting for the Keeper" in str(g.line["messages"])
     if route == "recover_changed":
         await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="45")
@@ -107,7 +107,7 @@ async def refusal(g, route):
         if route != "stale_card":
             await g.press(asked, "approve_button", r.K if route == "stale" else "peer")
         else:
-            await g.press(asked, "revert_button")
+            await g.press(asked, "back_button")
         assert "changed" in public(g) and "Waiting for the Keeper" not in str(g.line["messages"])
         if route == "stale":
             expired = await g.press(await g.edit(r.HERO), "arrange_button")
@@ -134,13 +134,13 @@ async def refusal(g, route):
         await g.press(asked, "withdraw_button")
         earlier = " ".join(m.get("content") or "" for m in g.line["messages"])
         assert "STR 55, CON 60, SIZ 45, DEX 80, APP 30, INT 70, POW 50, EDU 65" in earlier
-        assert "Not allowed" in str(g.line["messages"])
+        assert "equal or higher" in str(g.line["messages"])
     if route == "approve":
         await g.press(asked, "withdraw_button")
         assert "approved by the Keeper" in str(g.line["messages"]) and "saved nothing" not in str(g.line["messages"])
         await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="55")
         await g.press(await g.edit(r.HERO), "arrange_button")
-        assert "approved by the Keeper" not in str(g.line["messages"]) and "Not allowed" in str(g.line["messages"])
+        assert "approved by the Keeper" not in str(g.line["messages"]) and "equal or higher" in str(g.line["messages"])
 
 
 async def edit(g, free):
@@ -159,7 +159,7 @@ async def creation(g):
     assert log.count("Skill choices · Charm, Fast Talk") == 1, "missing or repeated skill choices"
     for text in ("Archetype Beefcake · core STR", "Rolled · STR 85, CON 55",
                  "Rearranged · CON 55 → 60, DEX 60 → 55", "Talents Keen Vision, Quick Healer",
-                 "Occupation Accountant", "Points spent · occupation 195, interest 80 · archetype 100",
+                 "Occupation Accountant", "Points spent · archetype 100, occupation 195, interest 80",
                  "Finished · 85 occupation points unspent", "50 personal interest points unspent"):
         assert text in log, (text, log)
 
@@ -183,7 +183,7 @@ async def refund(g):
     page = await r.accountant(g, await r.numbers(g, page, "manual"))
     await r.allocate(g, page, "occupation", {"Credit Rating": 40, "Charm": 30})
     assert "occupation 70" in public(g)
-    page = await g.press(await g.cmd("character creation", r.HERO), "~Choices")
+    page = await g.press(await g.press(await g.edit(r.HERO), "creation_button"), "~Choices")
     page = await g.press(page, "picker_buttons.0")
     page = await g.press(page, "category_select", value="social")
     page = await g.press(page, "skill_select", value=("fast_talk", "psychology"))

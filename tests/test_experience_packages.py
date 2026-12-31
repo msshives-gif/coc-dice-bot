@@ -202,9 +202,15 @@ class PackageScreenNamingTests(unittest.TestCase):
             naming = it.response.calls[-1][2]["view"]
             it = fake_interaction(int(ALICE))
             await naming.named(it, "Crossbow", None, "20")           # a new firearm with its base: four values
-            modal = xv.PackagePointsModal(it.response.calls[-1][2]["view"])
-            set_input(modal.inputs["firearms__crossbow"][0], "15")
-            await modal.on_submit(fake_interaction(int(ALICE)))
+            picker = it.response.calls[-1][2]["view"]
+            it = fake_interaction(int(ALICE))
+            await picker.box_button.callback(it)
+            modal = it.response.calls[-1][1][0]
+            self.assertIn("Firearms (Crossbow) base 20: 0", modal.box.default)
+            set_input(modal.box, "Firearms (Crossbow) base 20: 15")
+            it = fake_interaction(int(ALICE))
+            await modal.on_submit(it)
+            await it.response.calls[-1][2]["view"].save_button.callback(fake_interaction(int(ALICE)))
 
         asyncio.run(run())
         with get_conn(db) as conn:

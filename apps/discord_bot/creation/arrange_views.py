@@ -7,7 +7,7 @@ until Save. Text follows the player's display language (Ctx.lang).
 """
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, Mapping, Optional, Tuple
 
 import discord
 
@@ -41,23 +41,28 @@ def _core(inv: Investigator) -> Optional[str]:
     return inv.core_characteristic if inv.is_pulp else None
 
 
-def _numbers(values) -> str:
-    return ", ".join(str(v) for v in values)
-
-
 def named_values(values) -> str:
     return ", ".join(f"{k} {values[k]}" for k in CHARACTERISTICS if k in values)
 
 
-def problem_text(problem: arrangement.Problem, inv: Investigator, rolls: Mapping[str, int],
-                 pending: Mapping[str, int], lang: str) -> str:
+def problem_text(found, inv, rolls, pending, lang):
+    """Only report a second cause if restoring the core leaves the 3D6 group ahead."""
     core = _core(inv)
-    if problem.pool == arrangement.POOL_LOW or not core:
-        formula = generation.formulas(inv.ruleset, core)[problem.keys[0]]
-        return render("arr_bad_low", lang, keys=", ".join(problem.keys), formula=formula,
-                      rolled=_numbers(problem.rolled), now=_numbers(problem.now))
-    # Everything below the core dice holds better numbers exactly when the core holds less than it rolled.
-    return render("arr_bad_core", lang, core=core, rolled=rolls[core], now=pending[core])
+    lines = []
+    if core and pending[core] < rolls[core]:
+        lines.append(render("arr_bad_core", lang, core=core, rolled=rolls[core], now=pending[core]))
+        # Ties have no provenance. If any copy of the core roll can explain the low
+        # group's gain, report that one cause, independent of the order of the swaps.
+        for key, value in pending.items():
+            if value == rolls[core]:
+                restored = {**pending, core: value, key: pending[core]}
+                if not arrangement.problems(rolls, restored, core):
+                    return lines[0]
+    low = next((p for p in found if p.pool == arrangement.POOL_LOW), None)
+    if low:
+        formula = generation.formulas(inv.ruleset, core)[low.keys[0]]
+        lines.append(render("arr_bad_low", lang, formula=formula))
+    return "\n".join(lines)
 
 
 def state_text(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int], lang: str) -> str:
@@ -67,7 +72,7 @@ def state_text(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str
             if getattr(note, "code", None) in approval.CODES:
                 return localize(note, lang)
     if found:
-        return "\n".join([render("arr_invalid", lang), *(problem_text(p, inv, rolls, pending, lang) for p in found)])
+        return "\n".join([render("arr_invalid", lang), problem_text(found, inv, rolls, pending, lang)])
     if all(pending[k] == inv.characteristics.get(k) for k in CHARACTERISTICS):
         same = all(pending[k] == rolls[k] for k in CHARACTERISTICS)
         return render("arr_state_rolled" if same else "arr_state_sheet", lang)
@@ -78,12 +83,7 @@ def arrange_embed(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[
                   lang: str, first: Optional[str] = None) -> discord.Embed:
     core = _core(inv)
     formulas = generation.formulas(inv.ruleset, core)
-    dice: List[str] = []
-    for key in sorted(CHARACTERISTICS, key=lambda k: arrangement.pool(k, core)):
-        text = formulas[key] + (f" ({render('pc_core_tag', lang)})" if key == core else "")
-        if text not in dice:
-            dice.append(text)
-    lines = [render("arr_intro", lang, dice=", ".join(dice)), ""]
+    lines = [render("arr_intro", lang), ""]
     for key in CHARACTERISTICS:
         tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
         moved = render("arr_moved", lang, rolled=rolls[key]) if pending[key] != rolls[key] else ""
@@ -97,7 +97,7 @@ class ArrangeView(OwnedView):
     defer_update = True
 
     def __init__(self, ctx: Ctx, inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int],
-                 rev: Optional[int] = None, *, first=None, undo=None, request=None):
+                 rev: Optional[int] = None, *, first=None, request=None):
         super().__init__(ctx, timeout=PREVIEW_TIMEOUT)
         self.inv = inv
         self.rev = inv.rev if rev is None else rev     # the revision the arrangement being tried came from
@@ -139,23 +139,15 @@ class ArrangeView(OwnedView):
         self.back_button.callback = self._turn  # type: ignore[assignment]
         self.cancel_button = discord.ui.Button(label=label("arr_cancel_pick", lang, 80), row=1, disabled=not first)
         self.cancel_button.callback = self._cancel_pick
-        self.undo_button = discord.ui.Button(label=label("arr_undo_reset", lang, 80), row=1, disabled=not undo)
-        if undo:
-            self.undo_button.callback = undo._cancel_pick
-            # The pre-reset preview lives only on the previous view.
-            tag_item(self.undo_button, "arrange", inv.id, "undo", ctx=ctx)
-        for b in (self.save_button, self.reset_button, self.back_button, self.cancel_button, self.undo_button):
+        for b in (self.save_button, self.reset_button, self.back_button, self.cancel_button):
             self.add_item(b)
         self.request = request
         inactive = bool(first) or allowed or on_sheet
-        self.revert_button = discord.ui.Button(label=label("arr_revert", lang, 80), row=2, disabled=inactive)
-        self.revert_button.callback = self._revert
         action = "arr_ask" if inv.creation_campaign_id else "arr_self"
         waiting = request is not None and request.status == "open"
         self.approval_button = discord.ui.Button(label=label(action, lang, 80), row=2,
                                                  disabled=inactive or waiting, style=discord.ButtonStyle.primary)
         self.approval_button.callback = self._approval
-        self.add_item(self.revert_button)
         self.add_item(self.approval_button)
         if waiting:
             self.withdraw_button = discord.ui.Button(label=label("arr_withdraw", lang, 80), row=2)
@@ -181,15 +173,12 @@ class ArrangeView(OwnedView):
             return False
         return True
 
-    async def _revert(self, it):
-        await show_arrange(it, self.ctx, self.inv.id, notice=render("arr_reverted", self.ctx.lang))
-
     async def _approval(self, it):
         lang = self.ctx.lang
         if self.inv.creation_campaign_id:
             await replies.defer_private(it)
             problems = arrangement.problems(self.rolls, self.pending, _core(self.inv))
-            reason = "\n".join(problem_text(p, self.inv, self.rolls, self.pending, lang) for p in problems)
+            reason = problem_text(problems, self.inv, self.rolls, self.pending, lang)
             try:
                 await approvals.request(it, self, reason)
             except (LookupError, sheet_receipts.DestinationChanged, discord.DiscordException, OSError):
@@ -243,7 +232,7 @@ class ArrangeView(OwnedView):
         await show_arrange(interaction, self.ctx, self.inv.id, self.pending, self.rev)
 
     async def _reset(self, interaction: discord.Interaction) -> None:
-        await show_arrange(interaction, self.ctx, self.inv.id, self.rolls, self.rev, undo=self)
+        await show_arrange(interaction, self.ctx, self.inv.id, self.rolls, self.rev, reset_from=self)
 
     async def _turn(self, interaction: discord.Interaction, *, leaving=True) -> None:
         if not leaving:
@@ -339,7 +328,7 @@ async def stale_arrangement(interaction, ctx, iid, pending, rolls=None):
 
 
 def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str, int]] = None,
-                   rev: Optional[int] = None, *, first=None, undo=None) -> Tuple[discord.Embed, "ArrangeView"]:
+                   rev: Optional[int] = None, *, first=None) -> Tuple[discord.Embed, "ArrangeView"]:
     """The screen. ``pending`` is the arrangement being tried, and ``rev`` the revision it came from (the screen
     it was tried on): the screen sends that revision, so a save after a change elsewhere is refused. It is
     dropped for the sheet's own values (and the revision just read) when it no longer holds the rolled numbers
@@ -362,33 +351,33 @@ def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str
         if request.status == "open" or request.answer == "approve":
             text += "\n" + named_values(request.snapshot["values"])
         embed.description += "\n\n" + text
-    return embed, ArrangeView(ctx, inv, rolls, trying, origin, first=first, undo=undo, request=request)
+    return embed, ArrangeView(ctx, inv, rolls, trying, origin, first=first, request=request)
 
 
 async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
                        pending: Optional[Mapping[str, int]] = None, rev: Optional[int] = None, *,
-                       first=None, undo=None, compare=None, notice=None) -> None:
+                       first=None, reset_from=None, compare=None, notice=None) -> None:
     """Open or redraw the screen (render_arrange)."""
     closed = None if notice else await approvals.close_changed(interaction, ctx, investigator_id)
     if closed:
-        notice, pending, first, undo = closed, None, None, None
+        notice, pending, first, reset_from = closed, None, None, None
     try:
-        embed, view = render_arrange(ctx, investigator_id, pending, rev, first=first, undo=undo)
-        if undo and view.inv.rev != rev:
-            return await stale_arrangement(interaction, ctx, investigator_id, undo.pending, undo.rolls)
+        embed, view = render_arrange(ctx, investigator_id, pending, rev, first=first)
+        if reset_from and view.inv.rev != rev:
+            return await stale_arrangement(interaction, ctx, investigator_id, reset_from.pending, reset_from.rolls)
         if pending is not None and (view.pending != pending or compare and view.inv.rev != rev):
             return await stale_arrangement(interaction, ctx, investigator_id, pending)
     except CharacterError as e:
         if notice:
             return await replies.edit_private(interaction, notice, None, clear_embed=True, fallback=True)
-        if undo and isinstance(e, InvalidState):
+        if reset_from and isinstance(e, InvalidState):
             # A typed edit can remove the dice, so there is no new arrangement to show.
             reason = replies.error_text(e, ctx.lang, ctx.db_path)
             return await replies.private(interaction, "\n".join(
-                (reason, render("creation_unsaved_values", ctx.lang), named_values(undo.pending))))
+                (reason, render("creation_unsaved_values", ctx.lang), named_values(reset_from.pending))))
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    content = render("arr_reset", ctx.lang) if undo else None
+    content = render("arr_reset", ctx.lang) if reset_from else None
     if compare:
         content = render("creation_review_warning", ctx.lang, values=compare)
     if notice and notice in embed.description:

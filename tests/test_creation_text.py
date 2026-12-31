@@ -6,8 +6,6 @@ from cocbot.occupations import catalogue
 from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import load_picks
 from cocbot.ui.creation_text import (
-    ALLOC_PAGE,
-    allocation_pages,
     budget_line,
     choices_text,
     occupation_detail,
@@ -86,13 +84,6 @@ class CreationTextTests(unittest.TestCase):
         self.svc.allocate(ALICE, self.inv.id, "accounting", occupation_points=40)
         self.svc.allocate(ALICE, self.inv.id, "climb", interest_points=10)
         check = self.svc.check(ALICE, self.inv.id)
-        pages, other = allocation_pages(check)
-        self.assertEqual([len(p) for p in pages], [5, 4])            # 8 skills + Credit Rating
-        self.assertTrue(all(len(p) <= ALLOC_PAGE for p in pages))
-        self.assertEqual([r.key for r in other], ["climb"])
-        table = rows_table(pages[0], self.names)
-        self.assertIn("Accounting", table)
-        self.assertIn("   45", table)                                 # 5 base + 40
         self.assertIn("**Occupation** 40 of 300 · 260 left", budget_line(check))
 
     def test_status_badges(self):

@@ -73,9 +73,10 @@ class Shape(unittest.TestCase):
     def test_talent_summaries_and_effects(self):
         allowed = {"healing_per_day", "luck_recovery_bonus", "starting_skill", "unlocks", "sanity_luck", "psychic_costs",
                    "damage_reduction"}
+        from engine.text.limits import OPTION_TEXT
         for t in data.talents().values():
             with self.subTest(talent=t.key):
-                self.assertTrue(0 < len(t.summary) <= 140)
+                self.assertTrue(0 < len(t.summary) <= OPTION_TEXT)
                 self.assertLessEqual(set(t.effects), allowed)
                 self.assertTrue(t.luck_cost is None or t.luck_cost == "1:1" or isinstance(t.luck_cost, int))
 

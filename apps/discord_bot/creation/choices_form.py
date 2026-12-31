@@ -212,7 +212,7 @@ def choices_step(r, cf_draft: Draft = (), cf_refunds: Sequence[Tuple[str, int]] 
     awaiting Confirm), shown in the form again; cf_refunds: what Confirm would return."""
     occ = r.svc.occupation_of(r.inv)
     p = plan(r)
-    e = base_embed(r, "choices", "cf_footer") if p.parts else base_embed(r, "choices")
+    e = base_embed(r, "choices")
     if not p.slots:
         e.description = "\n".join((creation_display.balance(r), "", r.t("choices_none", occ=occupation_label(occ, r.lang))))
         return e, ChoicesFormView(r, p, (), (), ())
@@ -479,19 +479,20 @@ class ChoicesModal(announcer.Modal):
             keys, text = parent.answer(part)
             shown_part = parent.texts[part.slot]
             if part.kind == "name":
-                item = self.add_text(shown_part["label"], text or None, description=shown_part["description"],
+                item = self.add_text(shown_part["label"], text or None, required=part.family != "survival",
+                                     description=shown_part["description"],
                                      max_length=specs.NAME_INPUT_MAX, placeholder=shown_part["placeholder"])
             else:
                 opts = [(shown, k, k in keys) for shown, k in shown_part["options"]]
                 if part.kind == "radio":
-                    item = discord.ui.RadioGroup(required=False, options=[
+                    item = discord.ui.RadioGroup(required=True, options=[
                         discord.RadioGroupOption(label=s, value=k, default=d) for s, k, d in opts])
                 elif part.kind == "boxes":
-                    item = discord.ui.CheckboxGroup(required=False, min_values=part.count, max_values=part.count,
+                    item = discord.ui.CheckboxGroup(required=True, min_values=part.count, max_values=part.count,
                                                     options=[discord.CheckboxGroupOption(label=s, value=k, default=d)
                                                              for s, k, d in opts])
                 else:
-                    item = discord.ui.Select(required=False, min_values=part.count,
+                    item = discord.ui.Select(required=True, min_values=part.count,
                                              max_values=len(opts) if part.weapons else part.count,
                                              options=[discord.SelectOption(label=s, value=k, default=d)
                                                       for s, k, d in opts])

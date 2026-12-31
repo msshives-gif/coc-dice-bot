@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -30,8 +29,8 @@ from cocbot.pulp import quick_skills
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
 POINTS_MAX = 999                    # a longer number is not read (the services refuse far smaller ones)
-_SIGN = "+-−"                       # a sign: the number would be a change, which these boxes never take
-_LINE = re.compile(r"(?P<name>.*?)\s*[:=]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
+_SIGN = "+-−＋－"                       # a sign: the number would be a change, which these boxes never take
+_LINE = re.compile(r"(?P<name>.*?)\s*[:=：＝]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
 _BASE = re.compile(r"(?P<name>.*?\S)\s*(?:\bbase|基础)\s*(?P<base>\d+)", re.IGNORECASE)
 _TOTAL_WORDS = "|".join(re.escape(render("points_total", lang)) for lang in ("en", "zh"))
 _TOTAL_SUFFIX = re.compile(r"\s+[#＃]\s*(?:" + _TOTAL_WORDS + r")\s+([0-9０-９]+)\s*$")
@@ -45,7 +44,7 @@ def pools_for(inv, check) -> List[str]:
     archetype; package when an experience package with points is taken."""
     out = ["quick" if getattr(check, "quick", None) is not None else "occupation", "interest"]
     if inv.is_pulp and check.archetype_budget is not None:
-        out.append("archetype")
+        out.insert(0, "archetype")
     if check.package_budget is not None:
         out.append("package")
     return out
@@ -116,24 +115,36 @@ def box_keys(r: StepContext, check, pool: str) -> List[str]:
     return xp.allowed_keys(r.svc.conn, r.inv)
 
 
-def box_text(r: StepContext, check, pool: str) -> str:
+def box_text(r: StepContext, check, pool: str, found=(), pending=()) -> str:
     """The box as it opens: one skill a line with the points it has from this pool, then comment lines."""
     lg = box_language(r.lang)
     names = skill_names(r.svc.conn, lg)
     have = pool_points(r.svc.conn, r.inv, pool)
-    keys = box_keys(r, check, pool)
+    keys = list(dict.fromkeys([*found, *box_keys(r, check, pool)]))
+    for key, family, text, *base in pending:
+        if key in names:
+            continue
+        # A new custom skill must be written in full until its first save.
+        name = (f"{specs.family_name(family)} ({text})" if family == specs.CUSTOM
+                else specs.spec_name(r.svc.conn, family, text, lg))
+        if base:
+            name += f" base {base[0]}"
+        names[key] = name
     value = skill_values(r, check)
     word = render("points_total", lg)
     manual = r.svc.unreconciled(r.inv)
     funded = {row.key for row in check.rows if row.total > row.base}
     lines = []
-    for k in sorted(keys, key=lambda key: (key not in have, key not in funded)):
+    for k in sorted(keys, key=lambda key: (key not in have, key not in found, key not in funded)):
         # Keep existing allocations editable even when a lost talent now prevents a raise.
-        if specs.needs_name(k) or (k not in have and (k in manual or gate_refusal(r.svc.conn, r.inv, k))):
+        if specs.needs_name(k) or (k not in found and k not in have and (k in manual or gate_refusal(r.svc.conn, r.inv, k))):
             continue
-        total, _ = value(k)
+        total = value(k)[0] if k not in found else None
         suffix = f"  # {word} {total}" if total is not None else ""
-        lines.append(f"{names.get(k, k)}: {have.get(k, 0)}{suffix}")
+        name = names.get(k, k)
+        if name.startswith("＃") and specs.family_of(k) == specs.CUSTOM:
+            name = f"{specs.family_name(specs.CUSTOM)} ({name})"
+        lines.append(f"{name}: {have.get(k, 0)}{suffix}")
     # Count only skills, and reserve room for the count only when skills really overflow.
     if len("\n".join(lines)) > BOX_MAX:
         blocks, _ = fit(lines, (BOX_MAX,), BOX_MAX, render("points_omitted", lg, n="{n}"))
@@ -160,7 +171,6 @@ def _notes(r: StepContext, check, pool: str, keys: List[str], names: Dict[str, s
         lines.append(render("tr3_interests", lg, count=m.others, boost=m.boost))
         lines.extend(f"# {name}: {m.boost}" for name in other)
         return lines
-    lines.append(render("pts_note_kept", lg))
     if pool == "interest":
         lines.append(render("pts_note_any", lg))
     if pool in ("archetype", "package"):
@@ -230,8 +240,8 @@ def read_box(conn, inv, text: str) -> Reading:
             continue
         suffix = _TOTAL_SUFFIX.search(raw)
         entry = raw[:suffix.start()].strip() if suffix else line
-        s = unicodedata.normalize("NFKC", entry)
-        m = _LINE.fullmatch(s)
+        # Parse full-width punctuation and decimal digits without changing a new label.
+        m = _LINE.fullmatch(entry)
         name = m.group("name").strip() if m else ""
         if m is None or not name:
             out.unread.append((n, line, Msg("pts_r_no_number")))

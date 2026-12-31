@@ -21,7 +21,6 @@ from apps.discord_bot.sheet.editor import CreateModal, check_line, render_panel,
 from cocbot.characters import journal
 from apps.discord_bot.posts.option_labels import guard_labels, value_for
 from cocbot.characters.collection import suggestions
-from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
@@ -41,7 +40,7 @@ from cocbot.occupations import catalogue
 from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
 from apps.discord_bot.sheet.sheet_import_command import import_command
 from apps.discord_bot.play.rolls.improvement_views import run_development
-from apps.discord_bot.creation.creation_views import open_creation, render_step
+from apps.discord_bot.creation.creation_views import render_step
 from apps.discord_bot.creation.points_views import command_preview
 from apps.discord_bot.creation.occupation_views import require_occupation
 
@@ -221,7 +220,9 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def edit(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         investigator = self._investigator(interaction, investigator, False)
         try:
-            inv = self._resolve(interaction, investigator)
+            inv = self._resolve(interaction, investigator, include_archived=bool(investigator))
+            if inv.is_archived:
+                return await replies.private(interaction, render("screen_restore", self.ctx(interaction).lang, id=inv.id))
             def draw():
                 return "", *render_panel(self.ctx(interaction), inv.id)
             if await sharing.resume(interaction, inv.id, draw, path=self.db_path):
@@ -438,23 +439,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     def _occupations(self, found, lang):
         return [app_commands.Choice(name=occupation_label(o, lang)[:100], value=str(o.id)) for o in found]
 
-    @announcer.command(name="creation", description="Open the occupation & skill-point creation steps")
-    @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")
-    @guard_labels
-    async def creation(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
-        investigator = self._investigator(interaction, investigator, False)
-        ctx = self.ctx(interaction)
-        try:
-            inv = self._resolve(interaction, investigator, include_archived=True, creation=True)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        if inv.status != STATUS_DRAFT:
-            hint = "screen_restore" if inv.is_archived else "screen_resume_edit"
-            await interaction.response.send_message(render(hint, ctx.lang, id=inv.id), ephemeral=True)
-            return
-        await open_creation(interaction, ctx, inv.id, edit=False)
-
     @announcer.command(name="occupation", description="Choose an investigator's occupation (searchable)")
     @app_commands.describe(occupation="Occupation",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
@@ -510,7 +494,6 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
 
     # autocomplete wiring
     create.autocomplete("campaign")(campaign_autocomplete)
-    creation.autocomplete("investigator")(live_autocomplete)
     occupation.autocomplete("investigator")(live_autocomplete)
     occupation.autocomplete("occupation")(occupation_autocomplete)
     allocate.autocomplete("investigator")(live_autocomplete)

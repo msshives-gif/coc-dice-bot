@@ -37,7 +37,7 @@ def present(conn, path, q, lang, hint):
         state = dict(state, quoted=data.get("digest"))
     if not inv:
         return None, hint
-    if step == "allocation" and state.get("screen") == "package":
+    if step == "allocation" and (q["kind"] == "sheet.package" or state.get("screen") == "package"):
         return package_decisions.resume(conn, path, q, lang, hint)
     if inv.rev != data["rev"]:
         hint = render("steps_stale" if step == "review" else "screen_picks_expired", lang) + "\n" + hint

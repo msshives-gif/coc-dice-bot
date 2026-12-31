@@ -3,7 +3,6 @@
 Submitting a box opens the preview. Save uses the revision the player saw."""
 from __future__ import annotations
 
-import unicodedata
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
@@ -161,6 +160,7 @@ class PointsPreviewView(StepView):
         super().__init__(ctx, investigator_id, "allocation")
         self.pool, self.outcome, self.reading, self.source = pool, outcome, reading, source
         self.drawn = ("allocation", {})
+        self.naming = None
         self.claim = step_preview.Claim()
         self.preview = Preview(Control("save", Msg("pts_btn_save")),
                                Control("edit", Msg("pts_btn_edit")) if text is not None else None,
@@ -189,7 +189,11 @@ class PointsPreviewView(StepView):
         await show_preview(self, interaction, pool, text)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
-        if self.source == "command" and not builds.current.get():
+        if self.naming:
+            await self.naming.move(interaction, dict(self.naming.question_data["state"]),
+                                   self.t("pts_cancelled"), reuse=True)
+            delivered = delivery.seen(interaction)
+        elif self.source == "command" and not builds.current.get():
             await replies.update(interaction, content=self.t("pts_cancelled"), embed=None, view=None)
             delivered = delivery.seen(interaction)
         else:
@@ -203,7 +207,10 @@ class PointsPreviewView(StepView):
         await replies.defer_private(interaction)
         try:
             names = receipt_names(self.ctx, self.investigator_id, self.outcome)    # before: a save may remove one
-            saved, fresh = save(self.ctx, self.investigator_id, self.rev, self.outcome)
+            if self.naming:
+                saved, fresh = self.naming.spend(interaction, self.outcome)
+            else:
+                saved, fresh = save(self.ctx, self.investigator_id, self.rev, self.outcome)
         except ChoicesChanged as e:                 # the points shown changed: the same text, judged again
             await show_preview(self, interaction, self.pool, self.text, content=replies.error_text(e, self.ctx.lang, self.ctx.db_path),
                                reading=self.reading, rev=None)
@@ -217,6 +224,10 @@ class PointsPreviewView(StepView):
             return
         self.claim.finish()
         content = receipt(self.ctx, self.investigator_id, self.outcome, names, standalone=self.source == "command")
+        if fresh:
+            embed, successor = fresh
+            await replies.edit_private(interaction, content, successor, embed=embed, fallback=True)
+            return
         if self.source == "command" and not builds.current.get():
             await replies.edit_private(interaction, content, clear_embed=True, fallback=True)
             return
@@ -253,7 +264,7 @@ _KEEP = object()
 
 async def show_preview(view, interaction: discord.Interaction, pool: str, text: Optional[str],
                        content: Optional[str] = None, reading: Optional[Reading] = None,
-                       outcome: Optional[Outcome] = None, rev: object = _KEEP) -> None:
+                       outcome: Optional[Outcome] = None, rev: object = _KEEP, decision=None) -> None:
     """Draw the preview in the message of the screen or form it came from."""
     try:
         embed, preview = preview_screen(view.ctx, view.investigator_id, pool, text=text,
@@ -263,20 +274,35 @@ async def show_preview(view, interaction: discord.Interaction, pool: str, text: 
     except CharacterError as e:
         await replies.reply_error(interaction, e, view.ctx.db_path)
         return
+    decision = decision or getattr(view, "naming", None)
+    if (decision or pool == "package") and text is not None and builds.current.get() and preview.preview.reason:
+        # Rejected entries are personal. Leave the shared menu and any naming question usable.
+        lang = view.ctx.lang
+        issues = [localize(err, lang) for err in preview.outcome.errors]
+        issues.extend(localize(why, lang) for _, _, why in preview.reading.unread)
+        reason = "\n".join(issues) or preview.preview.reason
+        return await replies.private(interaction, unsaved_entries(lang, "", text, host=reason),
+                                     allowed_mentions=discord.AllowedMentions.none())
+    if decision:
+        preview.naming = decision
+        preview.recovery_prefix = f"question:{decision.question_id}:"
+        for item in preview.children:
+            item.question = decision
+            item.custom_id = preview.recovery_prefix + item.custom_id.split(":")[-1]
     await replies.edit_private(interaction, content, preview, embed=embed, fallback=True)
 
 
 class PointsBoxModal(announcer.Modal):
     """One large box: a pool's skills one a line, already filled in (or with what was typed last)."""
 
-    def __init__(self, parent, pool: str, text: Optional[str] = None):
+    def __init__(self, parent, pool: str, text: Optional[str] = None, *, found=(), pending=()):
         lang = parent.ctx.lang
         with creation(parent.ctx) as (inv_svc, svc):
             inv = inv_svc.get(parent.ctx.owner_id, parent.investigator_id, include_archived=False)
             check = svc.check_for(inv)
             left = pool_left(check, pool)
             if text is None:
-                text = box_text(_r(parent.ctx, svc, inv), check, pool)
+                text = box_text(_r(parent.ctx, svc, inv), check, pool, found, pending)
         super().__init__(title=label(pool_code("title", pool), lang, 45, left="—" if left is None else left),
                          timeout=PANEL_TIMEOUT)
         self.parent, self.pool = parent, pool
@@ -312,7 +338,7 @@ async def command_preview(interaction: discord.Interaction, ctx: Ctx, investigat
     try:
         with creation(ctx) as (inv_svc, svc):
             inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
-            key, pend, why = resolve_name(svc.conn, inv, unicodedata.normalize("NFKC", str(skill)).strip())
+            key, pend, why = resolve_name(svc.conn, inv, str(skill).strip())
         if key is None:
             if getattr(why, "code", None) == "pts_r_unknown":
                 why = Msg("allocate_unknown_skill", text=repr(str(skill)))
@@ -341,8 +367,8 @@ def _t1(r: StepContext, code: str, **kw) -> str:
 def _row_line(r: StepContext, row, bases, credit) -> str:
     unknown = row.key in bases and bases[row.key] is None
     parts = "".join(_t1(r, "pts_part", n=n, pool=_t1(r, "pts_word_" + p))
-                    for n, p in ((row.occupation_points, "occupation"), (row.interest_points, "interest"),
-                                 (row.archetype_points, "archetype"), (row.package_points, "package")) if n)
+                    for n, p in ((row.archetype_points, "archetype"), (row.occupation_points, "occupation"),
+                                 (row.interest_points, "interest"), (row.package_points, "package")) if n)
     text = _t1(r, "pts_line", skill=r.names.get(row.key, row.key), total="?" if unknown else row.total,
                base="?" if unknown else row.base, parts=parts)
     if row.key == "credit_rating" and credit:
@@ -446,27 +472,32 @@ def overview(r: StepContext, check, page=0) -> Tuple[discord.Embed, "AllocationS
     editable = occupation_rows(check) + [row for row in interest_rows(r, check) if not row.is_occupation_skill]
     unknown = {k for k, v in skill_bases(r.svc.conn, r.inv).items() if v is None}
     pools = pools_for(r.inv, check)
-    spent = pulp and check.archetype_remaining == 0 and all(pool_left(check, pool) == 0 for pool in pools)
-    if check.quick and check.quick.spare and check.quick.extra != check.quick.spare:
-        spent = False
+    left = {p: pool_left(check, p) for p in pools}
+    focus = None
+    if None not in left.values() and (not pulp or "archetype" in left):
+        focus = next((p for p, n in left.items() if n > 0), None)
+        if check.quick and check.quick.spare and check.quick.extra != check.quick.spare and focus != "archetype":
+            focus = "quick"
+        if not focus and not any(left.values()):
+            focus = "review"
     return e, AllocationStepView(
         r.ctx, r.inv.id, r.names, {row.key: (row.base, row.occupation_points, row.interest_points) for row in check.rows},
         pools, stat_options, [(row.key, row.is_occupation_skill) for row in editable], page=page,
         pulp=pulp, archetype_points={row.key: row.archetype_points for row in check.rows},
         package_points={row.key: row.package_points for row in check.rows}, show_all=full, unknown=unknown,
-        switch=switch, spent=spent)
+        switch=switch, focus=focus)
 
 
 class AllocationStepView(StepView):
-    """The Skill points overview. Row 0: one Type ... points box per pool. Row 1: the interest skills, any other
-    skill, Show all, archetype points (Pulp), the experience package. Row 2: the formula's characteristic when
+    """The Skill points overview. Row 0: one Type ... points box per pool. Row 1: the skill finders,
+    Show all, the experience package. Row 2: the formula's characteristic when
     it offers a choice. Row 3: one skill's form (set mode). Pulp Review fits on row 0 or 1."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, names: dict, values: dict, pools: Sequence[str],
                  stat_options: Optional[list] = None, editable: Optional[List[Tuple[str, bool]]] = None,
                  pulp: bool = False, archetype_points: Optional[dict] = None,
                  package_points: Optional[dict] = None, show_all: bool = False, unknown=(), switch: bool = False,
-                 spent: bool = False, page: int = 0):
+                 focus: Optional[str] = None, page: int = 0):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.names, self.values, self.mode, self.pools = names, values, MODE_SET, tuple(pools)
@@ -479,7 +510,7 @@ class AllocationStepView(StepView):
         self.box_buttons: Dict[str, discord.ui.Button] = {}
         for pool in self.pools:
             b = discord.ui.Button(label=label(pool_code("btn", pool), lang, 80), emoji="📝", row=0,
-                                  style=discord.ButtonStyle.primary if not spent and pool in ("occupation", "quick")
+                                  style=discord.ButtonStyle.primary if pool == focus
                                   else discord.ButtonStyle.secondary)
             b.callback = self._open(pool)  # type: ignore[assignment]
             self.box_buttons[pool] = b
@@ -490,33 +521,24 @@ class AllocationStepView(StepView):
             sw.callback = self._switch_quick  # type: ignore[assignment]
             self.switch_button = sw
             self.add_item(sw)
-        for code, emoji, cb in (("btn_interest_skills", "🎯", self._interest), ("btn_other_skill", "➕", self._other)):
-            b = discord.ui.Button(label=label(code, lang, 80), emoji=emoji, row=1, style=discord.ButtonStyle.secondary)
-            b.callback = cb  # type: ignore[assignment]
-            self.add_item(b)
+        for pool, code, icon in (("interest", "btn_interest_skills", "🎯"), ("archetype", "find_arch", "🔎")):
+            if pool in self.pools:
+                b = discord.ui.Button(label=label(code, lang, 80), emoji=icon, row=1, style=discord.ButtonStyle.secondary)
+                b.callback = self._find(pool)
+                self.add_item(b)
         self.all_button = discord.ui.Button(label=label("sp_show_fewer" if show_all else "sp_show_all", lang, 80),
                                             emoji="📋", row=1, style=discord.ButtonStyle.secondary)
         self.all_button.callback = self._toggle_all  # type: ignore[assignment]
         self.add_item(self.all_button)
-        if pulp:
-            arch = discord.ui.Button(label=label("pc_btn_arch_points", lang, 80), emoji="🦸", row=1,
-                                     style=discord.ButtonStyle.secondary)
-            arch.callback = self._archetype_points  # type: ignore[assignment]
-            self.add_item(arch)
         package = discord.ui.Button(label=label("xp_btn", lang, 80), emoji="🎖️", row=1,
                                     style=discord.ButtonStyle.secondary)
         package.callback = self._package  # type: ignore[assignment]
-        # Four boxes and the quick-fire switch fill row 0. Keep every box and the formula
-        # select (up to seven choices). The package screen can join the other steps in the menu.
-        full = pulp and switch and len(self.pools) == 4
-        if full:
-            self.extra_nav = package
-        else:
-            self.add_item(package)
+        self.add_item(package)
+        self.review_focus = focus == "review"
         if pulp:
-            review = discord.ui.Button(label=label("nav_review", lang, 80), emoji="▶️", row=1 if full else 0,
-                                       style=discord.ButtonStyle.primary if spent else discord.ButtonStyle.secondary)
-            review.callback = self._goto("review")  # type: ignore[assignment]
+            review = discord.ui.Button(label=label("nav_review", lang, 80), emoji="▶️", row=1 if len(self.pools) + switch >= 5 else 0,
+                                       style=discord.ButtonStyle.primary if self.review_focus else discord.ButtonStyle.secondary)
+            review.callback = self._goto("review")
             self.add_item(review)
         if stat_options:
             sel = discord.ui.Select(placeholder=label("stat_placeholder", lang, 150), row=2, options=[
@@ -550,14 +572,10 @@ class AllocationStepView(StepView):
     async def open_preview(self, interaction: discord.Interaction, pool: str, text: str) -> None:
         await show_preview(self, interaction, pool, text)
 
-    async def _interest(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", mode=MODE_SET, screen="interest")
-
-    async def _other(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", mode=MODE_SET, picking=True)
-
-    async def _archetype_points(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", mode=MODE_SET, screen="archetype")
+    def _find(self, pool):
+        async def find(interaction):
+            await self.show(interaction, "allocation", screen=pool)
+        return find
 
     async def _package(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", mode=MODE_SET, screen="package")

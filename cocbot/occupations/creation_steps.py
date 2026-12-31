@@ -6,9 +6,9 @@ them; the rules they rest on stay in the services named below.
 * heading: the steps a screen's "Step 3 of 6" counts;
 * next_step: where a draft resumes (CreationService.next_step, and for a Pulp hero the book's order first);
 * step_to_draw: the step a screen asked for becomes the one drawn, or a refusal saying why it cannot be;
-* resume_at: where /character creation reopens a draft, and the line saying why, before Review's findings;
+* resume_at: where Occupation & skills reopens a draft, and the line saying why, before Review's findings;
 * age_link: the way back to the Age step a standard 7e screen shows, by what the step did;
-* needs_archetype, resume_in_editor, footer_hint: where a draft goes next when it has characteristics to enter.
+* needs_archetype, draft_control: where a draft goes next when it has characteristics to enter.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ PULP_ORDER = (*PULP_ONLY, *ROW)                                  # a Pulp hero's
 TITLES = {"archetype": "pc_nav_archetype", "talents": "pc_nav_talents", "occupation": "nav_occupation",
           "choices": "nav_choices", "allocation": "nav_allocation", "review": "nav_review"}
 
-# The line saying why /character creation opened a step the draft must pass before Review.
+# The line saying why Occupation & skills opened a step the draft must pass before Review.
 WHY = {"archetype": "u5_why_archetype", "talents": "u5_why_talents", "occupation": "u5_why_occupation",
        "age": "ag_why_age"}
 
@@ -52,17 +52,18 @@ def needs_archetype(inv: Investigator) -> bool:
     return inv.is_pulp and (not inv.archetype_key or not inv.core_characteristic or inv.core_pending)
 
 
-def resume_in_editor(inv: Investigator) -> bool:
-    """Creation can open Archetype before rolling, but characteristics themselves need the editor."""
-    return bool(inv.missing_characteristics) and not needs_archetype(inv)
+def draft_control(inv: Investigator) -> str:
+    """The editor action a draft needs first, shared by Help and returning screens."""
+    if needs_archetype(inv):
+        return "pc_btn_archetype"
+    if inv.missing_characteristics:
+        return "draft_enter"
+    return "editor_creation"
 
 
-def footer_hint(inv: Investigator) -> str:
-    """The text key of a screen's footer line saying where the player picks up again: the sheet once the draft
-    is finished (an older copy of a screen can stay open), the editor while characteristics are to be entered."""
-    if inv.status != STATUS_DRAFT:
-        return "screen_resume_edit"
-    return "creation_resume_chars" if resume_in_editor(inv) else "creation_resume"
+def draft_direction(inv: Investigator) -> Msg:
+    key = draft_control(inv)
+    return Msg(key) if key == "draft_enter" else Msg("draft_button", label=Msg(key))
 
 
 def pulp_next_step(svc, inv: Investigator) -> str:
@@ -115,6 +116,8 @@ def recoverable(inv: Investigator, step: str, state: dict) -> bool:
     """A private address is only a hint. Recheck the current ruleset before drawing a detail."""
     if inv.status != STATUS_DRAFT:
         return False
+    if step == "allocation" and (not inv.occupation_id or draft_control(inv) != "editor_creation"):
+        return False
     if not inv.is_pulp and (step in PULP_ONLY or state.get("screen") == "archetype"):
         return False
     return not state.get("preview") or pulp_data.archetype(state["preview"]) is not None
@@ -139,7 +142,7 @@ def decision_available(conn, inv: Investigator, step: str) -> bool:
 
 
 def resume_at(svc, inv: Investigator) -> Optional[Tuple[str, Optional[str]]]:
-    """Where /character creation reopens a draft, as far as its steps decide: None when the draw decides alone
+    """Where Occupation & skills reopens a draft, as far as its steps decide: None when the draw decides alone
     (not a draft; characteristics to enter first); (step, text key of the line saying why) for a step the draft
     must pass before Review; (the step it resumes at, None) when Review's findings decide (the screen of the
     first thing that stops Finish, or Review itself)."""
@@ -165,6 +168,6 @@ def age_link(conn, inv: Investigator, step: str) -> Optional[str]:
     return AGE_LINK.get(s, "ag_nav_other")
 
 
-__all__ = ["AGE_LINK", "PULP_ONLY", "PULP_ORDER", "ROW", "TITLES", "WHY", "age_link", "footer_hint", "heading",
+__all__ = ["AGE_LINK", "PULP_ONLY", "PULP_ORDER", "ROW", "TITLES", "WHY", "age_link", "heading",
            "decision_available", "needs_archetype", "next_step", "pulp_next_step", "recoverable", "resume_at",
-           "resume_in_editor", "step_to_draw"]
+           "draft_control", "draft_direction", "step_to_draw"]

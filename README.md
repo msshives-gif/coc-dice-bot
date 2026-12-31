@@ -28,8 +28,9 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
   forms) for characteristics (enter them, or roll with the standard 3D6×5 / (2D6+6)×5 method), trained
   skills, current HP / MP / SAN / Luck, and finishing; a Pulp hero lands on the first creation step,
   the **Archetype** (the step menu's **Sheet** opens the editor)
-* **/character creation** opens the first unfinished step or **Review**. When characteristics or Luck
-  come next, use **/character edit** to enter or roll them. A full roll asks before replacing
+* **/character edit investigator:<name>** reopens a draft. Press **Occupation & skills** for the steps
+  from occupation through Review. Use **Roll** or type missing characteristics and Luck directly
+  on the sheet. A full roll asks before replacing
   any entered value. After Finish, reopen the sheet with **/character edit**.
 * The editor's buttons are short enough for a phone (this fork): the first row is the creation path in
   order (Pulp: Archetype, Roll, Rearrange, Talents, Occupation & skills), the second row typing values
@@ -38,21 +39,19 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
 * **Occupation & skills**: occupation skill choices are made one group at a time — tick several skills in
   one menu (with category filter and EN/中文 search). Ticks that fill the group are saved at once; a
   partly filled group, or a change that would return occupation points (shown first), waits for
-  **Save choices**. A
-  dedicated **Interest skills** screen lists your personal-interest skills to edit, remove or add, and
-  **Edit one skill…** changes a single skill without paging through forms
+  **Save choices**. Use **Interest skills** or **Archetype skills** to find skills and name
+  specializations, then set points in the prefilled box. **Edit one skill…** changes one skill directly.
 * **Skill points** puts occupation skills first. **Review** lists skills alphabetically.
   Both show every occupation skill and every skill holding points, with its present
   value, its base and where the points came from, and the Credit Rating range on that row. **Show all
-  skills** adds the untouched skills. The point forms label each field with the skill's value and the
-  points it has from that budget. On a Pulp hero's Skill points screen, **Review** opens the last
-  step and turns blue when every pool is spent.
+  skills** adds untouched skills. Each pool has a box. Preview a change before saving it.
+  On a Pulp hero, archetype points come first. The first pool with points left is blue.
+  **Review** turns blue once every pool is spent.
 * **Specializations** (this fork): Language (Other), Pilot, Survival and Lore are named, as on a paper
   sheet: "Language (French)", "Pilot (Aircraft)". One screen asks for the name wherever it is needed (an
   occupation's Other Language, ticking Pilot in a choice group, the Interest picker, a Pulp archetype's
   points): pick one already named, one of the book's suggestions, or type another. Each named one is its
-  own skill with its own points and value, so a hero can hold several languages; the family's own skill
-  takes no points. Lore is offered to standard 7e investigators too, with a note for the Keeper
+  own skill with its own points and value. Plain Survival can also take points. Lore is offered to standard 7e investigators too, with a note for the Keeper
   (details: `docs/PULP.md`, "Specializations")
 * Choose from 114 occupations (searchable in English and Chinese) or a
   custom one, make the occupation's skill choices, then spend occupation points (from the
@@ -426,7 +425,7 @@ They are written for Pulp Cthulhu and say where standard 7e differs.
 /character view public:True         show your sheet to the table
 /character pdf                      your sheet as the official form-fillable PDF, filled in (only you get it)
 /character import sheet:<file>      a new draft from a filled-in form-fillable sheet PDF (standard 7e or Pulp)
-/character creation                 characteristics → age (if on) → occupation → choices → skill points → review (resumable)
+/character edit → Occupation & skills    characteristics → age (if on) → occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill (previewed before saving)
 /language language:简体中文          text catalogue, including parts of the sheet (English / 简体中文 / English + 简体中文)
@@ -474,7 +473,7 @@ Pulp Cthulhu:
 
 ```
 /character create ruleset:Pulp Cthulhu    opens on the Archetype step, then Roll, Talents, Occupation
-/character creation                       archetype → characteristics → talents → occupation → points → review
+/character edit                           archetype → characteristics → talents → occupation → points → review
 /check spot hidden                        adds a talent's bonus die automatically (talents:False to roll without)
 /pulp scratch | cheat_death | shrug_fumble | conscious round:1
 /pulp sanity loss:8 resilient:0           halve a Sanity loss for twice its Luck

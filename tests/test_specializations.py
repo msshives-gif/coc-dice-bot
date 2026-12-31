@@ -339,7 +339,6 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(view.type_button.label, "Type another…")
         _, (modal,), _ = self.click(view.type_button.callback)
         self.assertEqual(modal.name_input.placeholder, "French")
-        self.assertIsNone(modal.points_input)
         set_input(modal.name_input, "french")
         kind, _, kw = self.click(modal.on_submit)
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_LANGUAGE_SLOT, 0)], "language_foreign__french")
@@ -412,7 +411,7 @@ class ScreenTests(unittest.TestCase):
                 ensure(conn, "survival", f"Zone {i:02}")
         _, view = self.step(a, "allocation", picking=True, query="Survival")
         self.assertIn("survival", view.picker.keys)
-        _, _, kw = self.click(view.picker_selected, "survival")
+        _, _, kw = self.click(view.picker_selected_many, ["survival"])
         spec = kw["view"]
         def turn(view, title):
             button = next(x for x in view.children if getattr(x, "label", None) == title)
@@ -424,30 +423,28 @@ class ScreenTests(unittest.TestCase):
         spec = turn(second, "◀ Page")
         spec.spec_select._values = [next(o.value for o in spec.spec_select.options if o.label == "Survival")]
         _, (modal,), _ = self.click(spec.spec_select.callback)
-        self.assertEqual(modal.key, "survival")
+        self.assertIn("Survival: 0", modal.box.default)
 
     def test_interest_picker_names_survival_then_points(self):
-        from apps.discord_bot.creation.allocation_views import InterestPointsModal, InterestSpecView
         a = self.hero()
         _, view = self.step(a, "allocation", picking=True, query="survival")
         self.assertIn("survival", view.picker.keys)
-        _, _, kw = self.click(view.picker_selected, "survival")
+        _, _, kw = self.click(view.picker_selected_many, ["survival"])
         spec = kw["view"]
-        self.assertIsInstance(spec, InterestSpecView)
         spec.spec_select._values = ["Arctic"]
-        kind, (modal,), _ = self.click(spec.spec_select.callback)
-        self.assertEqual(kind, "send_modal")
-        self.assertIsInstance(modal, InterestPointsModal)
-        self.assertEqual(modal.key, "survival__arctic")
-        self.assertTrue(modal.title.startswith("Survival (Arctic) = 10"))
-        # a new one: name and interest points in one form
-        _, (modal,), _ = self.click(spec.type_button.callback)
-        self.assertIsNotNone(modal.points_input)
+        _, _, kw = self.click(spec.spec_select.callback)
+        _, (modal,), _ = self.click(kw["view"].box_button.callback)
+        self.assertIn("Survival (Arctic): 0", modal.box.default)
+        _, _, kw = self.click(kw["view"].picker_selected_many, ["survival"])
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)
         set_input(modal.name_input, "Survival - Jungle")
-        set_input(modal.points_input, "15")
         _, _, kw = self.click(modal.on_submit)
+        _, (box,), _ = self.click(kw["view"].box_button.callback)
+        self.assertIn("Survival (Jungle): 0", box.box.default)
+        set_input(box.box, "Survival (Jungle): 15")
+        _, _, kw = self.click(box.on_submit)
+        self.click(kw["view"].save_button.callback)
         self.assertEqual(self.points(a)[0]["survival__jungle"], (0, 15))
-        self.assertIn("Survival (Jungle)", kw["content"])
         # the hero's own specialization is in the picker now; another player's is not
         with self.conn() as conn, one_tx(conn):
             from cocbot.specializations import ensure
@@ -457,41 +454,42 @@ class ScreenTests(unittest.TestCase):
         self.assertNotIn("survival__mountain", view.picker.keys)
         self.assertNotIn("survival__arctic", view.picker.keys)
 
-    # the archetype points screen
-    def test_archetype_screen_adds_a_specialization_and_gives_it_points(self):
-        from apps.discord_bot.creation import archetype_points_views as P
-        from apps.discord_bot.creation.allocation_views import ArchetypeSpecView
-        h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
-        _, ap = self.step(h, "allocation", screen="archetype")
-        self.assertEqual([b.label for b in ap.add_buttons],
-                         ["Add Fighting…", "Add Firearms…", "Add Language(Foreign)…", "Add Pilot…", "Add Survival…"])
-        all_keys = []
-        for p in range(5):
-            all_keys += self.step(h, "allocation", screen="archetype", apage=p)[1].keys
-        self.assertFalse({"language_foreign", "pilot"} & set(all_keys))
-        self.assertIn("survival", all_keys)
-        _, _, kw = self.click(ap.add_buttons[2].callback)                 # Language(Foreign)
-        spec = kw["view"]
-        self.assertIsInstance(spec, ArchetypeSpecView)
-        _, (modal,), _ = self.click(spec.type_button.callback)
-        set_input(modal.name_input, "Greek")
-        _, _, kw = self.click(modal.on_submit)
-        ap = kw["view"]
-        self.assertIsInstance(ap, P.ArchetypePointsView)
-        self.assertIn("language_foreign__greek", ap.keys)                 # listed while unsaved
-        self.assertEqual(self.points(h)[1], {})
-        modal = self.build(lambda: P.ArchetypePointsModal(ap))
-        for key, (ti, _) in modal.inputs.items():
-            set_input(ti, "20" if key == "language_foreign__greek" else ti.default or "")
-        _, _, kw = self.click(modal.on_submit)
-        self.assertEqual(self.points(h)[1], {"language_foreign__greek": 20})
-        self.assertIn("Language (Greek): archetype 0 → 20 (skill now 21)", kw["content"])
-        # a single family gets the plain label
-        b = self.hero("pulp", "pulp_archaeologist", archetype="harlequin", owner=BOB, core="APP")
-        _, ap = self.step(b, "allocation", screen="archetype", user=BOB)
-        self.assertEqual([x.label for x in ap.add_buttons], ["Add a specialization…"])
+    def test_finders_forward_only_unfunded_names_across_restart(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
 
-    # panel, sheet and the /check autocomplete
+        def restored(view):
+            custom = bare(view.children[0].custom_id)
+            return self.build(lambda: recover(self.db, ALICE, None, "en", custom=custom)[0])
+
+        h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
+        for pool, label in (("archetype", "Ｗave"), ("interest", "Ⅳory＃B")):
+            before = self.points(h)
+            _, finder = self.step(h, "allocation", screen=pool, query="Language")
+            for name in (label, "Greek"):
+                _, _, kw = self.click(finder.picker_selected_many, ["language_foreign"])
+                _, (modal,), _ = self.click(kw["view"].type_button.callback)
+                set_input(modal.name_input, name)
+                _, _, kw = self.click(modal.on_submit)
+                finder = kw["view"]
+            _, (box,), _ = self.click(finder.box_button.callback)
+            self.assertIn(f"Language ({label}): 0", box.box.default)
+            set_input(box.box, f"Language ({label})：２０")
+            _, _, kw = self.click(box.on_submit)
+            preview = kw["view"]
+            self.assertEqual(restored(preview).question_id, finder.question_id)
+            self.assertEqual(self.points(h), before)
+            _, _, kw = self.click(preview.save_button.callback)
+            saved = kw["view"]
+            self.assertEqual(saved.state["named"], ("language_foreign__greek",))
+            after = restored(finder)
+            self.assertEqual(after.question_id, saved.question_id)
+            _, (box,), _ = self.click(after.box_button.callback)
+            self.assertIn("Language (Greek): 0", box.box.default)
+            self.assertIn(f"Language ({label}): 20", box.box.default)
+            self.click(after.back_button.callback)
+            self.assertIsNone(restored(finder))
+
     def test_held_specialization_on_panel_sheet_and_check_autocomplete(self):
         from apps.discord_bot.creation import point_forms
         from apps.discord_bot.sheet.editor import render_panel

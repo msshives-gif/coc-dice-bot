@@ -1,4 +1,4 @@
-"""Review lists what stops Finish with a button to the screen that fixes each, and /character creation
+"""Review lists what stops Finish with a button to the screen that fixes each, and Occupation & skills
 opens where the player has something to do. Mocked interactions against a real temporary database (the helpers of
 tests.test_pulp_discord_creation)."""
 import unittest
@@ -75,8 +75,8 @@ class CreationReviewTests(unittest.TestCase):
         self.assertTrue(editor.creation_button.disabled)
         # Even a callback from an older, enabled copy cannot open the occupation picker.
         _, args, answer = self.click(editor.creation_button.callback)
-        self.assertTrue(answer["ephemeral"])
-        self.assertIn("Luck first", args[0])
+        self.assertTrue(answer["view"].creation_button.disabled)
+        self.assertEqual(((answer.get("content") or "") + answer["embed"].description).count("Luck first"), 1)
         self.assertIsNone(self.inv(seven).occupation_id)
         with self.svc() as conn:
             InvestigatorService(conn).set_characteristics(ALICE, seven, {"LUCK": 50})
@@ -94,6 +94,14 @@ class CreationReviewTests(unittest.TestCase):
             self.assertIn("Occupation", result["embed"].title)
             if iid == new:
                 self.assertIn("Still to do:** Archetype", result["content"])
+            else:
+                self.assertIn("characteristics and Luck", result["embed"].description)
+            from cocbot.occupations.service import CreationService
+            with self.svc() as conn:
+                CreationService(conn).set_occupation(ALICE, iid, "accountant")
+            _, view = self.step(iid, "allocation")
+            self.assertFalse(view.review_focus)
+            self.assertTrue(self.build(view.redraw)[1].roll_button)
 
     def test_age_next_names_its_actual_destination(self):
         seven = self.seven(picks=0)
@@ -215,7 +223,7 @@ class CreationReviewTests(unittest.TestCase):
         self.assertTrue(reply["view"].fix_buttons)
 
     def test_creation_answers_when_the_first_stop_is_on_the_editor_and_choices_are_open(self):
-        # /character creation once answered nothing (an IndexError) for a draft whose first stop is fixed in the
+        # Occupation & skills once answered nothing (an IndexError) for a draft whose first stop is fixed in the
         # sheet editor while a choice group is still open: CON 0, POW 0 (starting Sanity 0, no package), and an
         # imported sheet with CON 0. Each now opens the Choices step, saying why.
         from apps.discord_bot.creation.choices_form import ChoicesFormView
@@ -238,9 +246,11 @@ class CreationReviewTests(unittest.TestCase):
         for name, inv_id in shapes.items():
             with self.subTest(name):
                 it = fake_interaction(ALICE)
-                self.arun(self.sub("creation").callback(self.cog, it, name))
-                kind, _, kw = it.response.calls[0]
-                self.assertEqual(kind, "send_message")
+                self.arun(self.sub("edit").callback(self.cog, it, name))
+                panel = it.response.calls[0][2]["view"]
+                it = fake_interaction(ALICE)
+                self.arun(panel.creation_button.callback(it))
+                kw = it.response.calls[0][2]
                 self.assertIsInstance(kw["view"], ChoicesFormView)
                 self.assertEqual(kw["content"], render("u5_why_choices", "en"))
 
@@ -287,6 +297,8 @@ class CreationReviewTests(unittest.TestCase):
             svc = InvestigatorService(conn)
             a = svc.create(ALICE, "Morgan", "coc7e", creation_campaign_id=camp.id, age=45)
             p = svc.create(ALICE, "Rita", "pulp", creation_campaign_id=camp.id, age=35)
+            from cocbot.pulp.service import PulpService
+            PulpService(conn).set_archetype(ALICE, p.id, "beefcake")
             for draft in (a, p):
                 svc.set_characteristics(ALICE, draft.id, FULL)
             CreationService(conn).set_occupation(ALICE, p.id, "accountant")

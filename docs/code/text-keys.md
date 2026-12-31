@@ -77,7 +77,7 @@ family missing from `WHAT` prints `(not described)`.
 | Prefix | Keys | Used in (most uses first) | What it is |
 |---|---:|---|---|
 | `ag_` | 122 | `apps/discord_bot/creation/age_views.py`, `cocbot/characters/age.py`, `cocbot/characters/service.py` and 7 more | age table at creation: rolls, adjustments, its form |
-| `alloc_` | 6 | `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/archetype_points_views.py`, `apps/discord_bot/creation/points_views.py` | creation: the skill-point allocation screen |
+| `alloc_` | 6 | `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/points_views.py` | creation: the skill-point allocation screen |
 | `am_` | 39 | `apps/discord_bot/play/sanity/psychoanalysis_views.py`, `cocbot/pulp/psychoanalysis.py`, `cocbot/pulp/table_results.py` and 9 more | Pulp Amnesia: talents suspended, their return |
 | `arr_` | 54 | `apps/discord_bot/creation/arrange_views.py`, `apps/discord_bot/creation/arrangement_requests.py`, `cocbot/characters/approval.py` and 6 more | creation: rearranging rolled characteristics |
 | `b1_` | 83 | `cocbot/ui/sheet_rest_text.py`, `cocbot/characters/sheet_edit.py`, `cocbot/sheet/sections.py` and 15 more | sheet editor: backstory boxes (`b1_box_*`), gear, buttons |
@@ -106,7 +106,7 @@ family missing from `WHAT` prints `(not described)`.
 | `b16t_` | 25 | `cocbot/pulp/runs.py`, `apps/discord_bot/play/combat/damage_views.py`, `apps/discord_bot/play/rolls/contest.py` and 3 more | insane accuracy and insanely-hard-to-hit runs over several rolls |
 | `b2_` | 11 | `apps/discord_bot/creation/specialization_views.py`, `apps/discord_bot/sheet/editor_fields.py`, `apps/discord_bot/creation/choices_form.py` and 2 more | creation: own skills, bases, specialization examples |
 | `b3_` | 35 | `apps/discord_bot/play/rolls/improvement_views.py`, `cocbot/rolls/improvement.py`, `apps/discord_bot/play/rolls/offer_posts.py` and 10 more | improvement ticks and development phase |
-| `batch_` | 9 | `cocbot/occupations/rules.py`, `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/archetype_points_views.py` and 3 more | creation: errors when typing many skill points at once |
+| `batch_` | 9 | `cocbot/occupations/rules.py`, `apps/discord_bot/creation/allocation_views.py` and 3 more | creation: errors when typing many skill points at once |
 | `btn_` | 25 | `apps/discord_bot/creation/choices_views.py`, `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/occupation_views.py` and 10 more | creation: generic buttons (search, next page, group) |
 | `build_` | 16 | `engine/discord/open_build.py`, `apps/discord_bot/sheet/editor.py`, `cocbot/sheet/editor.py` and 2 more | sharing a draft in one channel, access warnings, last presser and expiry |
 | `camp_` | 29 | `apps/discord_bot/keeper/campaign_hooks.py`, `apps/im_bot/campaigns.py` | `/campaign` replies: created, info, joined |
@@ -247,7 +247,7 @@ family missing from `WHAT` prints `(not described)`.
 | `sheet_` | 49 | `cocbot/ui/sheet_text.py`, `apps/discord_bot/sheet/editor.py`, `cocbot/ui/sheet_changes.py` and 12 more | character sheet embed, backstory and key connection in History |
 | `skill_` | 8 | `cocbot/characters/service.py`, `cocbot/export/sheet_pdf.py`, `apps/discord_bot/sheet/characters_cog.py` and 7 more | skill value refusals |
 | `sp_` | 15 | `apps/discord_bot/sheet/sheet_pdf_command.py`, `apps/discord_bot/creation/points_views.py`, `apps/discord_bot/creation/review_views.py` | skill picker and sheet PDF notes |
-| `spec_` | 35 | `apps/discord_bot/creation/specialization_views.py`, `cocbot/specializations.py`, `apps/discord_bot/creation/archetype_points_views.py` and 7 more | specializations (Language, Art/Craft...) |
+| `spec_` | 35 | `apps/discord_bot/creation/specialization_views.py`, `cocbot/specializations.py` and 7 more | specializations (Language, Art/Craft...) |
 | `step_` | 5 | `cocbot/ui/creation_text.py` | creation: step names |
 | `survival_` | 7 | `apps/discord_bot/creation/specialization_views.py`, `apps/discord_bot/creation/choices_form.py`, `apps/discord_bot/creation/choices_views.py` and 5 more | (not described) |
 | `sw_` | 350 | `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/creation/characteristic_methods.py`, `apps/discord_bot/play/rolls/improvement_views.py` and 79 more | lanes `sw_c` combat, `sw_d` damage, `sw_k` Keeper, `sw_o` occupation, `sw_p` player sheet, `sw_s` Sanity, `sw_w` wounds and judged rolls |
@@ -258,7 +258,7 @@ family missing from `WHAT` prints `(not described)`.
 | `tr1_` | 24 | `apps/discord_bot/play/combat/combat_result.py`, `apps/discord_bot/play/combat/damage_text.py`, `cocbot/ui/opposed_text.py` and 10 more | after-roll hints: ticks, Luck window, NPC attacks, insane talents |
 | `tr2_` | 34 | `apps/discord_bot/play/wounds/rest_recovery_views.py`, `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/play/rolls/improvement_views.py` and 14 more | Sanity loss after a revert; temporary insanity; day rows |
 | `tr3_` | 31 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/recovery/dead_buttons.py` and 16 more | short help text: footers, `/adjust` confirm (`tr3_adjust_*`), restart hint |
-| `u1_` | 29 | `cocbot/ui/creation_text.py`, `apps/discord_bot/recovery/step_questions.py`, `apps/discord_bot/creation/archetype_points_views.py` and 12 more | creation: step counter, money, skill rows |
+| `u1_` | 29 | `cocbot/ui/creation_text.py`, `apps/discord_bot/recovery/step_questions.py` and 12 more | creation: step counter, money, skill rows |
 | `u5_` | 65 | `cocbot/sheet/review.py`, `cocbot/coc.py`, `apps/discord_bot/creation/review_views.py` and 3 more | creation review: what stops Finish and how to fix it |
 | `un_` | 33 | `apps/discord_bot/keeper/campaign_hooks.py`, `cocbot/characters/collection.py`, `cocbot/rolls/history.py` and 13 more | joining and leaving campaigns: posts and refusals |
 | `warn_` | 16 | `cocbot/occupations/service.py`, `cocbot/coc.py`, `cocbot/occupations/rules.py` and 3 more | creation warnings kept as Keeper notes |

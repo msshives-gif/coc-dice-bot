@@ -2,7 +2,7 @@
 
 Both rolls use make_rng here. The archetype and options controls share the
 handoff to the sheet editor. See pulp_steps and pulp_options for the screens
-and archetype_points_views for the allocation form."""
+and points_views for allocation."""
 from __future__ import annotations
 
 from cocbot.ui.editor import rolled_text

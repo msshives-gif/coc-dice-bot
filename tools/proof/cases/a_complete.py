@@ -19,7 +19,7 @@ async def searches(g, away):
             await g.autocomplete(command, option, who=actor, **context)
             await g.autocomplete(command, option, typed, who=actor, **context)
 
-        for verb in ("allocate", "archive", "copy", "creation", "delete", "development", "edit",
+        for verb in ("allocate", "archive", "copy", "delete", "development", "edit",
                      "occupation", "pdf", "restore", "select", "skill", "tick", "view"):
             await query("character " + verb, "investigator", "Fer" if verb in ("restore", "delete") else hero)
         for verb in ("allocate", "skill", "tick"):

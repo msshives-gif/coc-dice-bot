@@ -441,8 +441,8 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIn(render("editor_roll", "en"), [getattr(c, "label", None) for c in enabled])
                     else:
                         self.assertTrue(enabled, (name, args))
-                    self.assertEqual(view.viewer.character if editor else view.investigator_id, draft.id)
-            self.assertIn("character edit" if editor else "character creation", answers)
+                    self.assertEqual(view.viewer.character, draft.id)
+            self.assertIn("character edit", answers)
 
         with get_conn(bot.db_path) as conn:
             svc = InvestigatorService(conn)
@@ -505,7 +505,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         number = str(self.iid)
         self.assertEqual(await suggestions("character edit", "iPeR"), [number])
         for query in (number, "#" + number):
-            self.assertEqual(await suggestions("character creation", query), [number])
+            self.assertEqual(await suggestions("character edit", query), [number])
             self.assertEqual(await suggestions("character edit", query, BOB), [])
             self.assertEqual(await suggestions("character restore", query), [])
             self.assertEqual(await suggestions("campaign join", query), [number])

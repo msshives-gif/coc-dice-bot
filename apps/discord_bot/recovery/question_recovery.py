@@ -48,8 +48,8 @@ from cocbot.pulp.states import DYING, DEAD
 from cocbot.combat_pick import Pick
 from cocbot.campaigns.sanity_loss import can_enter, stored
 from apps.discord_bot.posts.panels import Ctx
-from cocbot.occupations.creation_steps import resume_in_editor
 from cocbot.characters.models import STATUS_DRAFT
+from cocbot.occupations.creation_steps import draft_direction
 
 
 def recover(db_path, user, channel, lang, *, custom=None, roll=None):
@@ -103,9 +103,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     return None, render("screen_restore", lang, id=iid)
                 creation = ((linked["kind"] in ("sheet.step", "sheet.age", "sheet.package") or store.review_finish(linked))
                             and inv is not None
-                            and inv.status == STATUS_DRAFT and not resume_in_editor(inv))
-                code = "screen_resume_creation" if creation else "screen_resume_edit"
-                sheet_hint = Receipt(render(code, lang, id=iid))
+                            and inv.status == STATUS_DRAFT)
+                sheet_hint = Receipt(render("screen_resume_creation", lang, id=iid, control=draft_direction(inv))
+                                     if creation else render("screen_resume_edit", lang, id=iid))
                 if linked["status"] != "open":
                     if store.package_question(linked):
                         return package_decisions.resume(conn, db_path, linked, lang, sheet_hint)
@@ -368,8 +368,8 @@ class Offers(JoinedView):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from engine.errors import InvalidState
     from engine.text.i18n import Msg
+    from engine.errors import InvalidState
     view = QuestionView(timeout=900)
     button = discord.ui.Button(label=render("con1c_resume", lang))
 

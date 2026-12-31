@@ -1,7 +1,8 @@
-"""The package menu, its naming detour and its prompts share one claim."""
+"""A pool keeps its unsaved names through previews. Package prompts share that claim."""
+from copy import copy
 from contextlib import nullcontext
 
-from apps.discord_bot.creation.creation_views import answers, creation, render_step, same_channel
+from apps.discord_bot.creation.creation_views import allocation_fallback, answers, creation, render_step, same_channel
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question, Receipt, restoring_question
 from cocbot.campaigns import questions as store
@@ -34,16 +35,21 @@ def resume(conn, path, q, lang, hint):
     data = q["snapshot"]["data"]
     iid, state = q["investigator_id"], data["state"]
     inv = repo.get(conn, iid)
+    ctx = Ctx(path, int(q["user_id"]), data.get("guild"), lang, int(q["channel_id"]) if q["channel_id"] else None)
+    if inv and not inv.is_archived and inv.rev != data["rev"] and (panel := allocation_fallback(ctx, inv, state)):
+        card, view = panel
+        view.card = card
+        return view, "\n".join(filter(None, (render("action_gone", lang), entries(state), hint)))
     if not inv or inv.is_archived or inv.rev != data["rev"]:
         return None, "\n".join(filter(None, (render("xp_stale", lang), entries(state), hint)))
-    ctx = Ctx(path, int(q["user_id"]), data.get("guild"), lang, int(q["channel_id"]) if q["channel_id"] else None)
     embed, view = reopen(ctx, q, state)
     if not answers(view):
         return None, hint
     view.card, view.question_kind = embed, q["kind"]
-    if not decision_available(conn, inv, "allocation"):
+    if state.get("screen") == "package" and not decision_available(conn, inv, "allocation"):
         return view, "\n".join(filter(None, (render("action_gone", lang), hint, entries(state))))
-    return step_layout.pending(view, render("xp_btn", lang), lang, prompt=getattr(view, "pending_prompt", ""),
+    title = {"interest": "btn_interest_skills", "archetype": "find_arch"}.get(state.get("screen"), "xp_btn")
+    return step_layout.pending(view, render(title, lang), lang, prompt=getattr(view, "pending_prompt", ""),
                                hint=hint, terms=entries(state))
 
 
@@ -130,6 +136,42 @@ class PackageDecision(Question):
             if keep and view.rev != self.rev:
                 content = entries(view.drawn[1]) or None
         await replies.edit_private(it, content, view, embed=embed, fallback=True)
+
+    async def box(self, it, pool, keys, pending):
+        from apps.discord_bot.creation.points_views import PointsBoxModal
+        if not await self.ready(it):
+            return
+        # A later Mythos prompt must not become this form's claim.
+        await it.response.send_modal(PointsBoxModal(copy(self), pool, found=keys, pending=pending))
+
+    async def open_preview(self, it, pool, text):
+        from apps.discord_bot.creation.creation_display import unsaved_entries
+        from apps.discord_bot.creation.points_views import show_preview
+        if await self.ready(it, unsaved_entries(self.ctx.lang, "", text)):
+            await show_preview(self, it, pool, text, decision=self if answers(self) else None)
+
+    def spend(self, it, outcome):
+        """Roll back the answer on refusal. On success forward only unspent names at the new revision."""
+        from apps.discord_bot.creation.points_box import save
+
+        class Refused(Exception):
+            pass
+
+        try:
+            with self.claim(it, "spent") as tx:
+                saved, fresh = save(self.ctx, self.investigator_id, self.rev, outcome)
+                if not saved:
+                    raise Refused
+                remaining = tuple(p for p in self.named_specs if p[0] not in outcome.proposals)
+                if remaining:
+                    screen = self.question_data["state"]["screen"]
+                    card = render_step(self.ctx, self.investigator_id, "allocation", screen=screen,
+                                       named=tuple(p[0] for p in remaining), named_specs=remaining)
+                    tx.receipt = f"next:{card[1].question_id}"
+                    return True, card
+        except Refused:
+            return False, fresh
+        return True, None
 
     def abandoned(self):
         names = entries({"named_specs": self.named_specs})

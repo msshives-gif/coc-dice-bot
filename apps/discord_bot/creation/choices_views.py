@@ -47,7 +47,7 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     occ = r.svc.occupation_of(r.inv)
     slots = occupation_choices.choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
-    e = base_embed(r, "choices", "footer_saves" if naming and before is not None else "footer_choices")
+    e = base_embed(r, "choices", None if naming and before is not None else "footer_choices")
     if not slots:
         e.description = r.t("choices_none", occ=occupation_label(occ, r.lang))
         return e, ChoicesStepView(r.ctx, r.inv.id, [], 0, None, (), (), r.names, {}, 0)
@@ -429,7 +429,7 @@ class ChoiceSpecView(GroupExits, SpecNameView):
     async def _save(self, interaction: discord.Interaction) -> None:
         await self.save_group(interaction, self.draft, self.refunds)
 
-    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending) -> None:
+    async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending, *, from_form=False) -> None:
         new = tick_menu.addition((key,)).apply(self.draft, page_last=True)
         if self.count is not None and len(new) > self.count:
             if self.count == 1:

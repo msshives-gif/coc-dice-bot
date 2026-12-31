@@ -432,6 +432,8 @@ class ReviewStepView(StepView):
             try:
                 current = self._recheck(fix)
             except CharacterError as e:
+                if getattr(e.args[0], "code", None) == "not_draft":
+                    return await self._to_sheet(interaction, content=self.t("draft_finished"))
                 return await replies.reply_error(interaction, e, self.ctx.db_path)
             if current is None:          # no longer a problem: say so to the presser, show Review now
                 if builds.current.get():    # on a shared card: the card is refreshed, the reason goes privately
@@ -574,10 +576,10 @@ class ReviewReturn:
         await replies.edit_private(interaction, view.lead, view, embed=embed, fallback=True)
 
 
-# --- where /character creation and the editor's creation button open --------------------------------------------
+# --- where the editor resumes creation --------------------------------------------
 
 def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optional[str]]:
-    """(step, state, why): where /character creation reopens the draft (cocbot.sheet.review.resume) and the line
+    """(step, state, why): where Occupation & skills reopens the draft (cocbot.sheet.review.resume) and the line
     saying why the player is there. (None, {}, None): render_step decides alone."""
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)

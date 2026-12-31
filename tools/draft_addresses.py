@@ -33,6 +33,9 @@ def dice():
                                               pulp_views=D.bot_module("pulp_creation_views")))
 
 
+FINDER = not Path("apps/discord_bot/creation/archetype_points_views.py").exists()
+
+
 # Address kind and detail, visible action (button or menu), then distinguishing text.
 # The points inputs lose their preview and all return to the same saved overview.
 OVERVIEW = ("allocation", "", "Edit one skill…", "Occupation skills", "0 of 300", "Accounting 5", "Credit Rating 0")
@@ -56,6 +59,7 @@ SCREENS = {
     "mixed": ("choices", "", "Fill in choices", "Skill choices", "Antiquarian", "0/4 choices made"),
     "group": ("choices", r"0\.", "All groups", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
     "group search": ("choices", r"0\.", "Search", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
+    "other skill": OVERVIEW,
     "interest search": OVERVIEW,
     "group name": ("choices", r"0\.", "All groups", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
     "second family": ("choices", r"1\.(knowledge)?", "All groups", "Doctor", "Group 2/2: any 2 other skills"),
@@ -75,6 +79,7 @@ SCREENS = {
     "review": ("review", "", "Finish creation", "Review", "Accountant", "0 of 300", "0 of 160"),
     "half": ("arrange", "", "Pick two characteristics to trade places", "Rearrange rolls", "DEX 70", "APP 50"),
     "swap": ("arrange", r"\d+\.6055655070705570", "Save", "Rearrange rolls", "DEX 50", "APP 70", "Not saved yet"),
+    "revert": ("arrange", r"\d+\.6055507065705570", "As rolled", "Rearrange rolls", "SIZ 50", "APP 65"),
     "leave": ("arrange", "leave", *EDITOR),
     "undo": ("arrange", "undo", *EDITOR),
     "withdraw": ("arrange", r"w\d+", "Withdraw request", "Waiting for the Keeper", "STR 55, CON 60, SIZ 45"),
@@ -223,16 +228,19 @@ async def prepare(g, kind):
             leave = await g.press(preview, action(preview, "Back to the sheet"))
             return g.mark(leave, action(leave, "Discard changes"))
         return g.mark(preview, action(preview, "Change them" if kind == "method invalid" else "Save these"))
-    if kind in ("half", "swap", "undo", "leave"):
+    if kind in ("half", "swap", "undo", "leave", "revert"):
         rolled = await g.press(page, "roll_button", feed=D.ROLLS)
         card = await g.press(rolled, "arrange_button")
         if kind == "half":
             return g.mark(await g.press(card, "pick", value="DEX"), "pick")
-        swap = await g.press(card, "pick", value=("DEX", "APP"))
+        swap = await g.press(card, "pick", value=("SIZ" if kind == "revert" else "DEX", "APP"))
         if kind == "leave":
             return g.mark(await g.press(swap, "back_button"), "discard_button")
         if kind == "undo":
-            return g.mark(await g.press(swap, "reset_button"), "undo_button")
+            reset = await g.press(swap, "reset_button")
+            return g.mark(reset, "pick" if FINDER else "undo_button")
+        if kind == "revert":
+            return g.mark(swap, "reset_button" if FINDER else "revert_button")
         return g.mark(swap, "save_button")
     page = await D.numbers(g, page, "manual")
     if kind == "review values":
@@ -330,8 +338,12 @@ async def prepare(g, kind):
             return g.mark(group, "category_select")
         return g.mark(await g.press(group, "category_select", value="social"), "skill_select")
     points = await D.accountant(g, page)
+    if kind == "other skill":
+        return g.mark(points, D.emoji(points, "🎯" if FINDER else "➕"))
     if kind in ("interest search", "interest name"):
-        picker = await g.press(await g.press(points, D.emoji(points, "🎯")), "add_button")
+        picker = await g.press(points, D.emoji(points, "🎯"))
+        if not FINDER:
+            picker = await g.press(picker, "add_button")
         if kind == "interest name":
             found = await g.form(picker, D.emoji(picker, "🔎"), query_input="Survival")
             naming = await g.press(found, "skill_select", value="survival")
@@ -342,6 +354,9 @@ async def prepare(g, kind):
     if kind == "edit one":
         return g.mark(await g.press(points, "edit_select", value="accounting"), "form")
     if kind == "remove skill":
+        if FINDER:
+            points = await D.allocate(g, points, "interest", {"Climb": 20})
+            return g.mark(await g.press(points, D.emoji(points, "🎯")), "box_button")
         panel = await g.press(points, D.emoji(points, "🎯"))
         picker = await g.press(panel, "add_button")
         found = await g.form(picker, D.emoji(picker, "🔎"), query_input="Climb")
@@ -367,14 +382,22 @@ async def prepare(g, kind):
             named = await g.form(await g.press(war, "add_buttons.0"), "type_button", name_input="Coastal")
             if kind == "package naming":
                 return g.mark(await g.press(named, "add_buttons.0"), "back_button")
-            return g.mark(named, "edit_button")
+            return g.mark(named, "box_button" if FINDER else "edit_button")
         taken = await g.press(menu, "pick", value="medical", feed=(1,))
-        form = await g.press(taken, "edit_button")
-        spent = await g.submit(form, **{next(iter(form.form()[0].inputs)): "10"})
+        if FINDER:
+            form = await g.press(taken, "box_button")
+            preview = await g.submit(form, box=D.first_skill(form, 10))
+            points = await g.press(preview, "save_button")
+            spent = await g.press(points, D.emoji(points, "🎖️"))
+        else:
+            form = await g.press(taken, "edit_button")
+            spent = await g.submit(form, **{next(iter(form.form()[0].inputs)): "10"})
         return g.mark(spent, "pick") if kind == "package spent" else g.mark(await g.press(spent, "pick", value="none"), 0)
     if kind == "package detail":
         package = await g.press(points, D.emoji(points, "🎖️"))
         return g.mark(await g.press(package, "pick", value="mythos"), "form")
+    if FINDER and kind in ("interest", "archetype points"):
+        return g.mark(await g.press(points, D.emoji(points, "🎯" if kind == "interest" else "🔎")), "box_button")
     symbol = {"interest": "🎯", "archetype points": "🦸", "package": "🎖️"}[kind]
     target = {"package": "pick", "interest": "add_button", "archetype points": "edit_button"}[kind]
     return g.mark(await g.press(points, D.emoji(points, symbol)), target)
@@ -601,10 +624,25 @@ async def package_copy(g, kind, raw, page, body):
         action(page, "Take an experience package…")
     elif kind in ("package name", "package naming"):
         if stored:
+            from cocbot.occupations.choices import load_package_points
+
             assert "Coastal" in text
-            form = await g.press(page, action(page, "Spend on this page"))
-            await g.submit(form, survival__coastal="10")
-            assert draft(g)["rev"] == json.loads(q["snapshot"])["data"]["rev"] + 1
+            rev = json.loads(q["snapshot"])["data"]["rev"]
+            iid = q["character_id"]
+            if FINDER:
+                form = await g.press(page, action(page, "Type package points"))
+                assert "Survival (Coastal)" in form.form()[0].box.default
+                preview = await g.submit(form, box="Survival (Coastal): 10")
+                assert question(g, q["question_id"])["status"] == "open"
+                assert draft(g)["rev"] == rev and not load_package_points(g.db, iid)
+                await g.press(preview, "save_button")
+            else:
+                form = await g.press(page, action(page, "Spend on this page"))
+                await g.submit(form, survival__coastal="10")
+            assert draft(g)["rev"] == rev + 1
+            assert load_package_points(g.db, iid) == {"survival__coastal": 10}
+            answered = question(g, q["question_id"])
+            assert (answered["status"], answered["answer"]) == ("answered", "spent"), (kind, dict(answered))
         else:
             assert "Coastal" not in text and "saved nothing" in text
     else:
@@ -613,8 +651,8 @@ async def package_copy(g, kind, raw, page, body):
         assert "discards the 10 package points" in shown(g.line["messages"][-1])
         await g.press(page, action(page, "Discard them and go on"))
         assert draft(g)["experience_package"] is None and not g.line["dice"]
-    if stored and kind != "package detail":
-        assert question(g, q["question_id"])["status"] == "answered"
+        if stored:
+            assert question(g, q["question_id"])["status"] == "answered", kind
 
 
 async def withdraw(g, recovery, raw, page, key, before):
@@ -695,6 +733,8 @@ def issued(g, kind):
     if kind not in SCREENS:
         return
     screen, detail, *_ = SCREENS[kind]
+    if FINDER and kind == "undo":
+        detail = r"\d+\.6055657050705570"
     codes = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
     row = draft(g)
     channel = 0 if kind == "talent form" else g.ch
@@ -710,6 +750,8 @@ def issued(g, kind):
                 "group search": Subpage(1), "group name": Subpage(1), "remove skill": Subpage(1),
                 "category": Subpage(1, 0, 1), "interest": Subpage(1), "archetype points": Subpage(2),
                 "package detail": Subpage(3)}.get(kind, "")
+        if FINDER and kind in ("interest search", "interest name"):
+            part = Subpage(1)
         if kind == "second family":
             # Before the shared picker the second name lost the category of the first.
             part = Subpage(1, 1, 3) if Path("engine/discord/pick_controls.py").is_file() else Subpage(1, 1)
@@ -784,6 +826,18 @@ async def check(g, kind, recovery):
                     await package_copy(g, kind, raw, page, body)
                 elif kind in SCREENS:
                     _, _, caption, *identity = SCREENS[kind]
+                    if kind == "undo" and (FINDER or ":undo:" not in raw):
+                        caption, *identity = SCREENS["half"][2:]
+                    if FINDER and kind == "swap":
+                        identity[-1] = "Allowed"
+                    if kind in ("interest search", "interest name"):
+                        from engine.discord.step_place import parse
+                        if parse(raw, unbound=True)[1].detail:
+                            caption, *identity = SCREENS["interest"][2:]
+                    if FINDER and caption == "Add skill":
+                        caption, identity = "Type interest points", ["Pick skills", "20 of 160" if kind == "remove skill" else "0 of 160"]
+                    if FINDER and kind == "archetype points":
+                        caption, identity = "Type archetype points", ["Pick skills", "0 of 100"]
                     text = shown(messages[-1])
                     for part in ("Morgan", *identity):
                         assert part in text, (kind, part)

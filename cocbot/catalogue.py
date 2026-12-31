@@ -105,17 +105,13 @@ CATALOG: Dict[str, tuple] = {
     "help_start_new": (
         'Use `/character create` to make your first investigator. The bot walks you through each step. In a campaign, saved steps may be posted to the channel.',
         '用 `/character create` 创建第一名调查员。机器人会逐步引导你。为战役创建时，保存的步骤可能会发到战役频道。'),
-    "help_start_draft": (
-        '`/character creation investigator:{number}` resumes {name} at the next step you need. **Review** shows what still blocks **Finish creation**.',
-        '用 `/character creation investigator:{number}` 继续草稿 {name}，直接进入下一步。**检查** 会列出仍妨碍 **完成创建** 的问题。'),
+    "draft_button": ("**{label}**", "**{label}**"),
+    "draft_enter": ("**Roll** or enter values with **STR-APP** and **INT-Luck**", "**掷骰** 或用 **STR-APP** 和 **INT-幸运** 手动输入"),
+    "draft_finished": ("This sheet is already finished.", "这张角色卡已完成创建。"),
+    "help_start_draft": ("Resume {name} with `/character edit investigator:{number}` → {control}.", "用 `/character edit investigator:{number}` → {control} 继续草稿 {name}。"),
     "help_draft_shared": (
         '{name} (run this in <#{channel}>)',
         '{name}（请在 <#{channel}> 使用此命令）'),
-    "help_start_draft_editor": (
-        'Open {name} with `/character edit investigator:{number}`.\n'
-        '**Roll** or enter characteristics and Luck. Then press **Occupation & skills**.',
-        '用 `/character edit investigator:{number}` 打开草稿 {name}。\n'
-        '按 **掷骰** 或手动输入属性和幸运，再按 **职业与技能**。'),
     "help_start_join": (
         'Use `/campaign join investigator:{number}` to bring {name} to {campaign}. An invitation lets you in at once. Otherwise the Keeper reviews your request.',
         '用 `/campaign join investigator:{number}` 让 {name} 加入 {campaign}。已获邀请可直接加入，否则需等守秘人审核。'),
@@ -146,14 +142,7 @@ CATALOG: Dict[str, tuple] = {
     "help_start_keeper_away": (
         'Use `/keeper panel` in your campaign channel to open the Keeper Console. See Keeper tools below for checks and adjustments, alongside the player topics.',
         '在你的战役频道中用 `/keeper panel` 打开守秘人控制台。下方有玩家主题和守秘人工具，后者介绍检定和调整。'),
-    "help_also_draft": (
-        'Resume {name} with `/character creation investigator:{number}`.',
-        '用 `/character creation investigator:{number}` 继续草稿 {name}。'),
-    "help_also_draft_editor": (
-        'Resume {name} with `/character edit investigator:{number}`.\n'
-        '**Roll** or enter characteristics and Luck. Then press **Occupation & skills**.',
-        '用 `/character edit investigator:{number}` 继续草稿 {name}。\n'
-        '按 **掷骰** 或手动输入属性和幸运，再按 **职业与技能**。'),
+    "help_also_draft": ("Resume {name} with `/character edit investigator:{number}` → {control}.", "用 `/character edit investigator:{number}` → {control} 继续草稿 {name}。"),
     "help_also_join": (
         'Bring {name} to {campaign} with `/campaign join investigator:{number}`.',
         '用 `/campaign join investigator:{number}` 让 {name} 加入 {campaign}。'),
@@ -169,14 +158,14 @@ CATALOG: Dict[str, tuple] = {
     "help_make_text": (
         '1. `/character create` asks for name, occupation, age, residence and birthplace. In a campaign channel it defaults to that campaign and ruleset. Saved steps may be posted to the campaign.\n'
         '2. Pulp starts on Archetype. Then set characteristics and Luck in `/character edit investigator:<name>`. **Roll**, use point buy or quick fire, or type them in.\n'
-        '3. Once characteristics and Luck are set, press **Occupation & skills** or use `/character creation investigator:<name>`.\n'
+        '3. Once characteristics and Luck are set, press **Occupation & skills**.\n'
         '• 7th edition: Characteristics → Age (if enabled) → Occupation → Choices → Points → Review\n'
         '• Pulp: Archetype → Characteristics → Talents → Occupation → Choices → Points → Review\n'
         '4. **Review** lists what blocks finishing and links to each fix.\n'
         '5. Press **Finish creation** and confirm. This doesn’t join a campaign. Use `/campaign join`.',
         '1. `/character create` 让你填写姓名、职业、年龄、居住地和出生地。在战役频道中，默认使用该战役及其规则集。保存的步骤可能会发到战役频道。\n'
         '2. 低俗先选原型。然后用 `/character edit investigator:<name>` 设定属性和幸运。可按 **掷骰**，或用购点、快速分配，也可直接输入。\n'
-        '3. 设好属性和幸运后，按 **职业与技能** 或用 `/character creation investigator:<name>`。\n'
+        '3. 设好属性和幸运后，按 **职业与技能**。\n'
         '• 第七版：属性 → 年龄（若启用）→ 职业 → 选择 → 点数 → 检查\n'
         '• 低俗：原型 → 属性 → 天赋 → 职业 → 选择 → 点数 → 检查\n'
         '4. **检查** 列出妨碍完成的问题，每项都有按钮带你去修正。\n'
@@ -184,17 +173,17 @@ CATALOG: Dict[str, tuple] = {
     "help_make_more_text": (
         '• Experience package: if the campaign allows it, press **Experience package** on the Points step. Check the package preview for costs and benefits.\n'
         '• Resume a draft (in its channel if shared):\n'
-        '  • Pulp archetype or core choice pending? Use `/character creation investigator:<name>`.\n'
+        '  • Pulp archetype or core choice pending? Use `/character edit investigator:<name>` → **Archetype**.\n'
         '  • Missing characteristics or Luck? Use `/character edit investigator:<name>`. **Roll** or enter them, then press **Occupation & skills**.\n'
-        '  • Otherwise, use `/character creation investigator:<name>`.\n'
+        '  • Otherwise, use `/character edit investigator:<name>` → **Occupation & skills**.\n'
         '• Build it together: `/character create open_build:True` lets everyone in the channel see, edit and finish the draft. Use a private channel.\n'
         '• From a filled-in sheet PDF: `/character import sheet:<file>` makes a new draft.\n'
         '• Type / in Discord to pick a command and see its options.',
         '• 经历背景：若战役允许，在点数步骤按 **经历背景**。请在预览中查看代价和收益。\n'
         '• 继续草稿（如已共享，请在共享频道操作）：\n'
-        '  • 低俗英雄还需选择原型或确认核心属性？用 `/character creation investigator:<name>`。\n'
+        '  • 低俗英雄还需选择原型或确认核心属性？用 `/character edit investigator:<name>` → **原型**。\n'
         '  • 属性或幸运还没填完？用 `/character edit investigator:<name>`，按 **掷骰** 或手动输入，再按 **职业与技能**。\n'
-        '  • 其他情况用 `/character creation investigator:<name>`。\n'
+        '  • 其他情况用 `/character edit investigator:<name>` → **职业与技能**。\n'
         '• 一起创建：`/character create open_build:True` 让频道里的每个人都能查看、编辑并完成这份草稿。请使用私人频道。\n'
         '• 从填好的角色卡 PDF：`/character import sheet:<file>` 生成新草稿。\n'
         '• 在 Discord 中输入 / 选择命令并查看选项。'),
@@ -624,14 +613,13 @@ CATALOG: Dict[str, tuple] = {
     "tr3_interests": ("# Give {count} non-occupation skills +{boost} each. Examples below, one per line.",
         "# 选 {count} 项非职业技能，各加 {boost}。示例如下，每行一项。"),
     "tr3_values": ("Skill: assigned value", "技能: 分配值"),
-    "tr3_skill_key_pulp": ("base + o occupation · i interest · a archetype · p package",
-        "基础值 + o 职业 · i 兴趣 · a 原型 · p 经历包"),
+    "tr3_skill_key_pulp": ("base + a archetype · o occupation · i interest · p package", "基础值 + a 原型 · o 职业 · i 兴趣 · p 经历包"),
     "tr3_skill_key": ("base + o occupation · i interest · p package",
         "基础值 + o 职业 · i 兴趣 · p 经历包"),
-    "tr3_arch_footer": ("Preview only until you confirm · {resume}",
-        "确认前仅预览 · {resume}"),
-    "tr3_talent_footer": ("Talent picks save immediately · {resume}",
-        "天赋选择立即保存 · {resume}"),
+    "tr3_arch_footer": ("Preview only until you confirm",
+        "确认前仅预览"),
+    "tr3_talent_footer": ("Talent picks save immediately",
+        "天赋选择立即保存"),
     "tr3_opp_luck": ("Each player can spend Luck on their own roll here or in the comparison.",
         "可以在此帖或对抗结果帖中为自己的检定花费幸运。"),
     "tr3_luck_no_check": ("Spending any Luck on this roll forfeits its improvement check, even if the dice alone succeeded (Keeper Rulebook p. 99).",
@@ -703,6 +691,8 @@ CATALOG: Dict[str, tuple] = {
                        "{campaign} · {profile} · 技能上限 {cap} · 经历包 {packages} · 年龄调整 {age} · 混合规则 {mixed}（1 表示开启）"),
     "editor_pulp": ("Core {core} · Low Pulp HP {low} (1 = on) · Talents {talents}",
                     "核心 {core} · 低俗低生命值 {low}（1 表示开启） · 天赋 {talents}"),
+    "editor_points_pulp": ("Points left (archetype/occupation/interest/package) {points}",
+                           "剩余点数（原型/职业/兴趣/经历包）{points}"),
     "editor_points": ("Points left (occupation/interest/archetype/package) {points}",
                       "剩余点数（职业/兴趣/原型/经历包）{points}"),
     "editor_archive_ask": ("Archiving hides this investigator and clears it as active. You can restore it later "
@@ -714,16 +704,13 @@ CATALOG: Dict[str, tuple] = {
     "editor_restored": ("♻️ **{name}** restored. Select it again to play.", "♻️ 已恢复 **{name}**。请重新选择以进行游戏。"),
     "screen_restore": ("Restore with `/character restore investigator:{id}`.",
                        "用 `/character restore investigator:{id}` 恢复角色卡。"),
-    "screen_resume_creation": ("Resume the draft with `/character creation investigator:{id}`.",
-                               "用 `/character creation investigator:{id}` 继续创建角色。"),
+    "screen_resume_creation": ("Resume the draft with `/character edit investigator:{id}` → {control}.", "用 `/character edit investigator:{id}` → {control} 继续创建角色。"),
     "screen_legacy_edit": ("Use `/character edit` and select this investigator. Repeat any unsaved changes. Keep the original rolls.",
                            "用 `/character edit` 选择此调查员。未保存的修改请重新输入。保留原掷骰结果。"),
     "screen_legacy_sheet": ("Select this investigator in `/character view` to read the sheet or `/character edit` to resume editing.",
                             "在 `/character view` 中选择此调查员查看角色卡，或用 `/character edit` 继续编辑。"),
-    "screen_creation": ("Recovered the saved draft. Use `/character creation investigator:{id}` to resume creation. Repeat any unsaved choices or entries.",
-                        "已恢复保存的草稿。用 `/character creation investigator:{id}` 继续创建。未保存的选择或输入请重做。"),
-    "screen_arrange": ("This press saved nothing. Check the arrangement below before saving. To reopen it, use `/character edit investigator:{id}` and choose Rearrange. Keep the original rolls.",
-                       "这次点击未保存任何内容。保存前请核对下方的排列。用 `/character edit investigator:{id}` 选择调整掷骰分配即可再打开。保留原掷骰结果。"),
+    "screen_creation": ("Recovered the saved draft. Resume with `/character edit investigator:{id}` → {control}. Repeat any unsaved choices or entries.", "已恢复保存的草稿。用 `/character edit investigator:{id}` → {control} 继续创建。未保存的选择或输入请重做。"),
+    "screen_arrange": ("This press saved nothing. Check the arrangement below before saving.", "此次操作未保存任何更改。请核对下方的排列再保存。"),
     "screen_picks_expired": ("This screen expired. This press saved nothing. Enter any missing choices again.",
                              "此页面已过期。此次点击未保存任何内容。请重新输入缺少的选择。"),
     "screen_menu_redrawn": ("This menu was just redrawn. This press saved nothing. Pick again.",
@@ -969,16 +956,10 @@ CATALOG: Dict[str, tuple] = {
     "nav_choices": ("Choices", "技能选择"),
     "nav_allocation": ("Points", "点数"),
     "nav_review": ("Review", "检查"),
-    "creation_resume": ("Resume with /character creation investigator:{id}",
-        "用 /character creation investigator:{id} 继续"),
-    "creation_resume_chars": ("Set characteristics and Luck with /character edit investigator:{id}",
-        "用 /character edit investigator:{id} 填写属性和幸运"),
     "nav_sheet": ("Sheet", "角色卡"),
-    "footer_saves": ("{resume}", "{resume}"),
-    "footer_choices": ("For partial groups or refunds, press Save choices · {resume}",
-        "未选满或退点时请按“保存选择” · {resume}"),
-    "enter_chars_first": ("Enter or roll all characteristics and Luck first (sheet editor buttons).",
-                          "请先填写或掷出所有属性和幸运（角色卡编辑器按钮）。"),
+    "footer_choices": ("For partial groups or refunds, press Save choices",
+        "未选满或退点时请按“保存选择”"),
+    "enter_chars_first": ("Enter or roll all characteristics and Luck first. In the sheet editor, use **Roll** or enter the values by hand.", "请先填写或掷出所有属性和幸运。可以在角色卡编辑器按**掷骰**或手动填写。"),
     "occ_current": ("Current occupation: **{name}**", "当前职业：**{name}**"),
     "btn_search": ("Search", "搜索"),
     "btn_custom": ("Custom occupation", "自定义职业"),
@@ -1034,7 +1015,7 @@ CATALOG: Dict[str, tuple] = {
     "fx18u_one_family": ("Choose specializations from one weapon family or take a single alternative.",
                          "请选择同一武器类别中的专攻，或单选一项其他技能。"),
     "fx18u_weapon_label": ("{topic} · one or more", "{topic} · 可多选"),
-    "fx18u_weapon_hint": ("Pick one or more from the same family, or one alternative.", "同一类别的专攻可多选，其他选项只能单选。"),
+    "fx18u_weapon_hint": ("Required: pick one or more from the same family, or one alternative.", "必选：同类专攻选一项或多项，其他选项只能单选。"),
     "fx18u_selected": ("Selected: {skills}", "已选：{skills}"),
     "fx18u_family": ("{family} (one or more)", "{family}（可多选）"),
     "fx18u_skill_one": ("1 skill", "1 项技能"),
@@ -1054,22 +1035,6 @@ CATALOG: Dict[str, tuple] = {
     "btn_prev_group": ("◀ Group", "◀ 上一组"),
     "btn_next_group": ("Group ▶", "下一组 ▶"),
     "btn_interest_skills": ("Interest skills", "兴趣技能"),
-    "interest_screen_field": ("Your personal interest skills", "你的兴趣技能"),
-    "interest_none": ("No personal interest points yet. Use **Add skill** to choose one.",
-                      "还没有分配兴趣点数。用 **添加技能** 选择一项。"),
-    "interest_row": ("{skill}: {interest} interest → {total}", "{skill}：兴趣 {interest} → {total}"),
-    "interest_pick_ph": ("Choose a skill to edit or remove…", "选择要编辑或移除的技能…"),
-    "interest_selected": ("Selected: **{skill}** — {interest} interest points (skill {total})",
-                          "当前：**{skill}** — 兴趣 {interest} 点（技能值 {total}）"),
-    "interest_remove_confirm": ("Remove all {points} interest points from **{skill}**? They go back to your budget. "
-                                "Press **Confirm remove**.",
-                                "移除 **{skill}** 的全部 {points} 兴趣点数？点数将退回预算。请按 **确认移除**。"),
-    "btn_edit_skill": ("Edit", "编辑"),
-    "btn_remove_skill": ("Remove", "移除"),
-    "btn_confirm_remove": ("Confirm remove", "确认移除"),
-    "btn_add_skill": ("Add skill", "添加技能"),
-    "btn_edit_previous": ("Edit {skill} again", "再次编辑 {skill}"),
-    "btn_overview": ("Overview", "总览"),
     "edit_one_ph": ("Edit one skill…", "编辑单项技能…"),
     "edit_one_desc": ("occupation {occ} · interest {interest} · total {total}",
                       "职业 {occ} · 兴趣 {interest} · 合计 {total}"),
@@ -1080,21 +1045,7 @@ CATALOG: Dict[str, tuple] = {
     "budget_occ": ("Occupation", "职业"),
     "budget_int": ("Personal interest", "兴趣"),
     "alloc_how_field": ("How", "说明"),
-    "alloc_how_set": ("**The forms set points.** Each field holds the points that skill has from one budget, "
-                      "not the skill's value: type the number of points it should have (blank = 0).",
-                      "**表单为设定点数。** 每一栏是该技能从某一预算获得的点数，而不是技能数值：填写它应有的点数"
-                      "（留空 = 0）。"),
-    "alloc_how_add": ("**The forms add or remove points.** Type 10 or +10 to add, -5 to remove "
-                      "(blank = no change).",
-                      "**表单为增减点数。** 输入 10 或 +10 增加，-5 减少（留空 = 不变）。"),
-    "alloc_how_together": ("A form with several skills is checked as a whole, so points can move from one skill "
-                           "to another in one go.",
-                           "含多项技能的表单会整体检查，因此可以一次把点数从一个技能挪到另一个技能。"),
-    "alloc_how_common": ("**Other skill** picks any other skill (not Cthulhu Mythos) for personal interest "
-                         "points. Max 99 per skill; Credit Rating must end in the occupation's range.",
-                         "**其他技能**可为其他任意技能（克苏鲁神话除外）分配兴趣点数。每项技能最高 99；"
-                         "信誉须在职业范围内。"),
-    "btn_other_skill": ("Other skill", "其他技能"),
+    "alloc_how_common": ("**Interest skills** finds skills for the interest box, except Cthulhu Mythos. Max 99 per skill. Keep Credit Rating in range.", "用**兴趣技能**查找技能并加入兴趣点数输入框（克苏鲁神话除外）。技能上限 99，信誉须在职业范围内。"),
     "formula_field": ("Skill-point formula", "职业点数公式"),
     "formula_choose": ("{formula}: you choose which characteristic counts. ", "{formula}：由你选择计入哪一项属性。"),
     "formula_chosen": ("Chosen: **{stat}**.", "已选择：**{stat}**。"),
@@ -1111,11 +1062,11 @@ CATALOG: Dict[str, tuple] = {
     "result_nothing_saved": ("Nothing was saved:", "未保存任何更改："),
     "change_line": ("{skill}: {budget} {old} → {new} ({delta})", "{skill}：{budget} {old} → {new}（{delta}）"),
     "remaining_line": ("Left: occupation {occ} · personal interest {int}", "剩余：职业 {occ} · 兴趣 {int}"),
-    "interest_pick_header": ("Pick a skill to give personal interest points to.", "选择要分配兴趣点数的技能。"),
-    "interest_modal_label_set": ("Interest points (now {current}, {left} left)",
-                                 "兴趣点数（当前 {current}，剩余 {left}）"),
-    "interest_modal_label_add": ("Interest: add or remove (now {current}, {left} left)",
-                                 "兴趣点数增减（当前 {current}，剩余 {left}）"),
+    "find_arch": ("Archetype skills", "原型技能"),
+    "find_arch_intro": ("Pick skills to include in the archetype box.", "选择要加入原型点数输入框的技能。"),
+    "pc_switch_talents": ("{campaign} · Talents: **{n}**", "{campaign} · 天赋：**{n}**"),
+    "find_ready": ("Ready for the box: {skills}", "将加入输入框：{skills}"),
+    "interest_pick_header": ("Pick skills to add to the interest box.", "选择要加入兴趣点数输入框的技能。"),
     "creation_notes_title": ("Keeper notes (from creation)", "守秘人备注（来自创建）"),
     "creation_notes_more": ("… and {n} more notes not shown", "……另有 {n} 条备注未显示"),
     "btn_finish_unchecked": ("Finish unchecked", "不检查直接完成"),
@@ -1766,10 +1717,7 @@ CATALOG: Dict[str, tuple] = {
     "warn_arch_unspent_1": ("{n} archetype point unspent (it is lost).", "还有 {n} 点原型点数未分配（将作废）。"),
     "warn_needs_talent": ("{skill} has points but needs the {talent} talent; check with your Keeper.",
                           "{skill} 分配了点数，但需要 {talent} 天赋；请与守秘人确认。"),
-    "unspent_points_pulp": ("{occ} occupation, {int} personal interest and {arch} archetype points are unspent "
-                            "and will be lost. Confirm to finish anyway.",
-                            "还有 {occ} 点职业点数、{int} 点兴趣点数和 {arch} 点原型点数未分配，完成后将作废。"
-                            "请确认后再完成。"),
+    "unspent_points_pulp": ("{arch} archetype, {occ} occupation and {int} personal interest points are unspent and will be lost. Confirm to finish anyway.", "还有 {arch} 点原型点数、{occ} 点职业点数和 {int} 点兴趣点数未分配，完成后将作废。请确认后再完成。"),
     "talent_unknown": ("Unknown talent {key}.", "未知天赋 {key}。"),
     "talent_duplicate": ("{key} is listed twice.", "{key} 重复列出。"),
     "talent_too_many": ("At most {n} talents may be chosen.", "最多只能选择 {n} 项天赋。"),
@@ -1817,8 +1765,7 @@ CATALOG: Dict[str, tuple] = {
     "pc_rules_pulp": ("Pulp Cthulhu", "低俗克苏鲁"),
     "pc_rules_coc7e": ("Call of Cthulhu 7e", "克苏鲁的呼唤第七版"),
     "pc_created_rules": ("Rules: **{rules}**.", "规则：**{rules}**。"),
-    "pc_created_pulp": ("Choose an archetype for **{name}**. Then set characteristics, pick talents ({knacks}) and choose an occupation. Resume with `/character creation investigator:{id}`.",
-        "请为 **{name}** 选择原型，再设置属性、选择天赋（{knacks}）和职业。用 `/character creation investigator:{id}` 继续。"),
+    "pc_created_pulp": ("Choose an archetype for **{name}**. Then set characteristics and Luck, pick talents ({knacks}) and choose an occupation. Resume with `/character edit investigator:{id}` → {control}.", "请为 **{name}** 选择原型，再设置属性和幸运、选择天赋（{knacks}）和职业。用 `/character edit investigator:{id}` → {control} 继续。"),
     "pc_btn_rules": ("Rules: {rules}", "规则：{rules}"),
     "pc_btn_archetype": ("Archetype", "原型"),
     "pc_btn_talents": ("Talents", "天赋"),
@@ -1878,9 +1825,7 @@ CATALOG: Dict[str, tuple] = {
     "pc_nav_archetype": ("Archetype", "原型"),
     "pc_nav_talents": ("Talents", "天赋"),
     "pc_nav_ph": ("Go to another step…", "前往其他步骤…"),
-    "pc_chars_next": ("Next: fill in the characteristics on the sheet. **Roll** rolls your core "
-                      "characteristic with the Pulp dice. Then come back with **Occupation & skills**.",
-                      "下一步：在角色卡上填写属性。**掷属性** 会用低俗骰子掷出你的核心属性。然后点 **职业与技能** 继续。"),
+    "pc_chars_next": ("Set characteristics and Luck on the sheet with **Roll** or by hand.", "请在角色卡上按**掷骰**或手动填写属性和幸运。"),
     "pc_arch_intro": ("Preview a hero type below. It sets your bonus skills and **core characteristic**, rolled {formula}.",
         "在下方预览英雄类型，决定奖励技能和**核心属性**，掷骰公式为 {formula}。"),
     "pc_arch_current": ("Current archetype: **{name}**, core characteristic **{core}**.",
@@ -1890,9 +1835,8 @@ CATALOG: Dict[str, tuple] = {
     "pc_arch_option_desc": ("Core characteristic: {core}", "核心属性：{core}"),
     "pc_or": (" or ", " 或 "),
     "pc_f_core": ("Core characteristic", "核心属性"),
-    "pc_core_one": ("**{core}**, rolled {formula} instead of the usual dice.", "**{core}**，用 {formula} 掷出，而不是普通骰子。"),
-    "pc_core_two": ("Choose one: **{options}**. It is rolled {formula} instead of the usual dice.",
-                    "二选一：**{options}**。该属性用 {formula} 掷出，而不是普通骰子。"),
+    "pc_core_one": ("**{core}**, rolled {formula}", "**{core}**，用 {formula} 掷出"),
+    "pc_core_two": ("Choose one: **{options}**. It is rolled {formula}.", "二选一：**{options}**。该属性用 {formula} 掷出。"),
     "pc_f_arch_skills": ("Archetype skills ({points} bonus points)", "原型技能（{points} 点额外技能点）"),
     "pc_f_talent_rule": ("Talents", "天赋"),
     "pc_talent_rule": ("Choose {n} talents.", "选择 {n} 项天赋。"),
@@ -1900,8 +1844,6 @@ CATALOG: Dict[str, tuple] = {
     "pc_talent_recommended": ("Recommended: {list}.", "推荐：{list}。"),
     "pc_f_suggested": ("Suggested occupations", "建议职业"),
     "pc_f_special": ("Special note", "特别说明"),
-    "pc_arch_confirm_hint": ("Take this archetype with the button below{core_hint}.", "点击下方按钮选择此原型{core_hint}。"),
-    "pc_arch_core_hint": (", choosing the core characteristic", "，并选择核心属性"),
     "pc_btn_take_arch": ("Take {name} (core {core})", "选择{name}（核心 {core}）"),
     "pc_btn_core": ("{name} with core {core}", "{name}，核心 {core}"),
     "pc_arch_saved": ("Archetype set: **{name}**, core characteristic **{core}**.",
@@ -1918,14 +1860,12 @@ CATALOG: Dict[str, tuple] = {
     "pc_rerolled_core": ("🎲 {core} re-rolled with {formula}: {old} → **{new}**.",
                          "🎲 已用 {formula} 重掷 {core}：{old} → **{new}**。"),
     "pc_next_choose_arch": ("**Next:** choose an archetype from the list.", "**下一步：** 从列表中选择原型。"),
-    "pc_next_chars": ("**Next:** roll the characteristics (button below; your core characteristic gets the Pulp "
-                      "dice) or enter them on the sheet.",
-                      "**下一步：** 掷属性（下方按钮；核心属性使用低俗骰子），或在角色卡上手动填写。"),
+    "pc_next_chars": ("**Next:** roll the characteristics or enter them on the sheet.", "**下一步：** 掷属性，或在角色卡上手动填写。"),
     "pc_next_talents": ("**Next:** choose talents.", "**下一步：** 选择天赋。"),
     "pc_btn_roll_now": ("Roll characteristics", "掷属性"),
     "pc_btn_next_talents": ("Next: talents", "下一步：天赋"),
     "pc_btn_next_occupation": ("Next: occupation", "下一步：职业"),
-    "pc_rolled": ("🎲 Rolled with the Pulp dice: {list}.", "🎲 已用低俗骰子掷出：{list}。"),
+    "pc_rolled": ("🎲 Rolled with the Pulp dice:\n{list}", "🎲 已用低俗骰子掷出：\n{list}"),
     "pc_core_tag": ("core", "核心"),
     "pc_roll_no_arch": ("Pulp heroes roll their **core characteristic** with better dice ({formula}), and the "
                         "**archetype** decides which characteristic that is. This hero has no archetype yet. Choose one "
@@ -1965,20 +1905,6 @@ CATALOG: Dict[str, tuple] = {
     "pc_group_science": ("Science (any)", "任意科学"),
     "pc_group_psychic": ("Psychic skills (any)", "任意超能力技能"),
     "pc_budget_arch": ("Archetype", "原型"),
-    "pc_budget_arch_expl": ("archetype: {points} bonus points for {name}'s skills only; unspent points are lost",
-                            "原型：{points} 点额外技能点，只能用于{name}的技能；未分配的点数将作废"),
-    "pc_budget_arch_none": ("archetype: choose an archetype first", "原型：请先选择原型"),
-    "pc_btn_arch_points": ("Archetype points", "原型点数"),
-    "pc_ap_intro": ("**Archetype points** go only to the skills of **{name}** listed here. Points left over when "
-                    "you finish are lost.",
-                    "**原型点数**只能分配给此处列出的 **{name}** 技能。完成时剩余的点数将作废。"),
-    "pc_ap_page_field": ("Archetype skills, page {p}/{pages}", "原型技能，第 {p}/{pages} 页"),
-    "pc_btn_ap_edit": ("Spend on this page", "分配本页点数"),
-    "pc_ap_modal": ("Set archetype points ({left} left)", "设定原型点数（剩余 {left}）"),
-    "pc_ap_modal_add": ("Add archetype points ({left} left)", "增减原型点数（剩余 {left}）"),
-    "pc_ap_ph": ("Archetype points on this skill (blank = 0)", "该技能的原型点数（留空 = 0）"),
-    "pc_ap_change": ("{skill}: archetype {old} → {new} (skill now {total})", "{skill}：原型 {old} → {new}（技能现为 {total}）"),
-    "pc_ap_left": ("Archetype points left: {left}.", "剩余原型点数：{left}。"),
     "pc_sheet_hero": ("🦸 **Pulp hero** · archetype **{arch}** (core characteristic {core})",
                       "🦸 **低俗英雄** · 原型 **{arch}**（核心属性 {core}）"),
     "pc_sheet_hero_no_arch": ("🦸 **Pulp hero** · no archetype yet", "🦸 **低俗英雄** · 尚未选择原型"),
@@ -2606,17 +2532,13 @@ CATALOG: Dict[str, tuple] = {
     "tag_occ": ("occupation", "职业"),
     "tag_int": ("interest", "兴趣"),
     "tag_arch": ("archetype", "原型"),
-    "alloc_how_common_pulp": ("**Other skill** picks any other skill (not Cthulhu Mythos) for personal interest "
-                              "points. Credit Rating must end in the occupation's range.",
-                              "**其他技能**可为其他任意技能（克苏鲁神话除外）分配兴趣点数。信誉须在职业范围内。"),
+    "alloc_how_common_pulp": ("**Interest skills** finds skills for the interest box, except Cthulhu Mythos. Keep Credit Rating in range.", "用**兴趣技能**查找技能并加入兴趣点数输入框（克苏鲁神话除外）。信誉须在职业范围内。"),
     "sp_more": ("… and {n} more skills not shown", "……另有 {n} 项技能未显示"),
     "sp_continued": ("Skills (continued)", "技能（续）"),
-    "edit_one_desc_pulp": ("occupation {occ} · interest {interest} · archetype {arch} · total {total}",
-                           "职业 {occ} · 兴趣 {interest} · 原型 {arch} · 合计 {total}"),
+    "edit_one_desc_pulp": ("archetype {arch} · occupation {occ} · interest {interest} · total {total}", "原型 {arch} · 职业 {occ} · 兴趣 {interest} · 合计 {total}"),
     "edit_one_desc_xp": ("occupation {occ} · interest {interest} · package {pkg} · total {total}",
                          "职业 {occ} · 兴趣 {interest} · 经历 {pkg} · 合计 {total}"),
-    "edit_one_desc_pulp_xp": ("occ {occ} · int {interest} · arch {arch} · package {pkg} · total {total}",
-                              "职业 {occ} · 兴趣 {interest} · 原型 {arch} · 经历 {pkg} · 合计 {total}"),
+    "edit_one_desc_pulp_xp": ("arch {arch} · occ {occ} · int {interest} · package {pkg} · total {total}", "原型 {arch} · 职业 {occ} · 兴趣 {interest} · 经历 {pkg} · 合计 {total}"),
     # --- rearranging rolled characteristics (cocbot.mechanics.arrangement) ----------------------
     "sw_k_rule_creation_log": ("creation log", "创建日志"),
     "creation_log_on": ("Creation log on.", "创建日志已开启。"),
@@ -2638,6 +2560,8 @@ CATALOG: Dict[str, tuple] = {
     "creation_log_job": ("Occupation {name}", "职业 {name}"),
     "creation_log_talents": ("Talents {names_list}", "天赋 {names_list}"),
     "creation_log_points": ("Points spent · occupation {occ}, interest {interest}", "已用点数 · 职业 {occ}，兴趣 {interest}"),
+    "creation_log_points_pulp": ("Points spent · archetype {arch}, occupation {occ}, interest {interest}",
+                                 "已用点数 · 原型 {arch}，职业 {occ}，兴趣 {interest}"),
     "creation_log_arch_points": ("archetype {n}", "原型 {n}"),
     "creation_log_package": ("experience {n}", "经历 {n}"),
     "creation_log_xp_take": ("Experience package {package}", "经历背景 {package}"),
@@ -2655,8 +2579,6 @@ CATALOG: Dict[str, tuple] = {
     "sheet_creation_allowed": ("Rearrange allows these rolls.", "符合掷骰重新分配规则。"),
     "sheet_creation_refused": ("Rearrange would refuse these rolls.", "不符合掷骰重新分配规则。"),
     "sheet_creation_different": ("Not an arrangement of the original rolls.", "与原掷骰的数值不符，不能重新分配。"),
-    "arr_revert": ("Revert", "还原"),
-    "arr_reverted": ("Reverted to the saved arrangement.", "已还原为上次保存的分配。"),
     "arr_ask": ("Ask the Keeper to approve", "请求守秘人批准"),
     "arr_self": ("Approve it myself", "自行批准"),
     "arr_confirm": ("Save these numbers outside the rearrange rule?", "确定要破例保存这组数值吗？"),
@@ -2694,27 +2616,16 @@ CATALOG: Dict[str, tuple] = {
                            "无法更新消息，请在调整掷骰分配页面或角色卡查看结果。"),
     "arr_btn": ("Rearrange", "调整掷骰分配"),
     "arr_title": ("{name} — Rearrange rolls", "{name} — 调整掷骰分配"),
-    "arr_intro": ("Pick two characteristics to swap. Confirm the menu selection if prompted. "
-                  "Check that the numbers below have swapped before pressing **Save**.\n\n"
-                  "**The limit:** characteristics on the same dice trade freely. Across dice, the characteristic "
-                  "on the weaker dice has to give up a number at least as high as the one it gets. Any "
-                  "arrangement such trades can reach is allowed, whatever order you make yours in. "
-                  "Dice, weakest first: {dice}. Luck stays where it is.",
-                  "选择两个属性来交换数值。如菜单提示确认，请点击确认。看到下方数值已互换后，再按**保存**。\n\n"
-                  "**限制：** 使用相同骰子的属性可以自由互换。不同骰子之间互换时，使用较弱骰子的属性换出的数值"
-                  "不能低于它换入的数值。凡是通过这样的互换能够得到的分配都允许，与你实际操作的顺序无关。"
-                  "骰子由弱到强：{dice}。幸运不参与调整。"),
+    "arr_intro": ("Pick two characteristics to swap. Confirm the menu selection if prompted. Check that the numbers below have swapped before pressing **Save**.", "选择两项属性交换。如有提示，请确认菜单选择。核对下方数值已交换后再按**保存**。"),
     "arr_moved": (" (rolled {rolled})", "（掷出 {rolled}）"),
     "arr_state_rolled": ("These are the numbers as they were rolled.", "这是掷出时的原始分配。"),
     "arr_state_sheet": ("This is the arrangement on the sheet now.", "这是角色卡上当前的分配。"),
-    "arr_state_ok": ("✅ Allowed. **Not saved yet.** Press **Save** to update the sheet.",
-                     "✅ 允许。**尚未保存。** 按**保存**更新角色卡。"),
+    "arr_state_ok": ("✅ Allowed. Press **Save** to update your sheet.", "✅ 允许。按**保存**更新角色卡。"),
     "arr_incomplete": ("**{key}** selected. **Not saved yet.** Pick a second characteristic or cancel this pick.",
                        "已选 **{key}**。**尚未保存。** 请选择第二个属性或取消本次选择。"),
     "arr_second": ("Pick a characteristic to swap with {key}", "选择与 {key} 交换的属性"),
     "arr_cancel_pick": ("Cancel pick", "取消本次选择"),
     "arr_reset": ("Preview reset to the original rolls. Nothing was saved.", "已将预览重置为最初掷出的数值。未保存任何内容。"),
-    "arr_undo_reset": ("Undo reset", "撤销重置"),
     "arr_invalid": ("**Not saved.** Change the swaps below.", "**尚未保存。** 请调整下方的交换。"),
     "creation_leave_values": ("**Not saved yet.** Save or discard these choices?\n{values}",
                               "**尚未保存。** 要保存还是放弃以下选择？\n{values}"),
@@ -2732,17 +2643,8 @@ CATALOG: Dict[str, tuple] = {
     "creation_recovered_values": ("This press saved nothing. Review these values before saving.",
                                   "此次点击未保存任何内容。请先核对以下数值再保存。"),
     "creation_save_values": ("Press **Save these** to update the sheet.", "按**保存**更新角色卡。"),
-    "arr_bad_low": ("❌ Not allowed: {keys} are rolled on {formula} and rolled {rolled}; here they would hold "
-                    "{now}. Lined up highest first, one of these is above the roll beside it. A number can come "
-                    "to them from stronger dice only in exchange for one at least as high.",
-                    "❌ 不允许：{keys} 用 {formula} 掷出，结果为 {rolled}；按此分配它们将是 {now}。"
-                    "按从高到低排列，其中有一项高于对应的掷出结果。"
-                    "较强骰子的数值只能换入这些属性以交换一个不低于它的数值。"),
-    "arr_bad_core": ("❌ Not allowed: {core}, the core characteristic, rolled {rolled} and would hold {now}. "
-                     "The core can give its roll to another characteristic only in exchange for a number at "
-                     "least as high.",
-                     "❌ 不允许：核心属性 {core} 掷出 {rolled}，按此分配将是 {now}。"
-                     "核心属性只能用自己掷出的数值换取一个不低于它的数值。"),
+    "arr_bad_low": ("❌ The {formula} group can take a stronger roll only by giving up an equal or higher number.", "❌ {formula} 组只能用相等或更高的数值换取较强骰组的点数。"),
+    "arr_bad_core": ("❌ {core} is the core. Its new value ({now}) must be at least its roll ({rolled}).", "❌ {core} 是核心属性。新值（{now}）不能低于原掷值（{rolled}）。"),
     "arr_pick_ph": ("Pick two characteristics to trade places", "选择两个属性互换数值"),
     "arr_opt_moved": ("{formula} · rolled {rolled}", "{formula} · 掷出 {rolled}"),
     "arr_btn_save": ("Save", "保存"),
@@ -2771,8 +2673,7 @@ CATALOG: Dict[str, tuple] = {
     # --- skill specializations (cocbot.specializations; docs/PULP.md "Specializations") ----
     "survival_slot": ("Survival (optional specialization)",
                       "生存（专精可选）"),
-    "survival_choice_hint": ("Keep Survival or type Desert or Survival (Desert). Blank keeps the current choice.",
-                             "可保留生存，或填写沙漠或生存（沙漠）。留空保留当前选择。"),
+    "survival_choice_hint": ("Optional: name a terrain, e.g. Desert, Sea or Arctic. Blank keeps your choice (default: Survival).", "选填地形，如沙漠、海洋或北极。留空保留原选择（默认生存）。"),
     "survival_plain": ("No specialization",
                        "无需专精"),
     "survival_label": ("Survival",
@@ -2831,11 +2732,8 @@ CATALOG: Dict[str, tuple] = {
     "spec_intro_choice": ("This occupation skill is a specialization: the one you name is the occupation "
                           "skill and takes the occupation points.",
                           "该本职技能是一项专精：你指定的专精即为本职技能，可分配职业点数。"),
-    "spec_intro_interest": ("Personal interest points go to the specialization you name.",
-                            "兴趣点数将分配给你指定的专精。"),
-    "spec_intro_arch": ("Archetype points go to the specialization you name. It is listed on the archetype "
-                        "points screen until you save points on it.",
-                        "原型点数将分配给你指定的专精。在你为其保存点数之前，它会列在原型点数页面上。"),
+    "spec_intro_interest": ("Add a specialization to the interest box.", "将专精加入兴趣点数输入框。"),
+    "spec_intro_arch": ("Add a specialization to the archetype box.", "将专精加入原型点数输入框。"),
     "spec_select_ph": ("Choose a specialization", "选择专精"),
     "spec_opt_yours": ("Yours", "你已拥有"),
     "spec_opt_named": ("Named already", "已有人命名"),
@@ -3067,13 +2965,6 @@ CATALOG: Dict[str, tuple] = {
     "u1_base": ("base", "基础"),
     "u1_skill_modal_occ": ("Occupation points: {current} now · {left} left", "职业点数：当前 {current} · 剩余 {left}"),
     "u1_skill_modal_int": ("Interest points: {current} now · {left} left", "兴趣点数：当前 {current} · 剩余 {left}"),
-    "u1_ap_row": ("**{skill} {total}** (base {base} · occupation {occ} · interest {int} · archetype **{arch}**)",
-                  "**{skill} {total}**（基础 {base} · 职业 {occ} · 兴趣 {int} · 原型 **{arch}**）"),
-    "u1_ap_row_pkg": ("**{skill} {total}** (base {base} · occupation {occ} · interest {int} · archetype **{arch}** · "
-                      "package {pkg})",
-                      "**{skill} {total}**（基础 {base} · 职业 {occ} · 兴趣 {int} · 原型 **{arch}** · 经历 {pkg}）"),
-    "u1_xp_row": ("**{skill} {total}** (base {base} · other {other} · package **{pkg}**)",
-                  "**{skill} {total}**（基础 {base} · 其他 {other} · 经历 **{pkg}**）"),
     "u1_xp_rule": ("Package points go only on the skills below and are spent after the others.",
                    "经历点数只能分配给下列技能，在其他点数之后分配。"),
     "u1_tal_setting_1": ("This hero takes **1** talent at creation (change it under Pulp options on the sheet).",
@@ -3199,8 +3090,6 @@ CATALOG: Dict[str, tuple] = {
     "ha_talent_too_many_1": ("At most {n} talent may be chosen.", "最多只能选择 {n} 项天赋。"),
     "ha_warn_talents_over_1": ("{have} pulp talent chosen; the usual number is {n}. Check with your Keeper.",
         "已选择 {have} 项低俗天赋；通常为 {n} 项。请与守秘人确认。"),
-    "ha_tal_setting_campaign_1": ("This hero takes **{n}** talent at creation, as campaign **{campaign}** sets it.",
-        "该英雄创建时选择 **{n}** 项天赋，由 **{campaign}** 团设定。"),
     "ha_tal_intro_0": ("**Talents** are special knacks a pulp hero has. This hero takes none at creation, so there is "
                        "nothing to choose here. A list below that still holds one of its talents stays open so that "
                        "talent can be removed.",
@@ -3226,12 +3115,7 @@ CATALOG: Dict[str, tuple] = {
                                   "channel in this server, or one you are invited to or play in.",
         "此处不能选择该团。请从列表中选择：在本服务器有频道的团，或你受邀或参加的团。"),
     "ha_no_campaign": ("No campaign", "不为任何团"),
-    "ha_header": ("Made for campaign {campaign} · {cap}", "为 {campaign} 团创建 · {cap}"),
-    "ha_alloc_how_common_cap": ("**Other skill** picks any other skill (not Cthulhu Mythos) for personal interest "
-                                "points. Max {cap} per skill with points (campaign **{campaign}**); Credit Rating "
-                                "must end in the occupation's range.",
-        "**其他技能**可为其他任意技能（克苏鲁神话除外）分配兴趣点数。有点数的技能最高 {cap}（**{campaign}** 团）；"
-        "信誉须在职业范围内。"),
+    "ha_alloc_how_common_cap": ("**Interest skills** finds skills for the interest box, except Cthulhu Mythos. Max {cap} per skill with points (campaign **{campaign}**). Keep Credit Rating in range.", "用**兴趣技能**查找技能并加入兴趣点数输入框（克苏鲁神话除外）。有点数的技能最高 {cap}（**{campaign}** 团），信誉须在职业范围内。"),
     "ha_created_for": ("Made for campaign **{campaign}**: {cap}. Change with **Campaign**.",
         "为 **{campaign}** 团创建：{cap}。可用“团”更改。"),
     "ha_created_none": ("Made for no campaign. No starting cap. Choose one with **Campaign**.",
@@ -3276,12 +3160,7 @@ CATALOG: Dict[str, tuple] = {
                                     "campaign.",
         "**{campaign}** 团使用{rules}；此调查员使用{hero}。选择团不会改变规则：可在角色卡编辑器中用“规则”切换"
         "（低俗：低俗选项中的“切换”），这会清除许多内容；或选择其他团。"),
-    "ha_options_talents_campaign": ("**Talents at creation:** {n}, set by campaign **{campaign}** (its Keeper "
-                                    "decides it while this hero is made for that campaign).",
-        "**创建时天赋数量：** {n}，由 **{campaign}** 团设定（此英雄为该团创建期间由其守秘人决定）。"),
     "ha_talents_ph_campaign": ("Talents at creation: {n} (set by the campaign)", "创建时天赋数量：{n}（由团设定）"),
-    "ha_tal_setting_campaign": ("This hero takes **{n}** talents at creation, as campaign **{campaign}** sets it.",
-        "该英雄创建时选择 **{n}** 项天赋，由 **{campaign}** 团设定。"),
     "ha_sheet_title": ("Made for", "创建所属"),
     "ha_sheet_value": ("Campaign **{campaign}**", "**{campaign}** 团"),
     "ha_sheet_value_draft": ("Campaign **{campaign}** · {cap}", "**{campaign}** 团 · {cap}"),
@@ -3851,7 +3730,6 @@ CATALOG: Dict[str, tuple] = {
     "xp_budget_label": ("Package", "经历"),
     "xp_skills": ("Skills: {skills}", "技能：{skills}"),
     "xp_group_line": ("Only {n} of: {skills}", "其中只能选 {n} 项：{skills}"),
-    "xp_page_field": ("Package skills, page {p}/{pages}", "经历技能，第 {p}/{pages} 页"),
     "xp_opt_none": ("No package", "不选经历背景"),
     "xp_pick_ph": ("Take an experience package…", "选择经历背景……"),
     "xp_change_ph": ("Change or drop the package…", "更换或放弃经历背景……"),
@@ -3860,16 +3738,13 @@ CATALOG: Dict[str, tuple] = {
     "xp_cost_removed": ("starting Sanity cost of {n} removed", "已取消 {n} 点起始理智消耗"),
     "xp_change": ("{skill}: package {old} → {new} (skill now {total})", "{skill}：经历 {old} → {new}（技能现为 {total}）"),
     "xp_left": ("Package points left: {left}.", "剩余经历点数：{left}。"),
-    "xp_modal": ("Set package points ({left} left)", "设定经历点数（剩余 {left}）"),
-    "xp_ph": ("Package points this skill holds (blank = 0)", "该技能的经历点数（留空 = 0）"),
     "xp_tag": ("package", "经历"),
     "xp_btn": ("Experience package", "经历背景"),
     "xp_replaced": ("This decision was replaced by a newer screen.", "此决定已由较新的页面取代。"),
-    "xp_points_saved": ("The package points were already saved.", "经历点数已保存。"),
+    "xp_points_saved": ("The points were already saved.", "点数已保存。"),
     "xp_left_names": ("You left these names unsaved.", "以下名称未保存。"),
-    "xp_stale": ("This package screen is out of date. Reopen Skill points.", "经历背景页面已过期。请重新打开技能点页面。"),
-    "xp_spec_intro": ("Package points go to the specialization you name. It is listed on the package screen until you "
-                      "save points on it.", "经历点数分配给你指定的专精。在为其保存点数之前，它会列在经历背景界面上。"),
+    "xp_stale": ("This points screen is out of date. Reopen Skill points.", "点数页面已过期。请重新打开技能点页面。"),
+    "xp_spec_intro": ("Add a specialization to the package box.", "将专精加入经历点数输入框。"),
     "xp_mythos_title": ("Mythos experience", "神话经历"),
     "xp_edit_mythos": ("Edit Mythos answer", "修改神话经历回答"),
     "xp_mythos_value": ("Cthulhu Mythos (1-99, agreed with Keeper)", "克苏鲁神话（1-99，与守秘人商定）"),
@@ -3923,14 +3798,8 @@ CATALOG: Dict[str, tuple] = {
                   "check the file (the bot's log has the details).",
                   "无法填写角色卡：`{file}` 可能已损坏或不是这张角色卡。运行机器人的人可检查该文件（详情见机器人的日志）。"),
     # --- the Occupation step: find, look at the card, take (apps/discord_bot/creation/occupation_views.py) ---------
-    "ou_intro": ("Find an occupation: browse by letter, search by name, or make a custom one. Choosing one shows its "
-                 "card first; nothing changes until you take it.",
-                 "查找职业：按字母浏览、按名称搜索，或自定义一个。选中后先显示职业卡，确认选取前不会更改任何内容。"),
-    "ou_intro_pulp": ("Find an occupation: the suggestions for your archetype, a letter range, a search, or a custom "
-                      "one. Choosing one shows its card first; nothing changes until you take it.",
-                      "查找职业：原型推荐、按字母浏览、搜索或自定义。选中后先显示职业卡，确认选取前不会更改任何内容。"),
-    "ou_keep_hint": ("Keep it, or look at another: choosing one shows its card and changes nothing yet.",
-                     "可保留当前职业，或查看其他职业：选中只显示职业卡，暂不更改。"),
+    "ou_intro": ("Find an occupation.", "查找职业。"),
+    "ou_keep_hint": ("Keep it or look at another.", "可保留当前职业，或查看其他职业。"),
     "ou_status_suggested": ("⭐ {n} suggested for {arch}", "⭐ {arch} 推荐 {n} 个职业"),
     "ou_status_search": ("🔎 **`{query}`: {n} match(es)**", "🔎 **`{query}`：{n} 个结果**"),
     "ou_status_no_match": ("🔎 **No occupation matches `{query}`.** Try one word of its name, or browse by letter.",
@@ -3946,8 +3815,6 @@ CATALOG: Dict[str, tuple] = {
     "ou_btn_suggested": ("Suggested for {arch}", "{arch} 推荐"),
     "ou_btn_keep": ("Keep {name}", "保留{name}"),
     "ou_kept": ("Keeping **{name}**.", "保留 **{name}**。"),
-    "ou_card_intro": ("What this occupation gives {inv}. Nothing changes until you take it.",
-                      "此职业给 {inv} 带来的内容。确认选取前不会更改任何内容。"),
     "ou_card_current": ("This is your current occupation.", "这是你当前的职业。"),
     "ou_f_points": ("Occupation points for {inv}", "{inv} 的职业点数"),
     "ou_points": ("**{total}** ({formula})", "**{total}**（{formula}）"),
@@ -3976,8 +3843,8 @@ CATALOG: Dict[str, tuple] = {
     "ou_btn_take_clear_stat": ("Take {name} and clear the choice of {stat}", "选取{name}并清除所选的 {stat}"),
     "ou_btn_keep_named": ("Keep {name}", "保留{name}"),
     "ou_btn_back": ("Back to the list", "返回列表"),
-    "ou_footer": ("Preview until you take an occupation · {resume}",
-        "选定职业前仅预览 · {resume}"),
+    "ou_footer": ("Preview until you take an occupation",
+        "选定职业前仅预览"),
     # --- one box per pool of points, a preview before saving (apps/discord_bot/creation/points_views.py) ---
     "pts_btn_occupation": ("Type occupation points", "输入职业点数"),
     "pts_btn_interest": ("Type interest points", "输入兴趣点数"),
@@ -4003,13 +3870,9 @@ CATALOG: Dict[str, tuple] = {
     "pts_named": ("Spend points to save {skill}.", "分配点数后才会保存 {skill}。"),
     "pts_note_families": ("# For {families}, add a new line with the kind as shown below.",
                           "# {families}需注明专精。请按下方格式另起一行。"),
-    "pts_note_kept": ("# Each number is the points from this pool. A skill left out keeps what it has.",
-                      "# 每个数字是来自这一项的点数。未写的技能保留原有点数。"),
     "pts_note_any": ("# Any other skill can go on a line of its own, e.g. Spot Hidden: 20",
                      "# 可另起一行加入任何其他技能，例如 侦查: 20"),
-    "pts_note_named": ("# A specialization in full: Language (French): 30; a new Firearms or Fighting one with its "
-                       "base: Firearms (Crossbow) base 20: 30",
-                       "# 专精写全名：外语 (French): 30；新的射击或格斗技能写上基础值：射击 (Crossbow) 基础 20: 30"),
+    "pts_note_named": ("# A specialization in full: Language (French): 30", "# 专精全名示例：外语 (法语): 30"),
     "pts_preview_head": ("**{pool} · Preview**",
         "**{pool} · 预览**"),
     "pts_change": ("{skill} {old} → {new} ({delta})", "{skill} {old} → {new}（{delta}）"),
@@ -4037,9 +3900,9 @@ CATALOG: Dict[str, tuple] = {
     "pts_too_long": ("⚠️ **Too much to show at once, so it cannot be saved.** Split the box: save part of it, then "
                      "type the rest in a second box.",
                      "⚠️ **内容太多，无法一次全部显示，因此不能保存。** 请拆分输入框：先保存一部分，再在第二个输入框中填写其余内容。"),
-    "pts_footer_overview": ("Boxes preview first · {resume}", "批量输入先预览 · {resume}"),
-    "pts_footer_preview": ("Preview only until saved · {resume}",
-        "保存前仅预览 · {resume}"),
+    "pts_footer_overview": ("Boxes preview first", "批量输入先预览"),
+    "pts_footer_preview": ("Preview only until saved",
+        "保存前仅预览"),
     "pts_btn_save": ("Save", "保存"),
     "pts_btn_edit": ("Edit again", "再次编辑"),
     "pts_cancelled": ("Nothing was saved.", "未保存任何内容。"),
@@ -4372,7 +4235,6 @@ CATALOG: Dict[str, tuple] = {
     "ev_sanity_mythos": ("The Mythos caused it: Cthulhu Mythos {old} → {new}", "由神话导致：克苏鲁神话 {old} → {new}"),
     "ev_sanity_mythos_san": ("SAN {old} → {new} (Maximum Sanity fell)", "理智 {old} → {new}（理智上限降低）"),
     # --- the Choices step as one form (apps/discord_bot/creation/choices_form.py) -----------------------
-    "cf_footer": ("{resume}", "{resume}"),
     "cf_btn_fill": ("Fill in choices", "填写选择"),
     "cf_btn_form": ("Choices {i} of {n}", "选择 {i}/{n}"),
     "cf_title": ("Occupation choices", "本职技能选择"),
@@ -4387,10 +4249,10 @@ CATALOG: Dict[str, tuple] = {
     "cf_label_name": ("{skill}: name it", "{skill}：填写名称"),
     "cf_topic_two": ("{a} or {b}", "{a}或{b}"),
     "cf_topic_n": ("Choice {i}", "第 {i} 组"),
-    "cf_desc_one": ("Pick one.", "选一项。"),
-    "cf_desc_n": ("Tick exactly {n}.", "恰好勾选 {n} 项。"),
-    "cf_desc_select": ("Choose exactly {n} in the list.", "在列表中恰好选 {n} 项。"),
-    "cf_desc_name": ("Type a name. A blank box changes nothing.", "填写名称。留空则不作更改。"),
+    "cf_desc_one": ("Required: pick one.", "必选：选一项。"),
+    "cf_desc_n": ("Required: tick exactly {n}.", "必选：恰好勾选 {n} 项。"),
+    "cf_desc_select": ("Required: choose exactly {n}.", "必选：恰好选 {n} 项。"),
+    "cf_desc_name": ("Required: type a name.", "必填：输入名称。"),
     "cf_ph_name": ("For example: {examples}", "例如：{examples}"),
     "cf_opt_family": ("Another {skill} (named next)", "其他{skill}（随后填写名称）"),
     "cf_refund": ("↩️ Dropping {skill} returns {points} occupation points.", "↩️ 去掉{skill}将退回 {points} 职业点数。"),
@@ -7087,12 +6949,10 @@ CATALOG: Dict[str, tuple] = {
     "sheet_full": ("{stat} (max {max}; blank = full)", "{stat}（上限 {max}，留空即回满）"),
     "sheet_need_hp": ("HP (set CON and SIZ first)", "HP（先填写 CON 和 SIZ）"),
     "sheet_need_mp": ("MP (set POW first)", "MP（先填写 POW）"),
-    "b16p1_created_draft": ("Enter or roll **{name}**’s characteristics, then choose **Occupation & skills**. Resume this draft with `/character edit investigator:{id}`.",
-        "请填写或掷出 **{name}** 的属性，再选择“职业与技能”。用 `/character edit investigator:{id}` 继续此草稿。"),
+    "b16p1_created_draft": ("Set **{name}**’s characteristics and Luck. Resume with `/character edit investigator:{id}` → {control}.", "请设置 **{name}** 的属性和幸运。用 `/character edit investigator:{id}` → {control} 继续。"),
     "b16p1_roll_replaces": ("This replaces every characteristic and Luck.",
                             "这会替换所有属性和幸运。"),
-    "b16p1_rolled_standard": ("🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), (2D6+6)×5 (SIZ, INT, EDU).",
-                              "🎲 已按标准方法掷出：3D6×5（力量、体质、敏捷、外貌、意志、幸运），(2D6+6)×5（体型、智力、教育）。"),
+    "b16p1_rolled_standard": ("🎲 Rolled with the standard method:\n{list}", "🎲 已用标准骰子掷出：\n{list}"),
     "b16p1_finished_basic": ("✅ **{name}** is ready for checks. Finish skipped occupation and skill-point checks. {age_note}",
         "✅ **{name}** 可进行检定。完成时跳过职业与技能点核验。{age_note}"),
     "basic_age_7e": ("Age adjustments are not automated; confirm them with your Keeper.",
@@ -8090,6 +7950,4 @@ CATALOG: Dict[str, tuple] = {
         "只填额外护甲，结算时另扣卡上护甲。"),
     "hint_npc_damage_formula": ("Put any bonus last as dice or a number and tick its box.",
         "如有加值，末尾填骰式或数字并勾选最后一项。"),
-    "hint_package_points": ("Set this skill’s share of the package. Clear to assign zero.",
-        "填分给此技能的经历点，清空归零。"),
 }

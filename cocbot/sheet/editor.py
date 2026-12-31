@@ -110,9 +110,9 @@ def switch_terms(svc, inv, target):
     # Losing the occupation removes every pool. Otherwise only the archetype pool is
     # cleared wholesale. Individual unavailable skills have their own warning.
     spent = svc.conn.execute(
-        "SELECT SUM(occupation_points), SUM(interest_points), SUM(package_points), SUM(archetype_points) "
+        "SELECT SUM(archetype_points), SUM(occupation_points), SUM(interest_points), SUM(package_points) "
         "FROM investigator_skill_points WHERE investigator_id=?", (inv.id,)).fetchone()
-    pools = tuple((key, n) for key, n in zip(("occupation", "interest", "package", "archetype"), spent)
+    pools = tuple((key, n) for key, n in zip(("archetype", "occupation", "interest", "package"), spent)
                   if n and (key == "archetype" or "occupation" in cleared))
     destination = replace(inv, ruleset=target)
     rules = creation_rules(svc.conn, destination)
@@ -280,7 +280,12 @@ def summary(values, lang):
     if values["talents"] is not None:
         lines.append(render("editor_pulp", lang, **{key: item(key) for key in ("core", "low", "talents")}))
     if "points" in values:
-        lines.append(render("editor_points", lang, points=item("points")))
+        if values["talents"] is not None:
+            occupation, interest, archetype, package = item("points").split("/")
+            points = "/".join((archetype, occupation, interest, package))
+            lines.append(render("editor_points_pulp", lang, points=points))
+        else:
+            lines.append(render("editor_points", lang, points=item("points")))
     if "db" in values:
         derived = [f"{render('sw_k_kc_f_' + key, lang)} {item(key)}"
                    for key in ("db", "build", "mov", "dodge", "language_own")]
@@ -373,8 +378,7 @@ def decide(call, change):
     tags = ("editor", f"edit:{inv.id}")
     if key == "roll":
         inv = svc.roll_characteristics(call.actor, inv.id, expect_rev=rev)
-        message = (rolled_text(inv, lang) if inv.is_pulp else
-                   render("b16p1_rolled_standard", lang) + "\n" + render("arr_hint", lang))
+        message = rolled_text(inv, lang)
     elif key == "finish":
         inv = svc.finalize(call.actor, inv.id, confirm_unspent=bool(inv.imported_sheet), expect_rev=rev)
         message = _finished(inv, svc.finish_copy, lang)

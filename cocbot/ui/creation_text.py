@@ -14,7 +14,7 @@ from engine.text.i18n import localize, render
 from engine.text.limits import FIELD_VALUE, MESSAGE, apart, distinct, fit
 from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
 from cocbot.occupations.point_batches import AllocationChange, BatchResult
-from cocbot.occupations.rules import Budget, CreationCheck, SkillRow, named_slot
+from cocbot.occupations.rules import CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
 from cocbot.characters.sheet_values import SheetRest, money_for
 
@@ -28,9 +28,6 @@ STEP_CODES = {
     "talents": "pc_step_talents",
 }
 STEP_TITLES = {k: render(v, "en") for k, v in STEP_CODES.items()}   # English, kept for compatibility
-ALLOC_PAGE = 5          # Discord modals hold at most 5 inputs
-
-
 def _n(names: Mapping[str, str], key: str) -> str:
     return names.get(key, key)
 
@@ -182,22 +179,6 @@ def choices_text(occ: Occupation, picks: Mapping[Tuple[int, int], str], names: M
     return fit("\n".join(lines), 4000)
 
 
-def budget_explanation(b: Budget, lang: str = "en") -> str:
-    if b.total is None:
-        return render("enter_characteristics", lang, stats=", ".join(b.missing))
-    parts = []
-    for t in b.terms:
-        note = ""
-        if t.alternatives:
-            alts = "/".join(t.alternatives)
-            if lang == "zh":
-                note = f"（从 {alts} 中选择）" if t.chosen else f"（建议：{alts} 中较高者）"
-            else:
-                note = f" (chosen from {alts})" if t.chosen else f" (suggested: higher of {alts})"
-        parts.append(f"{t.stat}×{t.mult}{note} = {t.value * t.mult}")
-    return " + ".join(parts)
-
-
 def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
                 archetype_name: Optional[str] = None, credit_range: Optional[Tuple[int, int]] = None,
                 credit: Optional[int] = None, money: Optional[SheetRest] = None) -> str:
@@ -205,8 +186,7 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
     (occupation, interest, archetype for a Pulp hero (docs/PULP.md 1.13), an experience package's when one with
     points is taken), each "spent of total, left" with ✓ when spent exactly and ⚠ when overspent; then Credit
     Rating, with ⚠ outside credit_range (the occupation's (min, max); without it the value alone) and what it
-    buys (money_line); credit: the Credit Rating the sheet has (without it, the check's row); then how the
-    budgets are worked out."""
+    buys (money_line)."""
     quick = getattr(check, "quick", None)          # the quick-fire skill step in place of the budgets
     if quick is not None:
         lines = [quick_line(quick, lang),
@@ -215,7 +195,7 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
         lines = [_pool("budget_occ", check.occupation_budget.total, check.occupation_spent, lang),
                  _pool("budget_int", check.interest_budget.total, check.interest_spent, lang)]
     if pulp:
-        lines.append(_pool("pc_budget_arch", check.archetype_budget, check.archetype_spent, lang))
+        lines.insert(0, _pool("pc_budget_arch", check.archetype_budget, check.archetype_spent, lang))
     if check.package_budget is not None:
         lines.append(_pool("xp_budget_label", check.package_budget, check.package_spent, lang))
     if credit is None:
@@ -228,17 +208,6 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
             lines.append(render("u1_credit" if lo <= credit <= hi else "u1_credit_out", lang, value=credit, lo=lo,
                                 hi=hi))
         lines.append(money_line(credit, lang, money))
-    how = f"{budget_explanation(check.occupation_budget, lang)}; {budget_explanation(check.interest_budget, lang)}"
-    if quick is not None:
-        from cocbot.pulp import quick_skills
-        m = quick.method or quick_skills.PULP_METHOD        # the draft's book's numbers
-        how = render("b15c_how", lang, array=m.array, **m.params())
-    if pulp:       # the archetype's name is English-only data: in both languages, said once
-        arch_lang = "en" if lang == "both" else lang
-        how += "; " + (render("pc_budget_arch_none", arch_lang) if check.archetype_budget is None else
-                       render("pc_budget_arch_expl", arch_lang, points=check.archetype_budget,
-                              name=archetype_name or "?"))
-    lines.append(f"_{how}_")
     return "\n".join(lines)
 
 
@@ -306,28 +275,22 @@ def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "
         occ_l, int_l = ("职", "兴") if lang == "zh" else ("Occ", "Int")
         arc_l = "原" if lang == "zh" else "Arc"
         pkg_l = "经历" if lang == "zh" else "Pkg"
-        lines = [f"**{_n(names, r.key)}** {r.base} + {occ_l}{r.occupation_points} + {int_l}{r.interest_points}"
-                 + (f" + {arc_l}{r.archetype_points}" if pulp else "")
+        lines = [f"**{_n(names, r.key)}** {r.base}" + (f" + {arc_l}{r.archetype_points}" if pulp else "")
+                 + f" + {occ_l}{r.occupation_points} + {int_l}{r.interest_points}"
                  + (f" + {pkg_l}{r.package_points}" if r.package_points else "")
                  + f" = **{r.total}**" for r in rows]
         return fit("\n".join(lines) or "—", FIELD_VALUE)
-    head = f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}" + (f"{'Arc':>5}" if pulp else "") + (f"{'Pkg':>5}" if pkg else "")
+    head = f"{'Skill':<20}{'Base':>5}" + (f"{'Arc':>5}" if pulp else "")
+    head += f"{'Occ':>5}{'Int':>5}" + (f"{'Pkg':>5}" if pkg else "")
     lines = [head + f"{'=':>5}"]
     column = distinct([_n(names, r.key) for r in rows], 19, separators=())   # different names never read the same
     for r, nm in zip(rows, column):
-        lines.append(f"{nm:<20}{r.base:>5}{r.occupation_points or '·':>5}{r.interest_points or '·':>5}"
-                     + (f"{r.archetype_points or '·':>5}" if pulp else "") + (f"{r.package_points or '·':>5}" if pkg else "")
+        lines.append(f"{nm:<20}{r.base:>5}" + (f"{r.archetype_points or '·':>5}" if pulp else "")
+                     + f"{r.occupation_points or '·':>5}{r.interest_points or '·':>5}"
+                     + (f"{r.package_points or '·':>5}" if pkg else "")
                      + f"{r.total:>5}")
     table = "```\n" + "\n".join(lines) + "\n```"
     return fit(table, FIELD_VALUE) if pulp else table
-
-
-def allocation_pages(check: CreationCheck) -> Tuple[List[List[SkillRow]], List[SkillRow]]:
-    """Occupation skills in pages of 5 (one modal each), plus interest-only rows."""
-    occ_rows = [r for r in check.rows if r.is_occupation_skill]
-    other = [r for r in check.rows if not r.is_occupation_skill and (r.interest_points or r.occupation_points)]
-    pages = [occ_rows[i:i + ALLOC_PAGE] for i in range(0, len(occ_rows), ALLOC_PAGE)] or [[]]
-    return pages, other
 
 
 def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang=None, *, full=False) -> Tuple[str, str]:
@@ -345,20 +308,6 @@ def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang
         if len(value) <= FIELD_VALUE:
             return title, value
     return title, fit(render("creation_notes_more", lang, n=len(lines)), FIELD_VALUE, separators=())
-
-
-def archetype_result_text(result, names: Mapping[str, str], lang: str = "en", names_by_lang=None) -> str:
-    """Message after an archetype-point batch (docs/PULP.md 1.13; result is an ArchetypeBatchResult):
-    the changes and the points left, or why nothing was saved."""
-    if not result.ok:
-        return fit(render("result_nothing_saved", lang) + "\n"
-                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in result.errors), MESSAGE)
-    left = render("pc_ap_left", lang, left=result.remaining_after)
-    if not result.changes:
-        return render("result_nothing_changed", lang) + "\n" + left
-    lines = [render("pc_ap_change", lang, skill=_n(names, ch.key), old=ch.old, new=ch.new, total=ch.new_total)
-             for ch in result.changes]
-    return fit(render("result_saved", lang) + "\n" + "\n".join(lines) + "\n" + left, MESSAGE)
 
 
 # --- batch allocation feedback ----------------------------------------------------------------

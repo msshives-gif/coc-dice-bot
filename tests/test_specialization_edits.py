@@ -75,41 +75,12 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
         with self.conn() as conn:
             return conn.execute("SELECT COUNT(*) FROM skill_defs WHERE key = ?", (key,)).fetchone()[0] == 1
 
-    def interest_named(self, a, family, text, points, lang="en"):
-        """Other skill -> family -> Type another: name and interest points in one form; returns the reply."""
-        _, view = self.step(a, "allocation", lang=lang, picking=True, query=family.split("_")[0])
-        _, _, kw = self.click(view.picker_selected, family)
-        _, (modal,), _ = self.click(kw["view"].type_button.callback)
-        set_input(modal.name_input, text)
-        set_input(modal.points_input, points)
-        return self.click(modal.on_submit)[2]
-
-    def modal_submit(self, opener, value):
-        _, (modal,), _ = self.click(opener)
-        set_input(modal.points_input, value)
-        return self.click(modal.on_submit)[2]
-
-    # two panels open at once
-    def test_confirm_remove_applies_only_the_points_it_showed(self):
-        a = self.hero()
-        self.interest_named(a, "survival", "Raft", "10")
-        _, panel_a = self.step(a, "allocation", screen="interest", selected="survival__raft")
-        _, panel_b = self.step(a, "allocation", screen="interest", selected="survival__raft")
-        _, _, kw = self.click(panel_a._remove)
-        confirm_a = kw["view"]
-        self.assertIn("Remove all 10 interest points", embed_text(kw["embed"]))
-        kw = self.modal_submit(panel_b._edit, "33")                        # panel B: Set mode, 33
-        self.assertEqual(self.points(a)[0]["survival__raft"], (0, 33))
-        _, _, kw = self.click(confirm_a._remove)
-        self.assertIn("Nothing was saved", kw["content"])
-        self.assertIn("33 interest points", embed_text(kw["embed"]))       # the screen as it is now
-        self.assertEqual(self.points(a)[0]["survival__raft"], (0, 33))
-        self.assertEqual(kw["view"].remove_button.label, "Remove")         # no stale confirmation kept
-        _, _, kw = self.click(kw["view"]._remove)
-        self.assertIn("Remove all 33 interest points", embed_text(kw["embed"]))
-        _, _, kw = self.click(kw["view"]._remove)                          # confirmed with the numbers shown
-        self.assertNotIn("survival__raft", self.points(a)[0])
-        self.assertIn("Survival (Raft): Personal interest 33 → 0", kw["content"])
+    def interest_named(self, a, family, text, points):
+        _, view = self.step(a, "allocation")
+        _, (modal,), _ = self.click(view.box_buttons["interest"].callback)
+        set_input(modal.box, f"{family} ({text}): {points}")
+        preview = self.click(modal.on_submit)[2]["view"]
+        return self.click(preview.save_button.callback)[2]
 
     # Review's "Confirm: finish and lose N points"
     def test_finish_confirmation_applies_only_the_number_it_showed(self):
@@ -147,57 +118,22 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
             self.assertEqual(InvestigatorService(conn).get(ALICE, a).status, "ready")
 
     # "Edit ... again" after a refused, zero or removing save
-    def test_edit_again_remakes_the_definition_it_carries(self):
-        a = self.hero()
-        for bad in ("abc", "0", "999"):
-            with self.subTest(points=bad):
-                kw = self.interest_named(a, "survival", "Raft", bad)
-                self.assertFalse(self.defined("survival__raft"))
-                again = kw["view"].previous_button
-                self.assertIn("Survival (Raft)", again.label)
-                kw = self.modal_submit(again.callback, "12")
-                self.assertNotIn("Unknown skill", kw["content"])
-                self.assertEqual(self.points(a)[0]["survival__raft"], (0, 12))
-                _, _, kw = self.click(kw["view"]._remove)                  # and remove it again
-                _, _, kw = self.click(kw["view"]._remove)
-                self.assertFalse(self.defined("survival__raft"))
-                if bad == "999":                                           # after the removing save too
-                    kw = self.modal_submit(kw["view"].previous_button.callback, "7")
-                    self.assertEqual(self.points(a)[0]["survival__raft"], (0, 7))
-
     def test_edit_again_shows_the_base_typed_with_the_name(self):
-        """A new Firearms named with base 10 and no points ("No changes."): the reopened form's title said 0."""
         a = self.hero()
-        _, view = self.step(a, "allocation", picking=True, query="firearms")
-        _, _, kw = self.click(view.picker_selected, "firearms")
+        _, view = self.step(a, "allocation", screen="interest", query="firearms")
+        _, _, kw = self.click(view.picker_selected_many, ["firearms"])
         _, (modal,), _ = self.click(kw["view"].type_button.callback)
         set_input(modal.name_input, "Crossbow")
         set_input(modal.base_input, "10")
-        set_input(modal.points_input, "")
         kw = self.click(modal.on_submit)[2]
-        _, (again,), _ = self.click(kw["view"].previous_button.callback)
-        self.assertTrue(again.title.endswith("= 10"), again.title)
-
-    def test_archetype_screen_remakes_a_named_specialization_set_to_zero(self):
-        h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
-        _, ap = self.step(h, "allocation", screen="archetype")
-        _, _, kw = self.click(ap.add_buttons[2].callback)                 # Language(Foreign)
-        _, (modal,), _ = self.click(kw["view"].type_button.callback)
-        set_input(modal.name_input, "Greek")
-        _, _, kw = self.click(modal.on_submit)
-        key = "language_foreign__greek"
-        for value in ("10", "0", "15"):
-            view = kw["view"]
-            _, (modal,), _ = self.click(view._edit)
-            for k, (ti, _) in modal.inputs.items():
-                set_input(ti, value if k == key else "")
-            _, _, kw = self.click(modal.on_submit)
-            with self.subTest(value=value):
-                self.assertNotIn("Unknown skill", kw["content"])
-                self.assertIn("Language (Greek)", kw["content"])
-                self.assertIn(key, kw["view"].keys)
-                self.assertEqual(self.points(h)[1].get(key, 0), int(value))
-                self.assertEqual(self.defined(key), value != "0")
+        _, (box,), _ = self.click(kw["view"].box_button.callback)
+        self.assertIn("Firearms (Crossbow) base 10: 0", box.box.default)
+        set_input(box.box, "Firearms (Crossbow) base 10: 999")
+        preview = self.click(box.on_submit)[2]["view"]
+        self.assertTrue(preview.save_button.disabled)
+        self.assertFalse(self.defined("firearms__crossbow"))
+        _, (again,), _ = self.click(preview.edit_button.callback)
+        self.assertEqual(again.box.default, box.box.value)
 
     def test_group_exit_keeps_ticks_and_leaves_refund_for_save(self):
         from cocbot.occupations.service import CreationService
@@ -272,20 +208,17 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
         self.assertTrue(group.save_button.disabled)
         self.assertTrue(self.click(group.all_button.callback)[2]["view"].form_buttons)
 
-    def test_invalid_specialization_returns_the_escaped_name_and_interest_points(self):
+    def test_invalid_specialization_returns_the_escaped_name(self):
         a = self.hero(occupation="dilettante")
         _, picker = self.step(a, "allocation", picking=True, query="language")
-        language = self.click(picker.picker_selected, "language_foreign")[2]["view"]
+        language = self.click(picker.picker_selected_many, ["language_foreign"])[2]["view"]
         box = self.click(language.type_button.callback)[1][0]
         set_input(box.name_input, "**@everyone**")
-        set_input(box.points_input, "017")
         _, args, options = self.click(box.on_submit)
         self.assertTrue(options["ephemeral"])
         self.assertIn(r"\*\*", args[0])
         self.assertNotIn("@everyone", args[0])
         self.assertIn("everyone", args[0])
-        self.assertIn("Interest points", args[0])
-        self.assertIn("017", args[0])
         self.assertFalse(self.points(a)[0])
 
     def test_last_name_after_back_acknowledges_before_redraw_and_saves_once(self):
@@ -373,7 +306,7 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
         self.assertEqual(kw["view"].family, "lore")
         self.assertTrue(kw["view"].save_button.disabled)                   # premature Save
         self.assertIn("needs naming", kw["embed"].description)
-        self.assertNotIn("press Save choices", kw["embed"].footer.text)
+        self.assertNotIn("press Save choices", kw["embed"].footer.text or "")
         self.assertNotIn("press **Save choices**", kw["embed"].description)
         _, _, kw = self.click(kw["view"].back_button.callback)
         self.assertTrue(kw["view"].save_button.disabled)
@@ -406,25 +339,16 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
         a = self.hero()
         cases = (("lore", "Dream", "lore__dream"), ("lore", "梦境", None))
         for lang, family_name in (("en", "Lore"), ("zh", "学识")):
-            for path in ("overview", "picker", "screen"):
-                for family, text, _ in cases:
-                    with self.subTest(lang=lang, path=path, label=text):
-                        self.interest_named(a, family, text, "10")
-                        with self.conn() as conn:
-                            from cocbot.specializations import key_for
-                            key = key_for(family, text)
-                        self.assertTrue(self.defined(key))
-                        if path == "overview":
-                            _, view = self.step(a, "allocation", lang=lang)
-                            _, _, kw = self.click(view.submit_batch, {key: (None, 0)}, [])
-                        elif path == "picker":
-                            _, view = self.step(a, "allocation", lang=lang, picking=True, query="lore")
-                            _, _, kw = self.click(view.submit_batch, {key: (None, 0)}, [], key)
-                        else:
-                            _, view = self.step(a, "allocation", lang=lang, screen="interest", selected=key)
-                            _, _, kw = self.click(view.submit_batch, {key: (None, 0)}, [], key)
-                        self.assertFalse(self.defined(key))
-                        self.assertIn(f"{family_name} ({text})", kw["content"])
+            for family, text, _ in cases:
+                with self.subTest(lang=lang, label=text):
+                    from cocbot.specializations import key_for
+                    key = key_for(family, text)
+                    self.interest_named(a, family, text, "10")
+                    self.assertTrue(self.defined(key))
+                    _, view = self.step(a, "allocation", lang=lang)
+                    _, _, kw = self.click(view.submit_batch, {key: (None, 0)}, [])
+                    self.assertFalse(self.defined(key))
+                    self.assertIn(f"{family_name} ({text})", kw["content"])
 
 
 # ScreenTests' own tests run in their own module, not again here

@@ -1,5 +1,5 @@
 """What Review lists for a draft: what stops Finish, what is only worth knowing and what is optional and not done
-yet, each with where its fix is, in the order the fixes would be visited; and where /character creation reopens a
+yet, each with where its fix is, in the order the fixes would be visited; and where Occupation & skills reopens a
 draft. Plain values for the Review screen (apps/discord_bot/creation/review_views.py), which words them. Every
 rule is the services': the list is read from CreationService.check_for, the Pulp talent problems inside it, the
 talent choices not made yet (HeldTalent notes), the experience package's backstory reminder
@@ -115,7 +115,7 @@ def _step(step: str, **state) -> tuple:
 
 
 ALLOC = _step("allocation")
-ARCH_POINTS = _step("allocation", screen="archetype")
+ARCH_POINTS = ALLOC
 PACKAGE = _step("allocation", screen="package")
 
 
@@ -200,10 +200,10 @@ def _error_fix(inv, m, who: Owner) -> Optional[Finding]:
         return _stop(m, Words("u5_fix_credit", {"min": p.get("min"), "max": p.get("max")}), ALLOC, 5,
                      key=f"credit:{who.occupation}")
     if code == "arch_overspent":
-        return _stop(m, Words("u5_fix_back_arch", {"n": p.get("n")}), ARCH_POINTS, 6,
+        return _stop(m, Words("u5_fix_back_arch", {"n": p.get("n")}), ARCH_POINTS, 4,
                      key=f"arch_points:over:{who.archetype}")
     if code == "arch_points_off_list":
-        return _stop(m, Words("u5_fix_arch_points"), ARCH_POINTS, 6,
+        return _stop(m, Words("u5_fix_arch_points"), ARCH_POINTS, 4,
                      key=f"arch_points:off_list:{who.archetype}:{p.get('skill') or ''}")
     if code == "xp_overspent":
         return _stop(m, Words("u5_fix_back_pkg", {"n": p.get("n")}), PACKAGE, 7, key=f"package:over:{who.package}")
@@ -236,7 +236,7 @@ def _warning_fix(m, who: Owner) -> Finding:
     if code in ("b15c_warn_others", "fx17a3_move"):
         return note(Words("u5_fix_points"), ALLOC, 5, _points_key(code, p, who))
     if code == "warn_arch_unspent":
-        return note(Words("u5_fix_spend_arch", {"n": p.get("n")}), ARCH_POINTS, 6, f"arch_points:unspent:{who.archetype}")
+        return note(Words("u5_fix_spend_arch", {"n": p.get("n")}), ARCH_POINTS, 5, f"arch_points:unspent:{who.archetype}")
     if code == "xp_warn_unspent":
         return note(Words("u5_fix_spend_pkg", {"n": p.get("n")}), PACKAGE, 7, f"package:unspent:{who.package}")
     if code in ("ag_line_pending", "ag_line_unset", "ag_line_stale", "ag_line_applied", "ag_line_skipped"):
@@ -423,7 +423,7 @@ def find(f: Findings, key: str) -> Optional[Finding]:
 
 @dataclass(frozen=True)
 class Resume:
-    """Where /character creation reopens a draft: the step, its state, the text key of the line saying why, and
+    """Where Occupation & skills reopens a draft: the step, its state, the text key of the line saying why, and
     the finding that line names (u5_why_next: its button, else its line)."""
     step: str
     state: dict

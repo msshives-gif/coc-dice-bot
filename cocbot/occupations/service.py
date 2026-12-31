@@ -235,7 +235,7 @@ class CreationService(SkillAllocation):
         if c.archetype_spent > budget:
             c.errors.append(Msg("arch_overspent", n=c.archetype_spent - budget))
         elif c.archetype_budget is not None and c.archetype_unspent:
-            c.warnings.append(Msg("warn_arch_unspent", n=c.archetype_unspent))
+            c.warnings.insert(0, Msg("warn_arch_unspent", n=c.archetype_unspent))
         allowed_n = talents_in_force(self.conn, inv, talents_allowed)
         errors, warnings = creation_talent_problems(self.conn, inv, allowed_n)
         c.errors.extend(errors)

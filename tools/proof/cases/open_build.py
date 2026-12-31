@@ -219,7 +219,7 @@ async def earlier_private(g):
     assert any(str(r.rs.TABLE) in m.get("content", "") for m in g.line["messages"])
     pending = "SELECT question_id FROM questions WHERE kind='sheet.step' AND channel_id=?"
     before = list(g.db.execute(pending, (str(g.ch),)))
-    await g.cmd("character creation", r.HERO)
+    await g.cmd("character edit", r.HERO)
     refused(g)
     assert list(g.db.execute(pending, (str(g.ch),))) == before
     await g.form(page, "bio_button", residence_input="Bristol")
@@ -350,8 +350,10 @@ async def pools(g):
     assert not g.db.execute("SELECT 1 FROM sheet_outbox WHERE detail='creation_log_choices'").fetchone()
     package = await g.press(points, r.emoji(points, "\U0001f396\ufe0f"), "peer")
     chosen = await g.option(package, "pick", 1, who=r.K)
-    form = await g.press(chosen, "edit_button", "peer")
-    changed = await g.submit(form, "peer", **{next(iter(form.form()[0].inputs)): "15"})
+    form = await g.press(chosen, "box_button", "peer")
+    preview = await g.submit(form, "peer", box=r.first_skill(form, 15))
+    saved = await g.press(preview, "save_button", "peer")
+    changed = await g.press(saved, r.emoji(saved, "🎖️"), "peer")
     visible(g)
     await g.press(await g.option(changed, "pick", 2, who=r.K), "~Keep the package", "peer")
     visible(g)
@@ -381,9 +383,9 @@ async def approvals(g):
     await g.again("peer", same=True, feed=rolls)
     refused(g)
     tried = await swap(rolled)
-    back = await g.press(tried, "revert_button", "peer")
+    back = await g.press(tried, "reset_button", "peer")
     visible(g)
-    assert "Reverted" in str(g.line["messages"])
+    assert "Nothing was saved" in str(g.line["messages"])
     tried = await g.press(back, "pick", value=("STR", "SIZ"))
     asked = await g.press(tried, "approval_button", "peer")
     owner, by, prompt = g.db.execute(

@@ -49,7 +49,7 @@ async def decision(g, kind, cancel, fresh):
         assert g.db.execute("SELECT 1 FROM question_records WHERE question_id>? AND kind='confirm' "
                             "AND status='open'", (q,)).fetchone()
     else:
-        receipt = {"roll": ("Rolled", "已按标准方法掷出"), "finish": ("ready for checks", "可进行检定"),
+        receipt = {"roll": ("Rolled", "已用标准骰子掷出"), "finish": ("ready for checks", "可进行检定"),
                    "remove": ("Saved.", "已保存。"), "archive": ("archived", "已归档"),
                    "delete": ("deleted", "已删除")}
         check("answered", *receipt[kind], notice=kind == "remove")

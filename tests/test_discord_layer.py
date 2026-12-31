@@ -77,6 +77,17 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(cmd.callback(it, text, bp))
         return it.response.calls[0]
 
+    def test_edit_restores_archived_reference_but_prefers_live_name(self):
+        archived = self.archived("Hazel")
+        for ref in ("hazel", str(archived)):
+            it = fake_interaction(ALICE)
+            self.arun(self.sub("edit").callback(self.cog, it, ref))
+            self.assertIn(f"/character restore investigator:{archived}", str(it.response.calls))
+        live = self.create(ALICE, "Hazel")
+        it = fake_interaction(ALICE)
+        self.arun(self.sub("edit").callback(self.cog, it, "hazel"))
+        self.assertEqual(it.response.calls[0][2]["view"].viewer.character, live.viewer.character)
+
     def test_create_edit_and_check_flow(self):
         def open_form(button):
             it = fake_interaction(ALICE)
@@ -474,15 +485,6 @@ class DiscordLayerTests(unittest.TestCase):
         with get_conn(self.db) as conn:
             return conn.execute("SELECT occupation_id FROM occupations WHERE key=?", (key,)).fetchone()[0]
 
-    def test_creation_command_requires_characteristics(self):
-        panel = self.create(ALICE, "Ada")
-        it = fake_interaction(ALICE)
-        self.arun(self.sub("creation").callback(self.cog, it, str(panel.viewer.character)))
-        kind, args, kwargs = it.response.calls[0]
-        self.assertEqual(kind, "send_message")
-        self.assertIn("characteristics", args[0])
-        self.assertTrue(kwargs["ephemeral"])
-
     def test_full_occupation_creation_flow(self):
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.choices_views import ChoicesStepView
@@ -834,35 +836,28 @@ class DiscordLayerTests(unittest.TestCase):
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "psychology", (6, 1): "dodge"})
 
     def test_interest_picker_opens_points_modal(self):
-        from apps.discord_bot.creation.allocation_views import InterestPickerView, InterestPointsModal
+        from apps.discord_bot.creation.points_views import PointsBoxModal
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)
         _, view = self._alloc_view(inv_id)
         it = fake_interaction(ALICE)
-        self.arun(view._other(it))
+        self.arun(view._find("interest")(it))
         picker = it.response.calls[0][2]["view"]
-        self.assertIsInstance(picker, InterestPickerView)
         it = fake_interaction(ALICE)
         self.arun(picker.picker_navigate(it, category="physical", query="", page=0))
         picker = it.response.calls[0][2]["view"]
         self.assertIn("climb", [o.value for o in picker.skill_select.options])
         it = fake_interaction(ALICE)
-        self.arun(picker.picker_selected(it, "climb"))
+        self.arun(picker.picker_selected_many(it, ["climb"]))
         kind, (modal,), _ = it.response.calls[0]
         self.assertEqual(kind, "send_modal")
-        self.assertIsInstance(modal, InterestPointsModal)
-        self.assertIn("160 left", modal.points_input.label)
-        set_input(modal.points_input, "30")
+        self.assertIsInstance(modal, PointsBoxModal)
+        self.assertIn("Climb: 0", modal.box.default)
+        set_input(modal.box, "Climb: 30")
         it = fake_interaction(ALICE)
         self.arun(modal.on_submit(it))
-        kw = visible_reply(it)[2]
-        content = kw["content"]
-        self.assertIn("Climb: Personal interest 0 → 30 (+30)", content)
-        self.assertIn("personal interest 130", content)
-        # back in personal-interest management, with Climb selected
-        from apps.discord_bot.creation.allocation_views import InterestScreenView
-        self.assertIsInstance(kw["view"], InterestScreenView)
-        self.assertEqual(kw["view"].selected, "climb")
+        preview = visible_reply(it)[2]["view"]
+        self.assertFalse(preview.save_button.disabled)
 
     def test_language_command_and_chinese_wizard(self):
         from apps.discord_bot.posts.panels import Ctx

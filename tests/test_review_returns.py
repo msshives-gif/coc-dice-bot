@@ -448,7 +448,7 @@ class ReviewReturnTests(unittest.TestCase):
             self.assertFalse(kw["view"].confirm)
             finished_once(kw["view"], iid)
 
-    def test_a_fix_after_finishing_elsewhere_is_refused(self):
+    def test_a_fix_after_finishing_elsewhere_reopens_the_sheet(self):
         from cocbot.characters.service import InvestigatorService
         iid = self.seven(credit=40)
         _, view = self.step(iid, "review")
@@ -458,7 +458,9 @@ class ReviewReturnTests(unittest.TestCase):
         before = self.inv(iid)
         kind, args, kw = self.click(self.fix(view, "List your gear"))
         self.assertNotEqual(kind, "send_modal")
-        self.assertIn("only available while the investigator is a draft", kw.get("content") or args[0])
+        self.assertEqual(kw["view"].viewer.character, iid)
+        self.assertNotIn("/character edit", kw["content"])
+        self.assertIn("finished", kw["content"])
         self.assertEqual(self.inv(iid).rev, before.rev)
 
     def test_a_points_fix_still_opens_when_its_amount_crosses_one(self):

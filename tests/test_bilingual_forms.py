@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import discord
 
-from apps.discord_bot.creation import (age_views, allocation_views, archetype_points_views, characteristic_methods,
+from apps.discord_bot.creation import (age_views, characteristic_methods,
                                        choices_form, creation_views, experience_views, occupation_views, point_forms,
                                        points_views, pulp_talent_choice, skill_picker_views, specialization_views)
 from apps.discord_bot.keeper import keeper_views, party_views
@@ -46,12 +46,9 @@ class BilingualForms(KeeperAdjustBase):
         yield experience_views.MythosModal(step)
         points = SimpleNamespace(ctx=ctx, investigator_id=inv.id, rev=inv.rev, keys=["spot_hidden"], values={},
                                  names={}, mode="set", left=100, unknown=set(), points={}, extra=lambda key: 0)
-        yield experience_views.PackagePointsModal(points)
-        yield archetype_points_views.ArchetypePointsModal(points)
         yield point_forms.SkillEditModal(points, "spot_hidden", True)
         yield points_views.PointsBoxModal(points, "interest")
         points.left = (100, 100)
-        yield allocation_views.InterestPointsModal(points, "spot_hidden")
 
         yield editor.CreateModal(ctx)
         yield editor.modal(ctx, inv, "bio", review=True)

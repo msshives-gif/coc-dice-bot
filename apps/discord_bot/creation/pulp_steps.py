@@ -74,7 +74,7 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
                              missing=bool(inv.missing_characteristics), reroll=offer, core_value=core_value,
                              previous_core=old, page=page)
     rolling = hasattr(view, "roll_button")
-    e = base_embed(r, "archetype", "footer_saves" if rolling else "tr3_arch_footer")
+    e = base_embed(r, "archetype", None if rolling else "tr3_arch_footer")
     if shown is not None:
         lines += ["", f"**{shown.name}** (p. {shown.page})"]
         if len(shown.core) == 1:
@@ -82,8 +82,6 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
         else:
             core_text = r.t("pc_core_two", options=creation_display.joined("pc_or", shown.core),
                             formula=generation.CORE_FORMULA)
-        hint = creation_display.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
-        core_text += "\n" + r.t("pc_arch_confirm_hint", core_hint=hint)
         e.add_field(name=r.t("pc_f_core"), value=limits.fit(core_text, limits.FIELD_VALUE, separators=()), inline=False)
         e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
                     value=limits.fit(_skill_list(r, shown.skills), limits.FIELD_VALUE), inline=False)
@@ -130,9 +128,8 @@ def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
     view = TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents)
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # at 0, nothing to choose
              r.t("pc_tal_count", have=len(chosen), n=n)]
-    if view.full:                   # why the other tables are greyed: at the count, the shared words
-        lines.append(render("ticks_full", r.lang) if len(chosen) == n
-                     else r.t("pc_tal_over_untick", n=len(chosen) - n + 1))     # above it, what opens one
+    if view.full and len(chosen) > n:
+        lines.append(r.t("pc_tal_over_untick", n=len(chosen) - n + 1))
     if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets
         lines[:0] = [creation_display.balance(r), ""]
     required = pulp_rules.required_talents(arch, n)          # the creation check's own rule
@@ -154,9 +151,8 @@ def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
         lines += ["", r.t("pc_tal_problems")]
         lines += [f"❌ {r.t(m.code, **m.params)}" for m in errors] + [f"• {r.t(m.code, **m.params)}" for m in warnings]
     decided = creation_rules(r.svc.conn, inv)          # the campaign's number, when it decides it
-    lines += ["", r.t("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", n=n,
-                      campaign=decided.campaign.name) if decided.talents is not None
-              else r.t(creation_display.counted("pc_tal_setting", n), n=n)]
+    if decided.talents is None:
+        lines += ["", r.t(creation_display.counted("pc_tal_setting", n), n=n)]
     if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
     e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)

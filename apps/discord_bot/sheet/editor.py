@@ -19,6 +19,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters import journal, sheet_edit, sheet_values
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
+from cocbot.occupations.creation_steps import draft_direction
 from cocbot.sheet import editor
 from cocbot.sheet.sections import TOKEN, edit_notice
 from engine.storage import builds
@@ -175,8 +176,10 @@ class CreateModal(OwnedModal):
             from apps.discord_bot.creation.pulp_options import knacks_text
             with get_conn(self.ctx.db_path) as conn:      # the number of talents THIS draft takes
                 knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
-            return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks, id=inv.id) + "\n" + rules
-        return render("b16p1_created_draft", self.ctx.lang, name=inv.name, id=inv.id) + "\n" + rules
+            return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks, id=inv.id,
+                          control=draft_direction(inv)) + "\n" + rules
+        return render("b16p1_created_draft", self.ctx.lang, name=inv.name, id=inv.id,
+                      control=draft_direction(inv)) + "\n" + rules
 
     def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
         """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard

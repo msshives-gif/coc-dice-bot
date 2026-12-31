@@ -87,8 +87,8 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
         is_credit = bool(credit) and r.key == CREDIT_KEY
         lost = r.key in unknown                             # no base, so no value either
         value, base = ("?", "?") if lost else (str(r.total), str(r.base))
-        sources = ((r.occupation_points, "o", "Occ", "职"), (r.interest_points, "i", "Int", "兴"),
-                   (r.archetype_points if pulp else 0, "a", "Arc", "原"),
+        sources = ((r.archetype_points if pulp else 0, "a", "Arc", "原"),
+                   (r.occupation_points, "o", "Occ", "职"), (r.interest_points, "i", "Int", "兴"),
                    (r.package_points, "p", "Pkg", "经历"))          # experience package points
         if lang == "en":
             shown = column[n]                               # Credit's range is in the name column, so the row stays narrow

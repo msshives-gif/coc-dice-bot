@@ -64,7 +64,7 @@ async def allocation(g, opened):
 
 
 async def archetype_points(g, opened):
-    return await g.form(opened, "edit_button", **{"#0": "40"})
+    return await g.r.allocate(g, opened, "archetype", {"Climb": 40})
 
 
 async def age(g, opened):

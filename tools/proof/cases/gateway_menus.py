@@ -81,27 +81,33 @@ async def edit_skill(g):
 
 
 async def interest_skill(g):
-    """Points step, Interest skills, Add skill, a search: each ordinary skill found opens the interest points form;
+    """Points step, Interest skills, a search: each ordinary skill found opens the interest points form;
     the first found twice, then the second."""
     r = g.r
     shown = await points(g)
-    interest = await g.press(shown, r.emoji(shown, "\U0001f3af"))
-    picker = await g.press(interest, "add_button")
+    picker = await g.press(shown, r.emoji(shown, "\U0001f3af"))
     found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input="a")
     await again(g, found, "skill_select", 0, 1)
 
 
 async def interest_specialization(g):
-    """Interest skills, Add skill, Survival (a family): the naming menu's entries each open the interest points
-    form; the first twice, then the second."""
+    """A new terrain gets a recoverable picker. Repeating it opens the box, then add a second terrain."""
     r = g.r
     shown = await points(g)
-    interest = await g.press(shown, r.emoji(shown, "\U0001f3af"))
-    picker = await g.press(interest, "add_button")
+    picker = await g.press(shown, r.emoji(shown, "\U0001f3af"))
     found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input="Survival")
     key, index = labelled(found, "Survival")
     naming = await g.live_press(found, key, index)
-    await again(g, naming, "spec_select", 0, 1)
+    seen = {posted(g, naming, "spec_select")}
+    ready = await g.live_press(naming, "spec_select", 0)
+    opened = await g.live_press(ready, "box_button", None)
+    assert "Survival (Desert): 0" in opened.form()[0].box.default
+    key, index = labelled(ready, "Survival")
+    naming = await g.live_press(ready, key, index)
+    unseen(g, naming, "spec_select", seen, "terrain menu")
+    both = await again(g, naming, "spec_select", 0, 1)
+    text = (await g.live_press(both, "box_button", None)).form()[0].box.default
+    assert text.count("Survival (Desert): 0") == 1 and "Survival (Sea): 0" in text
 
 
 async def talent_choice(g):

@@ -170,8 +170,8 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   below).
   A hero may hold more languages than the occupation gives, on interest points.
 - **Archetypes.** Where an archetype lists a family (Adventurer: Language, Pilot, Survival), the
-  Archetype points screen lists the hero's specializations of it and an **Add** button to name
-  another; any specialization of a listed family may take archetype points, and keeps them when the
+  **Archetype skills** finder offers the family and the hero's specializations. Choose the family
+  to name another. Any specialization of a listed family may take archetype points and keeps them when the
   archetype or core changes to one that still lists the family.
 - **Points boxes.** Each line shows this pool’s points followed by the current total from the base and
   all pools, for example `Spot Hidden: 0  # total 50`. Quick-fire keeps its assigned values (1.18).
@@ -182,16 +182,16 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   skills left out for space. They keep their points.
   When an archetype or experience package offers a skill with no named kind
   to list, one comment names the families that need a kind. Add a new line with the full
-  name and points. A name chosen on a points screen stays there until you save points for it.
-  On a Pulp hero's Skill points screen, **Review** turns blue when all pools are spent. With
-  four boxes and the quick-fire switch, the step menu holds the **Experience package** shortcut.
+  name and points. **Interest skills** and **Archetype skills** can fill in names before typing.
+  New lines start at zero. Only Save on the preview spends the points. The first pool with points
+  left is blue, starting with archetype when available. Review turns blue once all are spent.
 - **Talents.** Linguist's bonus die applies to every Language specialization; the Lore talent
   unlocks every Lore specialization (item 1.17).
 - **Lore under standard 7e.** A standard 7e investigator may take a Lore specialization; Review
   then notes that Lore is an uncommon skill needing the Keeper's agreement (Keeper Rulebook p. 56).
 - **Lists.** General lists (Show all skills for nobody in particular, the skill counts in section 6)
   do not grow as players name specializations; the lists about one investigator (the creation
-  panel, the Interest picker, the Archetype points screen, the `/check` and `/character skill`
+  panel, the Interest and Archetype skill finders, the `/check` and `/character skill`
   autocompletes) add that investigator's own, and other players' never take their places. A name is
   shown the same everywhere: the family part in the reader's language, the label as saved, on every
   screen, receipt and title, including the sheet, the `/check` title and the `/character skill`
@@ -199,16 +199,12 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   (its last use) still names it. In the English skills table a long name is shortened by its family
   ("Lang (Mandarin)", "Surv (Arctic)").
 - **Confirmations.** A creation screen that shows a number of points and asks for a second press
-  applies only those numbers: **Save choices** with points to be returned, the interest screen's
-  **Confirm remove**, and Review's **Confirm: finish and lose N points**. Any change to the
+  applies only those numbers, including **Save choices** with a refund, **Save** on a points
+  preview and Review's **Confirm: finish and lose N points**. Any change to the
   investigator made elsewhere in between (another panel or a command, whatever it changed) stops it:
   nothing is saved and the screen is drawn again as it is now, without the confirmation, so the next
-  press asks again with the current numbers ("Out-of-date screens" below). A
-  screen that has just removed a specialization (points taken to 0, a refused form) still knows its
-  name, also after a visit to **Add skill** and **Back**, so its **Edit … again** button saves it
-  again. An **Edit … again** button is offered only when pressing it can save: the skill is defined
-  now, or the screen still carries the name to define it with the save; a screen drawn again after an
-  out-of-date refusal carries no names, so it offers the button only for a skill still defined. A form
+  press asks again with the current numbers ("Out-of-date screens" below).
+  **Edit again** on the points preview keeps what was typed, including names and bases. A form
   opened on a specialization that is then removed from another panel is out of date.
 
 ### Out-of-date screens
@@ -385,8 +381,8 @@ results, five on 3D6 and three on 2D6+6, are placed on the characteristics as th
 offers this for its own rolls: after **Roll** on a draft, **Rearrange** on the sheet opens a
 screen where two characteristics at a time trade numbers. Pick both together or submit one selection
 at a time. Check that the numbers have swapped on the card, then press **Save**. **Back to sheet**
-asks what to do with unsaved changes. **As rolled** resets the preview and **Undo reset** brings
-the swaps back while that screen is open.
+asks what to do with unsaved changes. **As rolled** resets the preview immediately. Discard on the way
+back to the sheet, or reopen Rearrange, to return to the saved values.
 
 One limit applies. It is the owner's house rule, not from a book: **a number can come to the
 characteristics rolled on weaker dice from stronger dice only in exchange for a number at least as
@@ -2130,8 +2126,6 @@ Other limits:
   filled to their limits and many long weapons, the Story & gear page can run out of room and ends with a line saying
   so (the player's Weapons screen still lists every weapon; the Keeper's pages do not). Cash and assets are text the
   player keeps: the bot does no arithmetic on them;
-- the personal-interest management screen's selector lists at most 25 skills; with more holding
-  interest points, **Other skill** (whose pages reach every skill) edits the rest;
 - a bare domain name or invite text ("example.com") is accepted as a specialization name, and
   Discord may show it as a link;
 - specialization names are screened for the invisible characters listed in "Specializations" only.
@@ -2147,8 +2141,8 @@ Other limits:
 - a Pulp hero can be finished with no age entered; an age that is entered is checked (item 1.4);
 - a hero holding Psychic Power with no points on a psychic skill gets a reminder on Review, not a
   block, since a power may be left at 0;
-- **Show all skills** and the point forms' mode (set, or add and remove) on the Skill points screens are
-  remembered per player only until the bot restarts, and apply to every draft that player opens;
+- **Show all skills** on the Skill points screen is remembered per player until the bot restarts
+  and applies to every draft that player opens,
 - in bilingual mode a few lines put a value already shown in both languages inside each language's
   line, so it reads twice: the number of talents in the message after creating a Pulp hero, the
   ruleset's name in that message, and the hit point formula on the Pulp options panel. The rules summary,
@@ -2167,8 +2161,6 @@ Other limits:
   skills and skills with points only, so a talent's starting value (Cthulhu Mythos 10 from Mythos
   Knowledge) is on the full list and the sheet, not on Review. A base that cannot be worked out because
   a characteristic is empty is shown as `?`, in the list and in the forms;
-- the Archetype points screen has no mode button of its own: the mode is switched on the Skill points
-  screen and kept;
 - any change to an investigator makes every screen open on it out of date ("Out-of-date screens" in
   section 1), even one that changed something the screen does not show (a biography edit, a Luck spend
   at the table); the screen is drawn again as it is now and the press is made again. Most saves that

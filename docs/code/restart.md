@@ -43,7 +43,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   restart a later change cannot redraw those old posts. A view's `message` (set by
   `engine/discord/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
   would have run out: they stay visible until someone presses one. The creation screens' per-player display
-  choices (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`, `apps/discord_bot/creation/point_forms.py::_MODE`) reset.
+  choice (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`) resets.
   `engine/discord/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep retries them.
 - **Roll messages.** A public roll keeps its message ID in `posts` after a restart.

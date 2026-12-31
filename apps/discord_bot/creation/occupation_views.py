@@ -19,6 +19,8 @@ from engine.table import contracts
 from engine.text import limits
 import discord
 
+from cocbot.occupations import creation_steps as steps
+
 from apps.discord_bot.creation.creation_views import (
     StepContext, StepView, base_embed, creation,
 )
@@ -286,7 +288,9 @@ def occupation_card(r: StepContext, occ: Occupation, back: dict, pending: Option
     name = occupation_label(occ, r.lang) if not pending else pending[1]
     current = bool(occ.id) and occ.id == r.inv.occupation_id
     held = r.svc.occupation_of(r.inv)
-    lines = [f"## {name}"[:256], r.t("ou_card_current") if current else r.t("ou_card_intro", inv=r.inv.name)]
+    lines = [f"## {name}"[:256]]
+    if current:
+        lines.append(r.t("ou_card_current"))
     if held and not current:
         lines.append(r.t("occ_current", name=occupation_label(held, r.lang)))
     balance = _balance(r)
@@ -363,7 +367,9 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
         lines.append(r.t("occ_current", name=occupation_label(held, r.lang)))
         lines.append(_balance(r) or "")
         lines.append(r.t("ou_keep_hint"))
-    intro = "" if held else r.t("ou_intro_pulp" if sugg else "ou_intro")
+    intro = "" if held else r.t("ou_intro")
+    if r.inv.is_pulp and steps.draft_control(r.inv) == "draft_enter":
+        lines.insert(0, r.t("pc_chars_next"))
     status: List[str] = []              # what the last press found: said first, above everything else
     ranges = letter_ranges(_all(r))
     shown: List[Occupation] = []
@@ -404,7 +410,7 @@ def _option_desc(o: Occupation, lang: str) -> str:
                   formula=o.formula_text())
     if lang == "zh" and o.name_zh and o.name_zh != o.name_en:
         base = f"{o.name_en} · {base}"
-    return base[:100]
+    return limits.fit(base, limits.OPTION_TEXT)
 
 
 class OccupationStepView(StepView):

@@ -78,7 +78,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         return self.service.get(ALICE, self.iid)
 
     def copy(self, view):
-        item = getattr(view, "edit_button", view.children[0])
+        item = getattr(view, "box_button", view.children[0])
         return recover(self.db, int(ALICE), 901, "en", custom=bare(item.custom_id))
 
     async def add(self, view):
@@ -88,9 +88,15 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         return await press((await self.add(self.start("crime", spent))).named, "Crossbow", None, "20")
 
     async def spend(self, view, key=BOW, value="10", channel=901):
-        form = await press(view.edit_button.callback)
-        set_input(form.inputs[key][0], value)
-        return await press(form.on_submit, channel=channel)
+        form = await press(view.box_button.callback)
+        label = {"brawl": "Fighting (Brawl)", BOW: "Firearms (Crossbow)",
+                 "firearms__arbalest": "Firearms (Arbalest)"}[key]
+        line = next((line for line in form.box.default.splitlines() if label in line), label)
+        set_input(form.box, f"{line.split(':')[0]}: {value}")
+        preview = await press(form.on_submit, channel=channel)
+        if isinstance(preview, str) or preview.save_button.disabled:
+            return preview
+        return await press(preview.save_button.callback, channel=channel)
 
     async def test_keep_recovers_crossbow_after_expired_spend(self):
         original = await self.named(True)
@@ -98,13 +104,13 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         prompt = await press(menu.choose, "none")
         kept = await press(prompt.children[1].callback)
         self.assertIn("replaced by a newer", self.copy(original)[1])
-        self.assertEqual(kept.values[BOW], (20, 0, 20))
-        self.assertEqual(self.copy(kept)[0].values[BOW], (20, 0, 20))
+        self.assertIn("Crossbow) base 20: 0", (await press(kept.box_button.callback)).box.default)
+        self.assertIn("Crossbow) base 20: 0", (await press(self.copy(kept)[0].box_button.callback)).box.default)
         self.assertEqual(load_package_points(self.conn, self.iid), {"handgun": 10})
 
     async def test_spend_then_edit_leaves_no_pending_definition(self):
-        view = await self.spend(await self.named())
-        self.assertEqual(view.values[BOW], (20, 10, 30))
+        await self.spend(await self.named())
+        self.assertEqual(self.inv().skills[BOW], 30)
         await self.spend(self.menu(focus=BOW), value="15")
         self.assertEqual(self.inv().skills[BOW], 35)
         self.assertFalse(self.conn.execute("SELECT 1 FROM questions WHERE status='open'").fetchone())
@@ -149,7 +155,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
     async def test_restart_during_second_name(self):
         naming = await self.add(await self.named())
         restored, _ = recover(self.db, int(ALICE), 901, "en", custom=bare(naming.back_button.custom_id))
-        self.assertEqual(restored.values[BOW], (20, 0, 20))
+        self.assertIn("Crossbow) base 20: 0", (await press(restored.box_button.callback)).box.default)
 
     async def test_wrong_channel_spend(self):
         for menu, key in ((self.start(), "brawl"), (await self.named(), BOW)):
@@ -157,31 +163,32 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("channel", await self.spend(menu, key, channel=channel))
                 self.assertNotIn(key, load_package_points(self.conn, menu.investigator_id))
 
-    async def test_spent_receipt_and_rejected_points(self):
+    async def test_preview_keeps_rejected_entries_until_edit(self):
         menu = await self.named()
-        self.assertIn("999", await self.spend(menu, value="999"))
-        restored, _ = self.copy(menu)
-        self.assertEqual((await press(restored.edit_button.callback)).inputs[BOW][0].default, "999")
-        await self.spend(restored)
-        self.assertIn("already saved", self.copy(menu)[1])
-        self.assertIn("already saved", await press(menu.edit_button.callback))
+        preview = await self.spend(menu, value="999")
+        self.assertTrue(preview.save_button.disabled)
+        self.assertNotIn(BOW, self.inv().skills)
+        form = await press(preview.edit_button.callback)
+        self.assertIn("Crossbow) base 20: 999", form.box.default)
+        set_input(form.box, "Firearms (Crossbow) base 20: 10")
+        ready = await press(form.on_submit)
+        await press(ready.save_button.callback)
+        self.assertEqual(self.inv().skills[BOW], 30)
 
-    async def test_forwarded_copy_follows_page_and_prompt(self):
+    async def test_forwarded_copy_follows_prompt(self):
         old = await self.named(True)
-        page = await press(old._page(-1))
+        prompt = await press(old.choose, "none")
         current, text = self.copy(old)
         self.assertIn("replaced by a newer", text)
-        self.assertEqual(current.question_id, page.question_id)
-        prompt = await press(page.choose, "none")
-        self.assertEqual(self.copy(old)[0].question_id, prompt.question_id)
-        self.assertEqual(questions.get(self.conn, old.question_id)["answer"], f"next:{page.question_id}")
+        self.assertEqual(current.question_id, prompt.question_id)
+        self.assertEqual(questions.get(self.conn, old.question_id)["answer"], f"next:{prompt.question_id}")
 
     async def test_back_closes_even_a_form_already_open(self):
         menu = await self.named()
         copy, _ = self.copy(menu)
-        form = await press(copy.edit_button.callback)
+        form = await press(copy.box_button.callback)
         await press(menu._back)
-        set_input(form.inputs[BOW][0], "10")
+        set_input(form.box, "Firearms (Crossbow) base 20: 10")
         self.assertIn("already cancelled", await press(form.on_submit))
         self.assertIn("already cancelled", self.copy(menu)[1])
         self.assertNotIn(BOW, self.inv().skills)
@@ -192,7 +199,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         await press(menu.choose, "crime")
         self.assertIn("No changes", self.copy(menu)[1])
         self.assertIn("No changes", await press(copy.choose, "mythos"))
-        self.assertIn("No changes", await press(copy.edit_button.callback))
+        self.assertIn("No changes", await press(copy.box_button.callback))
 
     async def test_keep_then_discard_live_and_after_restart(self):
         prompt = await press(self.start().choose, "none")
@@ -221,7 +228,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
 
     async def test_restart_named_and_stale(self):
         menu = await self.named()
-        self.assertEqual(self.copy(menu)[0].values[BOW], (20, 0, 20))
+        self.assertIn("Crossbow) base 20: 0", (await press(self.copy(menu)[0].box_button.callback)).box.default)
         self.service.update_bio(ALICE, self.iid, age=31)
         _, text = self.copy(menu)
         for word in ("out of date", "Crossbow", "20"):
@@ -375,16 +382,26 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
                                 user=ALICE, channel=901, investigator=self.iid)
         a, b = [recover(self.db, int(ALICE), 901, "en", custom=f"question:{key}:old")[0] for _ in range(2)]
         prompt = await press(a.choose, "none")
-        self.assertEqual((await press(b.edit_button.callback)).question_id, prompt.question_id)
+        self.assertEqual((await press(b.box_button.callback)).question_id, prompt.question_id)
         await press(prompt.children[0].callback)
         self.assertIsNone(self.inv().experience_package)
 
     async def test_spending_only_one_of_two_names_forwards_the_other(self):
         first = await self.named()
         both = await press((await self.add(first)).named, "Arbalest", None, "23")
+        forwarded = self.copy(first)[0]
+        self.assertEqual(forwarded.question_id, both.question_id)
+        box = await press(forwarded.box_button.callback)
+        self.assertIn("Crossbow) base 20: 0", box.box.default)
+        self.assertIn("Arbalest) base 23: 0", box.box.default)
+        refused = await self.spend(both, value="999")
+        self.assertEqual(self.copy(refused)[0].question_id, both.question_id)
         saved = await self.spend(both, "firearms__arbalest")
-        self.assertEqual(self.copy(first)[0].question_id, saved.question_id)
         self.assertEqual(saved.named, (BOW,))
+        restored = self.copy(first)[0]
+        self.assertEqual(restored.question_id, saved.question_id)
+        self.assertIn("Crossbow) base 20: 0", (await press(restored.box_button.callback)).box.default)
+        self.assertNotIn(BOW, self.inv().skills)
         self.assertEqual(self.inv().skills["firearms__arbalest"], 33)
 
     def interaction(self, actor=None, message=None):
@@ -396,10 +413,9 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         menu = self.start(spent=False)
         self.service.update_bio(ALICE, self.iid, age=31)
         self.assertEqual((await press(menu._back)).drawn[0], "allocation")
-        self.assertEqual((await press(menu._page(1))).ppage, 1)
         self.assertEqual((await press(menu._goto("review"))).drawn[0], "review")
         self.assertTrue((await press(menu._to_sheet)).children)
-        for callback, args in ((menu.choose, ("medical",)), (menu.edit_button.callback, ())):
+        for callback, args in ((menu.choose, ("medical",)), (menu.box_button.callback, ())):
             it = self.interaction()
             await as_discord(callback, it, *args)
             _, a, kw = visible_reply(it)
@@ -416,7 +432,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(questions.get(self.conn, prompt.question_id)["answer"], "cancel")
         self.assertIn("already cancelled", await press(prompt.children[0].callback))
         self.assertEqual(load_package_points(self.conn, self.iid), {"law": 20})
-        self.assertTrue((await press(kept.edit_button.callback)).inputs)
+        self.assertIn("Law: 20", (await press(kept.box_button.callback)).box.default)
 
     async def test_stale_terms_and_settled_navigation(self):
         menu = await self.named(True)
@@ -426,14 +442,13 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Crossbow 20", await press(prompt.children[0].callback))
         kept = await press(prompt.children[1].callback)
         self.assertEqual(questions.get(self.conn, prompt.question_id)["answer"], "cancel")
-        self.assertEqual(kept.values[BOW], (20, 0, 20))
+        self.assertIn("Crossbow) base 20: 0", (await press(kept.box_button.callback)).box.default)
         self.assertEqual(load_package_points(self.conn, self.iid), {"handgun": 10})
         self.assertFalse((await press(other.children[1].callback)).named)
-        self.assertEqual(self.copy(kept)[0].values[BOW], (20, 0, 20))
+        self.assertIn("Crossbow) base 20: 0", (await press(self.copy(kept)[0].box_button.callback)).box.default)
         await self.spend(kept)
         self.assertEqual(load_package_points(self.conn, self.iid), {"handgun": 10, BOW: 10})
         self.assertEqual((await press(menu._back)).drawn[0], "allocation")
-        self.assertFalse((await press(menu._page(-1))).named)
         old = await self.named()
         self.service.update_bio(ALICE, self.iid, age=31)
         detour = await self.add(old)
@@ -448,18 +463,18 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
 
     async def test_dismissed_named_mythos_keeps_issuing_menu(self):
         menu = await self.named()
-        earlier = await press(menu.edit_button.callback)
+        earlier = await press(menu.box_button.callback)
         await press(menu.choose, "mythos")
-        set_input(earlier.inputs[BOW][0], "10")
+        set_input(earlier.box, "Firearms (Crossbow) base 20: 10")
         await press(earlier.on_submit)
         self.assertNotIn(BOW, self.inv().skills)
-        self.assertIn(BOW, (await press(menu.edit_button.callback)).inputs)
+        self.assertIn("Crossbow", (await press(menu.box_button.callback)).box.default)
         self.assertTrue((await press(menu.choose, "mythos")).believer)
         await press(menu._back)
-        self.assertIn("already cancelled", await press(menu.edit_button.callback))
+        self.assertIn("already cancelled", await press(menu.box_button.callback))
 
     async def test_late_second_name_returns_both_fields(self):
-        for action in ("back", "reselect", "page", "mythos", "spend", "bio", "invalid"):
+        for action in ("back", "reselect", "mythos", "spend", "bio", "invalid"):
             with self.subTest(action=action):
                 old = await self.named()
                 a, b = self.copy(old)[0], self.copy(old)[0]
@@ -478,14 +493,14 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(kw.get("ephemeral"))
                 for word in ("Arbalest", base, "This press saved nothing."):
                     self.assertIn(word, args[0])
-                if action in ("bio", "page", "mythos", "invalid", "reselect"):
+                if action in ("bio", "mythos", "invalid", "reselect"):
                     self.assertIn("Crossbow 20", args[0])
 
     async def other_press(self, view, action):
         if action == "spend":
             await self.spend(view)
-        elif action in ("back", "page"):
-            await press(view._back if action == "back" else view._page(-1))
+        elif action == "back":
+            await press(view._back)
         else:
             await press(view.choose, "crime" if action == "reselect" else action)
 
@@ -507,7 +522,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
 
     async def test_expired_issuing_post_adopts_only_its_own_mythos(self):
         menu = self.start("crime", False)
-        custom = bare(menu.edit_button.custom_id)
+        custom = bare(menu.box_button.custom_id)
         it = self.interaction(message=SimpleNamespace(id=43, flags=SimpleNamespace(ephemeral=True)))
         await menu.choose(it, "mythos")
         def restore(mid):
@@ -530,14 +545,16 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         self.assertIn("This press saved nothing.", text)
         self.assertNotIn("Your unsaved entries", text)
 
-    async def test_late_mythos_identifies_saved_points(self):
+    async def test_late_mythos_returns_typed_entries_after_package_save(self):
         menu = await self.named()
         form = await press(menu.choose, "mythos")
         await self.spend(self.copy(menu)[0])
         text = await submit(form, "12", "yes")
-        self.assertIn("package points", text.lower())
+        self.assertEqual(self.inv().skills[BOW], 30)
+        self.assertIn("12", text)
+        self.assertIn("yes", text)
         self.assertIn("This press saved nothing.", text)
-        receipt = await press(menu.edit_button.callback)
+        receipt = await press(menu.box_button.callback)
         self.assertEqual(receipt, receipt.rstrip())
         empty = await submit(form, "", "")
         self.assertNotIn("Your unsaved entries", empty)
@@ -629,7 +646,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
             set_input(form.value, "12")
             set_input(form.believer, "maybe")
             self.assertIn("maybe", await self.shared(form, 333))
-        self.assertIn(BOW, (await self.shared(menu.edit_button, 222)).inputs)
+        self.assertIn("Crossbow", (await self.shared(menu.box_button, 222)).box.default)
         self.assertTrue((await self.shared(menu.pick, ALICE, "mythos")).believer)
         back = await self.shared(next(b for b in menu.children if getattr(b, "label", "") == "Back"), 222)
         self.assertEqual(back.drawn[0], "allocation")
@@ -649,16 +666,14 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
 
     async def test_refused_points_are_personal_on_shared_card(self):
         menu = await self.shared_crime()
-        form = await self.shared(menu.edit_button, 222)
-        set_input(form.inputs["listen"][0], "999")
-        set_input(form.inputs[BOW][0], "10")
+        form = await self.shared(menu.box_button, 222)
+        set_input(form.box, "Listen: 999\nFirearms (Crossbow) base 20: 10")
         self.assertIn("999", await self.shared(form, 222))
-        keeper = await self.shared(menu.edit_button, 333)
-        set_input(keeper.inputs["listen"][0], "5")
-        saved = await self.shared(keeper, 333)
+        keeper = await self.shared(menu.box_button, 333)
+        self.assertNotIn("999", keeper.box.default)
+        self.assertIn("Crossbow) base 20: 0", keeper.box.default)
+        set_input(keeper.box, "Listen: 5")
+        preview = await self.shared(keeper, 333)
+        self.assertFalse(load_package_points(self.conn, self.iid))
+        await self.shared(preview.save_button, 333)
         self.assertEqual(load_package_points(self.conn, self.iid), {"listen": 5})
-        self.assertEqual([keeper.inputs[k][0].default for k in ("listen", BOW)], ["0", "0"])
-        retry = await self.shared(saved.edit_button, 222)
-        self.assertEqual([retry.inputs[k][0].default for k in ("listen", BOW)], ["999", "10"])
-        owner = await self.shared(saved.edit_button, ALICE)
-        self.assertEqual([owner.inputs[k][0].default for k in ("listen", BOW)], ["5", "0"])

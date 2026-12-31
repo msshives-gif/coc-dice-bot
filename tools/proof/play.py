@@ -171,13 +171,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tree", type=Path)
     parser.add_argument("tape", type=Path)
-    parser.add_argument("--intended", type=Path, default=Path(__file__).with_name("intended.jsonl"))
+    parser.add_argument("--intended", type=Path, help="Exact differences for this tape only")
     parser.add_argument("--only")
     parser.add_argument("--skip", type=int, default=0)
     parser.add_argument("--limit", type=int)
     games.option(parser)
     args = parser.parse_args()
-    intended = [json.loads(line) for line in args.intended.read_text("utf8").splitlines() if line.strip()]
+    lines = args.intended.read_text("utf8").splitlines() if args.intended else ()
+    intended = [json.loads(line) for line in lines if line.strip()]
     sys.exit(asyncio.run(run(args.tree.resolve(), args.tape.resolve(), intended, args.only,
                              skip=args.skip, limit=args.limit, game=games.load(args.game))))
 

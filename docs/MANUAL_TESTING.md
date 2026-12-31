@@ -132,7 +132,7 @@ Use a fresh draft with characteristics entered (account A).
 ### Points
 - [ ] Budgets show "used / total / left" for occupation (formula) and personal interest (INT×2) separately.
 - [ ] **Type occupation points** opens one box with every occupation skill and Credit Rating, one a line with its points.
-- [ ] Occupation points on a non-occupation skill (via **Other skill** is interest only; `/character allocate skill:Climb occupation_points:10`) are refused.
+- [ ] Occupation points on a non-occupation skill (via **Interest skills** is interest only; `/character allocate skill:Climb occupation_points:10`) are refused.
 - [ ] A skill above 99, Cthulhu Mythos, overspending either budget, or Credit Rating above the range are refused with a clear reason, and **nothing in that form is saved** (see the M2 UX section).
 - [ ] `/check accounting` uses base + points immediately.
 - [ ] **Private Investigator** (EDU×2 + DEX or STR ×2): the Points step offers a characteristic choice with the higher one marked *suggested*; picking the other changes the budget, and the choice is still there after reopening.
@@ -142,8 +142,8 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] With unspent points the button reads **Finish (N points unspent)…**; the first click asks for confirmation, the second finishes.
 - [ ] During occupation creation, `/character skill` is refused and the editor's **Skill** button is disabled; **Review & finish** opens the Review step.
 - [ ] On a draft with hand-entered skills from before choosing an occupation (e.g. Cthulhu Mythos 30, Listen 60): Review blocks finishing and lists them; **Discard** Cthulhu Mythos (convert is refused), **Convert** Listen (points are spent, value kept); then finishing works.
-- [ ] Make another investigator active. Follow the original draft's footer with `/character creation` and its investigator number. The first unfinished step opens with saved work intact.
-- [ ] Finish in another panel. Follow the old footer's **After Finish** command to the same sheet. Archive it and try an old creation button after restart. The recovery hint offers **/character restore** with its number.
+- [ ] Make someone else active. Press an expired step, then use the supplied `/character edit investigator:<id>` and **Occupation & skills**. The right draft opens with its saved work.
+- [ ] Finish in another panel. Try an earlier Review fix and check that the finished sheet opens.
 - [ ] Check the age split preview, a choice awaiting a refund, and a new specialization on the archetype and package points screens. None promises an immediate save. Reopen before saving and check that the sheet is unchanged.
 - [ ] Picking a different occupation after spending points asks for confirmation; interest points survive the change.
 - [ ] After finishing: badge "Created (occupation rules checked)", creation steps disappear, `/character skill` edits work again.
@@ -162,7 +162,7 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] In one box, make one line valid and another over the limit (e.g. 200): the preview names the refusal, **Save** is off, and nothing is saved; **Edit again** shows what was typed.
 - [ ] Lines it cannot read (`Lisen 10`, `Spot Hidden +5`, a skill twice, `abc`) are listed with their line numbers and reasons; spellings such as `listen=40`, `Listen 40`, `图书馆使用：40` and `Art/Craft (Pottery) 20` are read.
 - [ ] Over-budget box: the preview says exactly how many points it exceeds the budget by.
-- [ ] **Other skill** opens the skill picker for personal interest; choosing a skill opens a one-field form titled with the skill's present value (`Archaeology = 51`) and showing its current interest points and the interest points left.
+- [ ] **Interest skills** opens a finder. Select two unused skills. The box lists both at zero and keeps earlier points.
 
 ### Skill picker
 - [ ] For a choice with a short list (Soldier: Climb or Swim) the skills are shown directly.
@@ -415,19 +415,12 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
 8. On **Review**: with notes (unspent points, the age note) the line above them is amber ("🟠 Passes … Notes for the Keeper: N"), never the green ✅. Finish: the sheet shows **Keeper notes (from creation)** with the notes other than unspent points, also after `/character view` and in a campaign channel.
 
 ### Scenario 2 — managing personal-interest skills (≈5 min)
-1. On the skill-points step press **🎯 Interest skills**.
-   - [ ] "No personal interest points yet. Use **Add skill**…"
-2. **Add skill** → pick a category → pick **Climb** → enter `20`.
-   - [ ] You land back on the interest screen with Climb selected (not on the first points page).
-3. **Add skill** again → **Occult** → `15`.
-4. Choose **Climb** in the menu → **Edit** → `25`.
-   - [ ] "Climb: Personal interest 20 → 25"; still on the interest screen.
-5. Choose **Occult**.
-   - [ ] An **Edit Climb again** button appears; it opens Climb's form directly.
-6. Choose **Occult** → **Remove** → the button turns into **Confirm remove** with a warning → press it.
-   - [ ] Occult disappears and its 15 points are back in the budget.
-7. Edit Climb with `abc` once → "Nothing was saved".
-8. **Overview** returns to the skill-points overview.
+1. On Skill points press **🎯 Interest skills**. Search for **Climb** and select it.
+2. Change the Climb line to 20. Check the preview and press **Save**.
+3. Repeat with Occult at 15. Check that Climb still has 20.
+4. In **Type interest points** put 25 on Climb and zero on Occult. Press **Save**.
+   - [ ] Occult disappears and the interest balance increases by 10 overall.
+5. Type `abc` for Climb. Check the refusal and use **Edit again** to correct the entry.
 
 ### Scenario 3 — one quick edit without paging (≈2 min)
 1. On the skill-points overview, use **Edit one skill…** and choose an occupation skill.
@@ -438,7 +431,7 @@ Written for a **new player who has never seen the bot**. Give them only: "Type `
    - [ ] "Nothing was saved"; neither field changed.
 
 ### Languages and resuming
-- [ ] With `/language 简体中文` the group panel ("第 1/2 组", **保存选择**), interest screen (**兴趣技能**, **移除**, **确认移除**) and the edit menu are Chinese; Bilingual shows both and nothing is cut off badly.
+- [ ] With `/language 简体中文` the group panel ("第 1/2 组", **保存选择**), finder (**兴趣技能**, **输入兴趣点数**) and the edit menu are Chinese; Bilingual shows both and nothing is cut off badly.
 - [ ] Close Discord mid-creation, reopen with `/character edit` → **Occupation & skills**: saved groups are still ticked; unsaved ticks are gone (they were never saved).
 
 ## Specializations (Language, Pilot, Survival, Lore)
@@ -452,20 +445,20 @@ basis: docs/PULP.md, "Specializations".
    - [ ] "✅ Saved: Language (french)" (the spelling as typed); the group is ticked and the step lists every group again. Changing it later to German on a skill that holds occupation points warns that they will be returned and waits for **Save choices**.
 3. In the "any one skill" group search `pilot` and tick **Pilot**.
    - [ ] The naming screen opens with Aircraft, Boat, Dirigible, Balloon ("Suggested in the rules"); choosing **Aircraft** saves "Pilot (Aircraft)" as the pick.
-4. Skill points: give Language (french) occupation points; then **Other skill** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` with `20` interest points in the same form.
+4. Skill points: give Language (french) occupation points; then **Interest skills** → search `language` → tick **Language(Foreign)** → **Type another…** → name `Arabic` and enter `20` in **Type interest points**.
    - [ ] Language (french) (lower case, as typed in step 2) and Language (Arabic) are two rows with their own values; occupation points on Arabic are refused (it is not an occupation skill).
-5. Try to give points to the bare family: **Other skill** → **Survival** is a naming screen, never a points form; `/character allocate skill:survival` is refused with "name the specialization first (the rules suggest Desert, Sea, Arctic …)".
+5. **Interest skills** → **Survival**. Check both plain Survival and a named terrain.
 6. B: Antiquarian → the Language group.
    - [ ] The menu lists french and Arabic ("Named already"); choosing one works.
-7. A: give a Lore specialization interest points (**Other skill** → Lore → Dream) → **Review**.
+7. A: give a Lore specialization interest points (**Interest skills** → Lore → Dream) → **Review**.
    - [ ] The amber line lists "Lore (Dream): Lore is an uncommon skill in standard Call of Cthulhu; it needs the Keeper's agreement."
 8. A: finish; select the investigator; `/check` and type `fren`.
    - [ ] The autocomplete shows "Language (french) <value> (name)", in the spelling saved in step 2; `/check Language (French)` rolls that value and its title says "Language (french)"; `/check Language(Foreign)` still rolls the base 1.
-9. A Pulp hero with the Adventurer archetype: **Archetype points**.
-   - [ ] Language, Pilot and Survival are not point rows; **Add Language(Foreign)…**, **Add Pilot…**, **Add Survival…** name one, which is then listed until points are saved on it. With **Linguist**, `/check Language (French)` gets its bonus die; Lore (Dream) points without the Lore talent are a Review warning.
+9. On an Adventurer, open **Archetype skills**. Find Language, Pilot and Survival.
+   - [ ] Name a specialization and press **Type archetype points**. Its line starts at zero. Preview the spend before saving.
 10. `/language 简体中文` and bilingual: the naming screen, its form and the archetype buttons are in that language and nothing is cut off; in English no Chinese appears except a name a player typed in Chinese.
-11. Nothing is kept until it is used. A: **Other skill** → **Survival** → **Type another…** → name `Raft`, points `abc`.
-    - [ ] "Nothing was saved"; opening the Survival naming screen again shows no Raft. On the Archetype points screen, **Add…** → type `Greek` → **Back**: Greek is gone from every naming menu (for B too).
+11. Nothing is kept until it is used. A: **Interest skills** → **Survival** → **Type another…** → name `Raft`, points `abc`.
+    - [ ] "Nothing was saved"; opening the Survival naming screen again shows no Raft. Under **Archetype skills**, pick Language → type `Greek` → **Back**: Greek is gone from every naming menu (for B too).
 12. Same specialization, any spelling. A names a language `Français` on the Choices step; B types `FRANCAIS` in the same group.
     - [ ] B's menu shows "Français" and B's typed name gives the same skill; `/check language (francais)` and `/check 外语 (Français)` roll it.
 13. Refused names: `Own`, `Ówn` and `Own.` (Language(Own) is Own Language), `Ｆｏｒｅｉｇｎ` (full-width), `!!!`, a name pasted with a zero-width space, a name made only of the Hangul filler "ㅤ" (U+3164), 25 letters.
@@ -482,20 +475,18 @@ basis: docs/PULP.md, "Specializations".
     - [ ] It asks first (**Confirm unchecked**), as for a Pulp hero; the second press finishes.
 19. Keeper: a finished investigator with Keeper notes from creation joins a campaign; the Keeper opens it from the Keeper console.
     - [ ] The detail screen shows "Keeper notes (from creation)" in the Keeper's language.
-20. Two panels on a confirmation: give Survival (Raft) 10 interest points; open **🎯 Interest skills** in two panels with Raft selected. In the first press **Remove** (it shows 10) and leave it; in the second **Edit** Raft to 33. Back in the first press **Confirm remove**.
-    - [ ] "This screen was out of date … Nothing was saved"; the screen shows Raft with 33 and no confirmation; **Remove** asks again with 33 and **Confirm remove** removes the 33. The same on **Review**: with unspent points press **Finish** (it shows the number), spend 10 more in another panel, then press the confirmation: nothing is finished, the confirmation is gone and **Finish** asks again with the new number.
-21. Edit again: **Other skill** → **Survival** → **Type another…** → `Raft` with points `abc` (and again with `0`), then the **Edit Survival (Raft) again** button with `12`; then **Remove** Raft and use **Edit … again** once more.
-    - [ ] Each time Raft is saved with the points given; never "Unknown skill". Again with `0`, then **Add skill** → **Back** before **Edit Survival (Raft) again**: the button and the form still say "Survival (Raft)" and `12` is saved.
+20. From Review confirm Finish with unspent points after spending ten more in a second panel. Check the stale warning and the new amount before confirming again.
+21. Use **Interest skills** to name Survival (Raft). Type `abc` as its points. **Edit again** should preserve the name. Change to 12, preview, save and verify.
 22. The reader's language: on a finished investigator `/character skill skill:外语(Arabic) value:45` with English set, then `/check Language (Arabic)` and the sheet with 简体中文 set.
     - [ ] The reply says "Language (Arabic)" in English; in Chinese the sheet and the check title say "外语 (Arabic)", whatever language was typed. After an archetype change that removes Pilot (Aircraft), the "points removed" line names "Pilot (Aircraft) 30", not a key.
 23. Accepted limits (docs/PULP.md section 7), seen as described there:
-    - [ ] With more than 25 skills holding interest points, the interest screen's selector lists 25; **Other skill** reaches the rest.
+    - [ ] With more than 25 funded skills, reach the rest through **Edit one skill…** pages.
     - [ ] A language named `example.com` is accepted (Discord may show it as a link).
     - [ ] In the English skills table, a language with a Chinese name takes more width, so that row's numbers may not line up.
     - [ ] The 200-per-family limit is not tried by hand (it needs two saves at the same moment); the docs say it is counted without a shared lock.
 24. Art/Craft, Science, Fighting, Firearms: an Antiquarian's "any Art/Craft" group lists **Art/Craft**; tick it → **Type another…** → `Pottery`. Then do it again with `photography`; then a Bounty Hunter's fighting-or-firearms group → **Fighting** → `Bayonet` with no base, then with base `20`.
     - [ ] "Saved: Art/Craft (Pottery)"; `photography` saves the catalogue's Photography (no "Art/Craft (photography)" anywhere); Bayonet without a base is refused, with `20` the panel shows Fighting (Bayonet) at 20. `/check Art/Craft (Pottery)` rolls it.
-25. A skill of your own: **Other skill** → **Custom skill** → `Etiquette`, base blank, 20 interest points; then `spot hidden` the same way. On a basic sheet, the **Skill** form with `Custom skill (Radio Operator)`, value `40`, base `5`.
+25. A skill of your own: **Interest skills** → **Custom skill** → `Etiquette`, base blank, 20 interest points; then `spot hidden` the same way. On a basic sheet, the **Skill** form with `Custom skill (Radio Operator)`, value `40`, base `5`.
     - [ ] Etiquette is listed under its own name at 1 + 20; `spot hidden` gives Spot Hidden its points; Radio Operator is on the sheet at 40 and `/check Radio Operator` rolls it. A bare unknown name in `/character skill` is refused with the hint to write `Custom skill (…)`.
 26. Own language: `/character skill skill:Language (Own) (English)` with no value, then `/check English`.
     - [ ] The reply names "Language(Own): English"; the value is unchanged; the sheet and the check title say "Language(Own): English" (母语：English in Chinese).
@@ -503,22 +494,21 @@ basis: docs/PULP.md, "Specializations".
 ## Two panels: out-of-date screens
 
 Rules basis: docs/PULP.md, "Out-of-date screens". One account; open the same investigator in two panels
-(`/character edit` twice, or the sheet and `/character creation`). In every step the expected message is
+(open `/character edit` twice). In every step the expected message is
 "⚠️ This screen was out of date … Nothing was saved …", the same screen (or the sheet) is drawn again as it
 is now, and a second press there saves.
 
 1. Finish after a ruleset switch: a standard 7e draft with an occupation and unspent points. Panel A:
    **Review** → **Finish** (it asks to confirm and lose the points). Panel B: **Rules** → switch to Pulp,
    then enter the characteristics again. Panel A: press the confirmation.
-   - [ ] Out of date; the investigator is still a draft and `/character creation` opens it.
+   - [ ] Out of date; the investigator is still a draft and `/character edit` opens it.
 2. A filled-in form after a Luck spend: on a finished investigator open **INT-Luck** (Luck shows 50) and
    leave it open. Make a `/check` that fails and spend Luck on it with the button. Submit the form unchanged.
    - [ ] Out of date; the Luck spent stays spent (the form did not write 50 back).
    - [ ] The same with a Pulp hero holding Master of Disguise, paying its 10 Luck with `/check disguise declare:`
      in place of the Luck button.
-3. A removal: Survival (Raft) with 10 interest points, **🎯 Interest skills** in both panels with Raft
-   selected. A: **Remove** (shows 10). B: **Edit** Raft to 33. A: **Confirm remove**.
-   - [ ] Out of date; Raft keeps 33; A's screen shows 33 with no confirmation, and **Remove** asks again with 33.
+3. Give Survival (Raft) 10 interest points. Preview a change to zero in A, save 33 in B, then press Save in A.
+   - [ ] The stale change fails and Raft keeps 33.
 4. **Save choices**: the Choices step in both panels on the same group; tick a different skill in each
    (one that waits for **Save choices**). Save in B, then in A.
    - [ ] Out of date; the group keeps B's choice.
@@ -543,13 +533,8 @@ is now, and a second press there saves.
     CON and DEX, **Save**.
     - [ ] Out of date; the sheet keeps B's swap and not A's; A's screen shows B's arrangement. Swap CON and
       DEX again and save: both swaps are kept.
-11. Edit again after a change elsewhere: an Antiquarian draft. A: **Other skill** → **Survival** → **Type
-    another…** → `Raft` with points `0`, and leave the interest screen. B: edit the biography. A: **Add
-    skill** → **Back** → **Edit Survival (Raft) again** → `12`.
-    - [ ] Out of date; nothing saved; A's screen has no **Edit Survival (Raft) again** button (Raft has no
-      points, so it is not defined now). Any **Edit** button the screen does show saves, never "Unknown skill".
-    - [ ] The same with Raft at 10: A opens **Edit** on Raft and leaves the form; B sets Raft to 0; A submits
-      `12`: out of date, and no **Edit … again** button for Raft.
+11. Open an interest box for Survival (Raft). Change the biography elsewhere before submitting 12.
+    - [ ] The old form cannot change the points and reports the stale edit.
 12. A form with bad input after a change elsewhere: an Antiquarian draft. A: **Skill points** → the
     occupation points box, and leave it. B: give Appraise 15 occupation points. A: type `Appraise: abc` and
     submit.
@@ -597,13 +582,12 @@ tester with another active investigator gets the stated result.
 
 ### The cap (A, on Cal: occupation Elected Official, picked from the list)
 
-1. `/character creation investigator:Cal`: the skill-point step's footer reads "Made for campaign Alpha · starting
-   skills capped at 80" and the help says "Max 80 per skill with points". The Choices step's footer ends with the same
-   line.
+1. Open `/character edit investigator:Cal` → **Occupation & skills**. The sheet keeps Alpha and the cap of 80.
+   The points help names the cap. Creation footers omit the campaign.
 2. Put 60 occupation points on Listen (80): saved. Put 61: refused, naming Listen, 81, the cap 80 and Alpha.
 3. Put 90 on Credit Rating: saved. Put 1 interest point on Language(Own) (picked from the list) with EDU 85: refused.
 4. K: `/keeper rules skill_cap:0` in C1. A: Listen to 70 (90) is saved. K: `/keeper rules skill_cap:80`. A: the
-   next screen's footer says 80, Review shows one cap error naming Listen 90, and Finish is refused; Listen to 65 (85)
+   points help says 80, Review shows one cap error naming Listen 90, and Finish is refused; Listen to 65 (85)
    is saved, to 71 is refused; down to 60 clears the error.
 5. K: `/keeper rules skill_cap:0` in C1. A raises eight more of Cal's skills over 30 with personal interest points
    (Brawl and Spot Hidden 6 each; Climb, Drive Auto, Jump, Library Use, Stealth and Swim 11 each: 78 points), so with
@@ -660,7 +644,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] The reply opens on the Archetype step itself (not the sheet) and says "Rules: **Pulp Cthulhu**"; the step menu's **Sheet** opens the editor, whose first row reads **Archetype**, **Roll**, **Talents**, **Occupation & skills**. (An age of 12 is refused with "between 15 and 90" [1.4].)
 2. Choose **Adventurer** → **Adventurer, core DEX**.
    - [ ] "Adventurer (DEX)" is saved; the next button is **Roll characteristics now**.
-   - [ ] Before rolling, the footer's `/character edit` opens this hero's characteristic controls. After rolling, the footer's `/character creation` opens Talents.
+   - [ ] Reopen the draft with `/character edit investigator:<id>`. Use **Roll** for characteristics and **Talents** for the next step.
 3. **Roll characteristics now**.
    - [ ] Each value is shown with its dice; DEX says "(1D6+13)×5 (core)" and is 70-95 [1.3]; Luck uses (2D6+6)×5 [1.5].
 4. Back to **Archetype** and choose **Adventurer, core APP**.
@@ -673,7 +657,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] "Chosen: **2 of 2**"; the rolled talent is never the one already chosen [1.8]; the button now reads "(0 left)" and is disabled.
 
 ### 2. Finish the hero (A)
-1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Archetype points).
+1. **Next: occupation** → choose a Pulp occupation (e.g. Pulp Archaeologist); make its choices; spend occupation, interest and archetype points (Skill points → Type archetype points).
    - [ ] Three budgets are shown; archetype points go only to the archetype's skills [1.13].
    - [ ] With no Survival specialization, the archetype box lists Survival in one comment with any other families needing a kind. Add `Survival (Arctic): 20` on a new line, preview and save. Reopen the box and check that Survival has its own line and has left the hint.
    - [ ] **Review** works while points remain and turns blue at zero in every pool. After a restart, pressing it restores Skill points. Press the restored **Review** to continue.
@@ -895,7 +879,7 @@ Follow the steps in order: each leaves things as the next one expects.
 ### Experience packages (A the player and K the Keeper, two accounts; a campaign C, and no campaign)
 1. A, a draft made for no campaign with age 22, occupation chosen → **Points** → **Experience package**: the six choices with ages, Sanity and points, and "A package needs the Keeper's agreement". Pick **Police experience**.
    - [ ] Refused: it needs age 25 or over and says to change the age in Edit basics. Set age 30, pick it again: "Taken", the Sanity line shows the 1D10 roll; going back and opening the screen shows the same roll; drop it (**No package**) and take Police again: the same roll, and SAN on the sheet is back up in between.
-2. On the package screen, **Spend on this page**: 10 on Law; on the talking skills give points to Charm, Persuade and Fast Talk.
+2. In **Type package points**: 10 on Law; on the talking skills give points to Charm, Persuade and Fast Talk.
    - [ ] Nothing is saved for the third talking skill ("only 2 of these skills"); Accounting is not listed. Review shows "Package: n/60 used", an unspent note, the package field with the note and the backstory reminder, and **Scars & fears** opens the backstory form and comes back to Review. Finish asks to confirm the unspent points; the sheet (A's and K's `/keeper sheet`) shows "Experience package" with its note; `/character copy` keeps it.
 3. K: `/keeper rules packages:False` in C (the summary says packages are not allowed). A joins C with the finished hero: refused with the reason. K sets `packages:True`; A joins: K's join line names the package. A new draft made for C while packages are off: the screen says C does not allow them and taking one is refused. Mythos: blank value, believer "yes" → Cthulhu Mythos 6-15 is set, SAN falls by it and the maximum by it; with `/language` 简体中文 the screen reads in Chinese.
 ### The sheet as a PDF (A the player and K the Keeper, two accounts; Masks a campaign at #table C with A's investigator Ada, finished, with weapons, story and ticks; a Pulp hero for A too)
@@ -1223,7 +1207,7 @@ Follow the steps in order: each leaves things as the next one expects.
   halved. Switch the option off and on: the reply names who is marked. Move Ada to another campaign: the mark arrives.
   Repeat the halving at #lamp.
 ### Batch sixteen, lane H: psychic points need the talent; the modern-game switch (A a player; K the Keeper of Lamp, a standard 7e campaign, and Masks, a Pulp campaign)
-1. A: `/character create campaign:Masks` a Pulp Mystic, no talents yet; on Archetype points give Telekinesis 20.
+1. A: `/character create campaign:Masks` a Pulp Mystic, no talents yet; in **Type archetype points** give Telekinesis 20.
    - [ ] Refused in words naming the Psychic Power talent and the Talents step; nothing saved. Same from the interest box.
 2. A: take Psychic Power and try Telekinesis 20 before naming the power. Choose Telekinesis, give it 20, then change the choice to Divination.
    - [ ] The first attempt asks for the power. The second saves 20. After naming Divination, Review lists under what stops Finish "Telekinesis is at 20, but the Psychic Power talent names Divination…" with **Choose Psychic Power's power**; **Finish** does not finish. Raising Telekinesis is refused; lowering it to 0 is not.

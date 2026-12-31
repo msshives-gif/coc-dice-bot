@@ -19,7 +19,7 @@ Type `/` in Discord and pick a command to see its options. `/language` switches 
 
 1. `/character create` asks for name, occupation, age, residence and birthplace. In a campaign channel it defaults to that campaign and ruleset. Saved steps may be posted to the campaign.
 2. Pulp starts on Archetype. Then set characteristics and Luck in `/character edit investigator:<name>`. **Roll**, use point buy or quick fire, or type them in.
-3. Once characteristics and Luck are set, press **Occupation & skills** or use `/character creation investigator:<name>`.
+3. Once characteristics and Luck are set, press **Occupation & skills**.
    - **7th edition:** Characteristics → Age (if enabled) → Occupation → Choices → Points → Review
    - **Pulp:** Archetype → Characteristics → Talents → Occupation → Choices → Points → Review
 4. **Review** lists what blocks finishing and links to each fix.
@@ -27,9 +27,9 @@ Type `/` in Discord and pick a command to see its options. `/language` switches 
 
 - **Experience package:** if the campaign allows it, press **Experience package** on the Points step. Check the package preview for costs and benefits.
 - Resume a draft (in its channel if shared):
-  - Pulp archetype or core choice pending? Use `/character creation investigator:<name>`.
+  - Pulp archetype or core choice pending? Use `/character edit investigator:<name>` → **Archetype**.
   - Missing characteristics or Luck? Use `/character edit investigator:<name>`. **Roll** or enter them, then press **Occupation & skills**.
-  - Otherwise, use `/character creation investigator:<name>`.
+  - Otherwise, use `/character edit investigator:<name>` → **Occupation & skills**.
 - **Build it together:** `/character create open_build:True` lets everyone in the channel see, edit and finish the draft. Use a private channel.
 - **From a filled-in sheet PDF:** `/character import sheet:<file>` makes a new draft.
 

@@ -141,7 +141,7 @@ async def check(bot):
     _, view = await kit.press(bot, found, "Clear search")
     _, view = await kit.press(bot, view, "Next")
     text, last = await kit.press(bot, view, "Next")
-    assert "As many as allowed are ticked. Untick one to choose another." in text and menu(last).disabled, text
+    assert menu(last).disabled, text
     assert await tick(bot, last, "reel-55") == ("⚠️ At most 4 can be ticked. Untick one first.", None)
     for value in ("reel-1", "c:silk"):
         text, view = await tick(bot, last, value)

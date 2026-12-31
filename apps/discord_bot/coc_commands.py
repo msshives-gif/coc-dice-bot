@@ -86,11 +86,10 @@ def _start(conn, asker) -> Start:
         key = "help_start_play" if s.luck_spending else "help_start_play_no_luck"
         cards.append((key, {"name": names["playing"], "campaign": names["campaign"]}))
     if s.draft:
-        key = "help_start_draft_editor" if s.draft_editor else "help_start_draft"
         name = names["draft"]
         if s.shared_channel:
             name = Msg("help_draft_shared", name=name, channel=s.shared_channel)
-        cards.append((key, {"name": name, "number": s.draft_id}))
+        cards.append(("help_start_draft", {"name": name, "number": s.draft_id, "control": s.draft_action}))
     if not s.playing and not s.runs_here and not s.invitation:
         if s.ready:
             params = {"name": names["ready"], "number": s.ready_id}

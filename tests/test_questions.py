@@ -52,7 +52,6 @@ JOURNAL_CONTROLS = {
 EXCEPTIONS = {
     "announcer": "View Modal",
     "age_views": "AgeModal AgeSplitModal",
-    "allocation_views": "InterestSpecView ArchetypeSpecView InterestPickerView InterestPointsModal InterestScreenView",
     "ammo_views": "ReloadView SizeModal TargetView",
     "arrange_views": "ArrangeView",
     # /bot disable has no game question row. UniversalBot.dispatch routes every press to bot_admin._request.
@@ -66,7 +65,7 @@ EXCEPTIONS = {
     "creation_views": "StepView",
     "editor": "CreateModal",
     "sheet_editor": "EditorView EditorForm",
-    "experience_views": "MythosModal PackagePointsModal PackageNameModal",  # the issuing view owns the claim
+    "experience_views": "MythosModal PackageNameModal",  # the issuing view owns the claim
     "sheet_and_check": "PostConcealedView",
     "keeper_views": "DetailView",
     "roster_views": "RosterView",
@@ -76,7 +75,7 @@ EXCEPTIONS = {
     "point_forms": "SkillEditModal",
     "points_views": "PointsPreviewView PointsBoxModal AllocationStepView",
     "pulp_cog": "UnderstandingView",
-    "pulp_creation_views": "TalentsStepView PulpOptionsView", "archetype_points_views": "ArchetypePointsView ArchetypePointsModal",
+    "pulp_creation_views": "TalentsStepView PulpOptionsView",
     "post_views": "JoinedView",
     "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
     "question_recovery": "Offers Pages",
