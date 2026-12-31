@@ -75,8 +75,8 @@ class CreationReviewTests(unittest.TestCase):
         self.assertTrue(editor.creation_button.disabled)
         # Even a callback from an older, enabled copy cannot open the occupation picker.
         _, args, answer = self.click(editor.creation_button.callback)
-        self.assertTrue(answer["view"].creation_button.disabled)
-        self.assertEqual(((answer.get("content") or "") + answer["embed"].description).count("Luck first"), 1)
+        self.assertEqual(answer["view"].drawn[0], "characteristics")
+        self.assertIn("**Luck** —", answer["embed"].description)
         self.assertIsNone(self.inv(seven).occupation_id)
         with self.svc() as conn:
             InvestigatorService(conn).set_characteristics(ALICE, seven, {"LUCK": 50})
@@ -95,13 +95,13 @@ class CreationReviewTests(unittest.TestCase):
             if iid == new:
                 self.assertIn("Still to do:** Archetype", result["content"])
             else:
-                self.assertIn("characteristics and Luck", result["embed"].description)
+                self.assertIn("Still to do:** Characteristics", result["content"])
             from cocbot.occupations.service import CreationService
             with self.svc() as conn:
                 CreationService(conn).set_occupation(ALICE, iid, "accountant")
             _, view = self.step(iid, "allocation")
             self.assertFalse(view.review_focus)
-            self.assertTrue(self.build(view.redraw)[1].roll_button)
+            self.assertTrue(self.build(view.redraw)[1].characteristics_button)
 
     def test_age_next_names_its_actual_destination(self):
         seven = self.seven(picks=0)
@@ -116,20 +116,17 @@ class CreationReviewTests(unittest.TestCase):
                         self.assertIn(word, result["embed"].title)
                         self.assertIn(word.lower(), button.label.lower())
 
-    def test_full_points_row_keeps_age_and_direct_neighbours(self):
+    def test_full_points_screen_keeps_age_and_neighbours_in_the_menu(self):
         iid = self.seven(picks=0)
         for lang in ("en", "zh", "both"):
             embed, view = self.step(iid, "allocation", lang)
             check_view_limits(self, view)
             check_embed_limits(self, embed)
-            self.assertLess(view.age_nav.row, 3)
-            _, _, age = self.click(view.age_nav.callback)
-            self.assertIn("年龄" if lang == "zh" else "Age", age["embed"].title)
-            if lang == "both":
-                self.assertEqual(age["embed"].title, "Alma · Step 2 of 6 · Age / 第 2/6 步 · 年龄")
-            back, forward = [i for i in view.children if i.row == 4 and str(i.emoji) in ("◀️", "▶️")]
-            for button, number in ((back, 4), (forward, 6)):
-                _, _, target = self.click(button.callback)
+            self.assertTrue(next(o.description for o in view.step_menu.options if o.value == "age"))
+            self.assertFalse(any(o.default for o in view.step_menu.options))
+            for key, number in (("age", 2), ("choices", 4), ("review", 6)):
+                view.step_menu._values = [key]
+                _, _, target = self.click(view.step_menu.callback)
                 self.assertIn(f"第 {number}/6" if lang == "zh" else f"Step {number} of 6", target["embed"].title)
 
     def test_restart_rechecks_a_stale_group_and_round_trips_the_largest_card(self):
@@ -611,13 +608,13 @@ class CreationReviewTests(unittest.TestCase):
             elif name == "weapons":
                 cb = button(go(self.fix(v, "Add a weapon")), "Back")
             elif name.startswith("editor"):
-                story = go(self.fix(v, "Write a backstory"))
+                story = go(self.fix(v, "Backstory"))
                 cb = (go(button(story, "Sheet")).finish_button.callback if name == "editor link"
-                      else go(button(story, "Story, gear, weapons")).review_button.callback)
+                      else go(button(story, "Gear and weapons")).review_button.callback)
             else:
                 step = go(self.fix(v, "Take an experience package"))
-                step.pulp_nav._values = ["sheet" if name == "step sheet" else "review"]
-                cb = step.pulp_nav.callback
+                step.step_menu._values = ["sheet" if name == "step sheet" else "review"]
+                cb = step.step_menu.callback
                 if name == "step sheet":
                     cb = go(cb).finish_button.callback
             if name.startswith("stale"):

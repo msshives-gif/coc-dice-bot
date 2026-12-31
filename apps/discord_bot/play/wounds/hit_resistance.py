@@ -160,7 +160,7 @@ def write_wound(tx, hero, damage, guild, channel, *, reserve=None, off=0, reduce
         if reserve:
             reserve(tx, None)
         result = PulpService(tx).wound_personal(inv.owner_user_id, r.damage, guild, channel,
-                                               planned=r, expected=expected)
+                                               planned=r, expected=expected, bound=inv.id)
         return result if r.damage else None
     res = player_adjust(tx, inv.owner_user_id, channel, {"hp": f"-{r.damage}"}, source=source,
                         planned=r, expected=expected)

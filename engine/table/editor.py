@@ -34,6 +34,9 @@ class Editor:
     menu: str = ""
     options: tuple[tuple[str, str, str, bool], ...] = ()
     placeholder: str = ""
+    actions: tuple[EditorButton, ...] = ()  # destinations in one menu, alongside any value picker
+    actions_title: str = ""
+    forward: str = ""  # the one unfinished step
 
 
 @dataclass(frozen=True)

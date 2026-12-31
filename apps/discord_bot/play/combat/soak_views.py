@@ -44,14 +44,14 @@ class SoakModal(QuestionModal):
         await self.parent.submit(interaction, str(self.damage.value), str(self.off.value))
 
 
-def _soak_suspended(db_path: str, interaction: discord.Interaction):
+def _soak_suspended(db_path: str, interaction: discord.Interaction, bound):
     """The refusal of taking damage off with a talent (Tough Guy) while the presser's hero has its talents
     suspended (None: allowed, or no hero here: the wound's own reading answers)."""
     key = next((k for k, t in data.talents().items() if t.effects.get("damage_reduction")), "tough_guy")
     try:
         with get_conn(db_path) as conn:
             hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                  getattr(interaction, "channel_id", None))
+                                                  getattr(interaction, "channel_id", None), bound=bound)
             return suspended(conn, hero.inv.id, key)
     except CharacterError:
         return None
@@ -70,7 +70,7 @@ class SoakView(Question, OwnedView):
     """Tough Guy's receipt: "Enter the damage" opens the form; the wound is then applied with the reduced damage
     exactly as /pulp wound applies it. Once."""
 
-    def __init__(self, ctx: Ctx, allowance: int, key: str, event_id: Optional[int] = None):
+    def __init__(self, ctx: Ctx, allowance: int, key: str, event_id: Optional[int] = None, *, bound=None):
         super().__init__(ctx)
         self.allowance, self.key, self.used = int(allowance), key, False
         self.event_id = event_id            # the spend, so a Keeper's Apply that took it off is seen
@@ -80,7 +80,8 @@ class SoakView(Question, OwnedView):
         self.soak_button.callback = self._open  # type: ignore[assignment]
         self.add_item(self.soak_button)
         with get_conn(ctx.db_path) as conn:
-            hero = PulpService(conn).acting_hero(ctx.owner_id, ctx.guild_id, ctx.channel_id)
+            hero = PulpService(conn).acting_hero(ctx.owner_id, ctx.guild_id, ctx.channel_id, bound=bound)
+            self.iid = bound if bound is not None else hero.inv.id
         self.ask(ctx.db_path, "receipt", "opener", user=ctx.owner_id, investigator=hero.inv.id,
                  campaign=hero.ctx.campaign.id if hero.ctx else None, channel=ctx.channel_id,
                  amounts={"hp": hero.inv.hp}, data=dict(allowance=allowance, key=key, event_id=event_id,
@@ -106,7 +107,7 @@ class SoakView(Question, OwnedView):
         try:
             with get_conn(self.ctx.db_path) as conn:
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                      getattr(interaction, "channel_id", None))
+                                                      getattr(interaction, "channel_id", None), bound=self.iid)
                 p = TG.payment(conn, hero.ctx.campaign.id if hero.ctx is not None else None, hero.inv.id)
         except CharacterError:
             return None
@@ -123,7 +124,7 @@ class SoakView(Question, OwnedView):
             await replies.refuse(interaction, "used", self.ctx.db_path)
             return
         damage, off = int(damage), int(off)
-        why = _soak_suspended(self.ctx.db_path, interaction)
+        why = _soak_suspended(self.ctx.db_path, interaction, self.iid)
         if why is not None and off:
             await replies.private(interaction, f"⚠️ {localize(why, lang)}")
             return
@@ -131,7 +132,9 @@ class SoakView(Question, OwnedView):
         try:
             with get_conn(self.ctx.db_path) as conn:
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                      getattr(interaction, "channel_id", None))
+                                                      getattr(interaction, "channel_id", None), bound=self.iid)
+                if hero.inv.id != self.iid:
+                    raise InvalidState(Msg("pulp_changed"))
             camp = hero.ctx.campaign.name if hero.ctx is not None else None
             if hero.rules.ruleset != PULP:
                 await replies.private(interaction, needs_pulp_text(hero.inv, camp, lang))

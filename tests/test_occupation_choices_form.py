@@ -104,7 +104,8 @@ class ChoicesFormTests(unittest.TestCase):
         family = next(o.value for o in modal.inputs[0].options if specs.is_family(o.value))
         self.fill(modal, family, "French", "persuade")
         _, _, kw = self.click(modal.on_submit)                  # returns Charm's points: asked first
-        sheet = next(b for b in kw["view"].children if getattr(b, "label", "") == "Sheet")
+        sheet = kw["view"].step_menu
+        sheet._values = ["sheet"]
         question = self.click(sheet.callback)[2]["view"]
         self.assertEqual(self.picks(inv_id)[(5, 0)], "charm")
         _, _, kw = self.click(question.save_button.callback)

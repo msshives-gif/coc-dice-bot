@@ -7,6 +7,8 @@ from engine.discord import sheet_receipts, replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns.hits import zero_stamp as stamp, plan
+from cocbot.characters.acting import personal
+from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing, touch
 from engine.errors import CharacterError, InvalidState
@@ -74,8 +76,8 @@ def personal_offer(conn, ctx, it, raw):
     """Outside campaigns the sheet editor takes totals only. Accept a relative hit here."""
     if not raw.get("hp") or any(raw.get(k) for k in ("mp", "luck", "san")):
         return None
-    inv = InvestigatorService(conn).active(it.user.id, it.guild_id)
-    if not inv or inv.is_pulp or inv.hp != 0 or inv.is_archived or inv.status == "draft":
+    inv = personal(conn, it.user.id, it.guild_id, ambiguity="suggest")
+    if not inv or inv.is_pulp or inv.hp != 0 or inv.is_archived or inv.status == STATUS_DRAFT:
         return None
     target = parse_adjust({"hp": raw["hp"]}, {"hp": 0}).get("hp", 0)
     if target >= 0:

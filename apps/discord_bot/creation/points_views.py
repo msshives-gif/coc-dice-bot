@@ -510,14 +510,15 @@ class AllocationStepView(StepView):
         self.box_buttons: Dict[str, discord.ui.Button] = {}
         for pool in self.pools:
             b = discord.ui.Button(label=label(pool_code("btn", pool), lang, 80), emoji="📝", row=0,
-                                  style=discord.ButtonStyle.primary if pool == focus
-                                  else discord.ButtonStyle.secondary)
+                                  style=discord.ButtonStyle.secondary)
+            self.forward(b, pool == focus)
             b.callback = self._open(pool)  # type: ignore[assignment]
             self.box_buttons[pool] = b
             self.add_item(b)
         if switch:                          # the quick-fire step, by the player's press only
             sw = discord.ui.Button(label=label("fx15c_btn_switch", lang, 80), emoji="⚡", row=0,
-                                   style=discord.ButtonStyle.danger)
+                                   style=discord.ButtonStyle.secondary)
+            self.kinds[sw] = "discard"
             sw.callback = self._switch_quick  # type: ignore[assignment]
             self.switch_button = sw
             self.add_item(sw)
@@ -535,9 +536,9 @@ class AllocationStepView(StepView):
         package.callback = self._package  # type: ignore[assignment]
         self.add_item(package)
         self.review_focus = focus == "review"
-        if pulp:
+        if ctx.fixing is None:
             review = discord.ui.Button(label=label("nav_review", lang, 80), emoji="▶️", row=1 if len(self.pools) + switch >= 5 else 0,
-                                       style=discord.ButtonStyle.primary if self.review_focus else discord.ButtonStyle.secondary)
+                                       style=discord.ButtonStyle.secondary)
             review.callback = self._goto("review")
             self.add_item(review)
         if stat_options:

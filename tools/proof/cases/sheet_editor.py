@@ -10,6 +10,8 @@ async def reach(g, page):
     editor = await g.edit(g.r.HERO)
     if page == "edit":
         return editor
+    if page == "chars":
+        return await g.r.characteristics(g, editor)
     story = await g.press(editor, "story_button")
     if page == "backstory":
         return story
@@ -17,6 +19,7 @@ async def reach(g, page):
 
 
 async def legacy(g, kind, modal=False):
+    value = {"backstory": "backstory:people", "story": "look"}.get(kind)
     if kind == "create":
         post = await g.r.new_sheet(g, "free")
         key = "form"
@@ -26,26 +29,26 @@ async def legacy(g, kind, modal=False):
     else:
         await draft(g)
         post = await reach(g, kind)
-        key = "bio_button" if kind == "edit" else 3
+        key = "bio_button" if kind == "edit" else "edit_select"
     if modal:
-        post, key = await g.press(post, key), "form"
+        post, key, value = await g.press(post, key, value=value), "form", None
     await g.restart()
-    await g.dead(post, key, "hero", True, legacy="editor" if kind in ("edit", "backstory", "story") else None)
+    await g.dead(post, key, "hero", True, value=value, legacy="editor" if kind in ("edit", "backstory", "story") else None)
 
 
 FORMS = {
     "bio": ("edit", "bio_button", dict(residence_input="Dover")),
-    "body": ("edit", "chars1_button", dict(STR="65")),
-    "mind": ("edit", "chars2_button", dict(POW="60", LUCK="60")),
+    "body": ("chars", "chars1", dict(STR="65")),
+    "mind": ("chars", "chars2", dict(POW="60", LUCK="60")),
     "resources": ("edit", "resources_button", dict(hp_input="6", luck_input="47")),
     "skill": ("edit", "skill_button", dict(skill_input="Listen", value_input="60")),
-    "personal": ("backstory", 3, dict(people="Aunt June")),
-    "places": ("backstory", 4, dict(locations="Dock")),
-    "scars": ("backstory", 5, dict(injuries="Scar")),
-    "books": ("backstory", 6, dict(tomes="Atlas")),
-    "story": ("story", 3, dict(text_input="A sailor.")),
-    "look": ("story", 5, dict(pronouns_input="they")),
-    "money": ("story", 6, dict(cash_input="$30")),
+    "personal": ("backstory", "backstory:people", dict(people="Aunt June")),
+    "places": ("backstory", "backstory:locations", dict(locations="Dock")),
+    "scars": ("backstory", "backstory:injuries", dict(injuries="Scar")),
+    "books": ("backstory", "backstory:tomes", dict(tomes="Atlas")),
+    "story": ("backstory", "story", dict(text_input="A sailor.")),
+    "look": ("story", "look", dict(pronouns_input="they")),
+    "money": ("story", "money", dict(cash_input="$30")),
 }
 
 
@@ -57,12 +60,15 @@ async def form(g, name, stale):
     await draft(g)
     page, key, fields = FORMS[name]
     source = await reach(g, page)
+    key, value = (key, None) if page == "edit" else ("edit_select", key)
     if not stale:
-        await g.press(source, key, "peer")
+        # These probes expire the original menu without a restart. Keep it out
+        # of the live view store. gateway_menus tests the tracked redraw.
+        await g.click(source.get(key), key, "peer", value)
         g.ch = g.r.rs.TABLE
-        await g.press(source, key)
+        await g.click(source.get(key), key, "hero", value)
         g.ch = g.r.rs.LOUNGE
-    opened = await g.press(source, key)
+    opened = await g.click(source.get(key), key, "hero", value)
     if stale:
         if name == "skill":
             await g.cmd("character skill", "Listen", 72, g.r.HERO)
@@ -77,10 +83,10 @@ async def form(g, name, stale):
     await g.submit(opened, **fields)
     await g.submit(opened, **fields)
     await g.dead(opened, "form", "hero", False, fields=fields)
-    await g.dead(source, key, "hero", False)
+    await g.dead(source, key, "hero", False, value=value)
     await g.restart()
     await g.dead(opened, "form", "hero", True, fields=fields)
-    await g.dead(source, key, "hero", True)
+    await g.dead(source, key, "hero", True, value=value)
 
 
 async def card(g, archived):
@@ -93,8 +99,14 @@ async def card(g, archived):
 async def action(g, name, stale, cancel=False):
     page = await draft(g)
     value = None
+    if name == "select":
+        assert page.get("select_button")[2].disabled
+        await g.press(await g.press(page, "finish_button"), 0)
+        page = await g.edit(g.r.HERO)
+    if name == "roll":
+        page = await g.r.characteristics(g, page)
     if name == "connection":
-        page = await g.form(await g.press(page, "story_button"), 3, people="Ada")
+        page = await g.r.fill_box(g, await g.press(page, "story_button"), "backstory:people", people="Ada")
         key, value = "key_select", "people"
     elif name in ("card", "restore"):
         if name == "restore":
@@ -131,6 +143,8 @@ async def first(g, name, stale=False):
         key = "roll_button"
     else:
         page = await draft(g)
+    if name in ("initial", "roll"):
+        page = await g.r.characteristics(g, page)
     if name in ("card", "edit"):
         page, key = await card(g, False), 4 if name == "card" else 1
     if name in ("main", "more"):
@@ -164,18 +178,22 @@ async def swept(g, cancel):
 
 async def extra_control(g, key):
     editor = await draft(g)
-    page = await g.press(await g.press(editor, "story_button"), 2)
-    button = key + "_button"
+    page = await g.press(editor, "story_button")
+    if key == "possessions":
+        key = "backstory:possessions"
+    else:
+        page = await g.press(page, 2)
+    button = "edit_select"
     original = page.get(button)
-    await g.press(page, button, "peer")
+    await g.click(original, button, "peer", key)
     g.ch = g.r.rs.TABLE
-    await g.press(page, button)
+    await g.click(original, button, "hero", key)
     g.ch = g.r.rs.LOUNGE
-    await g.press(page, button)
-    await g.click(original, button, "hero")
-    await g.dead(page, button, "hero", False, components=True)
+    await g.click(original, button, "hero", key)
+    await g.click(original, button, "hero", key)
+    await g.dead(page, button, "hero", False, value=key, components=True)
     await g.restart()
-    await g.dead(page, button, "hero", True, components=True)
+    await g.dead(page, button, "hero", True, value=key, components=True)
 
 
 async def changed_totals(g):
@@ -225,8 +243,10 @@ async def review_back(g):
 async def decision(g, key, end, validated):
     page = await checked(g) if validated else await draft(g)
     if key == "arch":
-        page = await g.form(page, "chars2_button", LUCK="")
-        page = await g.press(page, "archetype_button")
+        page = await g.submit(await g.r.edit_form(g, page, "chars2"), LUCK="")
+        page = await g.press(page, "step_menu", value="archetype")
+    if key == "roll":
+        page = await g.r.characteristics(g, page)
     if key == "card":
         question = await g.press(await card(g, False), 4)
     else:

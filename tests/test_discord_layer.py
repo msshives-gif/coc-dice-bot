@@ -88,6 +88,13 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(self.sub("edit").callback(self.cog, it, "hazel"))
         self.assertEqual(it.response.calls[0][2]["view"].viewer.character, live.viewer.character)
 
+    def finished(self, user, name):
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage.connection import get_conn
+        iid = self._draft_with_characteristics(user, name)
+        with get_conn(self.db) as conn:
+            InvestigatorService(conn).finalize(user, iid, activate=True, guild_id=GUILD)
+
     def test_create_edit_and_check_flow(self):
         def open_form(button):
             it = fake_interaction(ALICE)
@@ -95,9 +102,12 @@ class DiscordLayerTests(unittest.TestCase):
             return it.response.calls[0][1][0]
 
         panel = self.create(ALICE, "Ada")
-        # first investigator auto-selected here
-        # fill characteristics through the modal
-        modal = open_form(panel.chars1_button)
+        self.assertTrue(panel.select_button.disabled)
+        it = fake_interaction(ALICE)
+        self.arun(panel.characteristics_button.callback(it))
+        menu = visible_reply(it)[2]["view"].edit_select
+        menu._values = ["chars1"]
+        modal = open_form(menu)
         for k, v in zip(("STR", "CON", "SIZ", "DEX", "APP"), ("60", "55", "65", "70", "50")):
             set_input(modal.inputs[k], v)
         it = fake_interaction(ALICE)
@@ -110,6 +120,13 @@ class DiscordLayerTests(unittest.TestCase):
         it = fake_interaction(ALICE)
         self.arun(skill.on_submit(it))
 
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage.connection import get_conn
+        with get_conn(self.db) as conn:
+            svc = InvestigatorService(conn)
+            iid = panel.viewer.character
+            svc.set_characteristics(ALICE, iid, dict(INT=80, POW=45, EDU=75, LUCK=50))
+            svc.finalize(ALICE, iid, activate=True, guild_id=GUILD)
         kind, _, kwargs = self.check(ALICE, "spot hidden")
         self.assertEqual(kind, "send_message")
         embed = kwargs["embed"]
@@ -121,8 +138,8 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("`35`", kwargs["embed"].description)
 
     def test_two_users_do_not_interfere(self):
-        self.create(ALICE, "Ada")
-        self.create(BOB, "Bram")
+        self.finished(ALICE, "Ada")
+        self.finished(BOB, "Bram")
         _, _, a = self.check(ALICE, "listen")
         _, _, b = self.check(BOB, "listen")
         self.assertIn("Ada", a["embed"].footer.text)
@@ -214,7 +231,7 @@ class DiscordLayerTests(unittest.TestCase):
 
     def test_select_command_and_list(self):
         self.create(ALICE, "Ada")
-        self.create(ALICE, "Harvey")
+        self.finished(ALICE, "Harvey")
         it = fake_interaction(ALICE)
         self.arun(self.sub("select").callback(self.cog, it, "Harvey", False))
         self.assertIn("Harvey", it.response.calls[0][1][0])
@@ -444,8 +461,8 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertCountEqual(seen, [f"Inv {n:02d} " + "x" * 50 for n in range(35)])
 
     def test_select_everywhere_reports_server_override_and_unselect(self):
-        self.create(ALICE, "Ada")      # auto-selected for this server
-        self.create(ALICE, "Bram")
+        self.finished(ALICE, "Ada")
+        self.finished(ALICE, "Bram")
         it = fake_interaction(ALICE)
         self.arun(self.sub("select").callback(self.cog, it, "Bram", True))
         msg = it.response.calls[0][1][0]
@@ -653,6 +670,9 @@ class DiscordLayerTests(unittest.TestCase):
         kw = visible_reply(it)[2]
         self.assertFalse(kw["view"].finish_btn.disabled)
         self.assertFalse(any(f.name == "Hand-entered values to reconcile" for f in kw["embed"].fields))
+        it = fake_interaction(ALICE)
+        self.arun(kw["view"].finish_btn.callback(it))
+        self.arun(visible_reply(it)[2]["view"].finish_btn.callback(fake_interaction(ALICE)))
         # /check now uses the converted value
         _, _, ck = self.check(ALICE, "listen")
         self.assertIn("`60`", ck["embed"].description)

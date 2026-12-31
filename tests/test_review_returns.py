@@ -195,7 +195,8 @@ class ReviewReturnTests(unittest.TestCase):
             _, start = self.step(iid, "choices", fix=1, group=0, query="charm")
             start.skill_select._values = ["charm"]
             group = self.pressed(start, start.skill_select.callback)[2]["view"]
-            sheet = next(b for b in group.children if getattr(b, "label", "") == "Sheet")
+            sheet = group.step_menu
+            sheet._values = ["sheet"]
             question = self.pressed(group, sheet.callback)[2]["view"]
             _, _, result = self.pressed(question, question.save_button.callback)
             self.assertIn("Saved: Charm", result["content"])
@@ -272,11 +273,11 @@ class ReviewReturnTests(unittest.TestCase):
         with mock.patch.object(review, "findings", more):
             _, page = self.step(iid, "review", page=1)
             self.assertEqual(page.page, 1)
-            _, _, kw = self.click(self.fix(page, "Write a backstory"))
+            _, _, kw = self.click(self.fix(page, "Backstory"))
             story = kw["view"]
             _, at = step_place.parse(bare(story.review_button.custom_id), unbound=True)
             self.assertEqual(places.destination(at), ("review", {"page": 1}))
-            tab = next(b for b in story.children if getattr(b, "label", "") == "Story, gear, weapons")
+            tab = next(b for b in story.children if getattr(b, "label", "") == "Gear and weapons")
             _, _, kw = self.click(tab.callback)
             self.assertTrue(kw["view"].review_button)
             _, _, kw = self.click(kw["view"].review_button.callback)
@@ -288,7 +289,7 @@ class ReviewReturnTests(unittest.TestCase):
             self.assertEqual(kw["view"].page, 1)
 
     def test_talents_fixed_from_review_go_back_to_review(self):
-        """The Talents screen opened by a Fix: its Next becomes ◀️ Review, back to that Review."""
+        """The Talents screen opened by a Fix: ◀️ Review goes back to that Review."""
         from apps.discord_bot.creation.review_views import ReviewStepView
         from cocbot.occupations.service import CreationService
         hero = base.PulpDiscordTests.pulp_hero(self, archetype="adventurer", core="DEX")
@@ -298,9 +299,9 @@ class ReviewReturnTests(unittest.TestCase):
         n = next(i for i, f in enumerate(view.fixes) if f.go == ("step", "talents", {}))
         _, _, kw = self.click(view.fix_buttons[n].callback)
         talents = kw["view"]
-        self.assertEqual((talents.next_button.label, str(talents.next_button.emoji)), ("Review", "◀️"))
+        self.assertEqual((talents.review_button.label, str(talents.review_button.emoji)), ("Review", "◀️"))
         self.assertIn("Next: occupation", [getattr(b, "label", "") for b in talents.children])   # room for it here
-        _, _, kw = self.click(talents.next_button.callback)
+        _, _, kw = self.click(talents.review_button.callback)
         self.assertIsInstance(kw["view"], ReviewStepView)
         self.assertIsNone(kw["view"].ctx.fixing)
 
@@ -678,7 +679,8 @@ class ReviewReturnTests(unittest.TestCase):
             CreationService(conn).set_pick(ALICE, iid, 6, 1, "charm")
 
         def points(view):
-            return next(b for b in view.children if getattr(b, "label", "") == "Points")
+            view.step_menu._values = ["allocation"]
+            return view.step_menu
 
         fresh = self.refreshed_choices(fixing, points(fixing))
         allocation = self.pressed(fresh, points(fresh).callback)[2]["view"]
@@ -692,8 +694,7 @@ class ReviewReturnTests(unittest.TestCase):
         self.assertIsNone(view.ctx.fixing)
 
     def test_returns_keep_their_place(self):
-        """Weapons opened from Review's second page come back to it; the editor a Fix opens keeps ◀️ Review while
-        its Review & finish is greyed."""
+        """Weapons opened from Review's second page come back to it; a Fix for missing Luck keeps ◀️ Review."""
         from dataclasses import replace
         from types import SimpleNamespace
         from apps.discord_bot.creation.creation_views import render_step
@@ -724,7 +725,7 @@ class ReviewReturnTests(unittest.TestCase):
             InvestigatorService(conn).set_characteristics(ALICE, iid, {"LUCK": None})
         _, review = self.step(iid, "review")
         editor = self.click(self.fix(review, "Roll characteristics"))[2]["view"]
-        self.assertTrue(editor.finish_button.disabled)
+        self.assertEqual(editor.drawn[0], "characteristics")
         self.assertTrue(editor.review_button)
 
 

@@ -71,7 +71,7 @@ class PlayFollowupView(Question, OwnedView):
         try:
             with get_conn(self.ctx.db_path) as conn:
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                      getattr(interaction, "channel_id", None))
+                                                      getattr(interaction, "channel_id", None), bound=self.about[0])
             if hero.inv.id == self.about[0]:
                 return None
         except CharacterError:
@@ -132,9 +132,12 @@ class PlayFollowupView(Question, OwnedView):
             message = getattr(interaction, "message", None)
             if message is not None and self.message is None:
                 self.message = message
-            if await cb(interaction) is False:  # refused: nothing used up
-                self.used = False
-                return
+            from cocbot.characters.acting import chosen
+            subject = self.about[0] if self.about and not keeper else None
+            with chosen(interaction.user.id, subject, resume=True):
+                if await cb(interaction) is False:  # refused: nothing used up
+                    self.used = False
+                    return
             for item in self.children:
                 if hasattr(item, "disabled"):
                     item.disabled = True        # type: ignore[attr-defined]

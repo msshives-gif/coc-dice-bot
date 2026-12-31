@@ -190,19 +190,23 @@ class AgeStepView(Question, StepView):
         lang = ctx.lang
         self.age_buttons: Dict[str, discord.ui.Button] = {}
 
-        def add(code: str, cb, row: int, style=discord.ButtonStyle.secondary) -> None:
-            b = discord.ui.Button(label=label(code, lang, 80), style=style, row=row)
+        def add(code: str, cb, row: int, kind="plain") -> None:
+            b = discord.ui.Button(label=label(code, lang, 80), row=row)
+            if kind == "step":
+                self.forward(b, status == age_rules.PENDING)
+            else:
+                self.kinds[b] = kind
             b.callback = cb  # type: ignore[assignment]
             self.age_buttons[code] = b
             self.add_item(b)
         if band is not None:
             if not band.take:
-                add("ag_btn_apply", self._save, 0, discord.ButtonStyle.success)
+                add("ag_btn_apply", self._save, 0, "commit")
             elif split:
-                add("ag_btn_save", self._save, 0, discord.ButtonStyle.success)
+                add("ag_btn_save", self._save, 0, "commit")
                 add("ag_btn_resplit", self._open_split, 0)
             else:
-                add("ag_btn_split", self._open_split, 0, discord.ButtonStyle.primary)
+                add("ag_btn_split", self._open_split, 0, "step")
         if skippable:
             add("ag_btn_skip", self._skip, 0)
         cancel = None
@@ -214,12 +218,12 @@ class AgeStepView(Question, StepView):
             for code, b, cb in (("ag_btn_undo_confirm", yes, self._undo), ("action_cancel", cancel, self._cancel_undo)):
                 b.callback = cb  # type: ignore[assignment]
                 self.age_buttons[code] = b
+            self.kinds[yes] = "discard"
             self.add_item(yes)
         elif status in (age_rules.APPLIED, age_rules.SKIPPED):
             add("ag_btn_undo", self._undo, 0)
         add("ag_btn_age", self._open_age, 1)
-        add("ag_btn_later" if status == age_rules.PENDING else "ag_btn_next", self._next, 1,
-            discord.ButtonStyle.secondary if status == age_rules.PENDING else discord.ButtonStyle.primary)
+        add("ag_btn_later" if status == age_rules.PENDING else "ag_btn_next", self._next, 1)
         if cancel is not None:
             self.add_item(cancel)
 

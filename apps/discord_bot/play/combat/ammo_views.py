@@ -218,7 +218,7 @@ class ReloadView(announcer.View):
             if n and not loose:
                 continue
             button = discord.ui.Button(label=label(key, self.lang, limits.BUTTON_LABEL), disabled=full,
-                                       style=discord.ButtonStyle.primary)
+                                       style=discord.ButtonStyle.secondary)
             if self.prompt:
                 if n not in self.prompt.data["choices"]:
                     continue

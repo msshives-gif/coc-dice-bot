@@ -368,7 +368,7 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
         lines.append(_balance(r) or "")
         lines.append(r.t("ou_keep_hint"))
     intro = "" if held else r.t("ou_intro")
-    if r.inv.is_pulp and steps.draft_control(r.inv) == "draft_enter":
+    if r.inv.is_pulp and steps.draft_control(r.inv) == "u1_step_characteristics":
         lines.insert(0, r.t("pc_chars_next"))
     status: List[str] = []              # what the last press found: said first, above everything else
     ranges = letter_ranges(_all(r))
@@ -426,7 +426,7 @@ class OccupationStepView(StepView):
         lang = ctx.lang
         if arch_name and way != "suggested":
             b = discord.ui.Button(label=label("ou_btn_suggested", lang, 80, arch=arch_name), emoji="⭐", row=2,
-                                  style=discord.ButtonStyle.primary)
+                                  style=discord.ButtonStyle.secondary)
             b.callback = self._suggested  # type: ignore[assignment]
             self.suggested_button = b
             self.add_item(b)
@@ -457,7 +457,7 @@ class OccupationStepView(StepView):
         self.add_item(custom)
         if held:
             keep = discord.ui.Button(label=label("ou_btn_keep", lang, 80, name=_names(held)), row=2,
-                                     style=discord.ButtonStyle.success)
+                                     style=discord.ButtonStyle.secondary)
             keep.callback = self._keep  # type: ignore[assignment]
             self.keep_button = keep
             self.add_item(keep)
@@ -523,7 +523,8 @@ class OccupationCardView(StepView):
         self.occupation_id, self.pending, self.force, self.back = occupation_id, pending, force, back
         self.query = back.get("query") or ""
         take = discord.ui.Button(label=take_label, row=0,
-                                 style=discord.ButtonStyle.danger if danger else discord.ButtonStyle.success)
+                                 style=discord.ButtonStyle.secondary)
+        self.kinds[take] = "discard" if danger else "commit"
         take.callback = self.take  # type: ignore[assignment]
         self.take_button = take
         self.add_item(take)

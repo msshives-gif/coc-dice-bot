@@ -31,6 +31,17 @@ class SectionTests(weapons.SheetControlsBase):
             self.arun(self.labelled(view, label).callback(i))
         return i
 
+    def choose_edit(self, view, value):
+        menu = view.edit_select
+        self.assertIn(value, [o.value for o in menu.options])
+        menu._values = [value]
+        it = self.it()
+        self.arun(menu.callback(it))
+        return it
+
+    def edit_form(self, view, value):
+        return self.choose_edit(view, value).response.calls[-1][1][0]
+
     def opened(self, view, label="Edit"):
         return self.press(view, label).response.calls[-1][1][0]
 
@@ -238,16 +249,22 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIn("Fern", text)
         self.assertFalse(returned.roll_button.disabled)
 
+    def test_finished_editor_has_no_primary_button_on_any_page(self):
+        import discord
+        for index in range(3):
+            view = sheets.draw(self.it(), self.ada_id, "edit", index)[1]
+            self.assertNotIn(discord.ButtonStyle.primary, [getattr(c, "style", None) for c in view.children])
+
     def test_hidden_luck_is_independent_of_int_and_portrait(self):
         cs = CampaignService(self.reader)
         panel = sheets.draw(self.it(), self.ada_id, "edit")[1]
         story = sheets.draw(self.it(), self.ada_id, "edit", 2)[1]
-        look = self.opened(story, "Portrait")
+        look = self.edit_form(story, "look")
         cs.adjust(KEEPER, self.cid, self.ada_id, {"luck": 49}, confirmed=True)
         self.send(look, "they", 1)
         with self.subTest(form="Look"):
             self.assertEqual(self.inv.get(ALICE, self.ada_id).pronouns, "they")
-        mind = self.opened(panel, "INT-EDU")
+        mind = self.edit_form(self.said(self.press(panel, "Characteristics"))[1], "chars2")
         cs.adjust(KEEPER, self.cid, self.ada_id, {"luck": 48}, confirmed=True)
         self.send(mind, "71")
         inv = self.inv.get(ALICE, self.ada_id)
@@ -306,11 +323,11 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_retry_reopens_the_current_story_page(self):
         iid = self.inv.create(ALICE, "Fern").id
-        for index, label in ((1, "Who they are"), (2, "My story")):
+        for index, label in ((1, "backstory:description"), (1, "story")):
             with self.subTest(label=label):
-                form = self.opened(sheets.draw(self.it(), iid, "edit", index)[1], label)
+                form = self.edit_form(sheets.draw(self.it(), iid, "edit", index)[1], label)
                 first = self.said(self.send(form, "Green jacket"))[1]
-                self.send(self.opened(first, label), "Blue jacket")
+                self.send(self.edit_form(first, label), "Blue jacket")
                 for press in (self.send(form), self.restore(form, modal=True)):
                     text, page, _ = self.said(press)
                     self.assertIn("Saved.", text)
@@ -363,17 +380,16 @@ class SectionTests(weapons.SheetControlsBase):
     def test_story_origin_survives_section_restart_and_a_stale_story_form(self):
         iid = self.inv.create(ALICE, "Hazel").id
         story = sheets.draw(self.it(), iid, "edit", 2)[1]
-        self.assertIsNone(self.labelled(story, "Talents"))
+        self.assertNotIn("talents", [o.value for o in story.edit_select.options])
         pulp = sheets.draw(self.it(), self.ada_id, "edit", 2)[1]
-        for key in ("Talents", "Treasured possessions"):
-            with self.subTest(entrance=key):
-                rows = self.said(self.press(pulp, key))[1]
-                self.assertIsNotNone(self.labelled(rows, "Back"))
-        gear = self.said(self.press(story, "Gear list"))[1]
+        rows = self.said(self.choose_edit(pulp, "talents"))[1]
+        self.assertIsNotNone(self.labelled(rows, "Back"))
+        gear = self.said(self.choose_edit(story, "gear"))[1]
         restored = self.said(self.restore(self.labelled(gear, "Back")))[1]
         editor = self.said(self.press(restored, "Back"))[1]
-        self.assertIsNotNone(self.labelled(editor, "Gear list"))
-        form = self.opened(editor, "My story")
+        self.assertEqual(editor.index, 2)
+        backstory = self.said(self.press(editor, "Backstory"))[1]
+        form = self.edit_form(backstory, "story")
         self.svc.set_story(ALICE, iid, "Sailor")
         text, current, _ = self.said(self.send(form, "Doctor"))
         self.assertIn("out of date", text)
@@ -383,12 +399,12 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIsNone(self.labelled(current, "Review my input"))
         latest = "I was a sailor. " * 10 + "The killer was Joe."
         self.svc.set_story(ALICE, iid, latest)
-        fresh = self.opened(current, "My story")
+        fresh = self.edit_form(current, "story")
         self.assertEqual(fresh.text_input.default, latest)
         saved = self.send(fresh, latest)
         self.assertEqual(sheet_values.load(self.reader, iid).my_story, latest)
         self.assertIn("Saved", self.said(self.restore(fresh, modal=True, request=saved.id))[0])
-        unrelated = self.opened(current, "My story")
+        unrelated = self.edit_form(current, "story")
         self.inv.update_bio(ALICE, iid, birthplace="Bath")
         text, _, _ = self.said(self.send(unrelated, "Doctor"))
         self.assertIn("Nothing was saved", text)
@@ -515,12 +531,10 @@ class SectionTests(weapons.SheetControlsBase):
 
     def test_two_screens_never_transfer_a_position(self):
         from cocbot.campaigns.keeper_sheet import keeper_change
-        for key in ("gear", "possessions", "talents"):
+        for key in ("gear", "talents"):
             with self.subTest(key):
                 if key == "gear":
                     self.svc.set_gear(ALICE, self.ada_id, "A\nB\nC")
-                elif key == "possessions":
-                    self.svc.set_backstory(ALICE, self.ada_id, {key: "A\nB\nC"})
                 else:
                     for talent in ("gadget", "keen_vision", "fast_load"):
                         self.pulp.add_talent(ALICE, self.ada_id, talent, "pulp", "award")
@@ -542,11 +556,11 @@ class SectionTests(weapons.SheetControlsBase):
                 if key == "talents":
                     self.assertEqual(list(self.inv.get(ALICE, self.ada_id).talents), ["keen_vision", "fast_load"])
                 else:
-                    self.assertEqual(rest.gear if key == "gear" else rest.backstory[key], "B\nC")
+                    self.assertEqual(rest.gear, "B\nC")
                     fresh = self.page(key)
                     self.answer(self.removal(self.said(self.pick(fresh, "1"))[1]), restart=True)
                     rest = sheet_values.load(self.reader, self.ada_id)
-                    self.assertEqual(rest.gear if key == "gear" else rest.backstory[key], "C")
+                    self.assertEqual(rest.gear, "C")
 
     def test_restored_receipt_never_selects_a_replacement(self):
         self.svc.set_gear(ALICE, self.ada_id, "Rope")
@@ -565,18 +579,15 @@ class SectionTests(weapons.SheetControlsBase):
         chosen = self.said(self.pick(gear, "3"))[1]
         self.send(self.opened(chosen), "Atlas\nLetter")
         self.assertEqual(sheet_values.load(self.reader, self.ada_id).gear, "Rope\n\nAtlas\nLetter\nLamp")
-        for key in ("gear", "possessions"):
-            if key == "possessions":
-                self.svc.set_backstory(ALICE, self.ada_id, {key: "Ring"})
-            before = sheet_values.load(self.reader, self.ada_id)
-            for action in ("Add", "Edit"):
-                with self.subTest(key, action=action):
-                    answer = self.send(self.opened(self.page(key, 1), action), "  \n \t")
-                    self.assertIn("nonblank", self.said(answer)[0])
-                    self.assertEqual(sheet_values.load(self.reader, self.ada_id), before)
-            self.send(self.opened(self.page(key), "Add"), "\n".join(["X"] * 25))
-            last = self.send(self.opened(self.page(key), "Add"), "Compass")
-            self.assertIn("Compass", self.said(last)[1].card.description)
+        before = sheet_values.load(self.reader, self.ada_id)
+        for action in ("Add", "Edit"):
+            with self.subTest(action=action):
+                answer = self.send(self.opened(self.page("gear", 1), action), "  \n \t")
+                self.assertIn("nonblank", self.said(answer)[0])
+                self.assertEqual(sheet_values.load(self.reader, self.ada_id), before)
+        self.send(self.opened(self.page("gear"), "Add"), "\n".join(["X"] * 25))
+        last = self.send(self.opened(self.page("gear"), "Add"), "Compass")
+        self.assertIn("Compass", self.said(last)[1].card.description)
 
     def test_sheet_reload_checks_the_row_even_on_a_forced_press(self):
         knife = self.svc.add_weapon(ALICE, self.ada_id, name="Knife", skill="Brawl")
@@ -598,7 +609,7 @@ class SectionTests(weapons.SheetControlsBase):
         from tests.test_pulp_discord_play import FULL
         en = "Edits to this finished sheet are posted in this channel."
         zh = "修改这张已完成的角色卡会在本频道公布。"
-        for key in ("weapons", "gear", "possessions", "talents"):
+        for key in ("weapons", "gear", "talents"):
             page = self.page(key)
             self.assertIn(en, page.card.description)
             self.assertEqual(self.opened(page, "Add").children[0].description, en)
@@ -707,18 +718,20 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIsNotNone(self.labelled(weapons, "Armour"))
         back = self.said(self.press(weapons, "Back"))[1]
         self.assertEqual(back.card.title, story.card.title)
-        self.assertIsNotNone(self.labelled(back, "Treasured"))
+        self.assertIsNone(self.labelled(back, "Treasured"))
         editor = follow(card, 1)
         self.assertIsNotNone(editor.story_button)
 
     def test_restored_entrances_and_expired_form(self):
         _, story = sheets.draw(self.it(), self.ada_id, index=2)
-        for label in ("Gear", "Treasured", "Talents", "Weapons"):
+        for label in ("Gear", "Talents", "Weapons"):
             with self.subTest(label):
-                button = self.labelled(story, label)
+                button = next(b for b in story.children if getattr(b, "label", None) == label)
                 text, restored, _ = self.said(self.restore(button))
                 self.assertIsNotNone(self.labelled(restored, "Add"))
-                self.assertEqual(restored.card.title, self.said(self.press(story, label))[1].card.title)
+                live = self.it()
+                self.arun(button.callback(live))
+                self.assertEqual(restored.card.title, self.said(live)[1].card.title)
         form = self.opened(self.page("gear"), "Add")
         for lang, line in (("en", "Nothing was saved"), ("zh", "未保存任何内容")):
             self.language(lang)
@@ -732,7 +745,7 @@ class SectionTests(weapons.SheetControlsBase):
         gun = self.page("weapons", iid=copy.id)
         listing = picker._draw(self.it(), copy.id, picker.Spot("weapons"))[1]
         buttons = [(gear, "Edit"), (gear, "Add"), (gun, "Armour"), (gun, "Add"), (listing, "Type it"),
-                   (self.page("possessions", iid=copy.id), "Add"), (self.page("talents", iid=copy.id), "Add")]
+                   (self.page("talents", iid=copy.id), "Add")]
         forms = [self.opened(page, label) for page, label in buttons]
         self.inv.archive(ALICE, copy.id)
         for page, label in buttons:
@@ -794,7 +807,7 @@ class SectionTests(weapons.SheetControlsBase):
         story = editor.render_story(ctx, self.ada_id, "story")[1]
         draft = self.inv.create(ALICE, "New", "pulp")
         review = ReviewStepView(ctx, draft.id, False)
-        review.add_fixes([SimpleNamespace(button="Weapons", line="", go=("weapons",))])
+        review.add_fixes([SimpleNamespace(button="Weapons", line="", go=("weapons",), blocking=True)])
         for page, label in ((story, "Weapons"), (story, "Gear list"), (review, "Weapons")):
             with self.subTest(label):
                 i = self.press(page, label, channel=LOUNGE)

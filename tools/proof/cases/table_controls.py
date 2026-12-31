@@ -36,7 +36,7 @@ async def weapons(g, route):
             await g.press(choices, 0)
         await g.check("Handgun", 31, weapon=r.GUN, range=r.play.choice("long"))
     elif route == "sheet":
-        page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
+        page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), "edit_select", value="weapons")
         listing = await g.press(page, 2)
         listing = await g.option(listing, 1, 2)               # the shared picker's categories: Handguns
         page = await g.press(listing, "~Back to the weapons page")
@@ -110,7 +110,7 @@ async def crowded(g):
         await g.keep("invite", SimpleNamespace(id=uid, bot=False))
         form = await g.cmd("character create", who=uid)
         page = await g.submit(form, who=uid, **dict(r.BIO, name_input=name))
-        page = await g.press(page, "roll_button", uid, feed=r.ROLLS)
+        page = await g.press(await r.characteristics(g, page, uid), "roll_button", uid, feed=r.ROLLS)
         page = await g.cmd("character edit", name, who=uid)
         ask = await g.press(page, "finish_button", uid)
         await g.press(ask, 0, uid)
@@ -167,7 +167,7 @@ async def second(g, route):
         remove = await g.option(await g.panel(), "remove_select", 1, k)
         await g.press(remove, "confirm_button", k)
     elif route == "weapon":
-        page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
+        page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), "edit_select", value="weapons")
         matches = await g.form(await g.press(page, 2), "~Search", words="knife")
         card = await g.option(matches, 0, 1)                  # the shared picker's entries
         await g.press(card, "~Add to sheet")

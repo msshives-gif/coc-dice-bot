@@ -24,7 +24,7 @@ from cocbot.rulesets import PULP, default_ruleset
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import BASE_OF, skill_bases
 from cocbot.specializations import drop_unused
-from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS, at_capacity, _clean_name, _clean_text
+from cocbot.characters.collection import guild_scope, MAX_LIVE_INVESTIGATORS, at_capacity, _clean_name, _clean_text
 from cocbot.characters.characteristics import Characteristics, _clamp_resources_for, parse_int
 from cocbot.characters.draft_rules import (
     NOTES_MAX, UNSPENT_NOTE_CODES, AGE_MIN, AGE_MAX, TALENTS_ALLOWED_RANGE, DEFAULT_CREATION_TALENTS, RulesetSwitch,
@@ -452,7 +452,7 @@ class InvestigatorService(Characteristics):
     def finalize(self, actor_id: object, investigator_id: int, confirm_unspent: bool = False,
                  talents_allowed: Optional[int] = None,
                  expect_unspent: Optional[Tuple[int, ...]] = None,
-                 expect_rev: Optional[int] = None) -> Investigator:
+                 expect_rev: Optional[int] = None, *, activate=False, guild_id=None) -> Investigator:
         """Finish creation. A Pulp hero with an occupation also needs an archetype and a core
         characteristic that is not pending (rolled, entered or kept as the core), passes the talent checks
         and confirms unspent archetype points too. Every Pulp draft follows its campaign's exact talent count.
@@ -467,6 +467,8 @@ class InvestigatorService(Characteristics):
                 tx.discard()
                 return inv
             self._finalize(inv, confirm_unspent, talents_allowed, expect_unspent)
+            if activate and self.active(actor_id, guild_id) is None:
+                repo.set_active(self.conn, inv.owner_user_id, guild_scope(guild_id), inv.id)
         done = self.get(actor_id, inv.id)
         # the hero as created, kept among the archived ones. Only when this call finished it (a ready
         # hero never becomes a draft again, so once per investigator); a failure leaves the finish standing.

@@ -556,7 +556,7 @@ def reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, guild_id: 
     rec = check_reduce(conn, player_id, roll_id, now)
     _halving_refusal(rec, halve)
     svc = PulpService(conn)
-    san = svc.acting_hero(player_id, guild_id, channel_id).inv.san
+    san = svc.acting_hero(player_id, guild_id, channel_id, bound=rec.investigator_id).inv.san
     return svc.halve_sanity(player_id, rec.loss, resilient, halve=bool(halve), guild_id=guild_id,
                             channel_id=channel_id, request_id=reduce_key(roll_id), expect=expect,
                             already_lost=_still_lost(rec, san))
@@ -571,10 +571,11 @@ def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, gu
         raise InvalidState(Msg("rs3_reduce_done_already"))
     _halving_refusal(rec, halve)
     svc = PulpService(conn)
-    hero = svc.acting_hero(player_id, guild_id, channel_id)
+    hero = svc.acting_hero(player_id, guild_id, channel_id, bound=rec.investigator_id)
     if hero.inv.id != rec.investigator_id:
         raise InvalidState(Msg("rs3_left", name=rec.investigator_name))
     plan = svc.preview(player_id, "halve_sanity", guild_id, channel_id, loss=rec.loss, use_resilient=resilient,
+                       bound=rec.investigator_id,
                        halve=bool(halve), already_lost=_still_lost(rec, hero.inv.san))
     return rec, plan, tuple(hero.inv.talents)
 

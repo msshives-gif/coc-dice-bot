@@ -17,9 +17,10 @@ async def rolls(g):
     if not g.standard:
         card = await g.press(page, "arch_select", value="beefcake")
         chosen = await g.press(card, "core_buttons.0")
-        page = await g.press(chosen, "pulp_nav", value="sheet")
-    await g.press(page, "roll_button", feed=r.ROLLS)
-    message = "\n".join(m.get("content") or "" for m in g.line["messages"])
+        page = await g.press(chosen, "step_menu", value="sheet")
+    page = await g.press(await r.characteristics(g, page), "roll_button", feed=r.ROLLS)
+    assert not page.get("arrange_button")[2].disabled
+    message = "\n" + "\n".join(e.get("description", "") for m in g.line["messages"] for e in m.get("embeds", []))
     for key in ("STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU"):
         assert f"\n**{key}** " in message, (key, message)
 
@@ -27,7 +28,7 @@ async def rolls(g):
 def focus(page, name):
     view = page.get("box_buttons.interest")[0]
     blue = [b for b in view.children if getattr(getattr(b, "style", None), "value", None) == 1]
-    assert len(blue) == 1 and blue[0] is page.get(name)[2], (name, blue)
+    assert blue == ([page.get(name)[2]] if name else []), (name, blue)
 
 
 async def walk(g):
@@ -40,7 +41,7 @@ async def walk(g):
     page = await r.allocate(g, page, "occupation", dict(zip(names, (40, 40, 30, 30, 30, 30, 30, 30)), **{"Credit Rating": 40}))
     focus(page, "box_buttons.interest")
     page = await r.allocate(g, page, "interest", dict.fromkeys(("Navigate", "Occult", "Stealth", "Track"), 40))
-    focus(page, "~Review")
+    focus(page, None)
     await g.press(page, "~Review")
     await r.weapon(g, await r.story(g, await g.edit(r.HERO)))
     await exercise(g, "review", "build_open_button", None)
@@ -95,8 +96,11 @@ async def moved(g, route):
     if route == "redraw":
         back = await g.press(old, "core_buttons.0")
     else:
-        back = await g.press(old, "pulp_nav", value="talents")
-    assert back.has("roll_button") and "Luck first" in str(g.line["messages"]), str(g.line["messages"])[:300]
+        back = await g.press(old, "step_menu", value="talents")
+    if route == "redraw":
+        assert "out of date" in str(g.line["messages"]) and not g.line["dice"]
+    assert "now uses standard 7e" in str(g.line["messages"])
+    assert back.has("roll_button") and back.has("edit_select") and "Characteristics" in str(g.line["messages"])
 
 
 async def reach(g, screen, *, repeated=False):
@@ -105,7 +109,7 @@ async def reach(g, screen, *, repeated=False):
     if screen == "review":
         return await g.press(editor, "finish_button")
     if screen in ("arrange", "cancel", "refuse", "leave"):
-        card = await g.press(editor, "arrange_button")
+        card = await g.press(await r.characteristics(g, editor), "arrange_button")
         if screen == "cancel":
             return await g.press(card, "pick", value="DEX")
         if screen == "refuse":
@@ -114,7 +118,7 @@ async def reach(g, screen, *, repeated=False):
         return await g.press(pair, "back_button") if screen == "leave" else pair
     page = await g.press(editor, "creation_button")
     if not page.has("edit_select"):
-        page = await g.press(page, "pulp_nav", value="allocation")
+        page = await g.press(page, "step_menu", value="allocation")
     if screen == "package":
         return await g.press(page, "~Experience package")
     if screen in ("overview", "funded"):
@@ -137,7 +141,7 @@ async def reach(g, screen, *, repeated=False):
 async def attempts(g, screen, key, value):
     """Also check the owner can use a newly opened control after the restart."""
     if g.standard:
-        await g.press(await start(g, None), "roll_button", feed=g.r.ROLLS)
+        await g.press(await g.r.characteristics(g, await start(g, None)), "roll_button", feed=g.r.ROLLS)
     else:
         await points(g)
     if key == "~Experience package":
@@ -181,7 +185,7 @@ def register(add):
     for screen, controls in (
             ("overview", ("box_buttons.archetype", "box_buttons.occupation", "box_buttons.interest",
                           "~Interest skills", "~Archetype skills", "~Experience package", "~Review",
-                          "all_button", ("edit_select", "accounting"), ("pulp_nav", "occupation"))),
+                          "all_button", ("edit_select", "accounting"), ("step_menu", "occupation"))),
             ("finder", ("box_button", "back_button", "~Search", ("category_select", "first"))),
             ("page", ("~Page ▶",)), ("second", ("~◀ Page",)),
             ("arch", ("box_button", "back_button", "~Search")),

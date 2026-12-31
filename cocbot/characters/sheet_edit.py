@@ -21,9 +21,6 @@ from cocbot.catalogue import CATALOG
 from engine.text.i18n import Msg
 from cocbot.specializations import drop_unused
 
-# The backstory forms edit two or three boxes each.
-BACKSTORY_FORMS = (("description", "ideology", "people"), ("locations", "possessions", "traits"),
-                   ("injuries", "phobias"), ("tomes", "encounters"))
 BOX_MAX = 500          # each box; ten of them fit one embed with their headings
 STORY_MAX = 1500
 GEAR_MAX = 800
@@ -417,5 +414,5 @@ class SheetRestService:
         return svc.get(actor_id, inv.id)
 
 
-__all__ = ["BACKSTORY_FORMS", "SheetRestService", "split_weapon_tail", "split_weapon_tail4",
+__all__ = ["SheetRestService", "split_weapon_tail", "split_weapon_tail4",
            "split_weapon_tail5", "tail_text", "clean_capacity"]

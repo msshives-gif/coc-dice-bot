@@ -104,8 +104,13 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 creation = ((linked["kind"] in ("sheet.step", "sheet.age", "sheet.package") or store.review_finish(linked))
                             and inv is not None
                             and inv.status == STATUS_DRAFT)
-                sheet_hint = Receipt(render("screen_resume_creation", lang, id=iid, control=draft_direction(inv))
+                sheet_hint = Receipt(render("screen_resume_creation", lang, id=iid, control=draft_direction(conn, inv))
                                      if creation else render("screen_resume_edit", lang, id=iid))
+                if creation and linked["kind"] in ("sheet.step", "sheet.age"):
+                    from cocbot.occupations.creation_steps import switch_notice
+                    if switch_notice(inv, linked["snapshot"]["data"]["step"]):
+                        from apps.discord_bot.recovery import step_questions
+                        return step_questions.present(conn, db_path, linked, lang, sheet_hint)
                 if linked["status"] != "open":
                     if store.package_question(linked):
                         return package_decisions.resume(conn, db_path, linked, lang, sheet_hint)
@@ -251,7 +256,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     if q["kind"] in ("npc", "bonus"):
                         view.damage_buttons = view.children
                 view.question_kind = q["kind"]
-                prompt = q["snapshot"]["prompt"]
+                prompt = view.prompt() if q["kind"] == "draft.pick" else q["snapshot"]["prompt"]
                 if sheet_hint:
                     if q["kind"] == "sheet.ruleset":
                         return step_layout.pending(view, view.title, lang, hint=sheet_hint)
@@ -405,6 +410,9 @@ def rebuild(conn, db_path, q, lang):
     cid, iid = q["campaign_id"], q["investigator_id"]
     ctx = Ctx(db_path, int(q["user_id"] or 0), data.get("guild") if isinstance(data, dict) else None,
               lang, int(q["channel_id"]) if q["channel_id"] else None)
+    if kind == "draft.pick":
+        from apps.discord_bot.play.draft_pick import restore
+        return restore(conn, ctx, data)
     if kind == "psychic.hit":
         prior = store.get(conn, data["parent"])
         if data.get("offer") or (prior and prior["kind"] == "push" and prior["status"] == "answered"):
@@ -519,7 +527,7 @@ def rebuild(conn, db_path, q, lang):
         if kind == "san.roll":
             return wound_followups.SanityRollView(ctx, data["about"])
         if kind == "receipt":
-            return SoakView(ctx, data["allowance"], data["key"], data["event_id"])
+            return SoakView(ctx, data["allowance"], data["key"], data["event_id"], bound=iid)
         from apps.discord_bot.play.luck.pulp_views import NextRoundView
         result = SimpleNamespace(campaign_id=cid, investigator_id=iid, investigator_name=data["name"],
                                  round_number=data["number"]-1, next_round_cost=data["cost"])
@@ -601,7 +609,7 @@ def rebuild(conn, db_path, q, lang):
         if kind in ("wound", "preview"):
             from apps.discord_bot.play.wounds.hit_resistance import wound_choice
             here = SimpleNamespace(id=data["request"], guild_id=data.get("guild"), channel_id=q["channel_id"])
-            hero = PulpService(conn).acting_hero(q["user_id"], here.guild_id, here.channel_id)
+            hero = PulpService(conn).acting_hero(q["user_id"], here.guild_id, here.channel_id, bound=iid)
             if hero.inv.id != iid:
                 return None
             if kind == "preview":

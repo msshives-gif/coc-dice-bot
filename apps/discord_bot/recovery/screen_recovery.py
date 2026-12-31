@@ -10,6 +10,7 @@ from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor
 from engine.discord import screen_tags
+from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.table import audience
 from engine.text import refusals
@@ -25,6 +26,7 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
     lang = ctx.lang
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, iid)
+        direction = draft_direction(svc.conn, inv)
         if not at and screen == "occupation" and detail and not detail.isdecimal() and not inv.is_archived:
             # Older command cards carried the typed reference. An ambiguous or retired name returns to browse.
             from cocbot.occupations import catalogue
@@ -35,7 +37,7 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
             detail = str(card.id) if card else ""
     if inv.is_archived:
         return render("screen_restore", lang, id=iid), {}
-    hint = "screen_resume_creation" if inv.status == "draft" else "screen_resume_edit"
+    hint = "screen_resume_creation" if inv.status == STATUS_DRAFT else "screen_resume_edit"
     notices = [] if form else [render("screen_picks_expired", lang)]
     try:
         at = at or places.legacy(iid, screen, detail)
@@ -70,13 +72,14 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
         if (view.drawn[0] != step or "group" in state and getattr(view, "group", None) != state["group"]
                 or state.get("category") and getattr(getattr(view, "picker", None), "category", None) != state["category"]):
             notices.append(render("action_gone", lang))
-        hint = "screen_creation" if group_form else "screen_resume_creation"
+        if group_form:
+            hint = "screen_creation"
     except (CharacterError, KeyError, ValueError, IndexError, OverflowError):
         notices.append(render("action_gone", lang))
         embed, view = editor.render_panel(ctx, iid)
     else:
         attach(view)
-    notices.append(render(hint, lang, id=iid, control=draft_direction(inv)))
+    notices.append(render(hint, lang, id=iid, control=direction))
     return "\n".join(notices), {"view": view, "embed": embed}
 
 
@@ -88,7 +91,7 @@ def _sheet(ctx, screen, iid, detail):
     if screen == "options":
         from apps.discord_bot.creation.pulp_options import render_options
         return render_options(ctx, iid)
-    if inv.status == "draft":
+    if inv.status == STATUS_DRAFT:
         if screen == "campaign":
             from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
             return render_campaign_choice(ctx, iid)

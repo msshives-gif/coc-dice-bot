@@ -44,7 +44,7 @@ def hero_refusal(db_path: str, interaction: discord.Interaction, roll) -> Option
     try:
         with get_conn(db_path) as conn:
             hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                  getattr(interaction, "channel_id", None))
+                                                  getattr(interaction, "channel_id", None), bound=roll.investigator_id)
     except CharacterError:
         return Msg("nb_other_hero")
     return None if hero.inv.id == roll.investigator_id else Msg("nb_other_hero")

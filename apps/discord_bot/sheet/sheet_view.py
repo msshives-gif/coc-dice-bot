@@ -1,5 +1,5 @@
 """The investigator's sheet as the shared sheet draws it (engine/discord/sheets.py): three pages named by tabs (Sheet,
-Backstory, Story & gear), the sheet's colour by its status and the portrait beside it. Its owner reads the
+Backstory, Gear and weapons), the sheet's colour by its status and the portrait beside it. Its owner reads the
 investigator as they play it where they look (in a campaign channel, that campaign's values and note); a Keeper or
 assistant of the campaign it plays in reads it with what the Keeper Console shows (today's Sanity, the conditions),
 read-only. The sheet editor (editor) draws its pages from here too.
@@ -45,8 +45,18 @@ EMPTY = "—"
 Field = Tuple[str, str]
 
 
-def tabs(lang: str) -> Tuple[contracts.Tab, ...]:
-    return tuple(contracts.Tab(key, label(code, lang, LABEL_MAX), emoji) for key, code, emoji in TABS)
+CONTINUATION = "backstory_more"
+
+
+def _long(rest):
+    # At most ten 500-character fields and a 1,500-character story. Leave space for
+    # bilingual headings, the title, key connection, summary and footer on each card.
+    return sum(len(rest.backstory.get(k) or "") for k in sheet_values.BACKSTORY_KEYS) + len(rest.my_story or "") > 4000
+
+
+def tabs(lang: str, more=False) -> Tuple[contracts.Tab, ...]:
+    entries = TABS + ((CONTINUATION, "story_continue", "📖"),) if more else TABS
+    return tuple(contracts.Tab(key, label(code, lang, LABEL_MAX), emoji) for key, code, emoji in entries)
 
 
 def _more(lang: str, key: str) -> Tuple[str, str]:
@@ -139,8 +149,9 @@ def _first(inv: Investigator, names: Dict[str, str], active_here: bool, lang: st
 
 def _page(conn, inv: Investigator, title, lines, fields, footer, lang, *, tone, more) -> contracts.Page:
     rest = sheet_values.load(conn, inv.id)
+    headings = tabs(lang, _long(rest))
     return contracts.Page(title, tuple((name, value or EMPTY) for name, value in fields), tuple(lines), footer,
-                          PAGES, tabs=tabs(lang), tone=tone, image=rest.portrait_url or "", more=_more(lang, more))
+                          tuple(t.key for t in headings), tabs=headings, tone=tone, image=rest.portrait_url or "", more=_more(lang, more))
 
 
 def _with_main_parts(conn, inv: Investigator, fields: List, lang: str) -> List:
@@ -217,10 +228,16 @@ def keeper_sheet(conn, actor_id: object, campaign_id: int, investigator_id: int,
 
 
 def story_page(conn, inv: Investigator, page: str, lang: str) -> contracts.Page:
-    """The Backstory or the Story & gear page."""
+    """A Backstory page or the Gear and weapons page."""
     rest = sheet_values.load(conn, inv.id)
-    if page == "backstory":
+    if page in ("backstory", CONTINUATION):
         title, desc, fields, footer = txt.backstory_page(inv, rest, lang)
+        if _long(rest):
+            if page == CONTINUATION:
+                fields = fields[6:]
+                title = label("story_continue_title", lang, 256, name=inv.name)
+            else:
+                fields = fields[:6] + [(label("b1_btn_my_story", lang, 100), render("story_read_more", lang))]
     else:
         title, desc, fields, footer = txt.story_page(inv, rest, weapon_texts(conn, inv, rest, lang), lang)
     # These two pages keep the colour of a finished sheet whatever its status.
@@ -232,7 +249,7 @@ def story_page(conn, inv: Investigator, page: str, lang: str) -> contracts.Page:
 def sheet_view(tx, character, page, viewer, place) -> contracts.Page:
     """The page a viewer may see (engine/table/contracts.py::Viewing): the owner's, or a Keeper's read-only one."""
     lang = viewer.lang or default_lang()
-    page = page if page in PAGES else "sheet"
+    page = page if page in (*PAGES, CONTINUATION) else "sheet"
     if getattr(viewer, "access", contracts.EDIT) == contracts.VIEW:
         if page == "sheet":
             return keeper_sheet(tx, viewer.user, viewer.campaign, character, lang)
@@ -265,10 +282,14 @@ def sheet_entries(tx, viewer):
         here = render("sheet_check_campaign", lang, name=active.name, campaign=playing.campaign.name)
         summary = "\n".join(filter(None, (here, summary)))
     entries = []
+    investigators = svc.list(owner, include_archived=True)
+    live_sheets = [i for i in investigators if not i.is_archived]
+    if not playing and live_sheets and all(i.status == STATUS_DRAFT for i in live_sheets):
+        summary = render("draft_many" if len(live_sheets) > 1 else "draft_only", lang)
     actions = (("view", render("sheets_view", lang)), ("edit", render("sheets_edit", lang)),
                ("delete", render("sheets_delete", lang)))
     from cocbot.sheet.editor import unavailable
-    for inv in svc.list(owner, include_archived=True):
+    for inv in investigators:
         line = [render("list_number", lang, id=inv.id), status_badge(inv, lang)]
         if inv.occupation_id or inv.occupation:
             line.append(occupation_title(tx, inv, lang) if inv.occupation_id else inv.occupation)
@@ -295,6 +316,6 @@ def restore_screen(tx, key, hint, viewer, place):
     """A page's control after a restart opens the page it names; the sheet's other screens are the game's own."""
     if key == "list":
         return contracts.Screen(key, {})
-    if key in ("page", "rows", "edit", "form") and hint.isdecimal() and int(hint) < len(PAGES):
+    if key in ("page", "rows", "edit", "form") and hint.isdecimal() and int(hint) < len(PAGES) + 1:
         return contracts.Screen(key, {"index": int(hint)})
     return None

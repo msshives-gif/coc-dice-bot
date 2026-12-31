@@ -128,13 +128,13 @@ class ArrangeView(OwnedView):
         as_rolled = all(self.pending[k] == self.rolls[k] for k in CHARACTERISTICS)
         allowed = not arrangement.problems(self.rolls, self.pending, core)
         self.save_button = discord.ui.Button(label=label("arr_btn_save", lang, 80), emoji="💾", row=1,
-                                             style=discord.ButtonStyle.success,
+                                             style=discord.ButtonStyle.secondary,
                                              disabled=bool(first) or on_sheet or not allowed)
         self.save_button.callback = self._save  # type: ignore[assignment]
         self.reset_button = discord.ui.Button(label=label("arr_btn_reset", lang, 80), emoji="🎲", row=1,
                                               style=discord.ButtonStyle.secondary, disabled=as_rolled or bool(first))
         self.reset_button.callback = self._reset  # type: ignore[assignment]
-        self.back_button = discord.ui.Button(label=label("arr_btn_back", lang, 80), emoji="📄", row=1,
+        self.back_button = discord.ui.Button(label=label("chars_back", lang, 80), emoji="📄", row=1,
                                              style=discord.ButtonStyle.secondary)
         self.back_button.callback = self._turn  # type: ignore[assignment]
         self.cancel_button = discord.ui.Button(label=label("arr_cancel_pick", lang, 80), row=1, disabled=not first)
@@ -146,7 +146,7 @@ class ArrangeView(OwnedView):
         action = "arr_ask" if inv.creation_campaign_id else "arr_self"
         waiting = request is not None and request.status == "open"
         self.approval_button = discord.ui.Button(label=label(action, lang, 80), row=2,
-                                                 disabled=inactive or waiting, style=discord.ButtonStyle.primary)
+                                                 disabled=inactive or waiting, style=discord.ButtonStyle.secondary)
         self.approval_button.callback = self._approval
         self.add_item(self.approval_button)
         if waiting:
@@ -156,6 +156,9 @@ class ArrangeView(OwnedView):
             self.add_item(self.withdraw_button)
         values = "".join(f"{self.pending[k]:02d}" for k in CHARACTERISTICS)
         self.detail = "" if first else f"{self.rev}.{values}"
+        from engine.discord import step_layout
+        step_layout.colours(self.children, {self.save_button: "commit", self.approval_button: "step"},
+                            not inactive and not waiting)
         tag(self, "arrange", inv.id, self.detail)
 
     async def interaction_check(self, interaction):
@@ -188,7 +191,7 @@ class ArrangeView(OwnedView):
             return await show_arrange(it, self.ctx, self.inv.id, self.pending, self.rev)
         view = _prompt(self)
         view.confirm_button, view.cancel_button = confirm.buttons(
-            label("arr_approve", lang, 80), label("arr_cancel", lang, 80))
+            label("arr_approve", lang, 80), label("arr_cancel", lang, 80), kind="commit")
         view.confirm_button.callback = self._self_approve
         view.cancel_button.callback = self._cancel_pick
         view.add_item(view.confirm_button)
@@ -258,17 +261,17 @@ class ArrangeView(OwnedView):
         await replies.update(interaction, content=prompt + "\n" + choices, view=view, embed=embed)
 
     async def _discard(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor import refresh_panel
+        from apps.discord_bot.creation.characteristic_views import return_to_values
         if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id):
             return await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
         if self._saved:
             return await replies.private(interaction, self._saved[1])
         self._saved = False
         notice = render("creation_discarded", self.ctx.lang) if self.dirty else None
-        await refresh_panel(interaction, self.ctx, self.inv.id, content=notice)
+        await return_to_values(interaction, self.ctx, self.inv.id, content=notice)
 
     async def _save(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor import refresh_panel
+        from apps.discord_bot.creation.characteristic_views import return_to_values
         if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id):
             return await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
         if self.first:
@@ -300,7 +303,7 @@ class ArrangeView(OwnedView):
             content = render("arr_already_saved", self.ctx.lang)
         self._saved = after.rev, content
         closed = await approvals.close_changed(interaction, self.ctx, after.id)
-        await refresh_panel(interaction, self.ctx, after.id, content=content + ("\n" + closed if closed else ""))
+        await return_to_values(interaction, self.ctx, after.id, content=content + ("\n" + closed if closed else ""))
 
 
 async def stale_arrangement(interaction, ctx, iid, pending, rolls=None):

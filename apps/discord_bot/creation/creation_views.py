@@ -176,6 +176,9 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
     if "fix" in state:          # a restored fixing address: the Review page, no key (Fixing)
         ctx = replace(ctx, fixing=Fixing(state.pop("fix")))
     inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
+    switch = steps.switch_notice(inv, step)
+    if switch:
+        step, state, origin, ctx = None, {}, None, replace(ctx, fixing=None)
     step, kept = steps.step_to_draw(svc, inv, step)
     if not kept:
         state, origin = {}, None
@@ -185,14 +188,19 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
     r = step_context(ctx, svc, inv, state.get("named_specs"))
     r.suggestion_page = state.pop("suggestion_page", 0)
     from apps.discord_bot.creation.age_views import age_step
-    builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
+    from apps.discord_bot.creation.characteristic_views import characteristics_step
+    builder = {"characteristics": characteristics_step, "age": age_step, "occupation": _occupation_step, "choices": _choices_step,
                "allocation": allocation_step, "review": _review_step}
     if inv.is_pulp:
         from apps.discord_bot.creation.pulp_creation_views import PULP_STEPS
         builder.update(PULP_STEPS)
     embed, view = builder[step](r, **state)
-    if isinstance(view, StepView) and step != "talents":
+    if switch:
+        embed.description = r.t(switch) + "\n" + (embed.description or "")
+    if isinstance(view, StepView) and inv.status == STATUS_DRAFT:
         view.navigation(r, step, steps.heading(svc.conn, inv))
+    if isinstance(view, StepView):
+        step_layout.colours(view.children, view.kinds, inv.status == STATUS_DRAFT and view.unfinished)
     return embed, _drawn(view, inv, step, state, origin)
 
 
@@ -308,7 +316,6 @@ def base_embed(r: StepContext, step: str, footer_code: Optional[str] = None) -> 
 
 
 class StepView(OwnedView):
-    extra_nav: Optional[discord.ui.Button] = None
 
     def decision(self, state):
         """Declare after the originating revision is known. Only attach asks the question."""
@@ -317,40 +324,25 @@ class StepView(OwnedView):
     def __init__(self, ctx: Ctx, investigator_id: int, step: str):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id
+        self.kinds = {}
+        self.unfinished = False
+
+    def forward(self, button, needed):
+        """Only the first outstanding task on this page can lead."""
+        if needed and not button.disabled and not self.unfinished:
+            self.kinds[button] = "step"
+            self.unfinished = True
 
     def navigation(self, r, step, order):
-        # A menu follows the host controls. The direct button row precedes them, as on issued screens.
-        menu = r.inv.is_pulp
-        size = 100 if menu else 80
-        if r.ctx.fixing is not None:        # fixing from Review: Back (◀️) is Review, with no Next
-            order = ("review", step)
-        links = [(key, label(steps.TITLES[key], r.lang, size), self._goto(key), None)
-                 for key in (steps.PULP_ORDER if menu else steps.ROW)]
-        links.append(("sheet", label("nav_sheet", r.lang, size), self._to_sheet, "📄"))
-        if menu:
-            if extra := self.extra_nav:
-                links.append(("extra", extra.label, extra.callback, extra.emoji))
-            self.pulp_nav, = step_layout.jumps(self, step, links, order=order,
-                                               placeholder=label("pc_nav_ph", r.lang, 150))
-            return
-        content = self.children
-        self.clear_items()
-        jumps = step_layout.jumps(self, step, links, order=order)
-        if hasattr(self, "review_focus"):
-            for (key, *_), button in zip(links, jumps):
-                button.style = (discord.ButtonStyle.primary if key == "review" and self.review_focus
-                                else discord.ButtonStyle.secondary)
-        for item in content:
-            self.add_item(item)
-        if code := steps.age_link(r.svc.conn, r.inv, step):
-            # Leave room for the host's share action on Review.
-            for row in (3, 2, 1, 0):
-                used = sum(item.width for item in content if item.row == row)
-                if used < (4 if step == "review" and row == 0 else 5):
-                    link = ("age", label(code, r.lang, 80), self._goto("age"), None)
-                    self.age_nav, = step_layout.jumps(self, step, [link], order=order, row=row)
-                    break
-
+        links = [(key, r.lbl(steps.TITLES[key], 100), self._goto(key), None) for key in order]
+        links.append(("sheet", r.lbl("nav_sheet", 100), self._to_sheet, "📄"))
+        age = steps.age_link(r.svc.conn, r.inv)
+        self.step_menu, = step_layout.jumps(self, step, links, order=order, placeholder=r.lbl("steps_jump", 150),
+                                            descriptions={"age": r.lbl(age, 100)} if age else {})
+        if r.ctx.fixing is not None:
+            row = next(i for i in (3, 2, 1, 0) if sum(b.width for b in self.children if b.row == i) < 5)
+            self.review_button, = step_layout.jumps(self, step, [
+                ("review", r.lbl("nav_review", 80), self._goto("review"), "◀️")], row=row)
     def t(self, code: str, **kw) -> str:
         return render(code, self.ctx.lang, **kw)
 
@@ -366,9 +358,6 @@ class StepView(OwnedView):
         context to draw it with (Review's Fix: fixing). ``saved``: this press committed a write on this screen's
         step, said only by the callback that made it; on the step a Fix opened, that alone could return to Review
         (_fixed, while AUTO_RETURN is off it never does). Nothing is inferred from the revision."""
-        if step == "characteristics":  # Take or Keep before rolling: show the receipt where the player rolls
-            await self._to_sheet(interaction, content=content)
-            return
         if "rev" not in state and carries_unsaved(state):
             state["rev"] = getattr(self, "rev", None)
         ctx = ctx or self.ctx
@@ -389,7 +378,7 @@ class StepView(OwnedView):
             content = for_review(content, self.ctx.lang)
         if lead := getattr(view, "lead", ""):        # Review: terms quoted earlier changed meanwhile
             content = "\n".join(filter(None, (lead, content)))
-        if step in ("review", "allocation") and view.drawn[0] == "occupation" and not content:
+        if step in ("choices", "review", "allocation") and view.drawn[0] == "occupation" and not content:
             content = self.t("choose_occupation_first")
         if reuse and reuse.matches(view):
             view = reuse
@@ -501,14 +490,11 @@ async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator
         if where is None:  # Review or the first fix
             from apps.discord_bot.creation.review_views import resume  # Review imports StepView
             where, state, why = resume(ctx, investigator_id)
-            if occupation_skills and where is None:
-                # Pulp has separate Archetype and Talents buttons and allows occupation first.
+            if occupation_skills and where in (*steps.PULP_ONLY, "characteristics"):
                 with creation(ctx) as (inv_svc, _):
                     if inv_svc.get(ctx.owner_id, investigator_id).is_pulp:
-                        where = "choices"
-            elif occupation_skills and where in steps.PULP_ONLY:
-                why = f"{render('pc_tal_problems', ctx.lang)} {render(steps.TITLES[where], ctx.lang)}"
-                where, state = "choices", {}
+                        why = f"{render('pc_tal_problems', ctx.lang)} {render(steps.TITLES[where], ctx.lang)}"
+                        where, state = "choices", {}
             if why:
                 text = why if not text else f"{why}\n{text}"
         return text, *render_step(ctx, investigator_id, where, **state)

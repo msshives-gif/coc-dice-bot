@@ -425,7 +425,7 @@ class RollTalentService:
         from cocbot.characters.collection import check_current
         from cocbot.pulp.service import PulpService
         ps = PulpService(self.conn)
-        hero = ps._resolve(user_id, guild_id, channel_id)
+        hero = ps._resolve(user_id, guild_id, channel_id, bound=inv.id if inv else None)
         if inv is None or hero.inv.id != inv.id:
             raise InvalidState(Msg("pulp_changed"))
         if hero.ctx is None:              # the personal sheet: an out-of-date screen is told so first (as _run)

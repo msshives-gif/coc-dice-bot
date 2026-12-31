@@ -141,6 +141,8 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
     view = PackageView(r.ctx, inv.id, current, check.package_budget is not None, r.names, alloc_page,
                        families, named, named_specs, allowed)
     view.focus, view.target = focus, target
+    if check.package_budget is not None:
+        view.forward(view.box_button, sum(row.package_points for row in check.rows) < check.package_budget)
     if target and (warning := view.discard_text(target)):
         blocked = None if allowed or target == NONE else permission_text(r, False, campaign)
         return e, DiscardConfirmView(view, target, warning, blocked)
@@ -174,7 +176,7 @@ class PackageView(PackageDecision, StepView):
             self.add_item(change)
         if has_box:
             self.box_button = discord.ui.Button(label=label("pts_btn_package", lang, 80), emoji="📝", row=1,
-                                                style=discord.ButtonStyle.primary)
+                                                style=discord.ButtonStyle.secondary)
             self.box_button.callback = self._open_box
             self.add_item(self.box_button)
         back = discord.ui.Button(label=label("btn_back", lang, 80), emoji="↩️", row=1,
@@ -185,7 +187,7 @@ class PackageView(PackageDecision, StepView):
         for family in list(families)[:3]:
             text = label("spec_btn_add", lang, 80) if len(families) == 1 else label("spec_btn_add_family", lang, 80,
                                                                                      skill=names.get(family, family))
-            b = discord.ui.Button(label=text[:80], emoji="➕", row=2, style=discord.ButtonStyle.success)
+            b = discord.ui.Button(label=text[:80], emoji="➕", row=2, style=discord.ButtonStyle.secondary)
             b.callback = self._add(family)  # type: ignore[assignment]
             self.add_buttons.append(b)
             self.add_item(b)
@@ -463,14 +465,5 @@ def naming_screen(r: StepContext, check, family: str, ppage: int, alloc_page: in
                               named_specs)
 
 
-class BackstoryReminderModal:
-    """Built on demand (BackstoryModal), drawing the Review step again after saving."""
-
-    @staticmethod
-    def make(ctx: Ctx, inv, form: int, pages: Optional[dict] = None):
-        from apps.discord_bot.sheet.editor import modal
-        return modal(ctx, inv, f"backstory{form}", review=True, pages=pages)
-
-
-__all__ = ["BackstoryReminderModal", "PackageView", "naming_screen", "package_screen", "summary_field",
+__all__ = ["PackageView", "naming_screen", "package_screen", "summary_field",
            "reminder_text"]

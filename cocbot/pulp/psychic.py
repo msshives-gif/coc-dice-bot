@@ -320,7 +320,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         _store(conn, p)
         out.append(p)
 
-    hero = PulpService(conn).acting_hero(user_id, guild_id, channel_id)
+    hero = PulpService(conn).acting_hero(user_id, guild_id, channel_id, bound=roll.investigator_id)
     if hero.inv.id != roll.investigator_id:
         raise InvalidState(Msg("nb_other_hero"))
     if hero.ctx is not None:
@@ -354,7 +354,7 @@ def pay(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_id:
         raise InvalidState(Msg("ps_busy"))
     with one_tx(conn):
         _gate(conn, user_id, _roll(conn, roll_id))
-        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
+        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id, bound=roll.investigator_id).inv
         if inv.id != roll.investigator_id:
             raise InvalidState(Msg("nb_other_hero"))
         refuse_if_playing(conn, inv)
@@ -507,7 +507,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
         return dataclasses.replace(out[0], result=res)
     with one_tx(conn):
         pending_gate(conn, user_id, roll_id)
-        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
+        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id, bound=p.investigator_id).inv
         if inv.id != p.investigator_id:
             raise InvalidState(Msg("nb_other_hero"))
         refuse_if_playing(conn, inv)
@@ -615,7 +615,7 @@ def luck_resettle(conn: sqlite3.Connection, user_id: object, guild_id: object, c
         q0 = stored(conn, p.roll_id)
         if q0 is None or q0.con != FAILED:
             return None
-        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
+        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id, bound=p.investigator_id).inv
         if inv.id != p.investigator_id:
             raise InvalidState(Msg("nb_other_hero"))
         refuse_if_playing(conn, inv)

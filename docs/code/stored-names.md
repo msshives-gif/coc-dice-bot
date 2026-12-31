@@ -638,6 +638,8 @@ original question and its source event (a week's recovery post); a question answ
   `join` and its denial saves `console` with `data.deny`. Find the full list in the `kind` arguments to `.ask(`
   calls, plus three built prefixes: `"campaign." + kind` (`engine/discord/campaign_confirmations.py`), `"damage." + kind`
   (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/talent_run_controls.py`).
+  The private `draft.pick` prompt keeps the command, its options and the server. Its restored menu
+  lists live drafts again. Choosing is single-use. The command still checks the selected investigator.
   The creation screens declare theirs through `apps/discord_bot/creation/creation_views.py::declare`: `sheet.step`,
   and a screen's own `waiting_kind` (`sheet.age` and `sheet.package`). Package data keeps `rev`, refused entries
   in `points_by_actor` keyed by the presser's Discord user ID, and the allocation `state` with

@@ -116,11 +116,14 @@ async def talent_choice(g):
     page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
     arch = await g.press(page, "arch_select", value="beefcake")
     page = await g.press(arch, "core_buttons.0")
-    page = await g.press(page, "pulp_nav", value="sheet")
-    page = await g.form(page, "chars1_button", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
-    page = await g.form(page, "chars2_button", INT="80", POW="45", EDU="75", LUCK="50")
+    page = await g.press(page, "step_menu", value="characteristics")
+    page = await g.r.fill_box(g, page, "chars1", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
+    page = await g.r.fill_box(g, page, "chars2", INT="80", POW="45", EDU="75", LUCK="50")
+    page = await g.press(page, "step_menu", value="sheet")
     step = await g.press(page, "talents_button")
-    for talent in ("Gadget", "Fast Load"):          # each on its table's own menu
+    for talent in ("Fast Load", "Gadget"):          # each on its table's own menu
+        if talent == "Gadget":
+            step = await g.press(step, "later_button")
         key, _ = labelled(step, talent)
         step = await g.press(step, key, value=r.ticked(step, key, talent))
     step = await g.press(await g.edit(r.HERO), "talents_button")
@@ -189,9 +192,10 @@ async def talent_again(g):
     page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
     arch = await g.press(page, "arch_select", value="beefcake")
     page = await g.press(arch, "core_buttons.0")
-    page = await g.press(page, "pulp_nav", value="sheet")
-    page = await g.form(page, "chars1_button", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
-    page = await g.form(page, "chars2_button", INT="80", POW="45", EDU="75", LUCK="50")
+    page = await g.press(page, "step_menu", value="characteristics")
+    page = await g.r.fill_box(g, page, "chars1", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
+    page = await g.r.fill_box(g, page, "chars2", INT="80", POW="45", EDU="75", LUCK="50")
+    page = await g.press(page, "step_menu", value="sheet")
     step = await g.press(page, "talents_button")
     key, _ = labelled(step, "Fast Load")
     step = await g.press(step, key, value=r.ticked(step, key, "Fast Load"))
@@ -224,7 +228,17 @@ async def help_again(g):
     await help_topic_again(g, g.r.K, "keeper", "menu", "back_button", "next_button")
 
 
+async def editor_forms(g, tab, first, other):
+    from cases.sheet_editor import draft, reach
+    await draft(g)
+    page = await reach(g, tab)
+    await again(g, page, "edit_select", entry(page, "edit_select", first), entry(page, "edit_select", other))
+
+
 def register(add):
+    add("values", editor_forms, "chars", "chars1", "chars2", std=True)
+    add("boxes", editor_forms, "backstory", "backstory:people", "story")
+    add("story", editor_forms, "story", "money", "look")
     add("help_again", help_again)
     add("history_again", history_again)
     add("choices_again", choices_again, std=True)

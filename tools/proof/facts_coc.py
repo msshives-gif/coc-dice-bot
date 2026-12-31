@@ -360,6 +360,8 @@ class Reader:
                     tags = ["editor", f"edit:{target}"]
                     if terms["key"] == "finish":
                         tags.append("link:join")
+                    elif terms["key"] == "roll":
+                        tags.append("editor_step:characteristics")
                     if target not in ids or terms["key"] not in ("roll", "archive", "finish"):
                         raise ValueError("unexpected editor target")
                     expected = dict(status=status, tests=[], contests=[], events=[], confirm_question=qid,

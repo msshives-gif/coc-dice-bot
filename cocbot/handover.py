@@ -372,7 +372,7 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
                       "damage.hits", "damage.zero", "typed.zero", "npc", "fatal.rule", "wake", "rest",
                       "roll.bout", "bout", "recovery", "san.talent", "mythos", "san.bout", "loss", "table.mark"),
                   personal=(
-                      "sheet.skill", "sheet.resources", "sheet.characteristics", "sheet.age", "sheet.undo_age",
+                      "draft.pick", "sheet.skill", "sheet.resources", "sheet.characteristics", "sheet.age", "sheet.undo_age",
                       "sheet.package", "sheet.method", "sheet.step", "sheet.ruleset", "sheet.finish", "sheet.roll",
                       "creation.arrange", "join.offer", "tick", "luck", "push", "tie", "bonus", "roll.effect",
                       "psychic.pay", "psychic.amount", "psychic.hit", "psychic", "talent", "run.end",

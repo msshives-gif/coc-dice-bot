@@ -329,7 +329,8 @@ class FinishTermsTests(unittest.TestCase):
                 self.assertEqual(post.attachments, [post.other])
                 finish()
                 self.assertEqual(len(post.attachments), 2)
-                self.press(post, next(b for b in post.view.children if getattr(b, "label", "") == "Sheet"))
+                post.view.step_menu._values = ["sheet"]
+                self.press(post, post.view.step_menu)
                 self.assertEqual(post.attachments, [post.other])
                 self.press(post, post.view.finish_button)
                 finish()

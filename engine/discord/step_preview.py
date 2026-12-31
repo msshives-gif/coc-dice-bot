@@ -18,15 +18,14 @@ def strip(view, preview, lang, *, save, edit=None, cancel=None, back="", leave=N
         if not callback or not title:
             raise ValueError(f"Missing preview action: {role}")
         options = {}
-        if not embedded and role in ("save", "discard"):
+        if role in ("save", "discard"):
             options["style"] = discord.ButtonStyle.success if role == "save" else discord.ButtonStyle.danger
         if embedded:
             options["row"] = 0
             if role == "save":
-                options.update(style=discord.ButtonStyle.primary if leaving else discord.ButtonStyle.success,
-                               emoji="✅" if icons else None)
+                options["emoji"] = "✅" if icons else None
             elif role == "edit":
-                options.update(style=discord.ButtonStyle.primary, emoji="✏️" if icons else None)
+                options.update(style=discord.ButtonStyle.secondary, emoji="✏️" if icons else None)
         button = sheets.Controls.add(view, title, callback, disabled=disabled, **options)
         if embedded:
             setattr(view, role + "_button", button)

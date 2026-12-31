@@ -37,13 +37,20 @@ def present(conn, path, q, lang, hint):
         state = dict(state, quoted=data.get("digest"))
     if not inv:
         return None, hint
+    from cocbot.occupations.creation_steps import switch_notice
+    if switch_notice(inv, step):
+        with using_connection(path, conn):
+            embed, view = draw_step(_ctx(path, q, data, lang), iid, step)
+            view.card = embed
+            attach(view)
+        return view, hint
     if step == "allocation" and (q["kind"] == "sheet.package" or state.get("screen") == "package"):
         return package_decisions.resume(conn, path, q, lang, hint)
     if inv.rev != data["rev"]:
         hint = render("steps_stale" if step == "review" else "screen_picks_expired", lang) + "\n" + hint
         if step != "review":
             return None, hint
-    if step in ("age", "archetype", "review"):
+    if step in ("age", "archetype", "characteristics", "review"):
         title = "u1_step_" + step
     else:
         return None, hint
@@ -72,7 +79,7 @@ def present(conn, path, q, lang, hint):
     if not waiting:
         # The current card explains why the original choice is no longer offered.
         return view, "\n".join(filter(None, (render("action_gone", lang), hint, terms)))
-    if step == "archetype":  # Roll already carries the pending decision on the card.
+    if step in ("archetype", "characteristics"):  # Roll already carries the pending decision on the card.
         return view, hint
     return step_layout.pending(view, render(title, lang), lang, prompt=snapshot.get("prompt"), hint=hint, terms=terms)
 

@@ -10,6 +10,7 @@ import re
 import sys
 
 from cocbot.catalogue import CATALOG
+from engine.text import neutral
 from tests import early
 from tools.imports import Index
 from tools.packages import RULES
@@ -194,7 +195,8 @@ def roll_references(path, nodes):
 
 
 # The calls that caption a control: i18n's capped label, and the app's button helpers built on it.
-CAPTIONERS = ("label", "_label", "btn", "_btn", "_button")
+CONTROL_TEXT = {k: (v, neutral.CHINESE[k]) for k, v in neutral.ENGLISH.items() if k in neutral.CHINESE} | CATALOG
+CAPTIONERS = ("label", "lbl", "_label", "btn", "_btn", "_button")
 
 
 def caption_keys(nodes):
@@ -206,7 +208,7 @@ def caption_keys(nodes):
         literals = set()
         variable = False
         for call in ast.walk(function):
-            if isinstance(call, ast.Constant) and call.value in CATALOG:
+            if isinstance(call, ast.Constant) and call.value in CONTROL_TEXT:
                 literals.add(call.value)
             if not isinstance(call, ast.Call):
                 continue
@@ -218,7 +220,7 @@ def caption_keys(nodes):
                         keys.add(caption.args[0].value)
             if name in CAPTIONERS:
                 for arg in call.args:
-                    if isinstance(arg, ast.Constant) and arg.value in CATALOG:
+                    if isinstance(arg, ast.Constant) and arg.value in CONTROL_TEXT:
                         keys.add(arg.value)
                     elif isinstance(arg, ast.Name):
                         variable = True

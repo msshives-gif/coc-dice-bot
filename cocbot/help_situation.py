@@ -80,7 +80,7 @@ def read(conn, user, channel) -> Situation:
         playing=playing[1] if playing else None,
         luck_spending=bool(playing and latest_rules(conn, here.id)[1].luck_spending),
         draft=draft.name if draft else None, draft_id=draft.id if draft else None,
-        draft_action=draft_direction(draft) if draft else None,
+        draft_action=draft_direction(conn, draft) if draft else None,
         shared_channel=shared.channel if shared else None,
         ready=ready[1] if ready else None, ready_id=ready[0] if ready else None,
         blocked=bool(finished) and ready is None,

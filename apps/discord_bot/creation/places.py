@@ -4,7 +4,8 @@ from cocbot.pulp import data as pulp_data
 from engine.discord import screen_tags, step_place
 from engine.table.steps import Subpage
 
-STEPS = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
+LEGACY_STEPS = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
+STEPS = (*LEGACY_STEPS, "characteristics")
 PANELS = ("", "interest", "archetype", "package")
 GROUPS = ("", "social", "perception", "knowledge", "physical", "technical", "craft", "science", "psychic",
           "fighting", "firearms", "other")
@@ -27,6 +28,8 @@ def location(iid, revision, step, state):
         return at._replace(detail=Subpage(pulp_data.archetypes()[state["preview"]].code))
     if step == "allocation" and state.get("screen"):
         return at._replace(detail=Subpage(PANELS.index(state["screen"])))
+    if step == "talents":
+        return at._replace(window=state.get("window", 0))
     if step == "review":
         # Its page of fixes and of hand-entered values (none: the first ones, as issued before pages).
         return at._replace(page=state.get("page", 0), window=state.get("mpage", 0))
@@ -84,6 +87,8 @@ def destination(at):
             state["preview"] = pulp_data.archetype_key(part.key)
         elif step == "allocation":
             state["screen"] = PANELS[part.key]
+    if step == "talents" and at.window:
+        state["window"] = at.window
     if step == "review":
         state.update({k: v for k, v in (("page", at.page), ("mpage", at.window)) if v})
     elif at.fixing:

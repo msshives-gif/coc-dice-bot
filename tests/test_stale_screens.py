@@ -396,7 +396,11 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def test_redelivered_selection_reports_current_choice_without_writing(self):
         svc = self.svc()
+        from tests.test_pulp_discord_play import FULL
         a, b = (svc.create(OWNER, name).id for name in ("A", "B"))
+        for iid in (a, b):
+            svc.set_characteristics(OWNER, iid, FULL)
+            svc.finalize(OWNER, iid)
 
         def press(key, iid, button=None):
             it = fake_interaction(OWNER)

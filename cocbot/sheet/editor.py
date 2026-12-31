@@ -74,12 +74,11 @@ def controls(tx, inv, viewer):
     playing = unavailable(tx, inv)
     context = CampaignService(tx).context(inv.owner_user_id, viewer.channel)
     here = context is not None and context.investigator.id == inv.id
-    result = dict(bio=True, chars1=True, chars2=True, skill=not (draft and inv.occupation_id),
-                  resources=not playing, select=True, archive=not playing, story=True)
+    result = dict(bio=True, characteristics=True, chars1=True, chars2=True, skill=not (draft and inv.occupation_id),
+                  resources=not playing, select=not draft, archive=not playing, story=True)
     if draft:
         result.update(roll=True, creation=inv.is_pulp or inv.is_complete, finish=bool(inv.is_complete), quick_fire=True)
-        if arrangement.live_rolls(inv) is not None:
-            result["arrange"] = True
+        result["arrange"] = arrangement.live_rolls(inv) is not None
         if campaign_control_shown(tx, inv, viewer.user, viewer.guild):
             result["campaign"] = True
         if inv.is_pulp:
@@ -379,8 +378,11 @@ def decide(call, change):
     if key == "roll":
         inv = svc.roll_characteristics(call.actor, inv.id, expect_rev=rev)
         message = rolled_text(inv, lang)
+        tags += ("editor_step:characteristics",)
     elif key == "finish":
-        inv = svc.finalize(call.actor, inv.id, confirm_unspent=bool(inv.imported_sheet), expect_rev=rev)
+        from engine.storage import requests
+        inv = svc.finalize(call.actor, inv.id, confirm_unspent=bool(inv.imported_sheet), expect_rev=rev,
+                           activate=True, guild_id=getattr(requests.current.get(), "guild", None))
         message = _finished(inv, svc.finish_copy, lang)
         tags += ("link:join",)
     elif key in ("archive", "restore"):

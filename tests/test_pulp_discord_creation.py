@@ -171,7 +171,7 @@ class PulpDiscordTests(unittest.TestCase):
         for lang, target, words in (("en", "review", "Choose an occupation first."),
                                     ("zh", "allocation", "请先选择职业。")):
             with self.subTest(target=target):
-                menu = self.step(iid, "occupation", lang)[1].pulp_nav
+                menu = self.step(iid, "occupation", lang)[1].step_menu
                 menu._values = [target]
                 result = self.click(menu.callback)[2]
                 self.assertEqual(result["view"].drawn[0], "occupation")
@@ -197,7 +197,7 @@ class PulpDiscordTests(unittest.TestCase):
             self.assertIn(b, children)
         self.assertFalse(hasattr(panel, "rules_button"))
         # Roll before an archetype: explained, not rolled (1.3)
-        kind, _, kw = self.click(panel.roll_button.callback)
+        kind, _, kw = self.click(self.click(panel.characteristics_button.callback)[2]["view"].roll_button.callback)
         self.assertIn("core characteristic", kw["content"])
         self.assertIn("(1D6+13)×5", kw["content"])
         self.assertEqual(kw["view"].children[0].label, "Confirm")
@@ -220,31 +220,32 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIsNone(self.inv(inv_id).archetype_key)          # a preview saves nothing
         _, _, kw = self.click(kw["view"].take, "adventurer", "DEX")
         self.assertIn("Archetype set: **Adventurer**, core characteristic **DEX**", kw["content"])
-        self.assertIn("Pending decision · Archetype", kw["embed"].description)
+        self.assertIn("roll here or enter values", kw["embed"].description)
         # roll from the archetype step: DEX is the core (70-95), Luck (2D6+6)x5 (40-90)
         _, _, kw = self.click(kw["view"]._roll)
         inv = self.inv(inv_id)
         self.assertTrue(70 <= inv.characteristics["DEX"] <= 95)
         self.assertTrue(40 <= inv.luck <= 90)
-        self.assertIn("(1D6+13)×5 (core)", kw["content"])
-        self.assertIn("**Luck** {} = (2D6+6)×5".format(inv.luck), kw["content"])
+        self.assertIn("(1D6+13)×5 (core)", kw["embed"].description)
+        self.assertIn("**Luck** {} · (2D6+6)×5".format(inv.luck), kw["embed"].description)
+        _, _, kw = self.click(kw["view"].next_button.callback)
         tal = kw["view"]
         self.assertIsInstance(tal, P.TalentsStepView)
         self.assertIn("Chosen: **0 of 2**", kw["embed"].description)
-        self.assertIn("0 of 2 pulp talents chosen", kw["embed"].description)
+        self.assertIn("Choose the remaining talents", kw["embed"].description)
         # talents from two tables (1.8)
         _, _, kw = self.click(tal.save_table, "physical", ["keen_vision"])
         self.assertIn("Talents saved: Keen Vision", kw["content"])
         _, _, kw = self.click(kw["view"].save_table, "mental", ["resilient"])
         self.assertIn("Chosen: **2 of 2**", kw["embed"].description)
-        self.assertNotIn("pulp talents chosen", kw["embed"].description)
+        self.assertNotIn("Choose the remaining talents", kw["embed"].description)
         # resume: the next step is the occupation, opening on the archetype's suggestions
         _, _, kw = self.click(kw["view"].next_button.callback)
         occ_view = kw["view"]
         self.assertIsInstance(occ_view, OccupationStepView)
         self.assertEqual(occ_view.way, "suggested")
         self.assertIn("Archaeologist [Pulp]", [o.label for o in occ_view.sel.options])
-        self.assertTrue(hasattr(occ_view, "pulp_nav"))
+        self.assertTrue(hasattr(occ_view, "step_menu"))
         occ_id = self._occupation_id("pulp_archaeologist")
         _, _, kw = self.click(occ_view.look, occ_id)              # the card first: nothing is set
         self.assertIsInstance(kw["view"], OccupationCardView)
@@ -464,7 +465,6 @@ class PulpDiscordTests(unittest.TestCase):
         """A 7e draft gets only the ruleset switch; the
         creation steps, budgets, tables and sheet carry nothing Pulp."""
         from apps.discord_bot.creation.points_views import AllocationStepView
-        from engine.errors import CharacterError
         kw = self.create("Ada", "coc7e")
         panel, inv_id = kw["view"], kw["view"].viewer.character
         children = set(panel.children)
@@ -472,14 +472,13 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(panel.rules_button.label, "Rules")              # short for a phone
         for name in ("archetype_button", "talents_button", "pulp_options_button"):
             self.assertFalse(hasattr(panel, name))
-        _, _, kw = self.click(panel.roll_button.callback)           # no archetype question
+        _, _, kw = self.click(self.click(panel.characteristics_button.callback)[2]["view"].roll_button.callback)           # no archetype question
         self.assertIn("standard method", kw["content"])
         inv = self.inv(inv_id)
         for k in ("STR", "CON", "DEX", "APP", "POW"):
             self.assertTrue(15 <= inv.characteristics[k] <= 90)
         embed, view = self.step(inv_id, "occupation")
-        self.assertFalse(hasattr(view, "pulp_nav"))
-        self.assertEqual(len([c for c in view.children if c.row == 4]), 5)
+        self.assertFalse({"archetype", "talents"} & {o.value for o in view.step_menu.options})
         for rng in view.browse_select.options:          # every letter range: within a menu, no Pulp entry
             _, _, kw = self.click(lambda it, rng=rng: view.show(it, "occupation", way="browse", browse=rng.value[2:]))
             check_view_limits(self, kw["view"])
@@ -503,8 +502,9 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertFalse(any(getattr(c, "label", "") == "Archetype points" for c in alloc.children))
         self.assertNotIn("Arc", embed.fields[0].value)
         for step in ("archetype", "talents"):
-            with self.assertRaises(CharacterError):
-                self.step(inv_id, step)
+            redirected, current = self.step(inv_id, step)
+            self.assertIn("now uses standard 7e", redirected.description)
+            self.assertEqual(redirected.title, self.step(inv_id)[0].title)
         embed, review = self.step(inv_id, "review")
         self.assertNotIn("Archetype:", embed.description)
         from apps.discord_bot.sheet.editor import render_panel
@@ -658,7 +658,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(after["DEX"], 85)
         self.assertIn("50 → **85**", kw["content"])
         self.assertEqual({k: v for k, v in after.items() if k != "DEX"}, {k: v for k, v in before.items() if k != "DEX"})
-        self.assertIsInstance(kw["view"], P.TalentsStepView)
+        self.assertEqual(kw["view"].drawn[0], "characteristics")
 
     def test_archetype_preview_addresses_survive_catalogue_insertions_and_reordering(self):
         from dataclasses import replace

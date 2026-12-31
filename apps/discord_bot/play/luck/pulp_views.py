@@ -179,7 +179,7 @@ def restore_sanity_bout(conn, db, q, lang):
     spend, owner = data["spend"], data["actor"]
     cid, iid = q["campaign_id"], q["investigator_id"]
     channel, guild = data["channel"], data["guild"]
-    hero = PulpService(conn).acting_hero(owner, guild, channel)
+    hero = PulpService(conn).acting_hero(owner, guild, channel, bound=iid)
 
     def write(tx, over):
         check(tx, get(tx, data["parent"]))
@@ -234,7 +234,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                       halve: bool = True, then: Optional[Callable[[object], Awaitable[None]]] = None,
                       still: Optional[Callable[[object], object]] = None, actor: Optional[object] = None,
                       receipt: bool = True, in_tx: Optional[Callable[[object, int], None]] = None,
-                      source=None, restore=None, hit_receipt=None) -> bool:
+                      source=None, restore=None, hit_receipt=None, bound=None) -> bool:
     """One Luck action: the private confirmation from ``PulpService.preview`` (refused there when the
     action would be refused), then Confirm runs the action with the prompt's key as request_id
     (``request_key``, by default the id of ``interaction``). False: refused, no prompt shown. ``still`` (Avoid death,
@@ -249,7 +249,10 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     try:
         with get_conn(ctx.db_path) as conn:
             svc = PulpService(conn)
-            hero = svc.acting_hero(who, guild, channel)
+            bound = (restore or {}).get("investigator_id", bound)
+            hero = svc.acting_hero(who, guild, channel, bound=bound)
+            if bound is not None and hero.inv.id != bound:
+                raise InvalidState(Msg("pulp_changed"))
             camp = hero.ctx.campaign.name if hero.ctx is not None else None
             if hero.rules.ruleset != PULP and kind != "stay_conscious":
                 # staying conscious with Luck is an optional 7e rule too (Keeper Rulebook p. 125): the preview
@@ -259,7 +262,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             # a prompt keyed by a button (request_key) is opened at its moment: no warning lines
             plan = svc.preview(who, kind, guild, channel, loss=loss, use_resilient=resilient,
                                round_number=round_number, talent_key=talent_key, halve=halve,
-                               warn=request_key is None)
+                               warn=request_key is None, bound=bound)
             held = tuple(hero.inv.talents)      # manual parts at the Sanity loss (Hardened)
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
@@ -306,7 +309,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     from apps.discord_bot.play.combat.soak_views import SoakView, damage_allowance
     soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
     if soak and receipt:            # Tough Guy: the receipt carries "Enter the damage"
-        after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None))  # noqa: E731
+        after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None), bound=res.investigator_id)  # noqa: E731
     outcome = lambda res, archive=False: outcome_text(res, ctx.lang, camp, held, archive=archive)  # noqa: E731
     if soak and not receipt:        # paid on the hit's own post, which takes the points off
         # no "press Enter the damage" step here (the hit's own post does it)
@@ -490,7 +493,7 @@ class NextRoundView(Question, OwnedView):
         async def paid(_res) -> None:   # only a round paid closes this post (Cancel leaves it)
             close_confirmation(self)
             await self._drop(self.message)
-        await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round,
+        await start_spend(interaction, self.ctx, "stay_conscious", round_number=self.next_round, bound=iid,
                           request_key=self.request_key, still=still, then=paid, source=dict(parent=self.question_id, lift=lifted))
 
     def _short(self) -> Optional[int]:

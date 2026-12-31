@@ -317,10 +317,10 @@ class DiscordTests(unittest.TestCase):
             return dict(InvestigatorService(conn).get(ALICE, inv_id or self.inv_id).characteristics)
 
     def panel(self, lang="en", inv_id=None):
-        from apps.discord_bot.sheet.editor import render_panel
+        from apps.discord_bot.creation.creation_views import render_step
 
         async def make():
-            return render_panel(self.ctx(lang), inv_id or self.inv_id)
+            return render_step(self.ctx(lang), inv_id or self.inv_id, "characteristics")
         return self.arun(make())[1]
 
     def click(self, callback, user=ALICE):
@@ -635,7 +635,7 @@ class DiscordTests(unittest.TestCase):
             empty = svc.create(ALICE, "Cy", "coc7e")
         for inv_id in (typed.id, empty.id):
             panel = self.panel(inv_id=inv_id)
-            self.assertFalse(hasattr(panel, "arrange_button"))
+            self.assertTrue(panel.arrange_button.disabled)
         with self.service() as conn:
             InvestigatorService(conn).finalize(ALICE, self.inv_id)
         panel = self.panel()
@@ -673,7 +673,7 @@ class DiscordTests(unittest.TestCase):
         kw = save.edited[-1]
         self.assertEqual(self.chars(), dict(ROLLS, DEX=55, SIZ=80))
         self.assertEqual(kw["content"], "🔀 Characteristics rearranged: SIZ 55 → 80, DEX 80 → 55.")
-        self.assertIn(kw["view"].arrange_button, kw["view"].children)          # back on the sheet, still offered
+        self.assertIn(kw["view"].arrange_button, kw["view"].children)          # back on Characteristics
         # reopened: the saved arrangement, with the dice still shown
         kw = self.open()
         self.assertIn("on the sheet now", kw["embed"].description)

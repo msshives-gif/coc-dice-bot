@@ -237,6 +237,7 @@ class FreeRoll:
     expr: str = "Add or subtract dice and whole numbers, for example d100 or 2d6+1."
     roller: str | None = None  # (tx, user, guild, channel) -> character for named terms
     hidden: str = ""
+    choose_character: str | None = None  # optional private choice before rolling a named term
     refuse_hidden: str | None = None  # same arguments, raises CharacterError if refused
 
 
@@ -373,6 +374,10 @@ class Game:
     test_token: Callable[[], str] | None = field(default=None, repr=False)  # test launcher only, on demand
     command_counterparts: Mapping[str, str] = field(default_factory=dict)
 
+    def sheet_recovery_hint(self, screen, index):
+        """Optional directions when old editor pages or retired sections move."""
+        return None
+
     def confirmation_kind(self, action, need):
         """Presentation only. A game can classify a question without changing its stored terms."""
         if action.kind == "finish":
@@ -410,7 +415,7 @@ class Game:
             ("texts.entries", self.texts.entries), ("texts.defaults", self.texts.defaults),
             ("texts.names", self.texts.names), ("dice_terms", self.dice_terms),
             *(("free_roll." + name, getattr(self.free_roll, name, None))
-              for name in ("roller", "refuse_hidden")),
+              for name in ("roller", "refuse_hidden", "choose_character")),
             ("schema.functions", self.schema.functions), ("schema.before_open", self.schema.before_open),
             ("load_content", self.load_content),
             ("help", self.help), *(("reports." + name, getattr(self.reports, name, None))

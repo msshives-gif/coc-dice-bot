@@ -110,7 +110,8 @@ class SkillFinderView(Finder, PickerStep):
         add_picker(self, pp, r.names, skill_bases(r.svc.conn, r.inv), r.lbl("picker_skill_ph_any", 120),
                    extra_desc=extra, many=ticks.Many(limits.OPTIONS))
         self.box_button = discord.ui.Button(label=label(pool_code("btn", state["screen"]), r.lang, 80),
-                                            emoji="📝", row=2, style=discord.ButtonStyle.primary)
+                                            emoji="📝", row=2, style=discord.ButtonStyle.secondary)
+        self.forward(self.box_button, bool(state.get("named_specs") or state.get("named")))
         self.box_button.callback = self._open
         self.add_item(self.box_button)
         self.back_button = discord.ui.Button(label=r.lbl("btn_back", 80), emoji="↩️", row=2)

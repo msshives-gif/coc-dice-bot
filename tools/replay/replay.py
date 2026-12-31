@@ -451,6 +451,11 @@ class Missing(Exception):
 def find(view, key):
     if isinstance(key, int):
         return view.children[key] if len(view.children) > key else None
+    if key.startswith("="):  # e.g. the Gear section beside the Gear and weapons tab
+        hits = [x for x in view.children if getattr(x, "label", None) == key[1:]]
+        if len(hits) > 1:
+            raise Missing(f"ambiguous control {key}")
+        return hits[0] if hits else None
     if key.startswith("~"):
         return next((x for x in view.children if key[1:] in (getattr(x, "label", "") or "")), None)
     obj = view
@@ -1678,7 +1683,29 @@ def screen(posts):
     return posts.views[-1][0]
 
 
-async def story(g, editor):
+# Cross-version setup also drives the release with direct editor buttons.
+PHONE = (source / "apps/discord_bot/creation/characteristic_views.py").is_file()
+
+
+async def characteristics(g, editor, who=P):
+    if not PHONE:
+        return editor
+    return await g.press(editor, "characteristics_button", who)
+
+
+async def edit_form(g, editor, key, who=P):
+    if PHONE and key in ("chars1", "chars2"):
+        return await g.press(await characteristics(g, editor, who), "edit_select", who, key)
+    return await g.press(editor, key + "_button", who)
+
+
+async def fill_box(g, page, key, **fields):
+    if not PHONE:
+        return await g.form(page, key + "_button", **fields)
+    return await g.submit(await g.press(page, "edit_select", value=key), **fields)
+
+
+async def previous_story(g, editor):
     page = await g.press(editor, "story_button")
     page = await g.form(page, 3, description="Tall", ideology="Evidence", people="Aunt June")
     page = await g.form(page, 4, locations="Dock", possessions="Compass", traits="Patient")
@@ -1693,6 +1720,25 @@ async def story(g, editor):
     page = await g.form(page, 5, pronouns_input="they", portrait_input="https://example.org/portrait.png")
     page = await g.form(page, 6, cash_input="$17", assets_input="Boat")
     return await g.press(page, 7)
+
+
+async def story(g, editor):
+    if not PHONE:
+        return await previous_story(g, editor)
+    page = await g.press(editor, "story_button")
+    for key, text in dict(description="Tall", ideology="Evidence", people="Aunt June", locations="Dock",
+                          possessions="Compass", traits="Patient", injuries="Scar", phobias="Spiders",
+                          tomes="Atlas", encounters="Lights").items():
+        page = await fill_box(g, page, "backstory:" + key, **{key: text})
+    page = await g.press(page, "key_select", value="people")
+    page = await fill_box(g, page, "story", text_input="Once a sailor.")
+    page = await g.press(page, 2)
+    gear = await g.press(page, "edit_select", value="gear")
+    gear = await g.form(gear, 0, **{"#0": "Rope, lamp and chalk"})
+    page = await g.press(gear, 4)
+    page = await fill_box(g, page, "look", pronouns_input="they", portrait_input="https://example.org/portrait.png")
+    page = await fill_box(g, page, "money", cash_input="$17", assets_input="Boat")
+    return await g.press(page, "edit_select", value="weapons")
 
 
 async def weapon(g, page):
@@ -1713,7 +1759,7 @@ async def limits(g, draft_sheet, key, fields):
     if draft_sheet:
         page = await g.submit(await new_sheet(g, "free"), **BIO)
         if not g.standard:
-            page = await g.press(page, "pulp_nav", value="sheet")
+            page = await g.press(page, "step_menu", value="sheet")
     else:
         await place(g, "free")
         page = await g.edit()
@@ -1722,15 +1768,15 @@ async def limits(g, draft_sheet, key, fields):
     elif key in ("point_buy","quick_fire"):
         if not g.standard:
             arch = await g.press(await g.press(page, "archetype_button"), "arch_select", value="beefcake")
-            page = await g.press(await g.press(arch, "core_buttons.0"), "pulp_nav", value="sheet")
-        preview = await g.form(page, key+"_button", **fields)
+            page = await g.press(await g.press(arch, "core_buttons.0"), "step_menu", value="sheet")
+        preview = await g.form(await characteristics(g, page), key+"_button", **fields)
         if not preview.get("save_button")[2].disabled:
             await g.press(preview, "save_button")
         else:
             retry = await g.form(preview, 1, box=BUY if key=="point_buy" else QUICK[g.standard])
             await g.press(retry, "save_button")
     else:
-        await g.form(page, key+"_button", **fields)
+        await g.submit(await edit_form(g, page, key), **fields)
     await g.cmd("character view", HERO if draft_sheet else g.name[P])
 
 
@@ -1792,11 +1838,12 @@ async def numbers(g, page, method, archetype="beefcake"):
     if not g.standard:
         arch = await g.press(page, "arch_select", value=archetype)
         page = await g.press(arch, "core_buttons.0")
-        page = await g.press(page, "pulp_nav", value="sheet")
+        page = await g.press(page, "step_menu" if PHONE else "pulp_nav", value="sheet")
+    page = await characteristics(g, page)
     if method == "manual":
-        page = await g.form(page, "chars1_button", STR="60" if g.standard else "85", CON="55",
+        page = await fill_box(g, page, "chars1", STR="60" if g.standard else "85", CON="55",
                             SIZ="65", DEX="70", APP="50")
-        page = await g.form(page, "chars2_button", INT="80", POW="45", EDU="75", LUCK="50")
+        page = await fill_box(g, page, "chars2", INT="80", POW="45", EDU="75", LUCK="50")
     elif method == "roll":
         page = await g.press(page, "roll_button", feed=ROLLS)
         arrange = await g.press(page, "arrange_button")
@@ -1805,7 +1852,9 @@ async def numbers(g, page, method, archetype="beefcake"):
     else:
         preview = await g.form(page, method+"_button", box=BUY if method=="point_buy" else QUICK[g.standard])
         page = await g.press(preview, "save_button")
-        page = await g.form(page, "chars2_button", LUCK="55")
+        page = await fill_box(g, page, "chars2", LUCK="55")
+    if PHONE:
+        page = await g.press(page, "step_menu", value="sheet")
     if not g.standard:
         talents = await g.press(page, "talents_button")
         await g.press(talents, 0, value=ticked(talents, 0, "Keen Vision", "Quick Healer"))
@@ -1917,8 +1966,8 @@ async def draft(g, mode, stop_before_pick=False):
         return
     page = await numbers(g, page, "manual")
     if mode == "stale":
-        old = await g.press(page, "chars1_button")
-        await g.form(await g.edit(HERO), "chars1_button", CON="65")
+        old = await edit_form(g, page, "chars1")
+        await g.submit(await edit_form(g, await g.edit(HERO), "chars1"), CON="65")
         await g.submit(old, CON="20")
         await g.edit(HERO)
     elif mode in ("resume","restart","double-points","old-points"):
@@ -2050,7 +2099,7 @@ async def extras(g, route):
         return
     page = await numbers(g, page, "manual")
     if route == "reroll":
-        page = await g.press(page, "roll_button")
+        page = await g.press(await characteristics(g, page), "roll_button")
         await g.press(page, 0, feed=ROLLS)
     elif route == "new-core":
         arch = await g.press(await g.press(page, "archetype_button"), "arch_select", value="egghead")
@@ -2146,7 +2195,7 @@ async def equipment(g, where, action):
     if action == "story":
         await weapon(g, await story(g, editor))
     else:
-        page = await g.press(await g.press(await g.press(editor, "story_button"), 2), 7)
+        page = await g.press(await g.press(await g.press(editor, "story_button"), 2), "edit_select", value="weapons")
         if action == "list":
             # the shared picker: Search after its two menus (entries, kinds); the first match's card; Take
             matches = await g.form(await g.press(page, 2), PICKER_SEARCH, words="knife")
@@ -2192,10 +2241,10 @@ async def player_edit(g, where, kind, mode):
     await place(g, where)
     editor = await g.edit()
     key, fields = edits[kind]
-    form = await g.press(editor, key + "_button")
+    form = await edit_form(g, editor, key)
     if mode == "restart":
         await g.restart(form)
-        form = await g.press(await g.edit(), key + "_button")
+        form = await edit_form(g, await g.edit(), key)
     if mode == "stale":
         await g.cmd("character skill", "Spot Hidden", 78, g.name[P])
     await g.submit(form, **fields)
@@ -2264,7 +2313,7 @@ async def side_path(g, route):
     elif route == "noop":
         await place(g, "free")
         for field in ("chars1","chars2","resources","bio"):
-            await g.form(await g.edit(), field+"_button")
+            await g.submit(await edit_form(g, await g.edit(), field))
         await g.form(await g.edit(), "skill_button", skill_input="Spot Hidden", value_input="60")
     elif route == "unchanged":
         form = await g.press(await g.edit(), "bio_button")
@@ -2275,11 +2324,11 @@ async def side_path(g, route):
         await g.form(await g.edit(), "resources_button", hp_input="5", luck_input="40")
     elif route == "key-loss":
         page = await g.press(await g.edit(), "story_button")
-        page = await g.form(page, 3, people="June")
+        page = await fill_box(g, page, "backstory:people", people="June")
         page = await g.press(page, "key_select", value="people")
-        await g.form(page, 3, people="")
+        await fill_box(g, page, "backstory:people", people="")
     elif route == "stale-story":
-        form = await g.press(await g.press(await g.edit(), "story_button"), 3)
+        form = await g.press(await g.press(await g.edit(), "story_button"), "edit_select", value="backstory:people")
         await g.cmd("character skill", "First Aid", 55, g.name[P])
         await g.submit(form, people="June")
     elif route == "keeper-pages":
@@ -3140,6 +3189,8 @@ async def pause_sheet(g, path, args, key, occurrence=1, modal=False):
             button_key = key
         else:
             button_key = button
+        if button == "edit_select" and value != "credit_rating":
+            button_key = value
         if button_key == key:
             seen += 1
             if seen == occurrence:
@@ -3164,20 +3215,20 @@ async def pause_sheet(g, path, args, key, occurrence=1, modal=False):
     raise Missing(f"screen before {key} #{occurrence} unavailable")
 
 
-story_forms = {"people":3, "places":4, "scars":5, "tomes":6,
-               "story":3, "gear":4, "portrait":5, "money":6}
+story_forms = {"people": "backstory:people", "places": "backstory:locations", "scars": "backstory:injuries",
+               "tomes": "backstory:tomes", "story": "story", "gear": "gear", "portrait": "look", "money": "money"}
 
 
 async def rest_page(g, editor, stage):
     page = await g.press(editor, "story_button")
-    if stage in ("people","places","scars","tomes","connection","more"):
+    if stage in ("people","places","scars","tomes","story","connection","more"):
         return page
     page = await g.press(page, 2)
     if stage == "gear":
-        return await g.press(page, 4)
+        return await g.press(page, "edit_select", value="gear")
     if stage in story_forms or stage == "weapons":
         return page
-    page = await g.press(page, 7)
+    page = await g.press(page, "edit_select", value="weapons") if PHONE else await g.press(page, 7)
     if stage == "list":
         return await g.press(page, 2)
     if stage in ("edit","reload"):
@@ -3188,13 +3239,12 @@ async def rest_page(g, editor, stage):
 async def r_editor(g, stage, route):
     if stage in edits:
         key, fields = edits[stage]
-        key += "_button"
         if stage == "resources":
             await place(g, "free")
-        post = await g.press(await g.edit(), key)
+        post = await edit_form(g, await g.edit(), key)
     else:
         if stage in story_forms:
-            key, count, action = story_forms[stage], 1 if stage in ("people","places","scars","tomes") else 2, "story"
+            key, count, action = story_forms[stage], 1, "story"
         else:
             action = "weapon" if stage in ("edit","add") else stage
             key, count = (PICKER_SEARCH, 3) if stage == "list" else ({"add": 1, "edit": 4, "armour": 3, "reload": 6}[stage], 1)
@@ -3206,8 +3256,14 @@ async def r_editor(g, stage, route):
         form = await g.press(live, "~Reopen")
     else:
         editor = await g.edit()
-        page = editor if stage in edits else await rest_page(g, editor, stage)
-        form = await g.press(page, key)
+        if stage in edits:
+            form = await edit_form(g, editor, key)
+        else:
+            page = await rest_page(g, editor, stage)
+            if stage in story_forms and stage != "gear":
+                form = await g.press(page, "edit_select", value=key)
+            else:
+                form = await g.press(page, key)
     await g.submit(form, **fields)
     await g.cmd("character view", "Robin" if stage=="bio" else g.name[P])
 
@@ -3222,21 +3278,21 @@ def draft_cuts(method, std):
     if not std:
         yield "archetype", "arch_select"
         yield "core", "core_buttons.0"
-        yield "navigation", "pulp_nav"
+        yield "navigation", "step_menu"
+    yield "editor", "characteristics_button"
     if method == "manual":
-        yield "editor", "chars1_button"
-        yield "body", "chars1_button", 1, True
-        yield "mind", "chars2_button", 1, True
+        yield "body", "chars1", 1, True
+        yield "mind", "chars2", 1, True
     elif method == "roll":
-        yield "editor", "roll_button"
+        yield "roll", "roll_button"
         yield "rolled", "arrange_button"
         yield "arrange", "pick"
         yield "swap", "save_button"
     else:
-        yield "editor", method+"_button"
+        yield "method", method+"_button"
         yield "values", method+"_button", 1, True
         yield "preview", "save_button"
-        yield "luck", "chars2_button", 1, True
+        yield "luck", "chars2", 1, True
     if not std:
         yield "talents", 0
     yield "skill", "skill_button", 1, True
@@ -3266,10 +3322,10 @@ def draft_cuts(method, std):
         if stage == "gear":
             yield stage, 0, 1 if std else 2, True
         else:
-            yield stage, button, 1 if stage in ("people","places","scars","tomes") else 2, True
+            yield stage, button, 1, True
     yield "connection", "key_select"
     yield "more", 2
-    yield "weapons", 7
+    yield "weapons", "weapons"
     yield "add", 0, 2 if std else 3, True
     yield "review", "finish_btn"
     if method in ("roll","point_buy"):
@@ -3281,6 +3337,8 @@ async def r_draft(g, method, stage, target):
     old, key, value, feed, fields = await pause_sheet(g, wizard, ("cap",method,finish), *target)
     live = await g.restart(old, key)
     button = target[0]
+    if stage in ("body", "mind", "luck", "weapons") or stage in story_forms and stage != "gear":
+        button, value = "edit_select", button
     if stage == "unchecked":
         return await g.edit(HERO)
     if stage == "new":
@@ -3305,12 +3363,14 @@ async def r_draft(g, method, stage, target):
                 page = await g.press(page, "arch_select", value="beefcake")
         elif stage == "talents":
             page = await g.press(editor, "talents_button")
+        elif stage in ("body","mind","luck","roll","method","values","rolled"):
+            page = await characteristics(g, editor)
         elif stage in ("swap","arrange"):
-            page = await g.press(editor, "arrange_button")
+            page = await g.press(await characteristics(g, editor), "arrange_button")
             if stage == "swap":
                 page = await g.press(page, "pick", value=("DEX","APP" if g.standard else "CON"))
         elif stage == "preview":
-            page = await g.form(editor, method+"_button", box=BUY if method=="point_buy" else QUICK[g.standard])
+            page = await g.form(await characteristics(g, editor), method+"_button", box=BUY if method=="point_buy" else QUICK[g.standard])
         elif stage in ("unchecked","review","unspent"):
             page = await g.press(editor, "finish_button")
             if stage=="unspent":
@@ -3325,7 +3385,7 @@ async def r_draft(g, method, stage, target):
                     page = await g.press(page, "category_select", value="social")
             if stage in ("points","credit") or "-" in stage:
                 if not page.has("edit_select"):
-                    page = await g.press(page, "~Points") if g.standard else await g.press(page, "pulp_nav", value="allocation")
+                    page = await g.press(page, "step_menu", value="allocation")
                 if stage.endswith("-save"):
                     page = await g.form(page, "box_buttons."+stage.split("-")[0], **fields)
         result = await g.press(page, button, value="credit_rating" if stage=="credit" else value, feed=feed)

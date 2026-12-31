@@ -73,12 +73,8 @@ async def age(g, opened):
 
 
 async def key_connection(g, opened):
-    page = await g.form(opened, 3, people="Aunt June")
+    page = await g.r.fill_box(g, opened, "backstory:people", people="Aunt June")
     return await g.live_press(page, "key_select", 0)
-
-
-async def backstory(g, opened):
-    return await g.form(opened, 3, people="Aunt June")
 
 
 async def package(g, opened):
@@ -93,8 +89,8 @@ async def gear(g, opened):
     return await g.submit(opened, **{"#0": "Rope, lamp and chalk"})
 
 
-SAVES = {"points:occ_unspent": allocation, "note:age": age, "story:key_connection": key_connection,
-         "optional:package": package, "optional:backstory": backstory, "optional:weapons": weapons,
+SAVES = {"points:occ_unspent": allocation, "note:age": age, "story:edit": key_connection,
+         "optional:package": package, "optional:weapons": weapons,
          "optional:gear": gear, "arch_points:unspent": archetype_points}
 
 
@@ -124,12 +120,15 @@ async def pulp_numbers(g, page, talents=("Keen Vision", "Quick Healer")):
     r = g.r
     arch = await g.live_press(page, "arch_select", labelled(page, "Beefcake")[1])
     page = await g.live_press(arch, "core_buttons.0")
-    page = await g.press(page, "pulp_nav", value="sheet")
-    page = await g.form(page, "chars1_button", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
-    page = await g.form(page, "chars2_button", INT="80", POW="45", EDU="75", LUCK="50")
+    page = await g.press(page, "step_menu", value="characteristics")
+    page = await g.r.fill_box(g, page, "chars1", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
+    page = await g.r.fill_box(g, page, "chars2", INT="80", POW="45", EDU="75", LUCK="50")
+    page = await g.press(page, "step_menu", value="sheet")
     if talents:
         step = await g.press(page, "talents_button")
         for talent in talents:          # each on its table's own menu
+            if talent == "Gadget":
+                step = await g.press(step, "later_button")
             key, _ = labelled(step, talent)
             step = await g.press(step, key, value=r.ticked(step, key, talent))
         page = await g.edit(r.HERO)
@@ -149,16 +148,11 @@ async def credit(g):
 
 
 async def con_zero(g):
-    """CON typed as 0 on a checked draft (a characteristic still missing greys Review out entirely). The Fix opens
-    the sheet editor (standard rules) or the Archetype step (Pulp), which has no characteristic forms: from there
-    the step menu's Sheet. CON typed again is the save."""
+    """Correct a zero CON directly on Characteristics in either ruleset."""
     await checked(g)
-    await g.form(await g.edit(g.r.HERO), "chars1_button", CON="0")
+    await g.submit(await g.r.edit_form(g, await g.edit(g.r.HERO), "chars1"), CON="0")
     opened = await press_fix(g, await review(g), "chars:con_zero")
-    if not g.standard:      # the Archetype step types no characteristic: the step menu's Sheet does
-        key, index = labelled(opened, "Sheet")
-        opened = await g.live_press(opened, key, index)
-    saved = await g.form(opened, "chars1_button", CON="55")
+    saved = await g.r.fill_box(g, opened, "chars1", CON="55")
     await back_to_review(g, saved)
 
 
@@ -272,7 +266,7 @@ async def imported(g, *, occupation=False, **sheet):
         return await g.live_press(await g.edit("Rita"), "finish_button")
     # Without an occupation the editor offers Finish unchecked, not Review: the creation steps' Review.
     steps = await g.live_press(await g.edit("Rita"), "creation_button")
-    return await g.live_press(steps, "~Review")
+    return await g.press(steps, "step_menu", value="review")
 
 
 async def take_accountant(g, shown):
@@ -334,7 +328,7 @@ async def imported_archetype(g):
 
 
 def register(add):
-    for key in ("points:occ_unspent", "note:age", "story:key_connection", "optional:package", "optional:backstory",
+    for key in ("points:occ_unspent", "note:age", "story:edit", "optional:package",
                 "optional:weapons", "optional:gear"):
         add("std." + key.replace(":", "-"), fixed, key, std=True)
     add("pulp.arch_points-unspent", fixed, "arch_points:unspent")

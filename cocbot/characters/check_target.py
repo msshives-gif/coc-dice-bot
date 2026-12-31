@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from typing import Dict, Optional
 
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvestigatorService
+from cocbot.characters.acting import personal
 from cocbot.db.repo_skill_defs import guess_lang, resolve_skill
 from engine.text.i18n import Msg
 from cocbot.mechanics.derived import eval_derived_formula
@@ -147,7 +147,7 @@ def resolve_check_target(
 ) -> CheckTarget:
     text = (raw or "").strip()
     if not text:
-        raise CheckTargetError("Provide a target number or a skill name.")
+        raise CheckTargetError(Msg("ct_empty"))
 
     if text.isdigit():
         n = int(text)
@@ -156,7 +156,7 @@ def resolve_check_target(
         return CheckTarget(value=n, label=f"Target {n}", detail="", kind="numeric", typed_number=text)
 
     if investigator is _ACTIVE:
-        inv = InvestigatorService(conn).active(user_id, guild_id)
+        inv = personal(conn, user_id, guild_id)
     else:
         inv = investigator  # type: ignore[assignment]
     parts = split_name(text)        # "外语 (French)" / "Language (中文)": the family part says the language
@@ -166,12 +166,10 @@ def resolve_check_target(
     if stat:
         label = STAT_LABELS[stat][1 if lang == "zh" else 0]
         if inv is None:
-            raise CheckTargetError(
-                f"**{label}** needs an active investigator. Use `/character select` (or `/check <number>`)."
-            )
+            raise CheckTargetError(Msg("ct_no_sheet", stat=label))
         value = inv.stat(stat)
         if value is None:
-            raise CheckTargetError(f"**{inv.name}** has no {label} value yet. Set it with `/character edit`.")
+            raise CheckTargetError(Msg("ct_missing", name=inv.name, stat=label))
         detail = "current" if stat == "SAN" else "characteristic"
         return CheckTarget(value=int(value), label=label, detail=detail, kind="characteristic", investigator=inv,
                            key=stat, alias=named_roll_for(text))
@@ -193,15 +191,10 @@ def resolve_check_target(
     base_note = ""
     if skill.is_derived:
         if inv is None:
-            raise CheckTargetError(
-                f"**{skill.display_name}** is based on {skill.derived_formula}, so it needs an active "
-                f"investigator. Use `/character select` (or `/check <number>`)."
-            )
+            raise CheckTargetError(Msg("ct_formula", stat=skill.display_name, formula=skill.derived_formula))
         base, base_note = eval_derived_formula(skill.derived_formula or "", inv.characteristics)
         if base is None:
-            raise CheckTargetError(
-                f"**{inv.name}** cannot roll {skill.display_name} yet ({base_note}). Set characteristics first."
-            )
+            raise CheckTargetError(Msg("ct_missing_base", name=inv.name, stat=skill.display_name))
     else:
         base = int(skill.base)
     # the base follows the ruleset in force, with or without a sheet (e.g. Pulp Computer Use 00);

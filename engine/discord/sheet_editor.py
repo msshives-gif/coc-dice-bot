@@ -8,7 +8,7 @@ import discord
 from engine import launch
 from engine.storage import builds
 from engine.discord import (
-    announcer, confirm, controls, interactions, open_build, replies, screen_tags, sheet_page, sheets, sheet_viewer,
+    announcer, confirm, controls, interactions, step_layout, open_build, replies, screen_tags, sheet_page, sheets, sheet_viewer,
 )
 from engine.discord.channels import at_channel
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
@@ -75,6 +75,19 @@ class EditorView(sheets.Controls):
             button = self.add(item.title, press, row=item.row,
                               emoji=item.emoji, style=discord.ButtonStyle[item.style], disabled=item.disabled)
             setattr(self, item.key + "_button", button)
+        if model.forward:
+            step_layout.colours(self.children, {getattr(self, model.forward + "_button"): "step"}, True)
+        if model.actions:
+            actions = {item.key: item for item in model.actions}
+
+            async def choose_action(it, key):
+                if key not in actions or actions[key].disabled:
+                    return await replies.refuse(it, "gone", self.path)
+                await self.press(it, item=actions[key], model=model)
+
+            self.edit_select = self.choose_keys(
+                [(key, item.title, "") for key, item in actions.items()], None, model.actions_title, choose_action,
+                row=1, icons={key: item.emoji or None for key, item in actions.items()})
         if model.options:
             selected = next((k for k, _, _, chosen in model.options if chosen), None)
             menu = self.choose_keys([(k, title, "") for k, title, *_ in model.options], selected, model.placeholder,
@@ -272,7 +285,12 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
         return terms_now
 
     def redraw(interaction, result):
-        return _back(interaction, {**terms, "origin": None})
+        destination = next((tag.split(":", 1)[1] for tag in result.redraw if tag.startswith("editor_step:")), None)
+        origin = dict(step=destination, state={}) if destination else None
+        screen, view, *fields = _back(interaction, {**terms, "origin": origin})
+        if fields:
+            view.card = fields[0]["embed"]
+        return screen, view
 
     async def after(interaction, result):
         if key == "archive":

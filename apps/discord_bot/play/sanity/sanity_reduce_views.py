@@ -68,7 +68,7 @@ class ReduceView(QuestionView):
                 done = SL.reduction(conn, self.roll_id)
                 from cocbot.pulp.service import PulpService
                 hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
-                                                     getattr(interaction, "channel_id", None))
+                                                     getattr(interaction, "channel_id", None), bound=rec.investigator_id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return

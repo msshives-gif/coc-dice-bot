@@ -29,7 +29,7 @@ class CheckTargetTests(unittest.TestCase):
     def r(self, user, text, guild=GUILD):
         return resolve_check_target(self.conn, user, guild, text)
 
-    def test_targets_with_a_selected_investigator(self):
+    def test_targets_with_and_without_a_selection(self):
         with self.subTest("trained skill per player"):
             self.assertEqual(self.r(ALICE, "Spot Hidden").value, 75)
             self.assertEqual(self.r(BOB, "spot hidden").value, 30)
@@ -49,7 +49,6 @@ class CheckTargetTests(unittest.TestCase):
             self.assertEqual(self.r(ALICE, "SAN").value, 45)
             self.assertEqual(self.r(BOB, "dex").value, 40)
 
-    def test_targets_without_a_selection(self):
         with self.subTest("no active investigator"):
             t = self.r(CAROL, "spot hidden")
             self.assertEqual(t.value, 25)
@@ -59,8 +58,23 @@ class CheckTargetTests(unittest.TestCase):
             with self.assertRaises(CheckTargetError):
                 self.r(CAROL, "STR")
         with self.subTest("other guild without selection"):
-            # Alice selected only for GUILD; elsewhere she has no active investigator
-            self.assertIn("no active investigator", self.r(ALICE, "spot hidden", guild=7).detail)
+            # Outside her selection's guild Alice still has just one draft.
+            self.assertEqual(self.r(ALICE, "spot hidden", guild=7).value, 75)
+            self.assertIsNone(InvestigatorService(self.conn).active(ALICE, 7))
+        with self.subTest("the same 41 succeeds on a trained draft and fails at base"):
+            from cocbot.campaigns.checks import plan_check
+            from cocbot.rolls.rules import meets, roll_level
+            service = InvestigatorService(self.conn)
+            for user, ruleset in (("401", "coc7e"), ("402", "pulp")):
+                base = plan_check(self.conn, user, GUILD, None, "Climb")
+                draft = service.create(user, "Morgan", ruleset=ruleset)
+                service.set_skill(user, draft.id, "Climb", 65)
+                trained = plan_check(self.conn, user, GUILD, None, "Climb")
+                self.assertEqual((base.target.value, trained.target.value), (20, 65))
+                self.assertEqual(trained.target.investigator.id, draft.id)
+                for plan, passed in ((base, False), (trained, True)):
+                    level = roll_level(41, plan.target.value, "regular", plan.rules.to_check_rules())
+                    self.assertEqual(meets(level, "regular"), passed)
 
     def test_numeric_and_invalid_targets(self):
         with self.subTest("numeric independent of character"):

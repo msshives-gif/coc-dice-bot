@@ -39,15 +39,16 @@ async def start(g):
 
 
 async def numbers(g, page):
+    page = await g.r.characteristics(g, page, "peer")
     for who, key, fields in (
-        ("peer", "chars1_button", dict(STR="60" if g.standard else "85", CON="55", SIZ="65", DEX="70", APP="50")),
-        (g.r.K, "chars2_button", dict(INT="80", POW="45", EDU="75", LUCK="50")),
+        ("peer", "chars1", dict(STR="60" if g.standard else "85", CON="55", SIZ="65", DEX="70", APP="50")),
+        (g.r.K, "chars2", dict(INT="80", POW="45", EDU="75", LUCK="50")),
     ):
-        form = await g.press(page, key, who)
+        form = await g.press(page, "edit_select", who, key)
         visible(g)
         page = await g.submit(form, who, **fields)
         visible(g)
-    return page
+    return await g.press(page, "step_menu", "peer", "sheet")
 
 
 async def standard(g):
@@ -63,7 +64,7 @@ async def standard(g):
     before = helpers()
     assert before[0]
     page = await start(g)
-    page = await g.press(page, "select_button", "peer")
+    assert page.get("select_button")[2].disabled
     visible(g)
     campaign = await g.press(page, "campaign_button", "peer")
     visible(g)
@@ -73,7 +74,7 @@ async def standard(g):
     page = await numbers(g, page)
     story = await g.press(page, "story_button", "peer")
     visible(g)
-    form = await g.press(story, 3, "peer")
+    form = await g.press(story, "edit_select", "peer", "backstory:people")
     story = await g.submit(form, "peer", people="Aunt June")
     visible(g)
     assert any("Aunt June" in str(m.get("embeds")) for m in g.line["messages"])
@@ -119,7 +120,7 @@ async def standard(g):
 async def pulp(g):
     r = g.r
     page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
-    page = await g.press(page, "pulp_nav", value="sheet")
+    page = await g.press(page, "step_menu", value="sheet")
     prompt = await g.press(page, "build_open_button")
     page = await g.press(prompt, 0)
     visible(g)
@@ -127,7 +128,7 @@ async def pulp(g):
     page = await g.press(page, "arch_select", g.r.K, "beefcake")
     page = await g.press(page, "core_buttons.0", "peer")
     visible(g)
-    page = await numbers(g, await g.press(page, "pulp_nav", "peer", "sheet"))
+    page = await numbers(g, await g.press(page, "step_menu", "peer", "sheet"))
     talents = await g.press(page, "talents_button", g.r.K)
     talents = await g.option(talents, 1, 7, who="peer")
     choices = await g.press(talents, "~Talent choices", g.r.K)
@@ -177,6 +178,7 @@ async def boundaries(g):
     page = await g.edit(r.HERO)
     visible(g)
     assert previous.view is None and previous.content == RETIRED, "retired header"
+    page = await r.characteristics(g, page, "peer")
     await g.click(page.get("roll_button"), "roll_button", "peer", feed=r.ROLLS, fail_edit=True)
     refused(g)
     assert any("Saved." in m.get("content", "") for m in g.line["messages"])
@@ -301,7 +303,7 @@ async def elsewhere(g, route, fail=False):
 async def workshop(g):
     r = g.r
     page = await start(g)
-    rolled = await g.press(page, "roll_button", "peer", feed=r.ROLLS)
+    rolled = await g.press(await r.characteristics(g, page, "peer"), "roll_button", "peer", feed=r.ROLLS)
     arrange = await g.press(rolled, "arrange_button", r.K)
     swap = await g.option(arrange, "pick", (3, 4), who="peer")
     leave = await g.press(swap, "back_button", r.K)
@@ -329,7 +331,7 @@ async def methods(g):
     r = g.r
     page = await start(g)
     for key, box in (("point_buy_button", r.BUY), ("quick_fire_button", r.QUICK[True])):
-        form = await g.press(page, key, "peer")
+        form = await g.press(await r.characteristics(g, page, "peer"), key, "peer")
         preview = await g.submit(form, "peer", box=box)
         visible(g)
         page = await g.press(preview, "save_button", r.K)
@@ -378,7 +380,7 @@ async def approvals(g):
     await g.keep("rules", skill_cap=0)
     form = await g.cmd("character create", r.play.choice("coc7e"), str(g.cid), True)
     page = await g.submit(form, **r.BIO)
-    rolled = await g.press(page, "roll_button", "peer", feed=rolls)
+    rolled = await g.press(await r.characteristics(g, page, "peer"), "roll_button", "peer", feed=rolls)
     logged("Rolled · STR 45")
     await g.again("peer", same=True, feed=rolls)
     refused(g)
@@ -405,7 +407,7 @@ async def approvals(g):
     await g.press(await g.edit(r.HERO), "build_open_button")
     g.ch = r.rs.LOUNGE
     opened = await g.press(await g.press(await g.edit(r.HERO), "build_open_button"), 0)
-    asked = await g.press(await swap(opened), "approval_button", "peer")
+    asked = await g.press(await swap(await r.characteristics(g, opened, "peer")), "approval_button", "peer")
     assert any(m.get("channel") == campaign and "asks the Keeper" in (m.get("content") or "")
                and m.get("controls") for m in g.line["messages"])
     g.ch = campaign
@@ -418,7 +420,7 @@ async def approvals(g):
     assert tuple(g.db.execute("SELECT owner_user_id, char_str, char_siz FROM investigators WHERE name=?",
                               (r.HERO,)).fetchone()) == (owner, 55, 45)
 
-    typed = await g.press(await g.edit(r.HERO), "chars1_button", "peer")
+    typed = await r.edit_form(g, await g.edit(r.HERO), "chars1", "peer")
     await g.submit(typed, "peer", STR="50")
     logged("Typed · STR 50")
     choices = await r.occupation(g, await g.edit(r.HERO))
@@ -429,13 +431,14 @@ async def approvals(g):
     g.ch = campaign
     await g.keep("rules", creation_log=False)
     g.ch = r.rs.LOUNGE
-    typed = await g.press(await g.edit(r.HERO), "chars1_button")
+    typed = await r.edit_form(g, await g.edit(r.HERO), "chars1")
     await g.submit(typed, STR="45")
     visible(g)
     assert g.db.execute("SELECT char_str FROM investigators WHERE name=?", (r.HERO,)).fetchone()[0] == 45
 
     form = await g.cmd("character create", r.play.choice("coc7e"), "none", True)
     page = await g.submit(form, **dict(r.BIO, name_input="Rowan"))
+    page = await r.characteristics(g, page)
     for button in ("discard_button", "save_button"):
         preview = await g.form(page, "point_buy_button", box=r.BUY)
         leave = await g.press(preview, 2, "peer")

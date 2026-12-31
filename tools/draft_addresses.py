@@ -25,6 +25,8 @@ def fresh_rows(kind, raw):
         return 0
     if kind in ("age", "age apply"):
         return int("sheet.age" not in PRIVATE_SOURCES)      # before cut 29.7 every Age draw asked one
+    if kind == "values" and raw.startswith("screen:jstep:"):
+        return int(D.PHONE)
     return int(kind.startswith("package") and "sheet.package" not in PRIVATE_SOURCES)
 
 
@@ -40,6 +42,7 @@ FINDER = not Path("apps/discord_bot/creation/archetype_points_views.py").exists(
 # The points inputs lose their preview and all return to the same saved overview.
 OVERVIEW = ("allocation", "", "Edit one skill…", "Occupation skills", "0 of 300", "Accounting 5", "Credit Rating 0")
 BROWSE = ("occupation", "", "Search", "Occupation", "Find an occupation")
+BACK_VALUES = "Back to Characteristics" if D.PHONE else "Back to the sheet"
 EDITOR = ("Bio", "Draft", "age 30", "from Leeds", "Characteristics")
 SCREENS = {
     "archetype": ("archetype", "", "Choose an archetype…", "Archetype", "No archetype chosen yet"),
@@ -98,7 +101,7 @@ QUESTIONS = {
     "finish cancel": ("sheet.step", "review", "Cancel", "cancel", "status", "draft"),
     "method": ("sheet.method", None, "Save these", "save", "char_str", 60),
     "method invalid": ("sheet.method", None, "Change them", None, None, None),
-    "method leave": ("sheet.method", None, "Back to the sheet", None, None, None),
+    "method leave": ("sheet.method", None, BACK_VALUES, None, None, None),
     "method replaced": ("sheet.method", None, "Save these", "save", "char_str", 60),
     "switch": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
     "switch back": ("sheet.ruleset", None, "Switch to Call of Cthulhu 7e", "switch", "ruleset", "coc7e"),
@@ -115,7 +118,8 @@ OLD = ("sheet.roll", "sheet.finish", "sheet.skill", "sheet.resources", "sheet.ch
 ROWS = {"row Gear": 3006, "row Treasured": 8059, "row Weapons": 4897, "row Talents": 5338}
 # Update 30: Review on its second page of hand-entered values, and a step a Fix opened with its way back.
 PLACES = ("review values", "fixing step", "points fixing")
-OTHER = (*OLD, *ROWS, "start", "open card", "open form", "approve", "refuse", "editor pages", "sections", "catalogue",
+PHONE_POSTS = ("picker", "values", "roll question")
+OTHER = (*OLD, *ROWS, *PHONE_POSTS, "start", "open card", "open form", "approve", "refuse", "editor pages", "sections", "catalogue",
          "basic confirm", "basic cancel", "package spent", "package discard", "package name", "package naming", *PLACES)
 CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
 
@@ -133,19 +137,36 @@ async def prepare(g, kind):
         g.r = SimpleNamespace(i18n=i18n)
         post = await g.act(D.P, "legacy", lambda it: game_coc.Mixin.legacy_prompt(g, it, kind, False))
         return g.mark(post, 0 if kind in game_coc.OLD_EDITOR_QUESTIONS else "form")
+    if kind in PHONE_POSTS:
+        await g.cmd("character unselect")
+        await g.cmd("character unselect", True)
+        page = await g.submit(await D.new_sheet(g, "free"), **D.BIO)
+        if kind == "picker":
+            await g.submit(await D.new_sheet(g, "free"), **dict(D.BIO, name_input="Robin"))
+            return g.mark(await g.cmd("character edit"), "pick" if D.PHONE else "bio_button")
+        key = "edit_select" if D.PHONE else "chars1_button"
+        return g.mark(await D.characteristics(g, page), "roll_button" if kind == "roll question" else key)
+    if kind == "row Treasured" and D.PHONE:
+        page = await D.rest_page(g, await g.edit(), "people")
+        assert any(o.value == "backstory:possessions" for o in page.get("edit_select")[2].options)
+        return g.mark(page, "edit_select")
     if kind in ROWS:
         kind = kind[4:]
         story = await g.press(await g.cmd("character view", g.name[D.P], False), 2)
-        g.mark(story, "~"+kind)
-        section = await g.press(story, "~"+kind)
+        key = action(story, "Gear") if kind == "Gear" else "~" + kind
+        g.mark(story, key)
+        if kind == "Gear":
+            g.targets["~Gear"] = g.targets.pop(key)
+        section = await g.press(story, key)
         return g.mark(section, "~Back")
     if kind == "editor pages":
-        for n, stage in enumerate(("", "people", "story")):
+        for n, stage in enumerate(("", "people", "portrait")):
             page = await D.rest_page(g, await g.edit(), stage) if n else await g.edit()
-            key = 3 if n else "bio_button"
+            key = ("edit_select" if D.PHONE else 3) if n else "bio_button"
+            value = (None, "backstory:people", "look")[n] if D.PHONE else None
             g.mark(page, key)
             g.targets[f"tab{n}"] = g.targets.pop(key)
-            g.mark(await g.press(page, key), "form")
+            g.mark(await g.press(page, key, value=value), "form")
             g.targets[f"form{n}"] = g.targets.pop("form")
         return
     if kind == "sections":
@@ -162,7 +183,7 @@ async def prepare(g, kind):
         form = await g.cmd("character create", D.play.choice("coc7e"), str(g.cid))
         page = await g.submit(form, **D.BIO)
         rolls = (3, 3, 3, 4, 4, 4, 2, 3, 6, 5, 5, 2, 2, 2, 4, 4, 3, 3, 4, 3, 4, 3, 3, 3)
-        page = await g.press(page, "roll_button", feed=rolls)
+        page = await g.press(await D.characteristics(g, page), "roll_button", feed=rolls)
         card = await g.press(page, "arrange_button")
         tried = await g.press(card, "pick", value=("STR", "SIZ"))
         asked = await g.press(tried, "approval_button")
@@ -194,7 +215,9 @@ async def prepare(g, kind):
         if kind in ("roll overwrite", "roll moved"):
             sheet = await g.press(page, action(page, "Go to another step…"), value="sheet")
             values = dict(STR="80", APP="50") if kind == "roll moved" else dict(CON="35")
-            sheet = await g.form(sheet, "chars1_button", **values)
+            sheet = await g.submit(await D.edit_form(g, sheet, "chars1"), **values)
+            if D.PHONE:
+                sheet = await g.press(sheet, "step_menu", value="sheet")
             page = await g.press(sheet, "~Archetype")
             if kind == "roll moved":
                 card = await g.press(page, action(page, "Choose an archetype…"), value="adventurer")
@@ -215,21 +238,21 @@ async def prepare(g, kind):
         return warning
     if kind.startswith("method"):
         text = D.BUY[:-2] + "90" if kind == "method invalid" else D.BUY
-        preview = await g.form(page, "point_buy_button", box=text)
+        preview = await g.form(await D.characteristics(g, page), "point_buy_button", box=text)
         if kind == "method replaced":
             save = action(preview, "Save these")
             g.mark(preview, save)
             copy = await g.dead(preview, save, D.P, True)
             edit = await g.press(copy, action(copy, "Change them"))
             replacement = await g.submit(edit, box="55 60 65 50 40 70 50 70")
-            leave = await g.press(replacement, action(replacement, "Back to the sheet"))
+            leave = await g.press(replacement, action(replacement, BACK_VALUES))
             return await g.press(leave, action(leave, "Discard changes"))
         if kind == "method leave":
-            leave = await g.press(preview, action(preview, "Back to the sheet"))
+            leave = await g.press(preview, action(preview, BACK_VALUES))
             return g.mark(leave, action(leave, "Discard changes"))
         return g.mark(preview, action(preview, "Change them" if kind == "method invalid" else "Save these"))
     if kind in ("half", "swap", "undo", "leave", "revert"):
-        rolled = await g.press(page, "roll_button", feed=D.ROLLS)
+        rolled = await g.press(await D.characteristics(g, page), "roll_button", feed=D.ROLLS)
         card = await g.press(rolled, "arrange_button")
         if kind == "half":
             return g.mark(await g.press(card, "pick", value="DEX"), "pick")
@@ -258,7 +281,7 @@ async def prepare(g, kind):
         review = await g.press(await g.edit(D.HERO), "finish_button")
         if ">" in [o.value for o in review.get("reconcile_select")[2].options]:     # a version with pages
             review = await g.press(review, "reconcile_select", value=">")
-        return g.mark(review, "~Sheet")
+        return g.mark(review, "step_menu" if D.PHONE else "~Sheet")
     if kind == "fixing step":
         await D.occupation(g, page)
         review = await g.press(await g.edit(D.HERO), "finish_button")
@@ -363,7 +386,7 @@ async def prepare(g, kind):
         panel = await g.submit(await g.press(found, "skill_select", value="climb"), points_input="20")
         return g.mark(await g.press(panel, "remove_button"), "remove_button")
     if kind == "review":
-        return g.mark(await g.press(await g.edit(D.HERO), "finish_button"), "~Sheet")
+        return g.mark(await g.press(await g.edit(D.HERO), "finish_button"), "step_menu" if D.PHONE else "~Sheet")
     if kind == "points command":
         preview = await g.cmd("character allocate", "Accounting", 10, 5, investigator=D.HERO)
         return g.mark(preview, action(preview, "Cancel"))
@@ -512,7 +535,12 @@ async def pending(g, kind, raw, page, before):
         title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review",
                  "undo confirm": "Age", "age apply": "Age"}
         name = "roll now" if step == "archetype" else "unspent" if step == "review" else kind
-        assert "Pending decision · " + title[name] in terms and "Morgan" in terms
+        if D.PHONE and step == "archetype":
+            assert "Pending decision" not in terms and "Morgan" in terms and "Archetype" in terms, terms
+            assert "Next: roll here or enter values under Characteristics." in terms, terms
+            action(page, "Roll characteristics")
+        else:
+            assert "Pending decision · " + title[name] in terms and "Morgan" in terms
         if step == "review":
             assert "HP 12/12" in terms and "Accountant" in terms, terms
             if kind == "finish cancel":
@@ -872,18 +900,32 @@ async def check(g, kind, recovery):
                 elif kind in OLD:
                     assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw)
                     assert question(g, raw.split(":")[1])["kind"] == kind and page.has("~Bio")
+                    if D.PHONE and kind in ("sheet.roll", "sheet.characteristics"):
+                        assert "**Edit** → **Characteristics**" in body and page.has("characteristics_button")
                     if modal:
                         assert "Nothing was saved" in body
+                elif kind == "row Treasured" and raw.startswith("screen:jedit:"):
+                    editor(g, "editor pages", "tab1", raw, page, False, body)
                 elif kind in ROWS:
                     tag = "jsec" if label == "~Back" else "jopen"
                     head = f"screen:{tag}:{g.ch}:{g.iid[D.P]}:{g.uid(D.P)}.{ROWS[kind]}.0.0"
                     assert raw.startswith(head), raw
-                    assert page.has("~Back") and kind[4:] in str(messages[-1]["embeds"]), messages
+                    if D.PHONE and kind == "row Treasured":
+                        assert body == i18n.render("action_gone", "en") + "\nOpen **Edit** → **Backstory** → **Treasured possessions**." and not page.views, messages
+                    else:
+                        assert page.has("~Back") and kind[4:] in str(messages[-1]["embeds"]), messages
                     if tag == "jsec":
                         old = cid.replace("jsec:", "jrows:").rsplit(":", 1)[0] + ":abcd1234"
                         recovery.items[mid, old] = recovery.items[mid, cid]
-                        assert (await recovery.press(mid, old, who)).has("~Back")
+                        legacy_page = await recovery.press(mid, old, who)
+                        if D.PHONE and kind == "row Treasured":
+                            assert not legacy_page.views and i18n.render("action_gone", "en") in str(g.line["messages"])
+                            assert "**Edit** → **Backstory** → **Treasured possessions**" in str(g.line["messages"])
+                        else:
+                            assert legacy_page.has("~Back")
                         assert state(g) == before and not g.line["dice"]
+                elif kind in PHONE_POSTS:
+                    phone_post(g, kind, raw, page, body)
                 elif kind in PLACES:
                     place(g, kind, raw, page, body, before)
                 elif kind.startswith("open "):
@@ -900,7 +942,7 @@ async def check(g, kind, recovery):
                     if modal:
                         recovery.saved["forms"][legacy] = recovery.saved["forms"][cid]
                     previous = await recovery.press(mid, legacy, who)
-                    expected = (("~Bio", "~Who they are", "~My story")[int(label[-1])] if old == "editor"
+                    expected = (editor_action(previous, int(label[-1])) if old == "editor"
                                 else "~Edit" if old == "weapons" else "~Search")
                     assert previous.has(expected) and state(g) == before and not g.line["dice"]
                     assert all(m["private"] for m in g.line["messages"] if m["kind"] != "defer")
@@ -915,12 +957,51 @@ async def check(g, kind, recovery):
         assert all(m["private"] for m in g.line["messages"] if m["kind"] != "defer")
 
 
+def phone_post(g, kind, raw, page, body):
+    if raw.startswith("screen:jedit:"):
+        route = "\nFor characteristic values, open **Edit** → **Characteristics**." if D.PHONE else ""
+        assert body == i18n.render("action_again", "en") + route
+        action(page, "Characteristics" if D.PHONE else "Roll")
+    elif kind == "picker":
+        assert raw.startswith("question:") and question(g, int(raw.split(":")[1]))["kind"] == "draft.pick"
+        if D.PHONE:
+            assert "/character edit" in body and len(page.get("pick")[2].options) == 2
+        else:
+            assert not page.views and "this button no longer works" in body
+    else:
+        if kind == "values":
+            from engine.discord.step_place import parse
+            assert parse(raw, unbound=True)[1].code == 7
+            assert "This press saved nothing" in body
+        else:
+            assert raw.startswith("question:")
+            q = question(g, int(raw.split(":")[1]))
+            assert q["kind"] == "sheet.step" and json.loads(q["snapshot"])["data"]["step"] == "characteristics"
+        assert f"/character edit investigator:{draft(g)['investigator_id']}" in body
+        if D.PHONE:
+            assert "**Characteristics**" in body and page.has("edit_select") and page.has("roll_button")
+        else:
+            assert "**STR-APP**" in body and "**INT-Luck**" in body
+            assert bool(page.views) == (kind == "values")
+
+
+def editor_action(page, n):
+    if not D.PHONE or n == 0:
+        return ("~Bio", "~Who they are", "~My story")[n]
+    key = action(page, "Edit…")
+    values = [o.value for o in page.get(key)[2].options]
+    assert ("backstory:people" if n == 1 else "look") in values and ("story" in values) == (n == 1)
+    return key
+
+
 def editor(g, kind, label, raw, page, modal, body):
     user = g.uid(D.P)
     if kind == "editor pages":
         n = int(label[-1])
         tag, hint = ("jform" if modal else "jedit"), fr"{user}\.{n}"
-        button = ("~Bio", "~Who they are", "~My story")[n]
+        button = editor_action(page, n)
+        if n == 0 and D.PHONE:
+            assert "**Edit** → **Characteristics**" in body
     elif kind == "sections":
         tag, hint = "jsec", fr"{user}\.4897\.0\.1" + (r"\.r\d+" if modal else "")
         button = "~Edit"

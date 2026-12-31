@@ -41,17 +41,18 @@ def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional
     player has no campaign to choose here and none was chosen."""
     with get_conn(ctx.db_path) as conn:
         cr = creation_rules(conn, inv)
+    route = Msg("campaign_via_sheet" if inv.is_pulp else "campaign_direct")
     if cr.campaign is not None:
-        text = render("ha_created_for", ctx.lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
+        text = render("ha_created_for", ctx.lang, route=route, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
         with get_conn(ctx.db_path) as conn:
             # The campaign's low HP setting applies from creation.
             if low_hp_in_force(conn, inv):
                 text += "\n" + render("cs_k_created_low_hp", ctx.lang, campaign=cr.campaign.name)
         return text
     if choices > 1:
-        return render("ha_created_several", ctx.lang, n=choices)
+        return render("ha_created_several", ctx.lang, n=choices, route=route)
     if choices == 1:
-        return render("ha_created_none", ctx.lang)
+        return render("ha_created_none", ctx.lang, route=route)
     return None
 
 

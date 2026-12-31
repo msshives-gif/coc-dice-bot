@@ -65,9 +65,9 @@ def fields(tx, inv, key, lang, *, keys=None):
         add("luck", title("res_luck"), inv.luck, 3, required=True, style="number")
     else:
         rest = sheet_values.load(tx, inv.id)
-        heading = render("b1_form_" + key.rstrip("0123456789"), lang, name=name)
+        heading = render("b1_form_" + key.partition(":")[0], lang, name=name)
         if key.startswith("backstory"):
-            for box in sheet_edit.BACKSTORY_FORMS[int(key.removeprefix("backstory"))]:
+            for box in keys or (key.partition(":")[2],):
                 add(box, title("b1_box_" + box), rest.backstory.get(box), sheet_edit.BOX_MAX, style="paragraph")
         elif key in ("story", "gear"):
             text, cap = (rest.my_story, sheet_edit.STORY_MAX) if key == "story" else (rest.gear, sheet_edit.GEAR_MAX)

@@ -146,7 +146,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
-| `sheet.step` | the archetype's Roll Now, Age screens before update 29, package menus before cut 29.8 and Review's Finish before cut 30.5 | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
+| `draft.pick` | choose a draft for the pending sheet command or roll | opener | `apps/discord_bot/play/draft_pick.py::DraftPick` | `apps/discord_bot/play/draft_pick.py::restore` lists current drafts again |
+| `sheet.step` | Roll on Archetype or Characteristics, Age screens before update 29, package menus before cut 29.8 and Review's Finish before cut 30.5 | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.package` | unsaved names and bases, Mythos or a discard prompt | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/creation/package_decisions.py::resume` |
 | `sheet.age` | an Age split to save, a refused split to correct, or an undo to confirm (Cancel closes it) | opener | `apps/discord_bot/creation/age_views.py::AgeStepView` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.finish` with step `review` | Finish on Review | opener | `apps/discord_bot/creation/review_views.py::ReviewStepView.decision` | `apps/discord_bot/recovery/step_questions.py::present` |

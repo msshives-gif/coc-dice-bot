@@ -23,29 +23,30 @@ from cocbot.pulp.hero_creation import creation_talents
 from engine.errors import InvalidState
 from engine.text.i18n import Msg
 
-ROW = ("occupation", "choices", "allocation", "review")          # a standard draft's row of step buttons
-PULP_ONLY = ("archetype", "talents")                             # the steps only a Pulp hero has
-PULP_ORDER = (*PULP_ONLY, *ROW)                                  # a Pulp hero's steps, as its step menu lists them
-TITLES = {"archetype": "pc_nav_archetype", "talents": "pc_nav_talents", "occupation": "nav_occupation",
+ROW = STEPS
+PULP_ONLY = ("archetype", "talents")
+PULP_ORDER = ("archetype", "characteristics", "talents", *ROW[2:])
+TITLES = {"characteristics": "u1_step_characteristics", "age": "u1_step_age",
+          "archetype": "pc_nav_archetype", "talents": "pc_nav_talents", "occupation": "nav_occupation",
           "choices": "nav_choices", "allocation": "nav_allocation", "review": "nav_review"}
 
 # The line saying why Occupation & skills opened a step the draft must pass before Review.
-WHY = {"archetype": "u5_why_archetype", "talents": "u5_why_talents", "occupation": "u5_why_occupation",
+WHY = {"characteristics": "enter_chars_first",
+       "archetype": "u5_why_archetype", "talents": "u5_why_talents", "occupation": "u5_why_occupation",
        "age": "ag_why_age"}
 
 # The way back to the Age step, by where the step stands (age_rules.status); any other standing has "other".
 AGE_LINK = {age_rules.APPLIED: "ag_nav_applied", age_rules.SKIPPED: "ag_nav_skipped",
-            age_rules.PENDING: "ag_nav_pending"}
+            age_rules.PENDING: "ag_nav_pending", age_rules.UNSET: "ag_nav_missing"}
 
 
 def heading(conn, inv: Investigator) -> Tuple[str, ...]:
     """The steps a screen's heading counts ("Step 3 of 6"): a Pulp hero's menu; a standard draft's steps from
-    the characteristics on, without Age while the campaign the draft is made for has it switched off (also once
-    the step was done)."""
+    the characteristics on, without Age while the campaign the draft is made for has it switched off unless the
+    draft already recorded the step."""
     if inv.is_pulp:
         return PULP_ORDER
-    age_on = age_rules.campaign_allows(conn, inv)
-    return tuple(s for s in STEPS if age_on or s != "age")
+    return tuple(s for s in ROW if s != "age" or age_link(conn, inv))
 
 
 def needs_archetype(inv: Investigator) -> bool:
@@ -53,17 +54,26 @@ def needs_archetype(inv: Investigator) -> bool:
 
 
 def draft_control(inv: Investigator) -> str:
-    """The editor action a draft needs first, shared by Help and returning screens."""
+    """Prerequisite for entering occupation skills directly."""
     if needs_archetype(inv):
         return "pc_btn_archetype"
     if inv.missing_characteristics:
-        return "draft_enter"
+        return "u1_step_characteristics"
     return "editor_creation"
 
 
-def draft_direction(inv: Investigator) -> Msg:
-    key = draft_control(inv)
-    return Msg(key) if key == "draft_enter" else Msg("draft_button", label=Msg(key))
+def editor_step(conn, inv):
+    from cocbot.occupations.service import CreationService
+    if inv.status != STATUS_DRAFT:
+        return ""
+    step = next_step(CreationService(conn), inv)
+    return step if step in ("archetype", "talents", "characteristics") else "creation"
+
+
+def draft_direction(conn, inv: Investigator) -> Msg:
+    key = {"archetype": "pc_btn_archetype", "talents": "pc_btn_talents",
+           "characteristics": "u1_step_characteristics"}.get(editor_step(conn, inv), "editor_creation")
+    return Msg("draft_button", label=Msg(key))
 
 
 def pulp_next_step(svc, inv: Investigator) -> str:
@@ -87,35 +97,36 @@ def next_step(svc, inv: Investigator) -> str:
 
 
 def step_to_draw(svc, inv: Investigator, step: Optional[str]) -> Tuple[str, bool]:
-    """(the step to draw, whether the state the screen was asked with still applies) for a draft asked to show
-    ``step`` (None: where it resumes). Refuses (InvalidState) a sheet that is not a draft, a step only Pulp has on
-    a standard draft, and the characteristics, which are entered on the sheet editor. A step that needs an
-    occupation shows the occupation step instead while there is none (Age comes before one), and the other
-    step's state means nothing there."""
+    """Keep a step address separate from the order in which the draft needs work."""
+    if step == "characteristics":
+        return step, True  # the finished sheet keeps the typing forms
     if inv.status != STATUS_DRAFT:
         raise InvalidState(Msg("not_draft"))
-    if inv.is_pulp:
-        if step is None:
-            step = pulp_next_step(svc, inv)
-        if step == "characteristics":
-            raise InvalidState(Msg("pc_chars_next"))
-        if step in PULP_ONLY:
-            return step, True
-    elif step in PULP_ONLY:
-        raise InvalidState(Msg("pulp_only"))
     if step is None:
-        step = svc.next_step(inv)
-    if step == "characteristics":
-        raise InvalidState(Msg("enter_chars_first"))
-    if svc.occupation_of(inv) is None and step not in ("occupation", "age"):
+        step = next_step(svc, inv)
+    if step in PULP_ONLY:
+        if not inv.is_pulp:
+            raise InvalidState(Msg("pulp_only"))
+        return step, True
+    if step in ("choices", "allocation", "review") and svc.occupation_of(inv) is None:
         return "occupation", False
     return step, True
+
+
+def switch_notice(inv, step):
+    if inv.status == STATUS_DRAFT:
+        if step == "age" and inv.is_pulp:
+            return "step_now_pulp"
+        if step in PULP_ONLY and not inv.is_pulp:
+            return "step_now_standard"
 
 
 def recoverable(inv: Investigator, step: str, state: dict) -> bool:
     """A private address is only a hint. Recheck the current ruleset before drawing a detail."""
     if inv.status != STATUS_DRAFT:
-        return False
+        return step == "characteristics" and not inv.is_archived
+    if switch_notice(inv, step):
+        return True
     if step == "allocation" and (not inv.occupation_id or draft_control(inv) != "editor_creation"):
         return False
     if not inv.is_pulp and (step in PULP_ONLY or state.get("screen") == "archetype"):
@@ -143,25 +154,17 @@ def decision_available(conn, inv: Investigator, step: str) -> bool:
 
 def resume_at(svc, inv: Investigator) -> Optional[Tuple[str, Optional[str]]]:
     """Where Occupation & skills reopens a draft, as far as its steps decide: None when the draw decides alone
-    (not a draft; characteristics to enter first); (step, text key of the line saying why) for a step the draft
+    (not a draft); (step, text key of the line saying why) for a step the draft
     must pass before Review; (the step it resumes at, None) when Review's findings decide (the screen of the
     first thing that stops Finish, or Review itself)."""
     if inv.status != STATUS_DRAFT:
         return None
     first = next_step(svc, inv)
-    if first == "characteristics":
-        return None
     return first, WHY.get(first)
 
 
-def age_link(conn, inv: Investigator, step: str) -> Optional[str]:
-    """The text key of the way back to the Age step on a standard 7e draft's screen of ``step``, saying where
-    the step stands ("Age: applied"); None on the Age step itself, for a Pulp hero, and when the campaign has
-    age modifiers switched off and the draft has no record of the step. An age adjustment already applied or
-    skipped keeps its link after the campaign switches them off (the record comes first, age_rules.status),
-    while the heading stops counting Age (heading)."""
-    if step == "age":
-        return None
+def age_link(conn, inv: Investigator) -> Optional[str]:
+    """An applied or skipped adjustment remains reachable after the campaign disables Age."""
     s = age_rules.status(conn, inv)
     if s in (age_rules.PULP, age_rules.OFF):
         return None

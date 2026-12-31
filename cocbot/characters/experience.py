@@ -42,8 +42,7 @@ MYTHOS = "mythos"
 CTHULHU_MYTHOS = "cthulhu_mythos"
 MYTHOS_SUGGESTED = "1D10+5"
 SAN_DIE = 10
-# backstory box -> the backstory form that holds it (cocbot.characters.sheet_edit.BACKSTORY_FORMS)
-BOX_FORMS = {"injuries": 2, "phobias": 2, "encounters": 3, "tomes": 3}
+
 
 
 @dataclass(frozen=True)
@@ -308,12 +307,17 @@ def never_believer(inv: Investigator) -> bool:
     return bool(a and a.non_believer)
 
 
-def backstory_asks(t: Taken) -> List[int]:
-    """The backstory forms the package's reminder points to, in order."""
-    forms = [BOX_FORMS[b] for b in t.package.backstory_of if b in BOX_FORMS]
-    if t.package.how_known:
-        forms.append(BOX_FORMS["tomes"])
-    return list(dict.fromkeys(forms))
+def backstory_asks(t, rest) -> Tuple[str, ...]:
+    """Only the still-empty alternatives for each outstanding package request."""
+    if t is None:
+        return ()
+    boxes = t.package.backstory_of
+    missing = [k for k in boxes if not (rest.backstory.get(k) or "").strip()]
+    if len(boxes) - len(missing) >= max(1, t.package.backstory_count):
+        missing.clear()
+    if t.package.how_known and not (rest.backstory.get("tomes") or "").strip() and "tomes" not in missing:
+        missing.append("tomes")
+    return tuple(missing)
 
 
 # --- the writers -------------------------------------------------------------------------------------------------

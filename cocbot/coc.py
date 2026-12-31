@@ -21,7 +21,24 @@ LOGGERS = {
     "engine.discord.replies": "apps.discord_bot.posts.replies",
 }
 
-GAME = Game(
+class InvestigatorGame(Game):
+    def sheet_recovery_hint(self, screen, index):
+        if screen == "rows" and index == 8059:  # pre-Backstory possessions section
+            return "sheet_moved_possessions"
+        if screen in ("edit", "form") and index == 0:  # old inputs shared the main page tag
+            return "sheet_moved_characteristics"
+
+    def confirmation_kind(self, action, need):
+        if action.kind == "editor":
+            key = action.data["data"]["key"]
+            if key == "finish":
+                return "commit"
+            if key == "roll":
+                return "discard"
+        return super().confirmation_kind(action, need)
+
+
+GAME = InvestigatorGame(
     command_counterparts={"gm": "keeper", "warden": "keeper", "cast": "keeper",
                           "test": "check", "attack": "check", "sheet": "character"},
     key="coc", title="Call of Cthulhu 7e", first_install=True, campaign_gm_role="keeper",
@@ -32,6 +49,7 @@ GAME = Game(
         "Roll dice like d20, 2d6+1, 1d3+1d4, 1d8+db.",
         "Dice expression (e.g., d20, 2d6+1, 1d10+1d6, 1d8+db for your damage bonus)",
         roller="cocbot.campaigns.checks:roller_investigator",
+        choose_character="apps.discord_bot.play.draft_pick:before",
         hidden="Only you see the result (a campaign's players cannot use it in the campaign's channels)",
         refuse_hidden="cocbot.campaigns.checks:refuse_hidden_roll"),
     adjust_digits=3, dice_terms="cocbot.campaigns.checks:dice_terms",

@@ -241,9 +241,9 @@ class CreationFlowUITests(unittest.TestCase):
             svc.restore(ALICE, iid)
             self.assertIsNone(builds.read(db, iid))
 
-    def step(self, inv_id, step=None, lang="en", **state):
+    def step(self, inv_id, step=None, lang="en", channel_id=None, **state):
         from apps.discord_bot.creation.creation_views import render_step
-        return self.build(lambda: render_step(self.ctx(lang), inv_id, step, **state))
+        return self.build(lambda: render_step(self.ctx(lang, channel_id), inv_id, step, **state))
 
     def seven(self, name="Bram", chars=True, occupation=None, picks=(), credit=None):
         from cocbot.characters.service import InvestigatorService
@@ -295,10 +295,10 @@ class CreationFlowUITests(unittest.TestCase):
         check_embed_limits(self, embed)
         check_view_limits(self, view)
         # the sheet stays reachable from the step menu
-        options = {o.value: o.label for o in view.pulp_nav.options}
+        options = {o.value: o.label for o in view.step_menu.options}
         self.assertEqual(options["sheet"], "Sheet")
-        view.pulp_nav._values = ["sheet"]
-        _, _, kw = self.click(view.pulp_nav.callback)
+        view.step_menu._values = ["sheet"]
+        _, _, kw = self.click(view.step_menu.callback)
         self.assertIsInstance(kw["view"], EditorView)
         self.assertEqual(self.inv(kw["view"].viewer.character).name, "Ada")
 
@@ -320,7 +320,7 @@ class CreationFlowUITests(unittest.TestCase):
         _, _, taken = self.click(card.take_button.callback)
         self.assertIn("Occupation set to **Archaeologist**", taken["content"])
         self.assertNotIn("check and finish", taken["content"])
-        self.assertIsInstance(taken["view"], EditorView)
+        self.assertEqual(taken["view"].drawn[0], "characteristics")
         with self.conn() as conn:
             InvestigatorService(conn).set_characteristics(ALICE, iid, FULL)
         _, card = self.step(iid, "occupation", card="accountant")
@@ -367,11 +367,11 @@ class CreationFlowUITests(unittest.TestCase):
             svc.set_characteristics(ALICE, hero, dict(QUICK, LUCK=None))
             CreationService(conn).set_occupation(ALICE, hero, "pulp_archaeologist")
 
-        # Standard Review opens the editor. Pulp Review and the step menu both offer a roll.
+        # Review opens Characteristics in either ruleset.
         _, review = self.step(seven, "review")
         ask(seven, self.click(review.fix_buttons[0].callback)[2]["view"])
         original = self.inv(hero)
-        cancel = ask(hero, self.panel(hero)[1])
+        cancel = ask(hero, self.step(hero, "characteristics")[1])
         self.assertIn("Cancelled", self.click(cancel.children[1].callback)[2]["content"])
         self.assertEqual(self.inv(hero).characteristics, original.characteristics)
         self.assertIsNone(self.inv(hero).luck)
@@ -379,8 +379,8 @@ class CreationFlowUITests(unittest.TestCase):
         review_button = next(b for b in points.children if getattr(b, "label", "") == "Review")
         review = self.click(review_button.callback)[2]["view"]
         ask(hero, self.click(review.fix_buttons[0].callback)[2]["view"])
-        points.pulp_nav._values = ["archetype"]
-        confirm = ask(hero, self.click(points.pulp_nav.callback)[2]["view"])
+        points.step_menu._values = ["archetype"]
+        confirm = ask(hero, self.click(points.step_menu.callback)[2]["view"])
         self.click(confirm.children[0].callback)
         self.assertIsNotNone(self.inv(hero).luck)
 
@@ -396,7 +396,7 @@ class CreationFlowUITests(unittest.TestCase):
 
     def test_quick_fire_back_keeps_bad_core_for_correction_and_saves_only_on_request(self):
         hero = self.pulp(archetype="adventurer", core="DEX")
-        form = self.click(self.panel(hero)[1].quick_fire_button.callback)[1][0]
+        form = self.click(self.step(hero, "characteristics")[1].quick_fire_button.callback)[1][0]
         set_input(form.box, "90 70 60 80 60 50 50 40")
         invalid = self.click(form.on_submit)[2]
         self.assertIn("DEX takes 90", invalid["embed"].description)
@@ -439,14 +439,14 @@ class CreationFlowUITests(unittest.TestCase):
                 self.assertEqual(self.inv(iid).characteristics, before.characteristics)
 
         iid = self.seven(chars=False)
-        old = self.panel(iid, channel_id=900)[1]
+        old = self.step(iid, "characteristics", channel_id=900)[1]
         ask = self.click(self.panel(iid, channel_id=900)[1].rules_button.callback)[2]["view"]
         self.click(ask.confirm_button.callback)
         self.assertTrue(self.inv(iid).is_pulp)
         check(iid, "point_buy", "60 60 60 60 50 50 50 70", old.point_buy_button)
 
         iid = self.seven("Sue", occupation="accountant", picks=((6, 0, "psychology"), (6, 1, "charm")), credit=40)
-        old = self.panel(iid, channel_id=900)[1]
+        old = self.step(iid, "characteristics", channel_id=900)[1]
         self.finish_from_review(iid)
         self.assertEqual(self.inv(iid).status, "ready")
         check(iid, "quick_fire", "80 70 60 60 50 50 50 40", old.quick_fire_button)
@@ -469,8 +469,9 @@ class CreationFlowUITests(unittest.TestCase):
         from engine.discord import sheet_open
         from engine.discord.controls import bare
         iid = self.seven(chars=False)
-        panel = self.panel(iid, channel_id=900)[1]
-        for button in (panel.chars2_button, panel.quick_fire_button):
+        panel = self.step(iid, "characteristics", channel_id=900)[1]
+        panel.edit_select._values = ["chars2"]
+        for button in (panel.edit_select, panel.quick_fire_button):
             modal = self.click(button.callback)[1][0]
             it = fake_interaction(ALICE)
             it.client, it.channel_id, it.message = self.bot, 900, None
@@ -487,7 +488,7 @@ class CreationFlowUITests(unittest.TestCase):
         iid = self.seven(chars=False)
 
         def preview(numbers="60 60 60 60 50 50 50 70"):
-            form = self.click(self.panel(iid, channel_id=900)[1].point_buy_button.callback)[1][0]
+            form = self.click(self.step(iid, "characteristics", channel_id=900)[1].point_buy_button.callback)[1][0]
             set_input(form.box, numbers)
             return self.click(form.on_submit)[2]["view"]
 
@@ -517,8 +518,9 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertEqual(self.click(restored.children[1].callback)[1][0].box.default, "60 60 60 60 50 50 50 90")
 
         view = preview()
-        old = self.click(self.panel(iid)[1].chars2_button.callback)[1][0]
-        entry = self.click(self.panel(iid)[1].chars2_button.callback)[1][0]
+        menu = self.step(iid, "characteristics")[1].edit_select
+        menu._values = ["chars2"]
+        old, entry = (self.click(menu.callback)[1][0] for _ in range(2))
         set_input(entry.EDU_input, "65")
         self.click(entry.on_submit)
         set_input(old.EDU_input, "80")

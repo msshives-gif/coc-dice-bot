@@ -92,7 +92,7 @@ def step_menu(view, display, panel, navigate, lang, page=0):
         jumps(view, "", links, row=3, placeholder=render("steps_jump", lang))
 
 
-def jumps(view, current, links, *, order=(), row=4, placeholder="", primary=""):
+def jumps(view, current, links, *, order=(), row=4, placeholder="", primary="", descriptions=None):
     """Direct jumps double as Back and Next on a full screen. Host exits can share the row.
 
     Each link is (key, translated caption, callback, icon). An explicit icon takes priority.
@@ -113,8 +113,8 @@ def jumps(view, current, links, *, order=(), row=4, placeholder="", primary=""):
                 return await replies.refuse(it, "gone", it.client.db_path)
             await actions[key](it)
 
-        return [sheets.Controls.choose_keys(view, [(k, title, "") for k, title, _, _ in links], current,
-                                            placeholder, pick, row=row, icons=icons)]
+        entries = [(k, title, (descriptions or {}).get(k, "")) for k, title, _, _ in links]
+        return [sheets.Controls.choose_keys(view, entries, None, placeholder, pick, row=row, icons=icons)]
     buttons = []
     for key, title, callback, _ in links:
         style = discord.ButtonStyle.primary if key in (primary, current) else discord.ButtonStyle.secondary

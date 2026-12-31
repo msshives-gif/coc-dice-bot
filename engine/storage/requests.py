@@ -44,6 +44,7 @@ class Request:
     read_at: str = ""
     saved: bool = False
     sheet_pings: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    guild: int | None = None
 
     def route(self, tx, campaign, *, read_at=""):
         if campaign is None:

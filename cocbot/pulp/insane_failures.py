@@ -149,7 +149,9 @@ def hit_plan(conn, actor, owner, iid, cid, guild, channel, *, private=False):
     if cid is None:
         if str(actor) != str(owner):
             raise InvalidState(Msg("pulp_changed"))
-        plan = plan_check(conn, owner, guild, channel, "CON", hidden=True)
+        from cocbot.characters.acting import chosen
+        with chosen(owner, iid, resume=True):
+            plan = plan_check(conn, owner, guild, channel, "CON", hidden=True)
         if plan.campaign or not plan.target.investigator or plan.target.investigator.id != iid:
             raise InvalidState(Msg("pulp_changed"))
         return plan

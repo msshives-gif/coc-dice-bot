@@ -172,7 +172,11 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
                     group = self.click(group.clear_button.callback)[2]["view"]
                 group.skill_select._values = [key]
                 changed = self.click(group.skill_select.callback)[2]["view"]
-                exit_button = next(b for b in changed.children if getattr(b, "label", "") == target)
+                if target in ("Sheet", "Review"):
+                    exit_button = changed.step_menu
+                    exit_button._values = [target.lower()]
+                else:
+                    exit_button = next(b for b in changed.children if getattr(b, "label", "") == target)
                 question = self.click(exit_button.callback)[2]["view"]
                 it = fake_interaction(ALICE)
                 self.arun(question.save_button.callback(it))

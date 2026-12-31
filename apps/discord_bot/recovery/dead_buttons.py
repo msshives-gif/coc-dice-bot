@@ -18,7 +18,7 @@ import discord
 from engine.table import shown_ids
 from engine.discord import decisions, delivery, menu_reset, recovery, replies
 from apps.discord_bot.creation.creation_display import unsaved_entries
-from apps.discord_bot.creation.places import STEPS
+from apps.discord_bot.creation.places import LEGACY_STEPS
 from engine.discord.controls import bare, on_message
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
@@ -97,7 +97,7 @@ def _issued(bot, custom):
     return bool(re.fullmatch(r"screen:[a-z]+:[0-9]{1,20}:[0-9]{1,18}:[^:]*:[a-f0-9]+", custom))
 
 
-for _step in STEPS:
+for _step in LEGACY_STEPS:
     recovery.claim(f"screen:{_step}:", "sheet_edit", _issued, _legacy_step)
 
 

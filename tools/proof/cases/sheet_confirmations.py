@@ -11,7 +11,10 @@ async def reach(g, kind):
         await g.cmd("character copy", g.name["hero"], "Hazel")
         await g.cmd("character archive", "Hazel")
         return await g.cmd("character delete", "Hazel")
-    return await g.press(await draft(g), kind + "_button")
+    page = await draft(g)
+    if kind == "roll":
+        page = await g.r.characteristics(g, page)
+    return await g.press(page, kind + "_button")
 
 
 async def decision(g, kind, cancel, fresh):

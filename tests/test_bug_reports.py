@@ -438,7 +438,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(view, (name, args))
                     enabled = [c for c in view.children if not c.disabled]
                     if editor:
-                        self.assertIn(render("editor_roll", "en"), [getattr(c, "label", None) for c in enabled])
+                        self.assertIn(render("u1_step_characteristics", "en"), [getattr(c, "label", None) for c in enabled])
                     else:
                         self.assertTrue(enabled, (name, args))
                     self.assertEqual(view.viewer.character, draft.id)
@@ -631,7 +631,7 @@ def control_captions() -> dict:
     keys = set(source_scan.start().result()["captions"])
     captions = {"en": set(), "zh": set()}
     for key in keys - {k for k in CATALOG if k.startswith("help_")}:
-        for lang, value in zip(("en", "zh"), CATALOG[key]):
+        for lang, value in zip(("en", "zh"), source_scan.CONTROL_TEXT[key]):
             if isinstance(value, str):
                 captions[lang] |= {value, re.split(r"\{|…| · |：|: ", value)[0].rstrip()}
     return captions

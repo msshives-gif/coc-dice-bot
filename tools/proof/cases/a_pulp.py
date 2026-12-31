@@ -192,7 +192,7 @@ async def incomplete(g):
     await g.cmd("pulp heal", g.r.play.choice("natural"))
     await g.cmd("pulp scratch")
     await g.cmd("pulp sanity", 3)
-    await g.form(await g.edit(g.r.HERO), "chars1_button", CON="1", SIZ="1")
+    await g.submit(await g.r.edit_form(g, await g.edit(g.r.HERO), "chars1"), CON="1", SIZ="1")
     await g.cmd("pulp heal", g.r.play.choice("medicine"))
     await g.cmd("pulp scratch")
 

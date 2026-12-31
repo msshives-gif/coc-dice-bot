@@ -158,7 +158,7 @@ def _error_fix(inv, m, who: Owner) -> Optional[Finding]:
     """The fix for one of the check's errors (None: picks_missing, listed per group instead), with its key."""
     code, p = getattr(m, "code", None), getattr(m, "params", {})
     pulp = inv.is_pulp
-    sheet = _step("archetype") if pulp else ("editor",)
+    sheet = _step("characteristics")
     if code == "picks_missing":
         return None
     if code == "enter_characteristics":          # one problem while any characteristic or Luck is missing
@@ -266,38 +266,26 @@ def _choice_fixes(inv) -> List[Finding]:
     return out
 
 
-def story_owed(t, rest) -> bool:
-    """Whether the package still asks something of the backstory: fewer of its boxes filled than it asks for, or
-    (Mythos) how the investigator knows of the Mythos not written yet."""
-    filled = sum(1 for b in t.package.backstory_of if (rest.backstory.get(b) or "").strip())
-    if t.package.backstory_of and filled < max(1, t.package.backstory_count):
-        return True
-    return bool(t.package.how_known and not (rest.backstory.get("tomes") or "").strip())
-
-
 def _story_fixes(conn, inv, who: Owner) -> Tuple[List[Finding], List[Finding]]:
     """(the package's backstory reminder while it still asks for entries, the optional parts of the sheet not
     done)."""
     rest = sr.load(conn, inv.id)
     t = xp.taken(conn, inv)
     reminders: List[Finding] = []
-    if t is not None and story_owed(t, rest):        # every button stays until what the package asks is there
-        forms = xp.backstory_asks(t)
-        for n, form in enumerate(forms):
-            button = (Words("u5_fix_pkg_story") if len(forms) == 1
-                      else Words("u5_fix_pkg_story_form", {"form": Each(f"b1_btn_form_{form}")}))
-            reminders.append(Finding(STORY, (Reminder(t),) if n == 0 else (), button, ("form", form), 8, True,
-                                     key=f"package:story:{who.package}:{form}"))
+    boxes = xp.backstory_asks(t, rest)
+    if boxes:
+        reminders.append(Finding(STORY, (Reminder(t),), Words("u5_fix_pkg_story"), ("form", boxes), 8, True,
+                                 key=f"package:story:{who.package}:{','.join(boxes)}"))
+    else:
+        reminders.append(Finding(KEY, (), Words("b1_btn_backstory"), ("page", "backstory"), 8, key="story:edit"))
+    if rest.key_connection is None:
+        reminders.append(Finding(KEY, (Words("sw_p_key_unset"),)))
     optional: List[Finding] = []
     if t is None and xp.campaign_allows(conn, inv)[0]:
         optional.append(Finding(NOTE, (Words("u5_opt_package"),), Words("u5_fix_take_pkg"), PACKAGE, 7,
                                 key="optional:package"))
     if not rest.backstory_filled:
-        optional.append(Finding(NOTE, (Words("u5_opt_backstory"),), Words("u5_fix_backstory"), ("page", "backstory"), 8,
-                                key="optional:backstory"))
-    if rest.key_connection is None:          # a note, once (Keeper Rulebook p. 45)
-        reminders.append(Finding(KEY, (Words("sw_p_key_unset"),), Words("sw_p_fix_key"), ("page", "backstory"), 8,
-                                 key="story:key_connection"))
+        optional.append(Finding(NOTE, (Words("u5_opt_backstory"),)))
     if not rest.weapons:
         optional.append(Finding(NOTE, (Words("u5_opt_weapons"),), Words("u5_fix_weapons"), ("weapons",), 8,
                                 key="optional:weapons"))
@@ -356,7 +344,7 @@ def _import_fixes(inv, warned, button_text: Callable[[Words], str], who: Owner) 
             fx = _error_fix(inv, m, who) or _stop(m)
             fx = Finding(IMPORTED, fx.says, fx.button, fx.go, fx.order, fx.returns, fx.key)
         elif go == "chars":           # where the characteristics are entered, as CON 0's own button
-            fx = Finding(IMPORTED, (m,), Words("fx15i_fix_chars"), _step("archetype") if inv.is_pulp else ("editor",), 5,
+            fx = Finding(IMPORTED, (m,), Words("fx15i_fix_chars"), _step("characteristics"), 5,
                          key="import:chars")
         elif go in IMPORT_GO and not (go in ("archetype", "talents") and not inv.is_pulp):
             where, code, returns = IMPORT_GO[go]
@@ -410,6 +398,9 @@ def findings(svc, inv, check, button_text: Callable[[Words], str]) -> Findings:
     f.notes = [x for x in warnings if x.go] + choices + reminders + [x for x in warnings if not x.go]
     f.notes += _low_hp_notes(conn, inv)
     f.notes = _import_fixes(inv, warned, button_text, who) + f.notes
+    for note in f.notes:
+        if note.mark == IMPORTED and note.go == ("page", "backstory"):
+            note.button = None  # the single Backstory action also covers imported warnings
     if inv.quick_skills and check.quick is None:
         f.notes.append(Finding(NOTE, (Msg("finish_quick_reset"),)))
     f.keeper_notes = len(check.warnings) + len(warned)
@@ -454,5 +445,4 @@ def resume(svc, inv, button_text: Callable[[Words], str]) -> Optional[Resume]:
 
 
 __all__ = ["ALLOC", "ARCH_POINTS", "Each", "Finding", "Findings", "IMPORT_GO", "IMPORTED", "KEY", "NOTE", "PACKAGE",
-           "Owner", "Reminder", "Resume", "STOP", "STORY", "Slot", "Words", "find", "finish_errors", "findings", "resume",
-           "story_owed"]
+           "Owner", "Reminder", "Resume", "STOP", "STORY", "Slot", "Words", "find", "finish_errors", "findings", "resume"]

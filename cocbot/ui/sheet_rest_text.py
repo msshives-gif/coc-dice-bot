@@ -1,8 +1,7 @@
 """Text for the rest of the sheet (cocbot.characters.sheet_values), kept free of discord imports.
 
 The sheet's first page gains money, the first three weapons and the fellow investigators; the ten backstory boxes go
-on a Backstory page, and the player's story, gear and every weapon on a Story & gear page, so each page stays within
-Discord's limits (an embed holds at most 6,000 characters, a field 1,024).
+on Backstory with the player's story. Gear and weapons have a separate page.
 """
 from __future__ import annotations
 
@@ -95,15 +94,18 @@ def backstory_page(inv: Investigator, rest: SheetRest, lang: str) -> Tuple[str, 
     desc = render("b1_backstory_desc", lang, n=rest.backstory_filled)
     if rest.key_connection:
         desc += "\n" + render("sw_p_key_line", lang, box=label(f"b1_box_{rest.key_connection}", lang, 200))
+    if rest.my_story:
+        # Keep every named box visible. The shared card flags overflow on unusually long sheets.
+        for start in range(0, len(rest.my_story), FIELD_VALUE):
+            fields.append((label("b1_btn_my_story", lang, 100), rest.my_story[start:start + FIELD_VALUE]))
     return (label("b1_page_title_backstory", lang, 256, name=inv.name), desc, fields,
             render("b1_pages_footer", lang, id=inv.id))
 
 
 def story_page(inv: Investigator, rest: SheetRest, weapon_texts: Sequence[str],
                lang: str) -> Tuple[str, str, List[Field], str]:
-    """(title, description, fields, footer) of the Story & gear page: the player's story as the description, the
-    pronouns, gear and every weapon."""
-    desc = rest.my_story or render("b1_story_none", lang)
+    """The rest of the sheet, including gear and weapons."""
+    desc = ""
     fields: List[Field] = []
     if inv.pronouns or rest.portrait_url:
         look = []

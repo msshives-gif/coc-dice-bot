@@ -71,7 +71,12 @@ def select(path, iid, guild, *, everywhere=False, expect_rev=None):
     action = Action("select", iid, data={"scope": scope})
 
     def write(call):
-        InvestigatorService(call.tx).select(call.actor, iid, guild, everywhere, expect_rev)
+        from engine.errors import InvalidState
+        from engine.text.i18n import Msg
+        service = InvestigatorService(call.tx)
+        if service.get(call.actor, iid).status == "draft":
+            raise InvalidState(Msg("draft_inactive"))
+        service.select(call.actor, iid, guild, everywhere, expect_rev)
         return Outcome("done", redraw=(f"sheet:{iid}",))
 
     return actions.run(path, Request(req.key, str(builds.owner(req.actor, iid)), req.channel or "", action), write)

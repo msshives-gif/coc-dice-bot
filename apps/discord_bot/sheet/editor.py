@@ -12,14 +12,14 @@ from apps.discord_bot.creation.creation_views import Fixing, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, service
 from apps.discord_bot.sheet import weapon_list_views  # register the picker and the section hand-off
 from apps.discord_bot.sheet.editor_fields import fields
-from apps.discord_bot.sheet.sheet_view import owner_sheet, story_page, tabs, PAGES, LABEL_MAX
+from apps.discord_bot.sheet.sheet_view import owner_sheet, story_page, CONTINUATION, PAGES, LABEL_MAX
 from cocbot.campaigns.checks import roller_investigator
 from cocbot.campaigns.creation import talents_in_force
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters import journal, sheet_edit, sheet_values
-from cocbot.characters.models import Investigator
+from cocbot.characters import experience, journal, sheet_values
+from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.service import InvestigatorService
-from cocbot.occupations.creation_steps import draft_direction
+from cocbot.occupations.creation_steps import draft_direction, editor_step
 from cocbot.sheet import editor
 from cocbot.sheet.sections import TOKEN, edit_notice
 from engine.storage import builds
@@ -32,7 +32,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.table import audience, contracts as C
 from engine.text import limits
-from engine.text.i18n import label, localize, render
+from engine.text.i18n import Msg, label, localize, render
 
 
 def check_line(conn, ctx, *, kept=False):
@@ -40,7 +40,11 @@ def check_line(conn, ctx, *, kept=False):
     playing = CampaignService(conn).context(ctx.owner_id, ctx.channel_id)
     if playing:
         return render("sheet_check_campaign", ctx.lang, name=playing.investigator.name, campaign=playing.campaign.name)
-    here = roller_investigator(conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
+    from cocbot.characters.acting import SeveralDrafts
+    try:
+        here = roller_investigator(conn, ctx.owner_id, ctx.guild_id, ctx.channel_id, ambiguity="ask")
+    except SeveralDrafts:
+        return render("draft_many", ctx.lang)
     if here is None:
         return render("sheet_check_base", ctx.lang)
     return render("sheet_check_kept" if kept else "sheet_check_here", ctx.lang, name=here.name)
@@ -154,9 +158,6 @@ class CreateModal(OwnedModal):
                          creation_campaign_id=self.campaign_id, **bio)
         # gone or archived since the command: the service made it for no campaign (its rule)
         self.campaign_gone = self.campaign_id is not None and inv.creation_campaign_id is None
-        # First investigator in this context becomes active automatically.
-        if svc.active(self.ctx.owner_id, self.ctx.guild_id) is None:
-            svc.select(self.ctx.owner_id, inv.id, self.ctx.guild_id)
         return inv
 
     def created_message(self, inv: Investigator) -> Optional[str]:
@@ -172,14 +173,16 @@ class CreateModal(OwnedModal):
         if self.ruleset_asked:
             rules += "\n" + created_override_line(self.ctx.lang, inv, self.ruleset_asked, self.campaign_name or "?",
                                                    self.campaign_gone)
+        with get_conn(self.ctx.db_path) as conn:
+            direction = draft_direction(conn, inv)
         if inv.is_pulp:
             from apps.discord_bot.creation.pulp_options import knacks_text
             with get_conn(self.ctx.db_path) as conn:      # the number of talents THIS draft takes
                 knacks = knacks_text(talents_in_force(conn, inv), self.ctx.lang)
             return render("pc_created_pulp", self.ctx.lang, name=inv.name, knacks=knacks, id=inv.id,
-                          control=draft_direction(inv)) + "\n" + rules
+                          control=direction) + "\n" + rules
         return render("b16p1_created_draft", self.ctx.lang, name=inv.name, id=inv.id,
-                      control=draft_direction(inv)) + "\n" + rules
+                      control=direction) + "\n" + rules
 
     def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
         """A new Pulp hero opens on the first creation step, the archetype (docs/PULP.md 1.1); a standard
@@ -200,31 +203,38 @@ def page(tx, who, index):
                                       style, disabled, tab, "story" if route == "section" else "",
                                       refresh_terms=key in ("roll", "finish"), defer_update=key == "arrange"))
 
+    if not 0 <= index <= len(PAGES):
+        raise CharacterError(Msg("action_gone"))
     if index and not inv.is_archived:
-        shown = story_page(tx, inv, PAGES[index], lang)
-        for i, t in enumerate(tabs(lang)):
-            add(t.key, "", 0, "page", t.emoji, "primary" if i == index else "secondary",
-                disabled=i == index, tab=i, text=t.label)
-        if PAGES[index] == "backstory":
-            for i in range(len(sheet_edit.BACKSTORY_FORMS)):
-                add(f"backstory{i}", f"b1_btn_form_{i}", 1, "form", style="primary")
+        shown = story_page(tx, inv, (*PAGES, CONTINUATION)[index], lang)
+        if index >= len(shown.tabs):  # the story was shortened since this tab was posted
+            index = 1
+        for i, t in enumerate(shown.tabs):
+            add(t.key, "", 0, "page", t.emoji, disabled=i == index, tab=i, text=t.label)
+        tabs_only = tuple(buttons)
+        buttons.clear()
+        if index in (1, len(PAGES)):
             rest = sheet_values.load(tx, inv.id)
+            owed = experience.backstory_asks(experience.taken(tx, inv), rest) if inv.status == STATUS_DRAFT else ()
+            for key in sheet_values.BACKSTORY_KEYS:
+                add("backstory:" + key, "b1_box_" + key, 1, "form", "📖" if key in owed else "",
+                    text=label("b1_box_" + key, lang, limits.OPTION_TEXT))
+            add("story", "b1_btn_my_story", 1, "form", "📝")
             choices = [(k, label("b1_box_" + k, lang, limits.OPTION_TEXT), "⭐", k == rest.key_connection)
                        for k in sheet_values.BACKSTORY_KEYS if rest.backstory.get(k)]
             if choices:
                 choices.append(("none", label("sw_p_key_none", lang, limits.OPTION_TEXT), "", rest.key_connection is None))
-            return C.Editor(shown, inv.rev, TOKEN, tuple(buttons), "key", tuple(choices),
-                            label("sw_p_key_ph", lang, limits.PLACEHOLDER))
-        add("story", "b1_btn_my_story", 1, "form", "📝", "primary")
-        add("gear", "section_gear", 1, "section", "🎒", "primary")
-        add("look", "b1_btn_look", 2, "form", "🖼️", "primary")
-        add("money", "b1_btn_money", 2, "form", "💰", "primary")
-        add(weapon_list_views.HOST, "b1_btn_weapons", 1, "section", "🔫", "primary")
-        add("possessions", "b1_box_possessions", 1, "section", "💎", "primary",
-            text=label("b1_box_possessions", lang, limits.BUTTON_LABEL))
+            return C.Editor(shown, inv.rev, TOKEN, tabs_only, "key", tuple(choices),
+                            label("sw_p_key_ph", lang, limits.PLACEHOLDER), tuple(buttons),
+                            label("edit_owed" if owed else "edit_field", lang, limits.PLACEHOLDER))
+        add("gear", "section_gear", 1, "section", "🎒")
+        add(weapon_list_views.HOST, "b1_btn_weapons", 1, "section", "🔫")
         if inv.is_pulp:
-            add("talents", "pc_btn_talents", 1, "section", "⭐", "primary")
-        return C.Editor(shown, inv.rev, TOKEN, tuple(buttons))
+            add("talents", "pc_btn_talents", 1, "section", "⭐")
+        add("look", "b1_btn_look", 1, "form", "🖼️")
+        add("money", "b1_btn_money", 1, "form", "💰")
+        return C.Editor(shown, inv.rev, TOKEN, tabs_only, actions=tuple(buttons),
+                        actions_title=label("edit_field", lang, limits.PLACEHOLDER))
 
     notice = localize(edit_notice(inv), lang)
     enabled = editor.controls(tx, inv, who)
@@ -232,19 +242,22 @@ def page(tx, who, index):
         notice = render("enter_chars_first", lang)
     if not inv.is_archived and (reason := editor.unavailable(tx, inv)):
         notice = "\n".join(filter(None, (notice, localize(reason, lang))))
+    forward = ""
+    if inv.status == STATUS_DRAFT:
+        forward = editor_step(tx, inv)
+        selected = svc.active(inv.owner_user_id, who.guild)
+        if not selected or selected.id != inv.id:
+            notice = "\n".join(filter(None, (notice, render("draft_inactive", lang))))
     shown = owner_sheet(tx, inv, who.guild, who.channel, lang, notice=notice)
     here = campaign_context_for(svc, inv, who.channel) is not None
     review = bool(inv.occupation_id)
     for row, items in enumerate((
-        (("archetype", "pc_btn_archetype", "link", "🦸", "primary"),
-         ("roll", "editor_roll", "write", "🎲", "secondary"),
-         ("arrange", "arr_btn", "link", "🔀", "secondary"),
-         ("talents", "pc_btn_talents", "link", "✨", "primary"),
-         ("creation", "editor_creation", "link", "🧭", "primary")),
+        (("archetype", "pc_btn_archetype", "link", "🦸", "secondary"),
+         ("characteristics", "u1_step_characteristics", "link", "🎲", "secondary"),
+         ("talents", "pc_btn_talents", "link", "✨", "secondary"),
+         ("creation", "editor_creation", "link", "🧭", "secondary")),
         (("bio", "editor_bio", "form", "🪪", "secondary"),
-         ("chars1", "", "form", "", "primary"),
-         ("chars2", "editor_int", "form", "", "primary"),
-         ("skill", "editor_skill", "form", "📚", "primary"),
+         ("skill", "editor_skill", "form", "📚", "secondary"),
          ("resources", "un_btn_adjust_here" if here else "un_btn_resources", "form", "❤️", "secondary")),
         (("select", "editor_select", "link", "⭐", "success"),
          ("rules", "pc_btn_rules_short", "link", "⚙️", "secondary"),
@@ -253,23 +266,19 @@ def page(tx, who, index):
          ("archive", "sheets_archive", "write", "🗄️", "secondary"),
          ("finish", "editor_review" if review else "btn_finish_unchecked", "link" if review else "write", "✅", "success")),
         (("story", "tr3_story_route", "page", "📖", "secondary"),
-         ("point_buy", "sw_p_btn_point_buy", "link", "🧮", "secondary"),
-         ("quick_fire", "sw_p_btn_quick_fire", "link", "⚡", "secondary"),
          ("belief", "fx17c3_choose", "link", "", "secondary")))):
         for key, code, route, icon, style in items:
             if key not in enabled:
                 continue
-            text = "STR-APP" if key == "chars1" else ""
-            if key == "chars2" and not enabled["resources"]:
-                text = "INT-EDU"
+            text = ""
             if key == "resources" and enabled[key]:
                 text = "HP·MP·SAN"
             if key == "belief":
                 text = label(code, lang, limits.BUTTON_LABEL)
             add(key, code, row, route, icon, style, text=text, tab=int(key == "story"), disabled=not enabled[key])
-    if inv.status == "draft":
+    if inv.status == STATUS_DRAFT:
         add("build_open", "build_open", 3, disabled=not who.guild)
-    return C.Editor(shown, inv.rev, TOKEN, tuple(buttons))
+    return C.Editor(shown, inv.rev, TOKEN, tuple(buttons), forward=forward)
 
 
 def form(tx, who, key, preview=False):
@@ -286,7 +295,9 @@ def modal(ctx, inv, key, *, review=False, keys=None, pages=None):
         spec = fields(svc.conn, inv, key, ctx.lang, keys=keys)
         spec = editor.opened(svc.conn, viewer(ctx, inv.id), spec)
     back = partial(render_step, ctx, inv.id, "review", **(pages or {})) if review else None
-    index = 1 if key.startswith("backstory") else 2 if key in ("story", "gear", "look", "money") else 0
+    if key in ("chars1", "chars2") and not review:
+        back = partial(render_step, ctx, inv.id, "characteristics")
+    index = 1 if key.startswith("backstory") or key == "story" else 2 if key in ("gear", "look", "money") else 0
     return sheet_editor.EditorForm(ctx.db_path, viewer(ctx, inv.id), spec, index, back=back)
 
 
@@ -322,6 +333,9 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
         from apps.discord_bot.campaigns.join_views import offer_join
         return await offer_join(it, ctx, iid)
     if key == "select":
+        with service(ctx) as svc:
+            if svc.get(who.user, iid).status == STATUS_DRAFT:
+                return await refresh_panel(it, ctx, iid)
         result = journal.select(ctx.db_path, iid, ctx.guild_id, expect_rev=revision)
         if result and result.status == "done" and (press := builds.current.get()):
             press.saved = True
@@ -330,21 +344,12 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
         if result.status == "replayed":
             return await replies.update(it, content=notice)
         return await refresh_panel(it, ctx, iid, notice)
-    if key in ("point_buy", "quick_fire"):
-        from apps.discord_bot.creation.characteristic_methods import MethodModal
-        with service(ctx) as svc:
-            inv = svc.get(who.user, iid, include_archived=False)
-            svc.check_current(who.user, iid, revision)
-        return await it.response.send_modal(MethodModal(ctx, inv, key))
     if key == "belief":
         from apps.discord_bot.play.sanity.belief_views import choose
         return await choose(it, ctx, iid)
     if key == "campaign":
         from apps.discord_bot.creation.campaign_choice_views import show_campaign_choice
         return await show_campaign_choice(it, ctx, iid, "editor")
-    if key == "arrange":
-        from apps.discord_bot.creation.arrange_views import show_arrange
-        return await show_arrange(it, ctx, iid)
     if key in ("rules", "pulp_options"):
         from apps.discord_bot.creation.pulp_options import show_ruleset, show_options
         return await (show_ruleset if key == "rules" else show_options)(it, ctx, iid)

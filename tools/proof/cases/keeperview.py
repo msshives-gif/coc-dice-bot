@@ -20,13 +20,13 @@ async def refusal(g, route):
         await g.cmd("character copy", r.HERO, "Twin")
         g.ch = r.rs.LOUNGE
         page = await g.edit("Twin")
-    rolled = await g.press(page, "roll_button", who, feed=rolls)
+    rolled = await g.press(await r.characteristics(g, page, who), "roll_button", who, feed=rolls)
     if route == "copy":
         assert not public(g)
     if route == "thread":
         parent = g.ch
         g.at(r.rs.LOUNGE, "public_thread", parent)
-        rolled = await g.edit(r.HERO)
+        rolled = await r.characteristics(g, await g.edit(r.HERO))
     card = await g.press(rolled, "arrange_button", who)
     if route == "revert":
         assert card.get("approval_button")[2].disabled
@@ -57,20 +57,20 @@ async def refusal(g, route):
     assert "**STR 55**" in public(g) and "equal or higher" in public(g), str(g.line["messages"])[:450]
     assert "Waiting for the Keeper" in str(g.line["messages"])
     if route == "recover_changed":
-        await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="45")
+        await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars1"), STR="30", APP="45")
         await g.restart(asked, "withdraw_button", who="hero")
         assert any(m["private"] and "changed" in (m.get("content") or "") and m.get("embeds")
                    for m in g.line["messages"])
         return
     if route in ("older", "older_live"):
         await g.press(asked, "refuse_button", r.K)
-        fresh = await g.press(await g.edit(r.HERO), "arrange_button")
+        fresh = await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
         await g.press(await g.press(fresh, "pick", value=("APP", "SIZ")), "approval_button")
         if route == "older":
             await g.restart(asked, "withdraw_button", who="hero")
             assert "Waiting for the Keeper" in str(g.line["messages"])
         else:
-            await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="45")
+            await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars1"), STR="30", APP="45")
             await g.press(asked, "withdraw_button")
         assert "refused" in str(g.line["messages"]) and not public(g)
         return
@@ -83,7 +83,7 @@ async def refusal(g, route):
         assert any(m.get("channel") == r.rs.LOUNGE and m.get("controls") and not m["private"]
                    for m in g.line["messages"])
         g.at(parent)
-        asked = await g.press(await g.edit(r.HERO), "arrange_button")
+        asked = await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
     if route in ("withdraw", "thread"):
         await g.press(asked, "withdraw_button")
         assert "withdrawn" in public(g)
@@ -103,18 +103,18 @@ async def refusal(g, route):
     if route == "skill":
         await g.cmd("character skill", "Listen", 50, r.HERO)
     if route in ("stale", "stale_card", "stale_public"):
-        await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="45")
+        await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars1"), STR="30", APP="45")
         if route != "stale_card":
             await g.press(asked, "approve_button", r.K if route == "stale" else "peer")
         else:
             await g.press(asked, "back_button")
         assert "changed" in public(g) and "Waiting for the Keeper" not in str(g.line["messages"])
         if route == "stale":
-            expired = await g.press(await g.edit(r.HERO), "arrange_button")
+            expired = await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
             assert "changed" in str(g.line["messages"])
             legal = await g.press(expired, "pick", value=("CON", "DEX"))
             await g.press(legal, "save_button")
-            await g.press(await g.edit(r.HERO), "arrange_button")
+            await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
             assert "changed since" not in str(g.line["messages"]) and "saved nothing" not in str(g.line["messages"])
         return
     if route == "refuse":
@@ -130,7 +130,7 @@ async def refusal(g, route):
         await g.press(asked, "approve_button", r.K)
     assert "approved by the Keeper" in public(g)
     if route == "retired":
-        await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="55")
+        await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars1"), STR="30", APP="55")
         await g.press(asked, "withdraw_button")
         earlier = " ".join(m.get("content") or "" for m in g.line["messages"])
         assert "STR 55, CON 60, SIZ 45, DEX 80, APP 30, INT 70, POW 50, EDU 65" in earlier
@@ -138,15 +138,15 @@ async def refusal(g, route):
     if route == "approve":
         await g.press(asked, "withdraw_button")
         assert "approved by the Keeper" in str(g.line["messages"]) and "saved nothing" not in str(g.line["messages"])
-        await g.form(await g.edit(r.HERO), "chars1_button", STR="30", APP="55")
-        await g.press(await g.edit(r.HERO), "arrange_button")
+        await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars1"), STR="30", APP="55")
+        await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
         assert "approved by the Keeper" not in str(g.line["messages"]) and "equal or higher" in str(g.line["messages"])
 
 
 async def edit(g, free):
     """The same private warning, with a public clause only during campaign play."""
     await g.r.place(g, "free" if free else "table")
-    await g.form(await g.edit(), "chars2_button", INT="50")
+    await g.submit(await g.r.edit_form(g, await g.edit(), "chars2"), INT="50")
     assert "Outside creation rules" in str(g.line["messages"])
     assert ("Outside creation rules" in public(g)) != free
     assert "INT" in public(g)
@@ -169,11 +169,11 @@ async def quick_exit(g):
     page = await g.submit(await r.new_sheet(g, "open"), **r.BIO)
     page = await r.accountant(g, await r.numbers(g, page, "quick_fire"))
     await r.allocate(g, page, "quick", {"Credit Rating": 40})
-    await g.form(await g.edit(r.HERO), "chars2_button", EDU="71")
+    await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars2"), EDU="71")
     done = await g.press(await g.press(await g.edit(r.HERO), "finish_button"), "finish_btn")
     if done.has("finish_btn"):
         await g.press(done, "finish_btn")
-    await g.form(await g.edit(r.HERO), "chars2_button", EDU="5")
+    await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars2"), EDU="5")
     assert "40 points were spent, the new value gives 20" in str(g.line["messages"])
 
 
@@ -183,7 +183,7 @@ async def refund(g):
     page = await r.accountant(g, await r.numbers(g, page, "manual"))
     await r.allocate(g, page, "occupation", {"Credit Rating": 40, "Charm": 30})
     assert "occupation 70" in public(g)
-    page = await g.press(await g.press(await g.edit(r.HERO), "creation_button"), "~Choices")
+    page = await g.press(await g.press(await g.edit(r.HERO), "creation_button"), "step_menu", value="choices")
     page = await g.press(page, "picker_buttons.0")
     page = await g.press(page, "category_select", value="social")
     page = await g.press(page, "skill_select", value=("fast_talk", "psychology"))
@@ -228,9 +228,9 @@ async def switch(g):
     assert g.line["messages"][0]["kind"] == "defer"
     await g.restart()
     page = await g.submit(await g.r.new_sheet(g, "open"), **g.r.BIO)
-    rolled = await g.press(page, "roll_button", feed=g.r.ROLLS)
+    rolled = await g.press(await g.r.characteristics(g, page), "roll_button", feed=g.r.ROLLS)
     assert not public(g)
-    await g.r.accountant(g, rolled)
+    await g.r.accountant(g, await g.press(rolled, "step_menu", value="sheet"))
     assert not public(g)
 
 

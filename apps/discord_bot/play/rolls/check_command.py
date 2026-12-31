@@ -15,6 +15,7 @@ from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
 from apps.discord_bot.play.rolls.check_subjects import subject_choices, subject_value
 from apps.discord_bot.posts.option_labels import value_for
+from apps.discord_bot.play.draft_pick import check_command
 from apps.discord_bot.posts.questions import fresh_recipients
 from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
 from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
@@ -32,7 +33,6 @@ from cocbot.characters.check_target import (
     NUMERIC_MIN,
     CheckTargetError,
 )
-from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign
 from apps.discord_bot.play.rolls.roll_actions import sent_roll
 from engine.errors import CharacterError
@@ -61,6 +61,11 @@ RANGE_CHOICES = [app_commands.Choice(name="Normal (base range)", value="normal")
                  app_commands.Choice(name="Long (up to twice: Hard; a Throw with no weapon: extended, a penalty die)", value="long"),
                  app_commands.Choice(name="Very long (up to four times: Extreme)", value="very_long"),
                  app_commands.Choice(name=render("fx18k_point_choice", "en"), value="point_blank")]
+
+
+def suggested(conn, it):
+    from cocbot.campaigns.checks import roller_investigator
+    return roller_investigator(conn, it.user.id, it.guild_id, getattr(it, "channel_id", None), ambiguity="suggest")
 
 
 def _asked(ns) -> tuple:
@@ -118,6 +123,7 @@ def register_check(bot) -> app_commands.Command:
         dual="Pulp: one hand's attack with a weapon in each hand (a penalty die, wider fumbles; p. 71)",
     )
     @app_commands.choices(difficulty=DIFFICULTY_CHOICES, range=RANGE_CHOICES, need=NEED_CHOICES)
+    @check_command(bot)
     async def check(
         interaction: discord.Interaction,
         target_or_skill: str,
@@ -300,8 +306,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
                 ruleset = getattr(inv, "ruleset", None) if inv is not None else plan.rules.ruleset
             except Exception:                   # noqa: BLE001 - an unreadable skill: every sheet weapon, the whole list
                 ctx = CampaignService(conn).context(interaction.user.id, getattr(interaction, "channel_id", None))
-                inv = ctx.investigator if ctx is not None else \
-                    InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+                inv = suggested(conn, interaction)
                 modern = bool(ctx and ctx.rules.modern_game)
                 ruleset = getattr(inv, "ruleset", None)
             low = cur.casefold()
@@ -341,9 +346,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
         with get_conn(bot.db_path) as conn:
             lang = replies.language(conn, interaction)
             channel_id = getattr(interaction, "channel_id", None)
-            ctx = CampaignService(conn).context(interaction.user.id, channel_id)
-            inv = ctx.investigator if ctx is not None else \
-                InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+            inv = suggested(conn, interaction)
             # the ruleset /check resolves names under here; Pulp-only skills only where Pulp is in force
             return subject_choices(conn, lang, current, inv,
                                    check_ruleset(conn, interaction.user.id, interaction.guild_id, channel_id),
@@ -378,9 +381,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
                     plan = plan_check(conn, interaction.user.id, interaction.guild_id, channel_id, "1")
                 except (CheckTargetError, CharacterError):
                     return []
-                ctx = CampaignService(conn).context(interaction.user.id, channel_id)
-                inv = ctx.investigator if ctx is not None else \
-                    InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
+                inv = suggested(conn, interaction)
             # nothing where the rules in force are not Pulp; no part that costs Luck without a Luck scope
             rules = plan.rules if plan.campaign is not None or inv is None else standalone_profile(inv.ruleset)
             found = []
@@ -415,8 +416,7 @@ def register_check_autocompletes(bot, check: app_commands.Command) -> None:
             channel = getattr(it, "channel_id", None)
             with get_conn(bot.db_path) as tx:
                 lang = replies.language(tx, it)
-                ctx = CampaignService(tx).context(it.user.id, channel)
-                inv = ctx.investigator if ctx else InvestigatorService(tx).active(it.user.id, it.guild_id)
+                inv = suggested(tx, it)
                 ruleset = check_ruleset(tx, it.user.id, it.guild_id, channel)
                 subject = subject_value(tx, lang, subject, inv, ruleset, numeric=True)
                 also = subject_value(tx, lang, also, inv, ruleset)

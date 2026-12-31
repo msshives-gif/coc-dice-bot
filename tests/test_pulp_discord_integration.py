@@ -202,7 +202,7 @@ class IntegrationTests(unittest.TestCase):
                          {k: v for k, v in before.items() if k not in ("APP", "DEX")})
         self.assertIn("APP re-rolled with (1D6+13)×5: 50 → **75**", kw["content"])
         self.assertIn("DEX re-rolled with 3D6×5: 50 → **45**", kw["content"])
-        self.assertIsInstance(kw["view"], P.TalentsStepView)
+        self.assertEqual(kw["view"].drawn[0], "characteristics")
         # control: the same core again changes nothing and offers nothing (APP 75 is a core value)
         _, view = self.step(iid, "archetype")
         _, _, kw = self.click(view.take, "adventurer", "APP")

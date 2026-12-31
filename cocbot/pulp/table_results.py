@@ -5,7 +5,7 @@ from cocbot.campaigns import hits, questions, standing
 from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import playing_campaign
-from cocbot.characters.service import InvestigatorService
+from cocbot.characters.acting import chosen, personal
 from cocbot.db import repo_investigators as repo
 from cocbot.pulp import amnesia, data, rules, table_effects as effects
 from cocbot.pulp.hit_choices import at_zero, resistance
@@ -95,15 +95,16 @@ def suspension(tx, q):
 
 def luck(tx, path, target, actor, guild, channel, lang, held=None):
     if held:
-        now = PulpService(tx).acting_hero(actor, guild, channel).inv
+        now = PulpService(tx).acting_hero(actor, guild, channel, bound=target.inv.id).inv
     elif target.campaign_id:
         ctx = CampaignService(tx).context(actor, channel)
         now = ctx.investigator if ctx and ctx.campaign.id == target.campaign_id else None
     else:
-        now = InvestigatorService(tx).active(actor, guild)
+        now = personal(tx, actor, guild, bound=target.inv.id)
     if not now or now.id != target.inv.id:
         raise InvalidState(Msg("nb_switched", name=target.name))
-    _, out = run_check(path, actor, guild, channel, CheckArgs("LUCK"), lang, None, judge_dying=False, tx=tx)
+    with chosen(actor, now.id, resume=True):
+        _, out = run_check(path, actor, guild, channel, CheckArgs("LUCK"), lang, None, judge_dying=False, tx=tx)
     roll = out.roll
     if roll.investigator_id != target.inv.id or roll.campaign_id != target.campaign_id:
         raise InvalidState(Msg("nb_switched", name=target.name))

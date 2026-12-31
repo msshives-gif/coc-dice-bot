@@ -254,7 +254,8 @@ class ChoicesFormView(ChoiceExits, PickerStep):
             return
         if refunds:
             self.confirm_button = discord.ui.Button(label=label("cf_btn_confirm", lang, 80), emoji="✅", row=0,
-                                                    style=discord.ButtonStyle.success)
+                                                    style=discord.ButtonStyle.secondary)
+            self.kinds[self.confirm_button] = "commit"
             self.confirm_button.callback = self._confirm  # type: ignore[assignment]
             self.cancel_button = discord.ui.Button(label=label("cf_btn_cancel", lang, 80), row=0,
                                                    style=discord.ButtonStyle.secondary)
@@ -264,13 +265,12 @@ class ChoicesFormView(ChoiceExits, PickerStep):
             return
         forms = p.forms
         main = next((i for i, f in enumerate(forms) if any(p.open(part.slot) for part in f)), None)
-        if main is None and forms and not any(p.open(p.slots[g]) for g in p.picker):
-            main = 0                       # all filled: the form still changes them
         for i, _ in enumerate(forms[:5]):
             text = label("cf_btn_fill", lang, 80) if len(forms) == 1 else \
                 label("cf_btn_form", lang, 80, i=i + 1, n=len(forms))
             b = discord.ui.Button(label=text, emoji="📝" if i == main else None, row=0,
-                                  style=discord.ButtonStyle.primary if i == main else discord.ButtonStyle.secondary)
+                                  style=discord.ButtonStyle.secondary)
+            self.forward(b, i == main)
             b.callback = self._open_form(i)  # type: ignore[assignment]
             self.add_item(b)
             self.form_buttons.append(b)
@@ -278,8 +278,8 @@ class ChoicesFormView(ChoiceExits, PickerStep):
             slot = p.occ.slots[p.slots[g]]
             shown = {code: slot_text(slot, {**r.names, **r.nbl.get(code, {})}, code) for code in ("en", "zh")}
             b = discord.ui.Button(label=r.lbl("cf_btn_picker", 80, slot=shown), row=1,
-                                  style=discord.ButtonStyle.primary if main is None and p.open(p.slots[g])
-                                  else discord.ButtonStyle.secondary)
+                                  style=discord.ButtonStyle.secondary)
+            self.forward(b, p.open(p.slots[g]))
             b.callback = self._goto_panel(g, b.label)  # type: ignore[assignment]
             self.add_item(b)
             self.picker_buttons.append(b)

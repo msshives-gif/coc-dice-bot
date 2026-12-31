@@ -294,11 +294,11 @@ async def sheet(g, kind):
     if kind == "sheet.ruleset":
         return Answer(await g.press(page, "rules_button"), "confirm_button")
     if kind == "sheet.characteristics":
-        return Answer(await g.press(page, "chars1_button"), "form", fields=dict(STR="55", DEX="60"))
+        return Answer(await r.edit_form(g, page, "chars1"), "form", fields=dict(STR="55", DEX="60"))
     if kind == "sheet.roll":
-        return Answer(page, "roll_button", feed=r.ROLLS)
+        return Answer(await r.characteristics(g, page), "roll_button", feed=r.ROLLS)
     if kind == "sheet.method":
-        return Answer(await g.form(page, "quick_fire_button", box=r.QUICK[g.standard]), "save_button")
+        return Answer(await g.form(await r.characteristics(g, page), "quick_fire_button", box=r.QUICK[g.standard]), "save_button")
     page = await r.numbers(g, page, "manual")
     if kind == "sheet.finish":
         return Answer(await g.press(page, "finish_button"), 0)
@@ -365,7 +365,7 @@ async def exercise(g, opener, kind, mode):
             post = await g.restart(answer.posts, answer.key, who)
         if kind in ("sheet.resources", "sheet.skill", "sheet.characteristics"):
             button = {"sheet.resources": "resources", "sheet.skill": "skill", "sheet.characteristics": "chars1"}[kind]
-            post = await g.press(post, button + "_button")
+            post = await g.r.edit_form(g, post, button)
         elif kind in ("campaign.end", "campaign.remove", "campaign.leave", "tick"):
             # The first press already acted. Press the original button again for the settled reply.
             await g.dead(answer.posts, answer.key, who, True, components=True)

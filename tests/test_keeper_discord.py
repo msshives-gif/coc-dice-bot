@@ -952,7 +952,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("**此处使用：** Ada — 你的默认调查员", listed)
         self.assertNotIn("Active here", listed)
 
-    def test_creation_uses_selected_draft_and_its_campaign_catalogue(self):
+    def test_creation_uses_named_draft_and_its_campaign_catalogue(self):
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService
         from tests.helpers import store_rules
@@ -967,20 +967,23 @@ class KeeperDiscordTests(unittest.TestCase):
             svc.set_skill(ALICE, self.ada_id, "Custom skill (Italian)", 41, base=1)
         cog = self.characters
         self.assertTrue(self.arun(cog.skill_autocomplete(it(ALICE), "Italian")))
-        self.assertFalse(self.arun(cog.allocation_autocomplete(it(ALICE), "Italian")))
+        self.assertTrue(self.arun(cog.allocation_autocomplete(it(ALICE), "Italian")))
+        named = it(ALICE)
+        named.namespace = SimpleNamespace(investigator="Bea")
+        self.assertFalse(self.arun(cog.allocation_autocomplete(named, "Italian")))
         self.assertFalse(self.arun(cog.occupation_autocomplete(it(ALICE, LOUNGE), "Beat Cop")))
-        cop, = self.arun(cog.occupation_autocomplete(it(ALICE), "Beat Cop"))
+        cop, = self.arun(cog.occupation_autocomplete(named, "Beat Cop"))
         for action, args in (("occupation", (cop.value,)), ("allocate", ("Listen", None, 5))):
-            view = self.call(cog, action, it(ALICE), *args)[2]["view"]
+            view = self.call(cog, action, it(ALICE), *args, investigator="Bea")[2]["view"]
             self.assertEqual(view.investigator_id, draft.id)
-        card = self.call(cog, "occupation", it(ALICE), "Beat Cop")[2]
+        card = self.call(cog, "occupation", it(ALICE), "Beat Cop", investigator="Bea")[2]
         self.assertTrue(card["view"].take_button.disabled)
         self.assertIn("Switch this draft to Pulp", card["embed"].description)
         self.arun(card["view"].take_button.callback(it(ALICE)))
         with self.conn() as conn:
             inv = InvestigatorService(conn).get(ALICE, draft.id)
             self.assertEqual(CreationService(conn).occupation_of(inv).key, "accountant")
-        reporter = self.call(cog, "occupation", it(ALICE), "Reporter")[2]["view"]
+        reporter = self.call(cog, "occupation", it(ALICE), "Reporter", investigator="Bea")[2]["view"]
         self.assertFalse(reporter.take_button.disabled)
         with self.conn() as conn:
             from cocbot.occupations import catalogue
@@ -997,8 +1000,10 @@ class KeeperDiscordTests(unittest.TestCase):
             draft = svc.create(ALICE, "Bea", ruleset="pulp", creation_campaign_id=cid)
             svc.set_characteristics(ALICE, draft.id, FULL)
             svc.select(ALICE, draft.id, GUILD)
-        cop, = self.arun(self.characters.occupation_autocomplete(it(ALICE), "Beat Cop"))
-        card = self.call(self.characters, "occupation", it(ALICE), cop.value)[2]["view"]
+        named = it(ALICE)
+        named.namespace = SimpleNamespace(investigator="Bea")
+        cop, = self.arun(self.characters.occupation_autocomplete(named, "Beat Cop"))
+        card = self.call(self.characters, "occupation", it(ALICE), cop.value, investigator="Bea")[2]["view"]
         self.assertFalse(card.take_button.disabled)
         self.arun(card.take_button.callback(it(ALICE)))
         with self.conn() as conn:
@@ -1078,7 +1083,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertEqual(args[0], "Only you see this sheet; it cannot be changed from here.")
         page = kw["view"]
         self.assertEqual([(b.label, b.disabled) for b in page.children],
-                         [("Sheet", True), ("Backstory", False), ("Story, gear, weapons", False)])   # the tabs, no writer
+                         [("Sheet", True), ("Backstory", False), ("Gear and weapons", False)])   # the tabs, no writer
         self.assertTrue(all(custom.endswith(f".{cid}") or f".{cid}:" in custom for custom, _ in self.buttons(page)))
         self.assertEqual(kw["embed"].fields[0].name, "🧠 Sanity today")                         # the Keeper's page
         turned = self.press_tab(ASSIST, page, "Backstory")
@@ -1092,7 +1097,7 @@ class KeeperDiscordTests(unittest.TestCase):
         told = ("⚠️ You opened this as a Keeper or assistant of this campaign, and you are no longer one, so you can't "
                 "use it.")
         self.assertEqual(self.press_tab(ASSIST, page, "Backstory").response.calls[0][1][0], told)
-        story = next(custom for custom, label in self.buttons(page) if label == "Story, gear, weapons")
+        story = next(custom for custom, label in self.buttons(page) if label == "Gear and weapons")
         self.assertEqual(self.restored(ASSIST, story, self.message(True)).response.calls[0][1][0], told)
 
     def test_sheet_access_is_for_the_campaign_a_page_was_opened_for(self):
@@ -1369,7 +1374,7 @@ class KeeperDiscordTests(unittest.TestCase):
             svc.join(ALICE, london, self.ada_id)
         left = "⚠️ That investigator is not participating in this campaign."
         self.assertEqual(self.press_tab(KEEPER, page, "Backstory").response.calls[0][1][0], left)
-        story = next(custom for custom, label in self.buttons(page) if label == "Story, gear, weapons")
+        story = next(custom for custom, label in self.buttons(page) if label == "Gear and weapons")
         self.assertEqual(self.restored(KEEPER, story, self.message(True)).response.calls[0][1][0], left)
         _, args, kw = self.call(self.keeper_cog, "sheet", it(KEEPER, LOUNGE), "Ada", str(london))
         self.assertTrue(all(f".{london}" in custom for custom, _ in self.buttons(kw["view"])))   # London's own copy

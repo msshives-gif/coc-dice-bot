@@ -192,6 +192,10 @@ class Response:
         # fighting back with a weapon skill asks the weapon first (never Dodge)
         from apps.discord_bot.play.combat.weapon_pick_views import picking
         declare = values.get("declare", "").strip()
+        from apps.discord_bot.play.draft_pick import before
+        if await before(p.db_path, interaction, "against", dict(roll_id=p.roll_id, target_or_skill=str(values["subject"]),
+                                                                 bonus_penalty=bp, declare=declare)):
+            return
         await picking(p.db_path, interaction, CheckArgs(str(values["subject"]), bp, declare=declare or None),
                       lang, self._answer, contest=p.roll_id)
 
@@ -300,3 +304,13 @@ def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, me
         view.add_item(button)
         view.luck_button = button
         return view
+
+
+async def resume_against(ctx, it, roll_id, target_or_skill, bonus_penalty, declare):
+    with get_conn(ctx.db_path) as tx:
+        first = RollService(tx)._get(roll_id)
+    if not first or first.private or first.channel_id != str(it.channel_id):
+        return await replies.private(it, render("po_not_found", ctx.lang))
+    parent = Contest(ctx.db_path, first, first.investigator_name or "?", ctx.lang, recovery=True)
+    if await parent.eligible(it, ctx.lang):
+        await Response(parent, ctx.lang).submit(it, dict(subject=target_or_skill, dice=bonus_penalty, declare=declare))

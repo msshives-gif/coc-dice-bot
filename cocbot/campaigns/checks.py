@@ -29,7 +29,7 @@ from cocbot.campaigns.roster import CampaignContext
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTarget, resolve_check_target
 from cocbot.characters.models import Investigator
-from cocbot.characters.service import InvestigatorService
+from cocbot.characters.acting import personal
 from cocbot.characters.sheet_values import damage_bonus_of
 from engine.errors import InvalidState
 from engine.text.i18n import Msg, render
@@ -85,18 +85,18 @@ _Scope = Tuple[Optional[Campaign], Optional[CampaignContext], Optional[Investiga
 
 
 def _scope(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
-           channel_id: Optional[object]) -> _Scope:
+           channel_id: Optional[object], *, ambiguity="suggest") -> _Scope:
     """Who rolls /check here: (campaign, participant context, investigator, rules version, campaign rules).
     Outside an active campaign: the personal active investigator and no campaign rules."""
     svc = CampaignService(conn)
     camp = svc.campaign_for_channel(channel_id)
     if camp is None or camp.status != "active":
-        return None, None, InvestigatorService(conn).active(user_id, guild_id), None, None
+        return None, None, personal(conn, user_id, guild_id, ambiguity=ambiguity), None, None
     ctx = svc.context(user_id, channel_id)
     if ctx is not None:
         return camp, ctx, ctx.investigator, ctx.rules_version, ctx.rules
     version, rules = svc.channel_rules(camp.id)
-    return camp, None, InvestigatorService(conn).active(user_id, guild_id), version, rules
+    return camp, None, personal(conn, user_id, guild_id, ambiguity=ambiguity), version, rules
 
 
 def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
@@ -104,7 +104,7 @@ def check_ruleset(conn: sqlite3.Connection, user_id: object, guild_id: Optional[
     """The ruleset /check resolves skill names under here, for every reader of skill names on the
     /check path (the resolver and the autocomplete): the rolling investigator's; with none, the
     campaign's in an active campaign channel, otherwise the default ruleset."""
-    camp, _, inv, _, rules = _scope(conn, user_id, guild_id, channel_id)
+    camp, _, inv, _, rules = _scope(conn, user_id, guild_id, channel_id, ambiguity="suggest")
     if inv is not None:
         return inv.ruleset
     return rules.ruleset if camp is not None and rules is not None else default_ruleset()
@@ -121,14 +121,14 @@ def _refuse_hidden(camp: Optional[Campaign], ctx: Optional[CampaignContext], hid
 def refuse_hidden_roll(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
                        channel_id: Optional[object]) -> None:
     """/roll hidden:true is refused exactly where /check hidden:true is (InvalidState); otherwise returns."""
-    camp, ctx, _, _, _ = _scope(conn, user_id, guild_id, channel_id)
+    camp, ctx, _, _, _ = _scope(conn, user_id, guild_id, channel_id, ambiguity="suggest")
     _refuse_hidden(camp, ctx, True)
 
 
 def roller_investigator(conn: sqlite3.Connection, user_id: object, guild_id: Optional[object],
-                        channel_id: Optional[object]) -> Optional[Investigator]:
+                        channel_id: Optional[object], *, ambiguity="refuse") -> Optional[Investigator]:
     """The investigator /check would roll with here (the campaign's for a participant), for /roll's `db`."""
-    return _scope(conn, user_id, guild_id, channel_id)[2]
+    return _scope(conn, user_id, guild_id, channel_id, ambiguity=ambiguity)[2]
 
 
 def dice_terms(inv: Investigator | None) -> dict[str, NamedTerm]:
@@ -151,7 +151,8 @@ def plan_check(conn: sqlite3.Connection, user_id: object, guild_id: Optional[obj
             raise InvalidState(Msg("not_in_campaign"))
         camp, inv, version, rules = ctx.campaign, ctx.investigator, ctx.rules_version, ctx.rules
     else:
-        camp, ctx, inv, version, rules = _scope(conn, user_id, guild_id, channel_id)
+        camp, ctx, inv, version, rules = _scope(
+            conn, user_id, guild_id, channel_id, ambiguity="suggest" if (raw or "").strip().isdigit() else "refuse")
     _refuse_hidden(camp, ctx, hidden)
     if camp is None or rules is None:
         target = resolve_check_target(conn, user_id, guild_id, raw, pending=pending, investigator=inv)

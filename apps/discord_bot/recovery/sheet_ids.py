@@ -39,20 +39,26 @@ async def old_question(client, it, question):
         return False
     about = audience.About(actor=question["user_id"], channel=question["channel_id"], private=True)
     if await replies.admit(it, audience.ACTOR, about, client.db_path, channel=bool(about.channel)):
+        values = question["kind"] in ("sheet.roll", "sheet.characteristics")
         if question["status"] == "open":
-            await _editor(it, question["investigator_id"], 0)
+            await _editor(it, question["investigator_id"], 0, values=values)
+        elif values:
+            lang = replies.language(client.db_path, it)
+            await replies.private(it, render("action_gone", lang) + "\n" + render("sheet_moved_characteristics", lang))
         else:
             await _say(it, client.db_path, "action_gone")
     return True
 
 
-async def _editor(it, iid, index):
+async def _editor(it, iid, index, *, values=False):
     text, view = sheets.draw(it, iid, "edit", index)
     if view:
         key = "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "action_again"
-        text = render(key, replies.language(it.client.db_path, it))
+        lang = replies.language(it.client.db_path, it)
+        text = render(key, lang)
+        if values:
+            text += "\n" + render("sheet_moved_characteristics", lang)
     await replies.private(it, text, view)
-
 
 
 def _pressed(interaction, raw: str):
@@ -102,7 +108,7 @@ async def answer(client, interaction, custom) -> bool:
         await _say(interaction, client.db_path, "screen_create")
         return True
     if screen in EDIT:
-        await _editor(interaction, iid, EDIT.index(screen))
+        await _editor(interaction, iid, EDIT.index(screen), values=screen == "edit")
         return True
     if screen == "delete":
         # Cancel and Delete had the same address and neither carried a saved question.

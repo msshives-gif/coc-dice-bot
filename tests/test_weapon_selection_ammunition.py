@@ -896,10 +896,9 @@ class WeaponListRepairTests(SheetControlsBase):
             svc = SheetRestService(tx)
             gun = svc.add_weapon(ALICE, self.ada_id, name="Oak", skill="Brawl")
             svc.set_gear(ALICE, self.ada_id, "Rope\nMap")
-            svc.set_backstory(ALICE, self.ada_id, {"possessions": "Letter"})
             PulpService(tx).add_talent(ALICE, self.ada_id, "gadget", "pulp", "award")
         opened = []
-        for key, row in (("weapons", gun.id), ("gear", 2), ("possessions", 1), ("talents", 1)):
+        for key, row in (("weapons", gun.id), ("gear", 2), ("talents", 1)):
             with self.subTest(key):
                 place = sheet_viewer.Place("story", key, row=row)
                 _, view = sheets.draw(self.it(), self.ada_id, "rows", place=place)
@@ -928,9 +927,8 @@ class WeaponListRepairTests(SheetControlsBase):
             svc = SheetRestService(tx)
             svc.add_weapon(ALICE, self.ada_id, name="Oak", skill="Brawl")
             svc.set_gear(ALICE, self.ada_id, "Rope")
-            svc.set_backstory(ALICE, self.ada_id, {"possessions": "Letter"})
             PulpService(tx).add_talent(ALICE, self.ada_id, "gadget", "pulp", "award")
-        for key in ("weapons", "gear", "possessions", "talents"):
+        for key in ("weapons", "gear", "talents"):
             with self.subTest(key):
                 i = self.it(KEEPER)
                 _, view = sheets.draw(i, self.ada_id, "rows", place=sheet_viewer.Place("story", key), campaign=self.cid)

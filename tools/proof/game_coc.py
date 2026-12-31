@@ -34,7 +34,7 @@ QUESTIONS = (
     "editor/editor//archive/False/archive", "sheet/delete//delete/False/delete:",
     "editor/editor//finish/False/finish", "editor/editor//roll/False/roll",
     *(f"section_remove/remove//remove/False/change:{section}"
-      for section in ("weapons", "gear", "possessions", "talents")),
+      for section in ("weapons", "gear", "talents")),
 )
 # Recovery still reads these stored kinds even when no current screen asks them.
 OLD_ROLL_QUESTIONS = ("tick", "push")
@@ -159,6 +159,9 @@ def inventory(root, tree, r):
     for name in QUESTIONS:
         inv.add("confirmation", name, "tools/proof/game_coc.py")
         inv.items["confirmation"][name]["uses"] = 1
+    for kind in ("draft.pick", "sheet.step", "sheet.finish", "sheet.package", "sheet.age"):
+        if kind not in inv.items["question"]:
+            raise ValueError(f"missing creation question writer: {kind}")
     for kind in (*OLD_ROLL_QUESTIONS, *OLD_EDITOR_QUESTIONS):
         if kind not in inv.items["question"]:  # keep the live writer's source where one remains
             inv.add("question", kind, "tools/proof/game_coc.py")
@@ -392,6 +395,17 @@ LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.di
 
 class Mixin:
     """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
+
+    async def press(self, posts, key, who="hero", value=None, feed=()):
+        # These menus open forms. Record the gateway's menu reset too, or the next
+        # input in a long build addresses the copy from before that extra edit.
+        if key == "edit_select" and isinstance(value, str) and (
+                value.startswith("backstory:") or value in ("chars1", "chars2", "look", "money", "story")):
+            options = posts.get(key)[2].options
+            index = next(i for i, option in enumerate(options) if option.value == value)
+            return await self.live_press(posts, key, index, who, feed)
+        return await super().press(posts, key, who, value, feed)
+
     async def detail(self, who="hero", number=None):
         if number and self.db.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone():
             return await self.cmd("rolls", who=who, **self.shown(number))

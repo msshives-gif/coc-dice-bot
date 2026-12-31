@@ -109,14 +109,14 @@ class LuckPreview(HeroTalents):
     # actions at the table
     # =============================================================================================
     def acting_hero(self, actor_id: object, guild_id: Optional[object] = None,
-                    channel_id: Optional[object] = None) -> ActingHero:
+                    channel_id: Optional[object] = None, *, bound=None) -> ActingHero:
         """Which hero a table action by ``actor_id`` acts on in this guild and channel, resolved exactly as
         the actions resolve it: a campaign participant's campaign view under the campaign's rule profile,
         otherwise the actor's active personal hero under its own ruleset. Raises the actions' refusals
         (``pulp_campaign_channel`` for a Keeper or non-member in a campaign channel, ``pulp_no_hero``)."""
-        return self._resolve(actor_id, guild_id, channel_id)
+        return self._resolve(actor_id, guild_id, channel_id, bound=bound)
 
-    def _resolve(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object]) -> _Hero:
+    def _resolve(self, actor_id: object, guild_id: Optional[object], channel_id: Optional[object], *, bound=None) -> _Hero:
         ctx = self.campaigns.context(actor_id, channel_id)
         if ctx is not None:
             return _Hero(ctx.investigator, ctx, ctx.rules)
@@ -124,7 +124,8 @@ class LuckPreview(HeroTalents):
             # Keepers and non-members in a campaign channel: campaign tables never touch personal
             # sheets from there (as /check gives such a roll no Luck scope). Dispatcher decision.
             raise InvalidState(Msg("pulp_campaign_channel"))
-        inv = self.investigators.active(actor_id, guild_id)
+        from cocbot.characters.acting import personal
+        inv = personal(self.conn, actor_id, guild_id, bound=bound)
         if inv is None:
             raise NotFound(Msg("pulp_no_hero"))
         return _Hero(inv, None, standalone_profile(inv.ruleset))
@@ -282,7 +283,7 @@ class LuckPreview(HeroTalents):
     def preview(self, actor_id: object, kind: str, guild_id: Optional[object] = None,
                 channel_id: Optional[object] = None, *, loss: int = 0, use_resilient: int = 0,
                 round_number: int = 0, talent_key: str = "", halve: bool = True,
-                already_lost: Optional[int] = None, warn: bool = True) -> PulpPreview:
+                already_lost: Optional[int] = None, warn: bool = True, bound=None) -> PulpPreview:
         """The plan ``kind`` would execute for this actor here: the cost, what it buys and the refusal if
         any (raised as the action would raise it), from the same terms the action uses. Changes nothing
         and rolls no dice; the action resolves the hero and decides again when it runs. ``warnings``, the
@@ -296,7 +297,7 @@ class LuckPreview(HeroTalents):
         if kind == "stay_conscious":
             round_number = self._positive(round_number, "Round")
         key = str(talent_key or "").strip().lower()
-        hero = self._resolve(actor_id, guild_id, channel_id)
+        hero = self._resolve(actor_id, guild_id, channel_id, bound=bound)
         if hero.ctx is None:
             refuse_if_playing(self.conn, hero.inv)
         if kind == "stay_conscious":

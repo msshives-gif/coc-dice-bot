@@ -28,14 +28,12 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
   forms) for characteristics (enter them, or roll with the standard 3D6×5 / (2D6+6)×5 method), trained
   skills, current HP / MP / SAN / Luck, and finishing; a Pulp hero lands on the first creation step,
   the **Archetype** (the step menu's **Sheet** opens the editor)
-* **/character edit investigator:<name>** reopens a draft. Press **Occupation & skills** for the steps
-  from occupation through Review. Use **Roll** or type missing characteristics and Luck directly
-  on the sheet. A full roll asks before replacing
-  any entered value. After Finish, reopen the sheet with **/character edit**.
-* The editor's buttons are short enough for a phone (this fork): the first row is the creation path in
-  order (Pulp: Archetype, Roll, Rearrange, Talents, Occupation & skills), the second row typing values
-  by hand (Bio, STR-APP, INT-Luck, Skill, HP·MP·SAN), the third Make active, Rules or Pulp options,
-  Archive and **Finish unchecked**, the fourth **Story & gear**
+* **/character edit investigator:<name>** reopens a draft. Open **Characteristics** to roll, edit
+  values or pick a creation method. Rolling over existing values asks first. After a roll, use
+  **Rearrange** here or press **Next**. Finished investigators keep **Edit…** for corrections.
+* The draft editor highlights the next step in blue. Every creation step has a **Go to another step…**
+  menu, including a way back to **Sheet**. Pulp adds **Archetype** and **Talents**. Each talent menu
+  saves its picks immediately. Use the paging buttons for the fourth menu.
 * **Occupation & skills**: occupation skill choices are made one group at a time — tick several skills in
   one menu (with category filter and EN/中文 search). Ticks that fill the group are saved at once; a
   partly filled group, or a change that would return occupation points (shown first), waits for
@@ -76,10 +74,13 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
   one. A server-specific choice always overrides the default; `/character unselect` clears it
 * **/check** uses the invoking player's active investigator: trained skill values, derived bases,
   characteristics, Luck and SAN. Numeric checks still work with no character at all
-* **The rest of the sheet** (this fork): the editor's **Story & gear** button opens two more pages of the sheet,
-  **Backstory** (the ten backstory boxes, edited two or three at a time) and **Story & gear** (a longer "My story",
-  gear and possessions, pronouns, a portrait given as an image link and shown as the sheet's picture, and weapons:
-  add, edit or remove any number up to 20, each shown with its skill's value, half and fifth). The sheet's first page
+* **Make active** becomes available on finished investigators. Finish selects this investigator
+  if you have no active one here. If a character command has no applicable campaign or active
+  investigator, it uses your only draft or asks privately which draft you mean.
+* **The rest of the sheet** (this fork) opens with **Backstory**. Its **Edit…** menu has one entry
+  per box, including treasured possessions, plus **My story**. Mark the key connection in the other
+  menu. On **Story, gear, weapons**, choose gear, weapons, Pulp talents, portrait and pronouns or
+  money. The sheet's first page
   shows money (spending level, cash and assets from Credit Rating, 1920s figures; cash and assets can be typed over),
   the first three weapons and, in a campaign, the fellow investigators. `/character view` and the Keeper's sheet
   (`/keeper sheet`, the Console's **Sheet**) turn the same pages with buttons. You can edit these details from

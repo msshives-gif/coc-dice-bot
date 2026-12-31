@@ -1,4 +1,4 @@
-"""The investigator's equipment, treasured possessions and talents on the shared sheet.
+"""The investigator's equipment and talents on the shared sheet.
 
 The two text boxes remain paragraphs. A row is one nonempty line. Its position is meaningful only with
 the revision read before the paragraph. The journal and the existing writers check that same revision.
@@ -27,10 +27,10 @@ TOKEN = "editor_revision"
 WEAPON = ("weapon_name", "weapon_skill", "weapon_damage", "weapon_range", "weapon_tail")
 LABELS = dict(zip(WEAPON, ("b1_w_name", "b1_w_skill_label", "b1_w_damage_what", "b1_w_range_what",
                            "b15a_w_tail_label")))
-LABELS.update(armour="cb_armour_sheet_label", gear="b1_btn_gear", possessions="b1_box_possessions",
+LABELS.update(armour="cb_armour_sheet_label", gear="b1_btn_gear",
               talent="section_award", choice="section_choice")
 TITLES = dict(weapons="b1_form_weapon", armour="cb_form_armour", gear="b1_form_gear",
-              possessions="b1_box_possessions", talent="section_award", choice="section_choice")
+              talent="section_award", choice="section_choice")
 
 
 def sheet_forms():
@@ -49,7 +49,6 @@ def sheet_forms():
                              placeholder=Msg("b15a_w_tail_ph"), original=True)),
             form("armour", box("armour", 2, "cb_armour_sheet_ph")),
             form("gear", box("gear", sheet_edit.GEAR_MAX, required=True, paragraph=True)),
-            form("possessions", box("possessions", sheet_edit.BOX_MAX, required=True, paragraph=True)),
             form("talent", box("talent", 100, required=True)),
             form("choice", box("choice", CHOICE_TEXT_MAX, required=True)))
 
@@ -64,9 +63,8 @@ def name_of(tx, kind, key, owner, viewer, place):
     return Msg(LABELS[key]) if kind == "value" and key in LABELS else None
 
 
-def _lines(rest, key):
-    text = rest.gear if key == "gear" else rest.backstory.get("possessions")
-    return (text or "").splitlines()
+def _lines(rest):
+    return (rest.gear or "").splitlines()
 
 
 def _visible(lines):
@@ -108,8 +106,8 @@ def read_values(tx, character, keys, viewer, place, purpose):
             if key not in LABELS:
                 continue
             rows = {None: rest.armour if key == "armour" else None}
-            if key in ("gear", "possessions"):
-                rows.update(_visible(_lines(rest, key)))
+            if key == "gear":
+                rows.update(_visible(_lines(rest)))
             elif key in WEAPON:
                 rows.update((number, fields[key]) for number, fields in weapons.items())
             elif key == "choice":
@@ -123,7 +121,7 @@ def read_values(tx, character, keys, viewer, place, purpose):
 
 
 def sections(tx, inv, viewer, lang, weapons):
-    """The private Story page. Its existing summary and the section share the same weapon lines."""
+    """The private Gear and weapons page. Its existing summary and the section share the same weapon lines."""
     rest = sheet_values.load(tx, inv.id)
     add, remove = render("section_add", lang), render("b1_btn_remove", lang)
     back = ("back", render("b1_btn_back", lang), False)
@@ -141,11 +139,10 @@ def sections(tx, inv, viewer, lang, weapons):
                         footer=render("b1_weapons_hint", lang),
                         buttons=(("form:armour", render("cb_btn_sheet_armour", lang)),),
                         links=(("reload", render("b15a_btn_sheet_reload", lang), True), back), **common)]
-    for key in ("gear", "possessions"):
-        title = render(LABELS[key], lang)
-        rows = tuple(C.Row(i, line) for i, line in _visible(_lines(rest, key)))
-        result.append(C.Section(key, title, rows, key, positional=True, add=add, remove=remove, links=(back,),
-                                heading=f"{inv.name} — {title}", intro=notice, **common))
+    title = render(LABELS["gear"], lang)
+    rows = tuple(C.Row(i, line) for i, line in _visible(_lines(rest)))
+    result.append(C.Section("gear", title, rows, "gear", positional=True, add=add, remove=remove, links=(back,),
+                            heading=f"{inv.name} — {title}", intro=notice, **common))
     if inv.is_pulp:
         title = render("pc_btn_talents", lang)
         rows = tuple(C.Row(i, talent_display(t) + choice_missing(t, lang)) for i, t in _held(inv).items())
@@ -165,7 +162,7 @@ def _acting(tx, inv, actor, guild, channel):
     if inv.status == STATUS_DRAFT:
         raise InvalidState(Msg("pulp_talent_draft"))
     service = PulpService(tx)
-    if service.acting_hero(actor, guild, channel).inv.id != inv.id:
+    if service.acting_hero(actor, guild, channel, bound=inv.id).inv.id != inv.id:
         raise InvalidState(Msg("section_active"))
     return service
 
@@ -239,10 +236,10 @@ def make_change(call, change):
                 return Outcome("refused", why="out_of_date")
     elif key == "armour":
         svc.set_armour(actor, iid, fields["armour"], expect_rev=rev)
-    elif key in ("gear", "possessions"):
+    elif key == "gear":
         if not remove and not fields[key].strip():
             return Outcome("refused", why="section_blank")
-        lines = _lines(sheet_values.load(tx, iid), key)
+        lines = _lines(sheet_values.load(tx, iid))
         if remove:
             if call.confirmed is None:
                 return _remove_question(inv, key, row, _visible(lines))
@@ -252,14 +249,9 @@ def make_change(call, change):
         else:
             lines.append(fields[key])
         text = "\n".join(lines)
-        if key == "gear":
-            svc.set_gear(actor, iid, text, expect_rev=rev)
-        else:
-            svc.set_backstory(actor, iid, {key: text}, expect_rev=rev)
-            if svc.key_emptied:
-                tags.append("lost" if key_loss_reminded(tx, iid) else "cleared")
+        svc.set_gear(actor, iid, text, expect_rev=rev)
         if not remove and not row:
-            target = len(_lines(sheet_values.load(tx, iid), key))
+            target = len(_lines(sheet_values.load(tx, iid)))
     elif key in ("talent", "choice", "talents"):
         service = _acting(tx, inv, actor, change.data["guild"], call.channel)
         if remove:
@@ -281,7 +273,7 @@ def make_change(call, change):
             award = service.add_talent(actor, iid, fields[key], "pulp", "award", call.channel, expect_rev=rev)
             target = next(i for i, k in _held(award.investigator).items() if k == award.talent_key)
     else:
-        raise ValueError("Unknown section")
+        return Outcome("refused", why="unavailable")
     if target and key != "weapons":
         tags.append(f"revision:{repo.get(tx, iid).rev}")
     return Outcome("done", redraw=(f"section:{key}", f"row:{target}", *tags))

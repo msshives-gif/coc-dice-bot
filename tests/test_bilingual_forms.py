@@ -55,8 +55,8 @@ class BilingualForms(KeeperAdjustBase):
         yield editor.modal(ctx, inv, "skill")
         yield editor.modal(ctx, inv, "chars2", keys= ("POW", "LUCK"))
         yield editor.modal(ctx, inv, "resources")
-        for part in range(len(sheet_edit.BACKSTORY_FORMS)):
-            yield editor.modal(ctx, inv, f"backstory{part}")
+        for box in sheet_edit.BACKSTORY_KEYS:
+            yield editor.modal(ctx, inv, f"backstory:{box}")
         for page in ("story", "gear"):
             yield editor.modal(ctx, inv, page)
         yield editor.modal(ctx, inv, "look")

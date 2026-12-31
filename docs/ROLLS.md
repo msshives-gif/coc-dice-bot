@@ -963,10 +963,10 @@ What decides what:
 
 ## 14. Point buy and quick fire (sweep P, `cocbot/mechanics/methods.py`)
 
-A draft's sheet editor offers two more ways to set the eight characteristics, beside **Roll** and the typing forms.
+On a draft, **Characteristics** offers creation methods alongside **Roll** and **Edit…**.
 Each opens one form with all eight in one box ("STR 60, CON 55, …", the Chinese names too, or eight numbers in the
 order STR CON SIZ DEX APP INT POW EDU), then a preview of each value with **Save these**, **Change them** and **Back
-to the sheet**. Back offers to save, discard or keep editing. When the values cannot be saved, the preview
+to Characteristics**. Back offers to save, discard or keep editing. When the values cannot be saved, the preview
 explains why and disables Save. Luck is
 not part of either: it is rolled or typed as before. The Age step and everything after it work on the numbers as with
 any other method.

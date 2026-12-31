@@ -5,7 +5,7 @@ handoff to the sheet editor. See pulp_steps and pulp_options for the screens
 and points_views for allocation."""
 from __future__ import annotations
 
-from cocbot.ui.editor import rolled_text
+from apps.discord_bot.creation.characteristic_views import RollingStep
 
 import random
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -23,7 +23,6 @@ from engine.discord import confirm, replies, step_layout, tick_menu
 from engine.table import ticks
 from engine.text import limits
 from apps.discord_bot.posts.panels import ConfirmView, Ctx, OwnedView, service
-from apps.discord_bot.posts.questions import Decision, Question
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.collection import check_current
@@ -32,7 +31,6 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.mechanics import generation
-from cocbot.occupations import creation_steps as steps
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.talents import random_talents
@@ -45,7 +43,9 @@ def make_rng() -> random.Random:
     return random.Random()
 
 
-class ArchetypeStepView(Question, StepView):
+class ArchetypeStepView(RollingStep):
+    roll_step = "archetype"
+
     def __init__(self, ctx: Ctx, investigator_id: int, preview: Optional[pulp_data.Archetype],
                  current: Optional[pulp_data.Archetype], core: Optional[str], missing: bool, reroll: bool,
                  core_value: Optional[int], previous_core: Optional[str] = None, page: Optional[int] = None):
@@ -75,8 +75,9 @@ class ArchetypeStepView(Question, StepView):
             for c in preview.core:
                 text = (label("pc_btn_take_arch", lang, 80, name=preview.name, core=c) if len(preview.core) == 1
                         else label("pc_btn_core", lang, 80, name=preview.name, core=c))
-                b = discord.ui.Button(label=text, row=1, style=discord.ButtonStyle.success)
+                b = discord.ui.Button(label=text, row=1, style=discord.ButtonStyle.secondary)
                 b.callback = self._take(preview.key, c)  # type: ignore[assignment]
+                self.kinds[b] = "commit"
                 self.core_buttons.append(b)
                 self.add_item(b)
             return
@@ -84,7 +85,9 @@ class ArchetypeStepView(Question, StepView):
             text = (label("pc_btn_reroll_core_old", lang, 80, core=core, old=previous_core) if previous_core
                     else label("pc_btn_reroll_core", lang, 80, core=core))
             self.reroll_button, self.keep_button = confirm.buttons(
-                text, label("pc_btn_keep_core", lang, 80, core=core, value=core_value), emoji="🎲", row=2)
+                text, label("pc_btn_keep_core", lang, 80, core=core, value=core_value), emoji="🎲", row=2, kind="discard")
+            self.kinds[self.reroll_button] = "discard"
+            self.kinds[self.keep_button] = "commit"
             self.reroll_button.callback = self._reroll
             self.keep_button.callback = self._keep
             self.add_item(self.reroll_button)
@@ -92,25 +95,17 @@ class ArchetypeStepView(Question, StepView):
         elif current is not None and core:
             if missing:
                 b = discord.ui.Button(label=label("pc_btn_roll_now", lang, 80), emoji="🎲", row=2,
-                                      style=discord.ButtonStyle.primary)
+                                      style=discord.ButtonStyle.secondary)
                 b.callback = self._roll  # type: ignore[assignment]
+                self.forward(b, missing)
                 self.roll_button = b
                 self.add_item(b)
             else:
                 b = discord.ui.Button(label=label("pc_btn_next_talents", lang, 80), emoji="▶️", row=2,
-                                      style=discord.ButtonStyle.primary)
+                                      style=discord.ButtonStyle.secondary)
                 b.callback = self._goto("talents")  # type: ignore[assignment]
                 self.next_button = b
                 self.add_item(b)
-
-    def decision(self, state):
-        if hasattr(self, "roll_button"):
-            # Cancel on the overwrite prompt returns to these re-roll choices, even after restart.
-            notes = {k: state[k] for k in ("previous_core", "reroll") if state.get(k)}
-            return Decision(self.roll_button).declare(
-                self.ctx.db_path, "sheet.step", "opener", user=self.ctx.owner_id,
-                investigator=self.investigator_id, channel=self.ctx.channel_id,
-                data=dict(guild=self.ctx.guild_id, rev=self.rev, step="archetype", state=notes))
 
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "archetype", preview=self.arch_select.values[0])
@@ -175,7 +170,7 @@ class ArchetypeStepView(Question, StepView):
         if old and old != core and before.characteristics.get(old) != after.characteristics.get(old):
             lines.append(render("pc_rerolled_old", lang, core=old, formula=generation.formulas(after.ruleset)[old],
                                 old=_dash(before.characteristics.get(old)), new=after.characteristics.get(old)))
-        await self.show(interaction, "talents", content="\n".join(lines), saved=True)
+        await self.show(interaction, "characteristics", content="\n".join(lines), saved=True)
 
     async def _keep(self, interaction: discord.Interaction) -> None:
         """Keep the core characteristic's present value (InvestigatorService.keep_core). The service
@@ -189,22 +184,8 @@ class ArchetypeStepView(Question, StepView):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         core = inv.core_characteristic
-        await self.show(interaction, "talents", saved=True, content=render("pc_core_kept", self.ctx.lang, core=core,
+        await self.show(interaction, "characteristics", saved=True, content=render("pc_core_kept", self.ctx.lang, core=core,
                                                                 value=inv.characteristics.get(core)))
-
-    async def _roll(self, interaction: discord.Interaction) -> None:
-        await replies.defer_private(interaction)
-        from apps.discord_bot.sheet.editor import ask_before_roll
-        try:
-            if await ask_before_roll(interaction, self.ctx, self.investigator_id, self.rev, self.drawn):
-                return
-            with self.roll_button.question.answering(interaction, "roll"), service(self.ctx) as svc:
-                inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
-        await self.show(interaction, "talents", content=rolled_text(inv, self.ctx.lang), saved=True)
-
 
 def _dash(value: Optional[int]) -> str:
     return "—" if value is None else str(value)
@@ -218,7 +199,7 @@ def _tables() -> List[Tuple[str, int]]:
 
 
 class TalentsStepView(StepView):
-    def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = ()):
+    def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = (), window=0):
         super().__init__(ctx, investigator_id, "talents")
         lang = ctx.lang
         self.chosen, self.n, self.held = list(chosen), n, tuple(held)
@@ -229,7 +210,8 @@ class TalentsStepView(StepView):
         # holding more than that (a campaign lowered it, even to 0) only unticks. A full table greys the others.
         # A press saves at once: the service judges it against the sheet and count as they are then (judged).
         many = ticks.Many(n, 0, tuple(self.chosen))
-        for row, (table, _) in enumerate(_tables()):
+        self.window = window
+        for table, _ in _tables():
             entries = sorted((t for t in talents if t.table == table), key=lambda t: t.roll)
             # A summary is prose: fitted here as prose, so the menu keeps it as it is.
             sel = tick_menu.menu(self, [(t.key, t.name, limits.fit(t.summary, limits.OPTION_TEXT, separators=()))
@@ -237,28 +219,46 @@ class TalentsStepView(StepView):
                                  # Give each language once.
                                  label("pc_tal_ph", lang, 150, table=each(f"pc_table_{table}")),
                                  self._on_table(table), transition=True, judged=True)
-            sel.row = row
             self.table_selects[table] = sel
-        rnd = discord.ui.Button(label=label("pc_btn_random_open", lang, 80, n=self.open), emoji="🎲", row=4,
+        self.clear_items()  # let the step frame place the four whole-row menus around fixed controls
+        rnd = discord.ui.Button(label=label("pc_btn_random_open", lang, 80, n=self.open), emoji="🎲", row=3,
                                 style=discord.ButtonStyle.secondary, disabled=self.open == 0)
-        rnd.callback = self._random  # type: ignore[assignment]
+        rnd.callback = self._random
         self.random_button = rnd
         self.add_item(rnd)
-        links = [("archetype", label("pc_nav_archetype", lang, 80), self._goto("archetype"), None),
-                 ("occupation", label("pc_btn_next_occupation", lang, 80), self._goto("occupation"), None),
-                 ("sheet", label("nav_sheet", lang, 80), self._to_sheet, "📄")]
-        order = steps.PULP_ORDER
+        self.next_button, = step_layout.jumps(self, "talents", [
+            ("occupation", label("pc_btn_next_occupation", lang, 80), self._goto("occupation"), "▶️")
+        ], row=3)
         from apps.discord_bot.creation.pulp_talent_choice import choosable
-        if self.ctx.fixing is not None:     # fixing from Review: Back (◀️) is Review; Occupation stays when it fits
-            review = ("review", label(steps.TITLES["review"], lang, 80), self._goto("review"), None)
-            links[1:2] = [review] if choosable(self.held) else [review, links[1]]
-            order = ("review", "talents")
-        self.next_button = step_layout.jumps(self, "talents", links, order=order, primary=links[1][0])[1]
         if choosable(self.held):                    # make or change a talent's choice
-            ch = discord.ui.Button(label=label("hc_btn_choices", lang, 80), emoji="📝", row=4,
+            ch = discord.ui.Button(label=label("hc_btn_choices", lang, 80), emoji="📝", row=3,
                                    style=discord.ButtonStyle.secondary)
             ch.callback = self._choices  # type: ignore[assignment]
             self.add_item(ch)
+
+    def navigation(self, r, step, order):
+        from engine.discord.step_place import Place
+        super().navigation(r, step, order)
+        self.forward(self.next_button, not r.inv.occupation_id)
+
+        def turn(title, at, key, disabled, row):
+            async def move(it):
+                await self.show(it, step, window=at.window)
+            title = label("tal_more" if key == "later" else "tal_back", r.lang, 80)
+            button = discord.ui.Button(label=title, disabled=disabled, row=row, style=discord.ButtonStyle.secondary)
+            button.callback = move
+            setattr(self, key + "_button", button)
+            self.add_item(button)
+
+        visible, _, self.window = step_layout.arrange(
+            [*self.children, *self.table_selects.values()], Place(r.inv.id, window=self.window), turn, r.lang)
+        controls = self.children
+        self.clear_items()
+        for menu in self.table_selects.values():
+            if menu in visible:
+                self.add_item(menu)
+        for control in controls:
+            self.add_item(control)
 
     def _redrawer(self, interaction: discord.Interaction):
         """After a choice this step asked for is answered, this step's message (the one ``interaction`` answered
@@ -268,7 +268,7 @@ class TalentsStepView(StepView):
             if it is not None:
                 return await self.show(it, "talents", content=text, rev=None)
             try:
-                embed, view = render_step(self.ctx, self.investigator_id, "talents")
+                embed, view = render_step(self.ctx, self.investigator_id, "talents", window=self.window)
                 await interaction.edit_original_response(embed=embed, view=view)
             except (CharacterError, discord.HTTPException):     # the step moved on, or its message is gone
                 return
@@ -311,7 +311,7 @@ class TalentsStepView(StepView):
         # a line carrying English-only talent names is shown once, in English, in bilingual mode
         saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
                  else render("pc_tal_cleared", lang))
-        await self.show(interaction, "talents", content=limits.fit((content + "\n" if content else "") + saved,
+        await self.show(interaction, "talents", window=self.window, content=limits.fit((content + "\n" if content else "") + saved,
                                                              limits.MESSAGE), saved=True)
         if builds.current.get():
             return  # Choices on the new card opens one prompt at a time.
@@ -327,7 +327,7 @@ class TalentsStepView(StepView):
         lang = self.ctx.lang
         if self.open == 0:
             from apps.discord_bot.creation.creation_display import counted
-            await self.show(interaction, "talents", content=render(counted("pc_random_none", self.n), lang, n=self.n))
+            await self.show(interaction, "talents", window=self.window, content=render(counted("pc_random_none", self.n), lang, n=self.n))
             return
         rolled = random_talents(self.open, make_rng(), exclude=self.held)
         by_d4 = {d4: key for key, d4 in _tables()}
@@ -351,7 +351,7 @@ class PulpOptionsView(OwnedView):
         self.rev = inv.rev
         draft = inv.status == STATUS_DRAFT
         low = discord.ui.Button(label=label("pc_btn_low_off" if inv.low_pulp_hp else "pc_btn_low_on", lang, 80),
-                                emoji="❤️", row=0, style=discord.ButtonStyle.primary, disabled=not draft or low_decided)
+                                emoji="❤️", row=0, style=discord.ButtonStyle.secondary, disabled=not draft or low_decided)
         low.callback = self._toggle_low  # type: ignore[assignment]
         self.low_button = low
         self.add_item(low)
@@ -483,4 +483,4 @@ class RulesetSwitch(ConfirmView):
 
 
 __all__ = ["ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
-           "RulesetSwitch", "TalentsStepView", "rolled_text"]
+           "RulesetSwitch", "TalentsStepView"]

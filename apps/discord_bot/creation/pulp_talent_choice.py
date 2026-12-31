@@ -18,6 +18,7 @@ import logging
 from typing import Awaitable, Callable, List, Optional, Sequence
 
 from engine.storage import builds
+from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import InvestigatorService
 from engine.discord import announcer, delivery, menu_reset, replies
 import discord
@@ -109,7 +110,7 @@ class TalentChoiceView(_Owned):
             self.add_item(sel)
         if kind in ("lore", "text"):
             b = discord.ui.Button(label=label("hc_btn_type", lang, 80), emoji="✏️", row=1,
-                                  style=discord.ButtonStyle.primary)
+                                  style=discord.ButtonStyle.secondary)
             b.callback = self._type  # type: ignore[assignment]
             self.add_item(b)
         if not public:
@@ -157,7 +158,7 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     except CharacterError as e:
         await replies.reply_error(interaction, e, db_path)
         return
-    if inv.status == "ready":
+    if inv.status == STATUS_READY:
         await replies.private(interaction, render("kp_applied", lang))
     else:
         now = next(k for k in inv.talents if k == key)

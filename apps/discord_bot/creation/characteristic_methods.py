@@ -162,7 +162,7 @@ class MethodPreview(Question, OwnedView):
                           pending=Pending(self.rev, Stored(self.question_id)), reason=self.reason,
                           dirty=True, discard="creation_discard_values")
         lines = step_preview.strip(self, preview, lang, save=self._save, edit=self._edit,
-                                   back=render("sw_p_btn_m_back", lang), turn=self._turn, discard=self._discard,
+                                   back=render("chars_back", lang), turn=self._turn, discard=self._discard,
                                    leaving=self.leaving, embedded=True)
         self.notice = lines[-1] + "\n" + self.choices() if self.leaving else None
         return self.tag()
@@ -192,7 +192,7 @@ class MethodPreview(Question, OwnedView):
 
     async def _save(self, interaction: discord.Interaction) -> None:
         await replies.defer_private(interaction)
-        from apps.discord_bot.sheet.editor import refresh_panel
+        from apps.discord_bot.creation.characteristic_views import return_to_values
         if self.reason:
             return await replies.private(interaction, self.reason)
         try:
@@ -220,7 +220,7 @@ class MethodPreview(Question, OwnedView):
                    else render("sw_p_m_saved", lang, method=method_name(self.method, lang)))
         if not svc.sheet_changed:
             content = render("sheet_unchanged", lang)
-        await refresh_panel(interaction, self.ctx, self.inv.id, content=content)
+        await return_to_values(interaction, self.ctx, self.inv.id, content=content)
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         if not await self.current(interaction):
@@ -240,14 +240,14 @@ class MethodPreview(Question, OwnedView):
 
     async def _discard(self, interaction: discord.Interaction) -> None:
         await replies.defer_private(interaction)
-        from apps.discord_bot.sheet.editor import refresh_panel
+        from apps.discord_bot.creation.characteristic_views import return_to_values
         try:
             with self.answering(interaction, "discard", withdrawn=True) as tx:
                 if questions.get(tx, self.question_id)["snapshot"]["data"] != self.terms:
                     raise InvalidState(Msg("action_changed"))
         except CharacterError as e:
             return await replies.reply_error(interaction, e, self.ctx.db_path)
-        await refresh_panel(interaction, self.ctx, self.inv.id, content=render("creation_discarded", self.ctx.lang))
+        await return_to_values(interaction, self.ctx, self.inv.id, content=render("creation_discarded", self.ctx.lang))
 
 
 def closed_code(q):

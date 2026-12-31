@@ -11,7 +11,7 @@ ENTRIES, CATEGORIES, SEARCH = 0, 1, 2      # the weapons page's picker: its two 
 
 
 async def weapons_page(g):
-    return await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
+    return await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), "edit_select", value="weapons")
 
 
 async def catalogue(g):
@@ -234,7 +234,7 @@ def register(add):
 
     add("sections.deadline", removal_deadline)
     for section in ROWS:
-        add("sections." + section + ".open", five, story, "~" + section)
+        add("sections." + section + ".open", five, story, "=" + section)
         add("sections." + section + ".keeper", gm_section, section)
         for button in ("Confirm", "Cancel"):
             add("sections." + section + "." + button, row_control, section, "~" + button)
@@ -255,7 +255,7 @@ def register(add):
         add("sections.legacy." + shape, old_weapon, shape)
 
 
-ROWS = {"Weapons": "Club", "Gear": "Rope", "Treasured": "Letter", "Talents": "Gadget"}
+ROWS = {"Weapons": "Club", "Gear": "Rope", "Talents": "Gadget"}
 
 
 async def story(g):
@@ -265,12 +265,12 @@ async def story(g):
 async def seed_rows(g, section):
     if section == "Talents":
         g.talent("gadget")
-    elif section in ("Gear", "Treasured"):
-        await g.form(await g.press(await story(g), "~" + section), "~Add", **{"#0": ROWS[section]})
+    elif section == "Gear":
+        await g.form(await g.press(await story(g), "=" + section), "~Add", **{"#0": ROWS[section]})
 
 
 async def selected(g, section, *, label=None):
-    page = await g.press(await story(g), "~" + section)
+    page = await g.press(await story(g), "=" + section)
     options = page.get(0)[2].options
     which = (next(i for i, o in enumerate(options) if o.label == label) if label else
              next((i for i, o in enumerate(options) if ROWS[section] in o.label), 0))
@@ -294,7 +294,7 @@ async def row_control(g, section, key):
     async def reach(g):
         if key == "~Confirm":
             # Draw the next copy with a row even after the first removal.
-            page = await g.press(await story(g), "~" + section)
+            page = await g.press(await story(g), "=" + section)
             if not any(ROWS[section] in o.label for o in getattr(page.get(0)[2], "options", ())):
                 if section == "Weapons":
                     await g.form(page, "~Add", **{"#0": "Club", "#1": "Brawl"})
@@ -348,7 +348,7 @@ async def gm_section(g, section):
     await seed_rows(g, section)
     who = g.r.K
     page = await g.press(await g.keep("sheet", g.name["hero"]), 2, who)
-    section_page = await g.press(page, "~" + section, who)
+    section_page = await g.press(page, "=" + section, who)
     picked = await g.option(section_page, 0, 0, who)
     await g.restart(picked, "~View sheet", who=who)
 
@@ -396,11 +396,11 @@ async def reload_size(g):
 
 async def many_rows(g):
     """A full window with a second page. Try both arrows on new copies."""
-    await g.form(await g.press(await story(g), "~Gear"), "~Add",
+    await g.form(await g.press(await story(g), "=Gear"), "~Add",
                  **{"#0": "\n".join(f"Item {i}" for i in range(27))})
 
     async def first(g):
-        return await g.press(await story(g), "~Gear")
+        return await g.press(await story(g), "=Gear")
 
     async def second(g):
         return await g.press(await first(g), "~Next")

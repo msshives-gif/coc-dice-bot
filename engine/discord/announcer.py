@@ -327,6 +327,7 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     ending = builds.collecting() if GAME.commands.open_draft else nullcontext([])
     with scope, request(it.user.id, here, getattr(it, "locale", None), getattr(it, "id", None), path) as req, \
             ending as ended:
+        req.guild = getattr(it, "guild_id", None)
         # Inheriting a link must never make a thread's controls portable to its parent
         # or siblings. Leave ordinary channels' own retry and refusal paths intact.
         if isinstance(source_view, View) and (source_view.post_in_thread or in_thread()):

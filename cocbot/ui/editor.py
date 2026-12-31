@@ -27,18 +27,22 @@ def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
     return ""
 
 
-def rolled_text(inv: Investigator, lang: str) -> str:
+def characteristic_lines(inv: Investigator, lang: str) -> str:
     """What was rolled, with each characteristic's dice (docs/PULP.md 1.3, 1.5)."""
     core = inv.core_characteristic if inv.is_pulp else None
     f = generation.formulas(inv.ruleset, core)
     parts = []
     for key, formula in f.items():
         value = inv.luck if key == "LUCK" else inv.characteristics.get(key)
-        name = "Luck" if key == "LUCK" else key
+        name = render("res_luck", lang) if key == "LUCK" else key
         tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
-        parts.append(f"**{name}** {value} = {formula}{tag}")
+        parts.append(f"**{name}** {value if value is not None else '—'} · {formula}{tag}")
+    return "\n".join(parts)
+
+
+def rolled_text(inv: Investigator, lang: str) -> str:
     code = "pc_rolled" if inv.is_pulp else "b16p1_rolled_standard"
-    return limits.fit(render(code, lang, list="\n".join(parts)) + "\n" + render("arr_hint", lang), limits.MESSAGE)
+    return render(code, lang)
 
 
 def follow_lines(conn, fol, name: str, lang: str) -> list[str]:

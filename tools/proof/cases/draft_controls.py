@@ -21,16 +21,16 @@ async def collection(g):
 async def editor(g, route):
     r = g.r
     if route == "arrange":
-        rolled = await g.press(await new(g, None), "roll_button", feed=r.ROLLS)
+        rolled = await g.press(await r.characteristics(g, await new(g, None)), "roll_button", feed=r.ROLLS)
         arrange = await g.press(rolled, "arrange_button")
         swap = await g.option(arrange, "pick", (3, 4))
         await g.press(await g.press(swap, "reset_button"), "back_button")
-        arrange = await g.press(await g.edit(r.HERO), "arrange_button")
+        arrange = await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
         pending = await g.option(arrange, "pick", (3, 4))
         leave = await g.press(pending, "back_button")
         await g.press(leave, "discard_button")
         await g.cmd("character skill", "Language (Own) (English)", 70, r.HERO)
-        arrange = await g.press(await g.edit(r.HERO), "arrange_button")
+        arrange = await g.press(await r.characteristics(g, await g.edit(r.HERO)), "arrange_button")
         await g.press(await g.option(arrange, "pick", (2, 7)), "save_button")
     elif route == "options":
         await new(g, None)
@@ -46,12 +46,15 @@ async def editor(g, route):
         arch = await g.option(await g.press(page, "archetype_button"), "arch_select", 5)
         change = await g.press(arch, "core_buttons.0")
         await g.press(change, "~Keep")
-        for key in ("~Archetype", "~Sheet", "~Next: occupation"):
+        for key in ("archetype", "sheet", "occupation"):
             view = await g.press(await g.edit(r.HERO), "talents_button")
-            await g.press(view, key)
+            if key == "occupation":
+                await g.press(view, "next_button")
+            else:
+                await g.press(view, "step_menu", value=key)
     elif route == "next":
         page = await g.press(await new(g), "archetype_button")
-        await g.press(page, "~Next: talents")
+        await g.press(page, "next_button")
     elif route == "browse":
         page = await g.press(await new(g), "creation_button")
         page = await g.option(page, "browse_select", 1)
@@ -60,8 +63,8 @@ async def editor(g, route):
         await g.press(found, "~\u25b6")
     elif route == "age":
         page = await r.occupation(g, await new(g))
-        age = await g.press(page, "age_nav")
-        await g.press(age, "~Sheet")
+        age = await g.press(page, "step_menu", value="age")
+        await g.press(age, "step_menu", value="sheet")
 
 
 async def points(g, route):
@@ -76,7 +79,7 @@ async def points(g, route):
         points = await g.press(preview, "cancel_button")
         await g.press(points, "~Review")
     elif route == "keep":
-        held = await g.option(points, "pulp_nav", 2)
+        held = await g.press(points, "step_menu", value="occupation")
         await g.press(held, "keep_button")
     elif route == "arch":
         arch = await g.press(points, r.emoji(points, "🔎"))
@@ -84,10 +87,10 @@ async def points(g, route):
         await g.press(arch, "~Back")
     elif route == "switch":
         await r.allocate(g, points, "occupation", {"Credit Rating": 35})
-        preview = await g.form(await g.edit(r.HERO), "quick_fire_button", box=r.QUICK[g.standard])
+        preview = await g.form(await r.characteristics(g, await g.edit(r.HERO)), "quick_fire_button", box=r.QUICK[g.standard])
         await g.press(preview, "save_button")
         points = await g.press(await g.edit(r.HERO), "creation_button")
-        points = await g.option(points, "pulp_nav", 4)
+        points = await g.press(points, "step_menu", value="allocation")
         quick = await g.press(points, "switch_button")
         saved = await r.allocate(g, quick, "quick", {"Accounting": 80, "Law": 70})
         await g.form(saved, "box_buttons.quick", box="Listen: 80")
@@ -156,7 +159,7 @@ async def groups(g, route):
         await g.press(draft, "save_button")
     elif route == "stat":
         group = await r.occupation(g, page, "Athlete")
-        points = await g.option(group, "pulp_nav", 4)
+        points = await g.press(group, "step_menu", value="allocation")
         await g.option(points, "stat_select", 1)
     elif route == "clear":
         group = await r.occupation(g, page)

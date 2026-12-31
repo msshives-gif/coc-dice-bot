@@ -205,8 +205,9 @@ class ChoicesStepView(GroupExits, PickerStep):
                 self.add_item(b)
         if slots:
             self.save_button = discord.ui.Button(label=label("btn_save_group", lang, 80), emoji="✅", row=3,
-                                                 style=discord.ButtonStyle.success,
+                                                 style=discord.ButtonStyle.secondary,
                                                  disabled=self.draft == self.saved and not self.follow)
+            self.kinds[self.save_button] = "commit"
             self.save_button.callback = self._save  # type: ignore[assignment]
             self.add_item(self.save_button)
             self.clear_button = discord.ui.Button(label=label("btn_clear_group", lang, 80), row=3,
@@ -380,8 +381,9 @@ class ChoiceSpecView(GroupExits, SpecNameView):
                 self.add_item(b)
         # opened by ticking (back): the selection is saved only once every family ticked is named
         self.save_button = discord.ui.Button(label=label("btn_save_group", lang, 80), emoji="✅", row=3,
-                                             style=discord.ButtonStyle.success,
+                                             style=discord.ButtonStyle.secondary,
                                              disabled=self.draft == self.saved or back)
+        self.kinds[self.save_button] = "commit"
         self.save_button.callback = self._save  # type: ignore[assignment]
         self.add_item(self.save_button)
         self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,

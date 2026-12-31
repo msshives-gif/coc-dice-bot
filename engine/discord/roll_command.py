@@ -14,17 +14,20 @@ from engine.text.i18n import default_lang, render
 from engine.rolling import expression
 
 
-def roll_terms(db_path: str, interaction, expr: str) -> str:
-    """Read a character only when a valid expression uses a named term."""
+async def roll_terms(db_path: str, interaction, expr: str, hidden: bool) -> str | None:
+    """None when the game has asked which character a named term should use."""
     channel_id = getattr(interaction, "channel_id", None)
+    lang = replies.language(db_path, interaction)
+    if len(expr.strip()) > expression.MAX_TEXT:
+        return f"❌ {render('rd_too_long', lang, limit=expression.MAX_TEXT)}"
     try:
-        with get_conn(db_path) as conn:
-            lang = replies.language(conn, interaction)
-            if len(expr.strip()) > expression.MAX_TEXT:
-                return f"❌ {render('rd_too_long', lang, limit=expression.MAX_TEXT)}"
-            named = expression.named_terms()
-            terms = expression.parse(expr, named)
-            if expression.needs_character(terms):
+        named = expression.named_terms()
+        terms = expression.parse(expr, named)
+        if expression.needs_character(terms):
+            chooser = GAME.free_roll.choose_character
+            if chooser and await resolve(chooser)(db_path, interaction, "roll", dict(expr=expr, hidden=hidden)):
+                return None
+            with get_conn(db_path) as conn:
                 roller = resolve(GAME.free_roll.roller)
                 character = roller(conn, interaction.user.id, interaction.guild_id, channel_id)
                 named = expression.named_terms(character)
@@ -48,7 +51,12 @@ def register_roll(bot) -> None:
             except CharacterError as e:
                 await replies.reply_error(interaction, e, bot.db_path)
                 return
-        text = roll_terms(bot.db_path, interaction, expr)      # every expression, term by term
+        try:
+            text = await roll_terms(bot.db_path, interaction, expr, hidden)
+            if text is None:
+                return
+        except CharacterError as exc:
+            return await replies.reply_error(interaction, exc, bot.db_path)
         if hidden or text.startswith("❌ "):
             await replies.private(interaction, text)
             return

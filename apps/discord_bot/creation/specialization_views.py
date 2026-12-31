@@ -82,7 +82,8 @@ class SpecNameView(PickerStep):
             title = label("survival_select" if family == "survival" else "spec_select_ph", lang, 120)
             self.spec_select = pick_controls.menu(self, shown, title + position(lang, page + 1, pages), self._on_select, row=0)
         self.type_button = discord.ui.Button(label=label("spec_btn_type", lang, 80), emoji="✏️", row=1,
-                                             style=discord.ButtonStyle.primary)
+                                             style=discord.ButtonStyle.secondary)
+        self.forward(self.type_button, not shown)
         self.type_button.callback = self._on_type  # type: ignore[assignment]
         self.add_item(self.type_button)
         pick_controls.arrows(self, picker.Spot(page=page), pages, self._turn, page_labels(lang), row=1)

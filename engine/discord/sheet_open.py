@@ -8,6 +8,7 @@ from functools import partial
 
 import discord
 
+from engine import launch
 from engine.storage import builds
 from engine import launch
 from engine.discord import replies, screen_tags, sheet_list, sheets, sheet_navigation, sheet_viewer
@@ -181,6 +182,8 @@ async def restore(it, custom):
             text = text + "\n" + retry if match[11] else retry + "\n" + text
         elif screen == "edit" and view and not text:
             text = "\n".join(filter(None, (render("action_again", lang), text)))
+        if route := launch.current().sheet_recovery_hint(screen, index):
+            text = "\n".join(filter(None, (text, render(route, lang))))
         return await replies.private(it, text, view)
 
 

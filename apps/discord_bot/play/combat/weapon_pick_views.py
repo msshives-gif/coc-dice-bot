@@ -32,6 +32,7 @@ from engine.text.i18n import label, render, Msg
 from cocbot.campaigns.checks import plan_check
 from cocbot.characters.check_target import CheckTargetError
 from cocbot.campaigns.service import CampaignService
+from cocbot.characters.acting import chosen
 from cocbot.db import repo_investigators
 from cocbot.db.repo_skill_defs import skill_names_by_lang
 from cocbot.rolls.service import RollService
@@ -225,7 +226,8 @@ class Weapons:
     def validate(self, tx, it):
         from cocbot.rolls.opposed import invitation_refusal  # opposed checks also consume a weapon
         try:
-            plan = plan_check(tx, self.data["roller"], it.guild_id, it.channel_id, self.args.target_or_skill,
+            with chosen(self.data["roller"], self.investigator_id, resume=True):
+                plan = plan_check(tx, self.data["roller"], it.guild_id, it.channel_id, self.args.target_or_skill,
                               hidden=self.args.hidden, pending=[])
         except (CharacterError, CheckTargetError):
             plan = None
@@ -297,7 +299,8 @@ class Weapons:
     async def selected(self, it, choice, edit, question):
         original = SimpleNamespace(id=self.data["request"], guild_id=it.guild_id, channel_id=it.channel_id)
         proxy = PickedInteraction(it, original, self.lang, edit=edit, path=self.db_path)
-        await self.go(proxy, dataclasses.replace(self.args, pick=choice))
+        with chosen(self.data["roller"], self.investigator_id, resume=True):
+            await self.go(proxy, dataclasses.replace(self.args, pick=choice))
         if str(it.user.id) == self.data["roller"]:
             with get_conn(self.db_path) as tx:
                 row = tx.execute("SELECT test_id FROM question_records WHERE question_id=?", (question,)).fetchone()

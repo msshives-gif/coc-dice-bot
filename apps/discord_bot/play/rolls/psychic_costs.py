@@ -286,7 +286,7 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
             return "", None
         top, inv, camp, states = c.maximum, res.investigator, res.campaign.name, res.states
     else:
-        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id).inv
+        inv = PulpService(conn).acting_hero(user_id, guild_id, channel_id, bound=p.investigator_id).inv
         top, camp, states = PulpService.hit_points(inv)[1], None, ()
     w = res.receipt.wound if res else R.wound_outcome(top, p.hp_old, p.hp_part)
     if p.hp_old is not None and p.hp_old <= 0:      # nothing came off: the hit at 0 as judged, and what it set

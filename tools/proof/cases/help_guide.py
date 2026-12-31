@@ -65,9 +65,9 @@ async def drafts(g):
             g.at(r.rs.TABLE)
         number, = g.db.execute("SELECT investigator_id FROM investigators WHERE name=?", (name,)).fetchone()
         editor = await _follow_draft(g, who, name, number)
-        view, _, roll = editor.get("roll_button")
+        view, _, roll = editor.get("characteristics_button")
         assert view.viewer.character == number and not roll.disabled
-        await g.press(editor, "roll_button", who, feed=r.ROLLS)
+        await g.press(await r.characteristics(g, editor, who), "roll_button", who, feed=r.ROLLS)
         editor = await _follow_draft(g, who, name, number)
         occupation = await g.press(editor, "creation_button", who)
         view, _, search = occupation.get("search_button")

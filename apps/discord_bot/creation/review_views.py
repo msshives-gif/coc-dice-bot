@@ -54,6 +54,7 @@ class Fix:
     go: Optional[tuple] = None
     returns: bool = False
     key: str = ""
+    blocking: bool = False
 
 
 # The sign each kind of line starts with.
@@ -101,7 +102,7 @@ def _button(r: StepContext, words: review.Words) -> str:
 def worded(r: StepContext, x: review.Finding) -> Fix:
     """A finding in the player's language: its sign and what it says, and its button's text (_button)."""
     line = SIGNS[x.mark] + " ".join(_say(r, part) for part in x.says) if x.says else ""
-    return Fix(line, _button(r, x.button) if x.button else None, x.go, x.returns, x.key)
+    return Fix(line, _button(r, x.button) if x.button else None, x.go, x.returns, x.key, x.mark == review.STOP)
 
 
 def _lines(r: StepContext, found: Sequence[review.Finding]) -> List[str]:
@@ -255,7 +256,9 @@ class ReviewStepView(StepView):
         else:
             code = ("b16i_btn_finish" if imported else "btn_finish_unspent") if left else "btn_finish"
             b = discord.ui.Button(label=label(code, lang, 80, n=left), emoji="✅", row=0, disabled=not ok,
-                                  style=discord.ButtonStyle.secondary if left else discord.ButtonStyle.success)
+                                  style=discord.ButtonStyle.secondary)
+        if self.guard:
+            self.kinds[b] = "discard" if left else "commit"
         b.callback = self._finish
         self.finish_btn = b
         self.add_item(b)
@@ -381,7 +384,7 @@ class ReviewStepView(StepView):
                 self.guard.require(_read(r)[2])
                 inv = inv_svc.finalize(self.ctx.owner_id, draft.id, confirm_unspent=self.confirm,
                                        expect_unspent=tuple(self.unspent) if self.confirm else None,
-                                       expect_rev=self.rev)
+                                       expect_rev=self.rev, activate=True, guild_id=self.ctx.guild_id)
                 saved = inv_svc.finish_copy
         except confirmation.TermsChanged:
             return await self._confirm_finish(interaction, changed=True)
@@ -409,8 +412,8 @@ class ReviewStepView(StepView):
         self.fix_buttons: List[discord.ui.Button] = []
         for fix, row in zip(self.fixes, room):
             b = discord.ui.Button(label=limits.fit(fix.button, limits.BUTTON_LABEL, separators=()), row=row,
-                                  style=discord.ButtonStyle.primary if fix.line.startswith("❌")
-                                  else discord.ButtonStyle.secondary)
+                                  style=discord.ButtonStyle.secondary)
+            self.forward(b, fix.blocking)
             b.callback = self._fix(fix)  # type: ignore[assignment]
             self.fix_buttons.append(b)
             self.add_item(b)
@@ -478,9 +481,8 @@ class ReviewStepView(StepView):
         elif kind == "bio":
             await interaction.response.send_modal(modal(self.ctx, self._fresh(), "bio", review=True, pages=self.pages()))
         elif kind == "form":
-            from apps.discord_bot.creation.experience_views import BackstoryReminderModal
-            await interaction.response.send_modal(BackstoryReminderModal.make(self.ctx, self._fresh(), where[1],
-                                                                              pages=self.pages()))
+            await interaction.response.send_modal(modal(self.ctx, self._fresh(), "backstory", keys=where[1],
+                                                        review=True, pages=self.pages()))
         elif kind == "gear":
             await interaction.response.send_modal(review_gear_modal(self.ctx, self._fresh(), self.pages()))
         elif kind == "page":

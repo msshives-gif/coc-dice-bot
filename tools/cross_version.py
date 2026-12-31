@@ -619,8 +619,8 @@ async def prepare(g, kind):
         if not g.standard:
             page = await g.press(page, "arch_select", value="beefcake")
             page = await g.press(page, "core_buttons.0")
-            page = await g.press(page, "pulp_nav", value="sheet")
-        return g.mark(await g.press(page, "chars1_button"), "form")
+            page = await g.press(page, "step_menu" if D.PHONE else "pulp_nav", value="sheet")
+        return g.mark(await D.edit_form(g, page, "chars1"), "form")
     if kind == "editor":
         return g.mark(await g.press(await g.edit(), "bio_button"), "form")
     if kind == "weapon entrance":
@@ -631,7 +631,7 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, STORY), "~Weapons")
     if kind in ("weapon section", "pending removal"):
         story = await g.press(await g.press(await g.edit(), "story_button"), 2)
-        weapons = await g.press(story, 7)
+        weapons = await g.press(story, "edit_select", value="weapons") if D.PHONE else await g.press(story, 7)
         selected = await g.option(weapons, 0, 0)
         if kind == "pending removal":
             return g.mark(await g.press(selected, "~Remove"), "~Confirm")
@@ -1037,13 +1037,13 @@ async def finish(g, kind, live=None, recovery=None):
     elif kind in ("draft", "editor"):
         form = await get("form")
         if recovery:
-            key = "chars1_button" if kind == "draft" else "bio_button"
+            key = ("characteristics_button" if D.PHONE else "chars1_button") if kind == "draft" else "bio_button"
             if form.has("~Reopen"):
                 form = await g.press(form, "~Reopen")
             else:
                 if not form.has(key):
                     form = await g.edit(D.HERO if kind == "draft" else g.name[P])
-                form = await g.press(form, key)
+                form = await D.edit_form(g, form, "chars1" if kind == "draft" else "bio")
         if kind == "draft":
             await g.submit(form, STR="60" if g.standard else "85", CON="55", SIZ="65", DEX="70", APP="50")
         else:

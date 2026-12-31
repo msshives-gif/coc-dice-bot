@@ -169,7 +169,7 @@ class Decision(announcer.View):
         # A colour declaration never changes that check, except a declared step discard, which sets both.
         kind = GAME.confirmation_kind(parts.action, parts.need)
         yes, no = buttons(render("action_confirm", lang), render("action_cancel", lang),
-                          danger=bool(ask and ask.danger), kind=kind, codes=(code, "x" + code[1:]))
+                          danger=bool(ask and ask.danger and kind is None), kind=kind, codes=(code, "x" + code[1:]))
         yes.callback = partial(answer, confirm=self.button)
         no.callback = partial(cancel, button=self.button, ask=ask)
         self.asks = identity(parts, ask)

@@ -123,7 +123,7 @@ class PulpService(LuckPreview):
              request_id: Optional[object], plan: Callable[[_Hero, int], Dict[str, object]],
              expect: Optional[PulpExpectation] = None, expect_rev: Optional[int] = None,
              still: Optional[Callable[[sqlite3.Connection], object]] = None,
-             any_ruleset: bool = False, in_tx: Optional[Callable[[object, int], None]] = None) -> PulpActionResult:
+             any_ruleset: bool = False, bound=None, in_tx: Optional[Callable[[object, int], None]] = None) -> PulpActionResult:
         """One action: resolve the hero, check the Pulp ruleset is in force, let ``plan`` compute
         the outcome (raising before anything is written), compare it with the confirmation's
         ``expect``, then write and apply it atomically. A replay answers before any of this.
@@ -132,7 +132,7 @@ class PulpService(LuckPreview):
             prior = self._replay(request_id, actor_id, kind)
             if prior is not None:
                 return prior
-            hero = self._resolve(actor_id, guild_id, channel_id)
+            hero = self._resolve(actor_id, guild_id, channel_id, bound=expect.investigator_id if expect else bound)
             why = still(self.conn) if still is not None else None     # a button's reason, read again here
             if why is not None:
                 raise InvalidState(why)
@@ -360,12 +360,14 @@ class PulpService(LuckPreview):
     # --- 2.16 a wound on the personal sheet ----------------------------------------------
     def wound_personal(self, actor_id: object, damage: int, guild_id: Optional[object] = None,
                        channel_id: Optional[object] = None, *, planned=None, expected=None,
-                       source="wound") -> Tuple[R.WoundOutcome, int]:
+                       source="wound", bound=None) -> Tuple[R.WoundOutcome, int]:
         """`/pulp wound` with apply, outside any campaign: the outcome of one hit (worked out on the HP read under
         the lock) and the HP now, lowered by ``damage`` (never below 0). Damage 0 writes nothing. A campaign
         participant's wound goes through /adjust's writer instead (apps/discord_bot/play/luck/pulp_cog.py)."""
         with one_tx(self.conn):
-            hero = self._resolve(actor_id, guild_id, channel_id)
+            hero = self._resolve(actor_id, guild_id, channel_id, bound=bound)
+            if bound is not None and hero.inv.id != bound:
+                raise InvalidState(Msg("pulp_changed"))
             if hero.ctx is not None:                    # pragma: no cover - the cog sends participants to /adjust's writer
                 raise InvalidState(Msg("pulp_campaign_channel"))
             refuse_if_playing(self.conn, hero.inv)
@@ -443,7 +445,7 @@ class PulpService(LuckPreview):
             self._recovery_allowed(hero.rules)
             return self._recovery_outcome(hero.inv, luck, rng, hero.rules, self._suspended(hero.inv.id))
         return self._run(actor_id, guild_id, channel_id, "recover_luck", request_id, plan, expect_rev=expect_rev,
-                         any_ruleset=True)
+                         any_ruleset=True, bound=investigator[0] if investigator else None)
 
     def recover_luck_campaign(self, actor_id: object, campaign_id: int, rng,
                               request_id: Optional[object] = None) -> CampaignRecovery:

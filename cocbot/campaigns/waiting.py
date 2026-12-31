@@ -170,7 +170,7 @@ PUBLIC_SOURCES = frozenset("""
     apply.injury tough defence swap fatal.rule run.verdict run.end damage.zero damage.resist
 """.split()) | frozenset(DAMAGE_OFFERS)
 PRIVATE_SOURCES = frozenset("""
-    sheet.step sheet.ruleset sheet.method sheet.undo_age sheet.characteristics sheet.skill sheet.resources sheet.finish
+    draft.pick sheet.step sheet.ruleset sheet.method sheet.undo_age sheet.characteristics sheet.skill sheet.resources sheet.finish
     sheet.roll join.offer join rejoin console keeper.adjust keeper.change keeper.condition campaign.leave campaign.remove
     campaign.end campaign.luck spend personal.luck magic personal undo luck push tick roll.effect personal.heal psychic.pay
     therapy.recorded talent psychic.amount psychic psychic.hit tie npc bonus receipt preview conscious san.roll heal
