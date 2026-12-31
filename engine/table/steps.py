@@ -8,6 +8,7 @@ from typing import Literal
 from engine.table import contracts as c, ticks
 from engine.table.outcomes import refuse
 from engine.table.records import Outcome
+from engine.text import limits
 
 
 def _index(value, low=0, high=65535):
@@ -85,6 +86,8 @@ class Control:
     many: ticks.Many | None = None
 
     def __post_init__(self):
+        if len(self.fields) > limits.OPTIONS or len({f.key for f in self.fields}) != len(self.fields):
+            raise ValueError("A field menu needs distinct keys and at most 25 entries")
         if self.many is not None:
             keys = {e.key for e in self.choices}
             if (ticks.checked(self.many).least or not keys or len(keys) != len(self.choices)
@@ -299,10 +302,15 @@ def checked(panel, change, invalid, *, bad_fields=None):
     if not control or change.data.get("choice", "") not in ([e.key for e in control.choices] or [""]):
         return None, refuse(invalid)
     fields = {e.key: e.value for e in change.fields}
-    if (len(fields) != len(change.fields) or fields.keys() != {f.key for f in control.fields} or any(
+    expected = control.fields
+    if len(expected) > limits.FORM_FIELDS:
+        if not 1 <= len(change.fields) <= limits.FORM_FIELDS:
+            return None, refuse(bad_fields or invalid)
+        expected = tuple(f for f in expected if f.key in fields)
+    if (len(fields) != len(change.fields) or fields.keys() != {f.key for f in expected} or any(
             not isinstance(fields[f.key], str) or (f.required and not fields[f.key].strip())
             or (not f.paragraph and not fields[f.key].isprintable())
-            or f.maximum is not None and len(fields[f.key]) > f.maximum for f in control.fields)):
+            or f.maximum is not None and len(fields[f.key]) > f.maximum for f in expected)):
         return None, refuse(bad_fields or invalid)
     return fields, None
 

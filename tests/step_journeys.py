@@ -45,7 +45,8 @@ def panel(tx, character, key, detail):
         return Panel((Control("card", "Show card", detail=CARD),))
     assert detail == CARD
     field = kit.c.FormField("trim", "Leave bare", caption="Edge")
-    return Panel((Control("type", "Type", fields=(field,), after=Target("stay")),
+    options = tuple(replace(field, key=f"pin{i}", caption=f"Pin {i}") for i in range(5))
+    return Panel((Control("type", "Type", fields=(*options, field), after=Target("stay")),
                   Control("sew", "Sew"),
                   Control("edit", "To sheet", after=Target("editor")),
                   Control("check", "Check", after=Target("review"))),
@@ -96,10 +97,18 @@ async def check(bot, number):
         assert edge.place.step == "trim"
         assert (await path(bot, edge, "Old card")).place.step == "fringe"
         card = await path(bot, edge, "Review", "Next", "Edit Edge", "Open", "Show card")
-        form = await kit.press(bot, card, "Type")
+        menu, = [m for m in card.children if getattr(m, "placeholder", "") == "Type"]
+        assert menu.max_values == 5 and len(menu.options) == 6
+        it = kit.interaction(bot)
+        assert await card.interaction_check(it)
+        menu._values = ["trim"]
+        await menu.callback(it)
+        form = kit.answer(it)
+        assert [f.key for f, _ in form.parts] == ["trim"]
         _, restored = await kit.stale(bot, form.custom_id, modal=True)
         assert restored.place == card.place
         _, partial = await submit(bot, form, "hidden title")
+        assert kit.changes[-1] == (kit.c.Edit("trim", "set", "hidden title"),)
         assert "hidden" not in kit.button(partial, "Back").custom_id
         partial = await path(bot, partial, "Sew")
         assert partial.place.detail == CARD and partial.place.fixing
@@ -331,7 +340,7 @@ async def review_checks(bot, number):
         _, recovered = await kit.stale(bot, kit.button(back, "12. Edit Review").custom_id)
         edge = await path(bot, recovered, "12. Edit Review", "Sew")
         assert edge.place.detail == CARD and edge.place.fixing
-        jump, = [item for item in edge.children if isinstance(item, discord.ui.Select)]
+        jump, = [item for item in edge.children if isinstance(item, discord.ui.Select) and item.row == 3]
         it = kit.interaction(bot)
         assert await edge.interaction_check(it)
         jump._values = ["fringe"]

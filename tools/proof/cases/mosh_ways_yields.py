@@ -29,11 +29,15 @@ async def booking(g):
     await g.press(post, key)
 
 
-async def joined_booking(g, price):
+async def joined_booking(g, price, story=mosh_downtime.skilled):
     # The new seat before payment gives the follow-up roll a different event.
-    post, key = await reach(g, (mosh_downtime.skilled,), f"Confirm · pay {price} cr", 1, False)
+    post, key = await reach(g, (story,), f"Confirm · pay {price} cr", 1, False)
     await other_player(g, "hero")
     await g.press(post, key)
+
+
+async def paid_close(g):
+    await joined_booking(g, 6, mosh_downtime.close)
 
 
 async def published(g):
@@ -61,3 +65,6 @@ def register(add):
     for price in (8, 4):
         show((joined_booking, price), "Roll Glee", "Roll Glee [+]", "Roll Glee [−]",
              at=1 if price == 8 else 2, feed=(73, 73))
+    for story in (table.alternatives, table.partial_treatment):
+        show(story, "Take dose", "Take dose [+]", "Take dose [−]", who="peer", feed=(2, 2, 2, 2))
+    show(paid_close, "Roll Glee", "Roll Glee [+]", "Roll Glee [−]", feed=(73, 73))

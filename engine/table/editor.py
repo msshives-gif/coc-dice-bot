@@ -8,6 +8,7 @@ from engine.table.records import Scalar
 
 if TYPE_CHECKING:
     from engine.table.contracts import Page
+    from engine.table.typed_box import Ordered
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class FormField:
     caption: str = ""
     initial: Scalar = None
     original: bool = False  # carry the shown parts of a compound input to its writer
+    ordered: Ordered | None = None
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,32 @@ class Form:
     before: str = ""
     question: int | None = None
     unsaved_label: str = ""  # opt in to echoing changed short inputs on a private refusal
+    box: tuple[str, ...] = ()
+    replaces: tuple[tuple[str, str], ...] = ()  # retired key and button caption
 
     def __post_init__(self):
+        if self.box and (self.fields or len(set(self.box)) != len(self.box)):
+            raise ValueError("Box requires distinct values and no other inputs")
         if len(self.fields) > 5:
             raise ValueError("Too many fields in form " + self.key)
+
+
+@dataclass(frozen=True)
+class Combined:
+    """One current box and the exact value scopes of its retired confirmations."""
+    key: str
+    groups: dict[str, tuple[str, ...]]
+
+    @property
+    def keys(self):
+        return tuple(k for group in self.groups.values() for k in group)
+
+    def form(self):
+        from engine.text.i18n import render
+        old = tuple((k, render("form_" + k)) for k in self.groups)
+        return Form(self.key, "always", (), box=self.keys, replaces=old)
+
+    def resolve(self, key, forms):
+        if key in self.groups:
+            return self.key, self.groups[key]
+        return key, forms.get(key, ())

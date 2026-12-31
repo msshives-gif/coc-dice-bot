@@ -95,8 +95,11 @@ async def press(bot, page, label, user=A):
 async def finished(bot, name, user=A, stress=6):
     page = reply(await command(bot, "sheet", user, name=name))
     n = query("SELECT max(character_id) FROM characters")[0][0]
-    for label, values in (("Details", (name, "Pond Singer", "")), ("Stats", ("42", "38")),
-                          ("Saves", ("36", "29")), ("Health and Wounds", ("11", "14", "0", "3")),
+    scores = (("Stats and Saves", ("Lilt: 42\nGlint: 38\nGlee: 36\nHush: 29",)),)
+    if not (tree / "engine/table/typed_box.py").exists():
+        scores = (("Stats", ("42", "38")), ("Saves", ("36", "29")))
+    for label, values in (("Details", (name, "Pond Singer", "")), *scores,
+                          ("Health and Wounds", ("11", "14", "0", "3")),
                           ("Stress", (str(stress), "2"))):
         editor = reply(await press(bot, page, "Edit", user))
         form = reply(await press(bot, editor, label, user))

@@ -9,7 +9,7 @@ import discord
 
 from engine import launch
 from engine.config import GAME
-from engine.discord import controls, delivery, menu_reset, replies
+from engine.discord import controls, delivery, form_drafts, menu_reset, replies, screen_tags
 from engine.errors import CharacterError, StaleScreen
 from engine.game import resolve
 from engine.storage import builds
@@ -96,6 +96,13 @@ async def elsewhere(it, build):
 async def expired(it, custom=None, *, build=None, receipt="", refused_form=None):
     """An opaque dead ID alone identifies no sheet. Never use it to recover a write."""
     lang = replies.presser_language(None, it)
+    draft = delivery.record(it).draft
+    press = builds.current.get()
+    if not (press and (press.saved or press.receipt)):
+        if draft:
+            return await form_drafts.unavailable(it, words("build_expired", lang))
+        if form_drafts.returned(it):
+            return await form_drafts.expired(it, saved_before=form_drafts.shared_saved(it))
     if not build:
         if menu_reset.is_menu(it) and menu_reset.live_host(it) is not None:
             return await notice(it, "screen_menu_redrawn")
@@ -245,8 +252,10 @@ class Card:
     issuer: object = None
     live: bool = True
 
-    def bind(self, view, *, modal=False):
-        if modal:
+    def bind(self, view, *, modal=False, retry=None):
+        if retry is not None:
+            view.private_retry, view.build_user = True, retry
+        elif modal:
             view.timeout = min(view.timeout or 900, 900)
         else:
             self.issuer = view
@@ -259,7 +268,9 @@ class Card:
             if not modal:
                 view._watch(item, bind=True)
             old = controls.bare(item.custom_id)
-            key = PREFIX + uuid4().hex
+            # Preserve only the box hint when replacing a form address with an opaque ID.
+            marker = "f" if modal and getattr(view, "keep_draft", False) else ""
+            key = screen_tags._tagged(PREFIX, uuid4().hex, marker)
             view.build_ids[key] = previous.get(old, old)
             item.custom_id = key
 
@@ -395,18 +406,32 @@ async def dispatch(it, view, callback, args, kwargs):
     custom = controls.bare((it.data or {}).get("custom_id", ""))
     modal = isinstance(view, discord.ui.Modal)
     source = getattr(it, "message", None)
+    rec = delivery.record(it)
+    private = getattr(view, "private_retry", False)
+    if getattr(view, "build_user", it.user.id) != it.user.id:
+        return await replies.refuse(it, "not_yours")
+    if private and not modal:
+        rec.draft = view.draft
     if ((str(it.guild_id), str(it.channel_id)) != (b.guild, b.channel)
-            or not card.live or not b.message or custom not in view.build_ids or view.is_finished()
-            or modal and (not card.issuer or card.issuer.is_finished())
-            or not (modal and source is None) and str(getattr(source, "id", None)) != b.message
+            or custom not in view.build_ids
+            or not (modal and source is None)
+            and not (private and getattr(getattr(source, "flags", None), "ephemeral", False))
+            and str(getattr(source, "id", None)) != b.message
             or not modal and not any(controls.bare(c.custom_id) == custom and not c.disabled for c in view.children)):
         return await expired(it, build=b)
-    rec = delivery.record(it)
+    if modal and rec.draft and form_drafts.shared_saved(it):
+        return await rec.draft.current(it, previous=True)
+    if (not card.live or not b.message or view.is_finished()
+            or (modal or private) and (not card.issuer or card.issuer.is_finished())):
+        return await expired(it, build=b)
     rec.build_id = view.build_ids[custom]
     # A live form can return the presser's input privately even if the card moved before admission.
     refused_form = getattr(view, "refused_submission", None) if modal else None
     lock = delivery.edit_lock(it.client.db_path, b.channel, b.message)
     if lock.locked():
+        if rec.draft:
+            return await rec.draft.blocked(it, header=words("build_busy", replies.presser_language(None, it),
+                                                           id=b.character))
         if refused_form and (text := refused_form(None, replies.presser_language(None, it))):
             return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
         # The card's own edit lock, not the database: the same words in a universal bot.
@@ -432,6 +457,9 @@ async def dispatch(it, view, callback, args, kwargs):
                 raise
             if press.saved or press.receipt:
                 return await card.failed(it, press)
+            if rec.draft:
+                return await rec.draft.blocked(it, header=words("build_busy", replies.presser_language(None, it),
+                                                               id=b.character))
             return await notice(it, "build_busy", id=b.character)
         except (discord.HTTPException, OSError):
             return await card.failed(it, press)

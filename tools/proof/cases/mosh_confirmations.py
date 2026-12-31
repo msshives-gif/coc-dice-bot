@@ -56,14 +56,29 @@ async def reach(g, name, script, args):
     """Stop the existing scenario at this prompt, before it acts on either button."""
     kind, _, reason = name.partition(".")
     perform = g.perform
+    # The old revision is part of the stable scenario name only. costs visits the same sign
+    # twice, first for Stress and then for a score. Keep those targets distinct.
+    review = kind.partition("_")[2] if kind.startswith("review") else ""
+    skip = name == "review9_effect_plus"
 
     class Reached(Exception):
         pass
 
     async def until(*a, **kw):
+        nonlocal skip
         posts = await perform(*a, **kw)
         for view, msg in posts.views:
             ask = getattr(view, "asks", None)
+            if review and ask and ask["kind"].startswith("review"):
+                character = view.asked.terms["character"]
+                revision, = g.db.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
+                assert ask["kind"].partition("_")[0] == f"review{revision}", ask
+                if ask["kind"] == f"review{revision}_{review}":
+                    if skip:
+                        skip = False
+                        continue
+                    raise Reached(posts, msg.to)
+                continue
             if ask and ask["kind"] == kind and (not reason or ask["reasons"] == reason):
                 raise Reached(posts, msg.to)
         return posts

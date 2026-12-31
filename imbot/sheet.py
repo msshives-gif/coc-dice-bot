@@ -223,9 +223,10 @@ def sheet_forms():
         forms.append(c.Form(key, when, fields))
 
     add_form("details", DETAILS)
-    for prefix, keys in (("scores", list(stat_keys())), ("skills", list(skill_keys()))):
-        for start in range(0, len(keys), 5):
-            add_form(prefix+str(start//5+1), keys[start:start+5], prefix)
+    for key, names in (("scores", stat_keys()), ("skills", skill_keys())):
+        old = tuple((key + str(i), render("old_" + key, n=i, first=name))
+                    for i, name in enumerate(list(names.values())[::5], 1))
+        forms.append(c.Form(key, "always", (), box=tuple(names), replaces=old))
     add_form("fate", POINTS)
     add_form("special", SPECIAL, when="section")
     add_form("wounds", ("wounds",))
@@ -244,11 +245,6 @@ def name_of(tx, kind, key, owner, viewer, place):
     if kind == "form":
         for form in sheet_forms():
             if key == form.key:
-                if key.startswith(("scores", "skills")):
-                    first = form.fields[0].key
-                    prefix = key.rstrip("0123456789")
-                    return render("form_"+prefix, n=key[len(prefix):],
-                                  first=(stat_keys() | skill_keys())[first])
                 return render("form_"+key)
     if kind == "value":
         label = (stat_keys() | skill_keys()).get(key)

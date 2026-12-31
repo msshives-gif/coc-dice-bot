@@ -194,6 +194,9 @@ class Dispatch:
                                         child.custom_id = self.game.LEGACY["table"](child.custom_id, view)
                                     elif getattr(child, "custom_id", None) == custom:
                                         child.custom_id = i.data["custom_id"]
+                                        labels = getattr(self.game, "LEGACY_LABELS", {})
+                                        if action["legacy"] in labels:
+                                            child.label = labels[action["legacy"]]
                     try:
                         if host:
                             return await host.control(self, i, address, view, item, action, choices, dead=True)

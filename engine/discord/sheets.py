@@ -12,6 +12,7 @@ from engine import launch
 from engine.game import resolve
 from engine.storage import builds
 from engine.discord import announcer, controls, open_build, registry, replies, screen_tags, sheet_page
+from engine.discord import delivery, sheet_fields
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.discord.post_views import drop_buttons
 from engine.text import limits
@@ -98,7 +99,7 @@ class Controls(announcer.View):
                          separators=(*limits.SEPARATORS, "; "))
 
     def choose_keys(self, options, selected, placeholder, callback, *, separators=limits.SEPARATORS, row=None,
-                    icons=None):
+                    icons=None, multiple=1):
         """One option per (value, label, description). The callback receives the chosen value."""
         labels = limits.distinct([label or value for value, label, _ in options], limits.OPTION_TEXT, separators=())
         select = discord.ui.Select(row=row, placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), options=[
@@ -106,8 +107,13 @@ class Controls(announcer.View):
                                  description=limits.fit(line, limits.OPTION_TEXT, separators=separators) or None)
             for (value, _, line), text in zip(options, labels)])
 
+        select.max_values = multiple
+
         async def picked(interaction):
-            if len(select.values) != 1:
+            values = tuple(select.values)
+            if multiple > 1:
+                return await callback(interaction, values)
+            if len(values) != 1:
                 return await replies.refuse(interaction, "gone", interaction.client.db_path)
             await callback(interaction, select.values[0])
 
@@ -131,8 +137,11 @@ def _editor(tx, it, viewer, index, state, lang):
     view = Controls(it)
     character = viewer.character
     for form in windows[index]:
-        view.add(_name(tx, viewer, "form", form.key, lang),
-                 partial(edit, character=character, form_key=form.key, index=index))
+        button = view.add(_name(tx, viewer, "form", form.key, lang),
+                          partial(edit, character=character, form_key=form.key, index=index))
+        if form.box:
+            screen_tags.tag_item(button, "jedit", character, f"{view.user}.{index}", ctx=it,
+                                 marker=sheet_fields.box_marker(form.key))
     _arrows(view, len(windows), index, "edit", character, lang)
     view.add(render("sheets_view", lang), partial(show, character=character))
     return tag(view, it, "edit", character, index)
@@ -477,8 +486,9 @@ class _RowGone(LookupError):
 
 class SheetForm(announcer.Modal):
     LABELS = True
+    capture_submission = capture
 
-    def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None, initial=None):
+    def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None, initial=None, fresh=False):
         super().__init__(title=limits.fit(_name(tx, viewer, "form", form.key, lang), limits.FORM_TITLE, separators=()),
                          timeout=900)
         self.owner_id, self.channel = builds.owner(it.user.id), it.channel_id
@@ -487,13 +497,24 @@ class SheetForm(announcer.Modal):
         self.form_key = form.key
         self.prefilled = initial is not None
         self.screen = place
-        keys = tuple(field.key for field in form.fields)
+        keys = form.box or tuple(field.key for field in form.fields)
         values = contracts.read_values(tx, self.character, keys, viewer, "private", "edit", token=form.token)
         self.token = form.token
         self.revision = values.revision
         by_row = {(v.key, v.row): v for v in values.items}
         definitions = {item.key: item for item in contracts.value_list()}
         self.inputs = []
+        self.box = None
+        self.keep_draft = bool(form.box)
+        if form.box:
+            labels = {k: _name(tx, viewer, "value", k, lang) for k in keys}
+            stored = {v.key: v for v in values.items if v.key in labels and v.row is None and "set" in v.ops}
+            if stored.keys() != labels.keys():
+                raise _RowGone(row)
+            self.box = sheet_fields.Box(self, labels, stored, lang, initial, fresh=fresh)
+            screen_tags.tag(self, "jform", self.character, f"{self.owner_id}.{index}", ctx=it,
+                            marker=sheet_fields.box_marker(form.key))
+            return
         for field in form.fields:
             if row is not None and field.row is None:
                 field = replace(field, row=row)  # a section's Edit binds every field to the selected row
@@ -515,6 +536,19 @@ class SheetForm(announcer.Modal):
         screen = "sec" if place and form.token else "rows" if place else "form"
         tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
 
+    retry_view = Controls
+
+    def tag_retry(self, it, view):
+        screen_tags.tag(view, "jedit", self.character, f"{self.owner_id}.{self.editor_page}", ctx=it,
+                        marker=sheet_fields.box_marker(self.form_key))
+
+    def current(self, it, previous):
+        return draw(it, self.character, "page" if previous else "edit", self.editor_page)
+
+    async def retry(self, it, draft):
+        await edit(it, self.character, self.form_key, index=self.editor_page, expected=self.revision,
+                   initial=draft.values[0], retry=draft)
+
     async def interaction_check(self, interaction):
         capture(self, interaction)
         return await allowed(interaction, self.owner_id, self.channel)
@@ -523,6 +557,13 @@ class SheetForm(announcer.Modal):
         if not await allowed(interaction, self.owner_id, self.channel):
             return
         fields = []
+        if self.box:
+            draft = delivery.record(interaction).draft
+            if await draft.consumed(interaction):
+                return
+            fields, errors = self.box.edits(draft.values[0])
+            if errors:
+                return await draft.blocked(interaction, errors)
         for field, entry, control in self.inputs:
             raw = submitted(interaction, control)
             if raw == (control.default or "") and not (self.prefilled and field is self.inputs[0][0]):
@@ -550,7 +591,7 @@ class SheetForm(announcer.Modal):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-async def edit(it, character, form_key, *, index=0, row=None, place=None, expected=None, initial=None):
+async def edit(it, character, form_key, *, index=0, row=None, place=None, expected=None, initial=None, fresh=False, retry=None):
     """Open an available form with the stored values of its exact rows, or of the chosen section row."""
     viewer = Viewer(str(builds.owner(it.user.id, character)), character)
     modal = gone = None
@@ -560,14 +601,19 @@ async def edit(it, character, form_key, *, index=0, row=None, place=None, expect
             viewer = replace(viewer, lang=lang)
             state = contracts.creation_state(tx, character) if launch.current().creation_state else None
             for form in _forms(state, section=place is not None):
-                if form.key == form_key:
+                if form.key == form_key or form_key in dict(form.replaces):
                     try:
-                        modal = SheetForm(tx, it, viewer, form, index, lang, row=row, place=place, initial=initial)
+                        modal = SheetForm(tx, it, viewer, form, index, lang, row=row, place=place,
+                                          initial=initial, fresh=fresh)
                         if expected is not None and modal.revision != expected:
                             gone = render("action_changed", lang)
                     except _RowGone:
                         gone = render("action_gone", lang)
                     break
+    if retry:
+        if gone or not modal or not modal.box or modal.box.labels != retry.form.box.labels:
+            return await retry.current(it, gone or render("action_changed", lang))
+        modal.box.values = retry.form.box.values
     if gone and place and (row or initial is not None):
         text, view = draw(it, character, "rows", place=place._replace(row=0), opened=expected)
         if view is not None and not view.selection_changed:

@@ -3,23 +3,23 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from functools import partial
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import re
 
 import discord
 
 from engine import launch
 from engine.discord import (
-    announcer, delivery, interactions, picker, pick_listing, replies, screen_tags, sheet_fields, sheets,
+    announcer, delivery, form_drafts, interactions, picker, pick_listing, replies, screen_tags, sheet_fields, sheets,
     sheet_viewer,
 )
 from engine.discord import step_layout, step_place, step_preview, step_ticks
-from engine.discord.step_place import Place, tag as _tag
+from engine.discord.step_place import Place, _admit, _checked, _fresh, _owner, tag as _tag
 from engine.game import resolve
 from engine.storage import builds
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import audience, contracts, steps
+from engine.table import contracts, steps
 from engine.table.records import Expect
 from engine.text import limits
 from engine.text.i18n import localize, render
@@ -76,35 +76,7 @@ async def expired_start(it, custom):
         await replies.private(it, hint+render("steps_open", lang))
 
 
-def _owner(tx, character):
-    return tx.execute("SELECT owner,name,revision FROM live_characters WHERE character_id=?", (character,)).fetchone()
-
-
-async def _admit(it, place, channel):
-    if builds.current.get():
-        _checked(it, place)
-        return True
-    with get_conn(it.client.db_path) as tx:
-        row = _owner(tx, place.character)
-    if not row:
-        lang = replies.language(it.client.db_path, it)
-        await replies.private(it, render("action_gone", lang)+" "+render("steps_open", lang))
-        return False
-    about = audience.About(channel=channel, owner=row[0], private=True)
-    if not await replies.admit(it, audience.OWNER, about, channel=True):
-        return False
-    delivery.record(it).sheet = delivery.SheetPress(str(it.user.id), str(channel), place.character, place.revision)
-    return True
-
-
-def _checked(it, at):
-    subject = delivery.record(it).sheet
-    if subject is None:
-        raise builds.Expired
-    return subject.check(it, at.character, at.revision)
-
-
-class Frame(sheets.Controls):
+class Frame(step_layout.StepControls):
     """Collect host and step controls before attaching the visible page and its callbacks."""
     def __init__(self, it):
         self._pending = []
@@ -133,11 +105,6 @@ class Frame(sheets.Controls):
         for item in visible:
             self.add_item(item)
         return info
-
-    async def check_build(self, it):
-        return await _admit(it, self.place, self.channel)
-
-    interaction_check = check_build
 
 
 def draw(tx, it, character, at=None, *, saved=False, after=None, proposal=None, leaving=False, menu_page=0, ticks=()):
@@ -187,6 +154,7 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
     panel = session.panel if session and session.live else steps.panel(tx, at.character, at.step, at.detail)
     commands = launch.current().commands
     step_layout.validate(panel, at, commands, lang)
+    view.boxes = [c for c in panel.actions() if c.fields and c.fields[0].ordered and not c.disabled] if panel else []
     maximum = step_layout.last_page(at, panel, display)
     if at.page > maximum:
         if not saved:
@@ -280,6 +248,10 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
                 go(label, at.route(target), control.key, control.disabled or bool(issue), row=row)
             elif control.many:
                 selection.menus(view, control, label, partial(retick, at=at))
+                continue
+            elif len(control.fields) > limits.FORM_FIELDS:
+                sheet_fields.field_menu(view, control, label, lang,
+                                        partial(press, at=at, key=control.key, control=control))
                 continue
             elif control.choices:
                 pick = partial(choose, at=at, key=control.key, after=control.after)
@@ -538,13 +510,6 @@ def _screen(it, at, **options):
     return text, view
 
 
-def _fresh(it, at):
-    subject = _checked(it, at)
-    with get_conn(it.client.db_path) as tx:
-        row = _owner(tx, subject.character)
-    return row and row[2] == subject.revision
-
-
 async def _stale(it, at):
     text, view = _screen(it, at)
     warning = render("steps_stale", replies.language(it.client.db_path, it))
@@ -593,7 +558,11 @@ async def finish(it, *, at):
     await sheets.finish(it, at.character, index=0, revision=at.revision)
 
 
-async def press(it, *, at, key, control):
+async def press(it, keys=None, *, at, key, control):
+    if keys is not None:
+        control = sheet_fields.subset(control, keys)
+        if not control:
+            return await replies.refuse(it, "gone", it.client.db_path)
     if control.confirm:
         await _update(it)
         if control.finished_notice:
@@ -610,7 +579,7 @@ async def press(it, *, at, key, control):
     elif control.fields:
         if not _fresh(it, at):
             return await _stale(it, at)
-        await it.response.send_modal(Inputs(it, at, control))
+        await it.response.send_modal(Inputs(it, at, control, subset=keys is not None))
     else:
         await change_step(it, at, key, after=control.after)
 
@@ -634,17 +603,35 @@ async def choose(it, value, *, at, key, after):
 
 class Inputs(announcer.Modal):
     capture_submission = sheet_fields.capture
-
     async def check_build(self, it):
         return await _admit(it, self.at, self.channel)
 
-    def __init__(self, it, at, control):
+    def __init__(self, it, at, control, *, subset=False):
         lang = replies.language(it.client.db_path, it)
         super().__init__(title=limits.fit(localize(control.label, lang), 45))
         self.at, self.form_key, self.channel = at, control.key, it.channel_id
-        self.after = control.after
+        self.control = control
         self.parts = [(f, sheet_fields.add_field(self, f, lang)) for f in control.fields]
-        _tag(self, it, at)
+        self.keep_draft = subset or bool(control.fields[0].ordered)
+        self.marker = sheet_fields.box_marker(control.key) if self.keep_draft else ""
+        _tag(self, it, at, marker=self.marker)
+
+    def retry_view(self, it):
+        view = step_layout.StepControls(it)
+        view.place = self.at
+        return view
+
+    def tag_retry(self, it, view):
+        _tag(view, it, self.at, marker=self.marker)
+
+    def current(self, it, previous):
+        return _screen(it, self.at, saved=previous)
+
+    async def retry(self, it, draft):
+        if not _fresh(it, self.at):
+            return await draft.current(it, render("steps_stale", replies.language(it.client.db_path, it)))
+        fields = tuple(replace(f, initial=v) for (f, _), v in zip(self.parts, draft.values, strict=True))
+        await it.response.send_modal(Inputs(it, self.at, replace(self.control, fields=fields), subset=True))
 
     async def interaction_check(self, interaction):
         self.capture_submission(interaction)
@@ -653,7 +640,11 @@ class Inputs(announcer.Modal):
     async def on_submit(self, interaction):
         values = tuple(sheet_fields.operation(f, f.style, sheet_fields.submitted(interaction, field).strip())
                        for f, field in self.parts)
-        await change_step(interaction, self.at, self.form_key, values, form_id=self.custom_id, after=self.after)
+        draft = delivery.record(interaction).draft
+        if draft:
+            if not await draft.validate(interaction):
+                return
+        await change_step(interaction, self.at, self.form_key, values, form_id=self.custom_id, after=self.control.after)
 
 
 async def change_step(it, at, key, fields=(), choice="", form_id=None, after=None, pending=None, withdraw=False, ticks=None):
@@ -692,6 +683,18 @@ async def restore(it, custom):
         return await replies.refuse(it, "gone", it.client.db_path)
     channel, at = result
     if await _admit(it, at, channel):
+        if screen_tags.marked(custom, "f"):
+            if it.type is discord.InteractionType.modal_submit and not at.live:
+                await _update(it)
+                with get_conn(it.client.db_path) as tx:
+                    saved = form_drafts.saved(tx, it, custom)
+                return await form_drafts.expired(it, *_screen(it, at, saved=saved), saved_before=saved)
+            lang = replies.language(it.client.db_path, it)
+            text, view = _screen(it, at)
+            if getattr(view, "place", None) == at:
+                if control := sheet_fields.fresh_control(view.boxes, custom, lang):
+                    return await it.response.send_modal(Inputs(it, at, control))
+            return await replies.private(it, render("box_fresh", lang) + "\n" + text, view)
         await _update(it)
         notice = step_place.reopened(at, custom, it.type is discord.InteractionType.modal_submit)
         await _show(it, at._replace(live=False), notice)

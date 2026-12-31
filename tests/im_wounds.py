@@ -204,9 +204,9 @@ async def lowered_score(bot):
     n = sheet(wounds=17)
     execute(f"INSERT INTO im_critical_wounds(character_id,location,severity,entry) VALUES ({n},'Drum',5,'wood-4')", [()]*2)
     menu = await press(bot, whole(await kit.command(bot, "sheet", sheet=n)), "Edit")
-    text = (await fill(bot, menu, "Characteristics 1 · Spark", "", "52", "", "13", "61"))["body"]
+    text = (await fill(bot, menu, "Characteristics", "Tide: 52\nBloom: 13\nFlint: 61"))["body"]
     assert "17 Wounds are above the maximum of 13" in text and "Dying: 2 untreated" in text, text
-    text = (await fill(bot, menu, "Characteristics 1 · Spark", "", "52", "", "", "61"))["body"]
+    text = (await fill(bot, menu, "Characteristics", "Tide: 52\nBloom: \nFlint: 61"))["body"]
     assert "Maximum Wounds unknown: Bloom blank" in text, text
     # With the maximum unknown, a refused Wounds edit names the storage cap and what the maximum needs.
     assert (await fill(bot, menu, "Wounds", "1000001"))["body"] == (

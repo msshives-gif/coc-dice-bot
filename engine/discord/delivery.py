@@ -112,6 +112,7 @@ class Record:
     noted: bool = False          # the one delivery note was sent (or tried)
     build: object = None
     build_id: str | None = None
+    draft: object = None  # exact form input scoped to this submission or retry
     sheet: SheetPress | None = None
     form: bool = False           # the response successfully opened a modal
     editing: asyncio.Task | None = None  # this press's task inside card_edit
@@ -221,6 +222,9 @@ class _Call:
             target = (args[0] if args else kwargs["modal"]) if modal else kwargs.get("view")
             if card and modal:
                 card.bind(target, modal=True)
+                if getattr(target, "keep_draft", False):
+                    target.build_user = self._it.user.id
+                    target.private_retry = bool(record(self._it).draft)
             if card and target is not None:
                 with builds.outside_press():
                     result = await self._method(*args, **kwargs)

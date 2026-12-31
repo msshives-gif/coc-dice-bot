@@ -76,6 +76,15 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
     # Library-owned views, forms and game-specific recovery also end up here.
     if tasks.critical(interaction, err):
         return await game_free.reply(interaction)
+    rec = delivery.record(interaction)
+    if (not rec.shown and (busy(err) or isinstance(err, launch.WorkerBusy))
+            and rec.status not in (delivery.Status.SAVED, delivery.Status.PARTIAL, delivery.Status.DELIVERED)
+            and not getattr(current.get(), "saved", False)):
+        from engine.discord import form_drafts
+        if rec.draft:
+            return await rec.draft.busy(interaction)
+        if values := form_drafts.returned(interaction):
+            return await form_drafts.give_back(interaction, values, header=render("box_busy", presser_language(None, interaction)))
     if isinstance(err, launch.WorkerBusy):
         return await game_free.reply(interaction, "worker_busy")
     if busy(err):
@@ -169,7 +178,8 @@ async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLik
     engine/text/refusals.py; ``not_yours`` is worded by the ``audience`` the presser is not in, naming who can act
     when ``name`` is given, and saying only who can use such a control when ``hidden``."""
     words = refusal(reason, presser_language(db_path, interaction), audience, name=name, private=hidden, **facts)
-    return await private(interaction, f"⚠️ {words}")
+    from engine.discord import form_drafts
+    return await form_drafts.unavailable(interaction, f"⚠️ {words}")
 
 
 async def admit(interaction: discord.Interaction, rule: str, about: audience.About, db_path: PathLike | None = None,
@@ -289,7 +299,9 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
         if rec.public_pending and rec.pings and hasattr(interaction, "original_response"):
             await _clear_defer(interaction)
             rec.public_pending = False
-    if rec.build and view:
+    if rec.build and view and not (getattr(view, "build_card", None) is rec.build
+                                   and getattr(view, "private_retry", False)
+                                   and view.build_user == interaction.user.id):
         view = None  # No private fork of a shared working screen on a refusal.
     if rec.reserved and not rec.shown:
         try:

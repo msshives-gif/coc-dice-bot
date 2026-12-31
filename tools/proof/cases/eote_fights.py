@@ -19,8 +19,7 @@ async def equip(g, n, fields=GEAR, who="hero"):
 async def card(g, kind="rival"):
     page = await g.cmd("cast card", name="Gust", kind=kind, who=GM)
     assert page.has("Edit"), messages(g)
-    page = await edit(g, page, "Characteristics 1–3", "3", "2", "1", who=GM)
-    page = await edit(g, page, "Characteristics 4–6", "4", "5", "6", who=GM)
+    page = await edit(g, page, "Characteristics", "Root: 3\nDrift: 2\nGlimmer: 1\nEcho: 4\nMist: 5\nBloom: 6", who=GM)
     if kind == "minion":
         page = await edit(g, page, "Group and wounds", "4", "4", "0", who=GM)
     elif kind == "rival":

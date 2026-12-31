@@ -7,7 +7,11 @@ from struct import Struct
 from typing import NamedTuple
 
 from engine import launch
-from engine.discord import screen_tags
+from engine.discord import delivery, form_drafts, replies, screen_tags
+from engine.storage import builds
+from engine.storage.connection import get_conn
+from engine.table import audience
+from engine.text.i18n import render
 from engine.table import steps
 
 # 21 bytes leave room for the largest channel and sheet plus a 13-digit random suffix.
@@ -38,6 +42,41 @@ class Place(NamedTuple):
         fixing = self.step == "review" and self.code is not None
         return Place(self.character, step=target.step, detail=target.detail, page=target.page,
                      fixing=self.fixing or fixing, review_page=self.page if fixing else self.review_page)
+
+
+def _owner(tx, character):
+    return tx.execute("SELECT owner,name,revision FROM live_characters WHERE character_id=?", (character,)).fetchone()
+
+
+async def _admit(it, place, channel):
+    if builds.current.get():
+        _checked(it, place)
+        return True
+    with get_conn(it.client.db_path) as tx:
+        row = _owner(tx, place.character)
+    if not row:
+        lang = replies.language(it.client.db_path, it)
+        await form_drafts.unavailable(it, render("action_gone", lang)+" "+render("steps_open", lang))
+        return False
+    about = audience.About(channel=channel, owner=row[0], private=True)
+    if not await replies.admit(it, audience.OWNER, about, channel=True):
+        return False
+    delivery.record(it).sheet = delivery.SheetPress(str(it.user.id), str(channel), place.character, place.revision)
+    return True
+
+
+def _checked(it, at):
+    subject = delivery.record(it).sheet
+    if subject is None:
+        raise builds.Expired
+    return subject.check(it, at.character, at.revision)
+
+
+def _fresh(it, at):
+    subject = _checked(it, at)
+    with get_conn(it.client.db_path) as tx:
+        row = _owner(tx, subject.character)
+    return row and row[2] == subject.revision
 
 
 def address(at):

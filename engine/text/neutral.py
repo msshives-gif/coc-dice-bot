@@ -2,7 +2,7 @@
 
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
-from engine.text import housekeeping
+from engine.text import box_text, housekeeping
 
 # Only registered by games with reviewable journal entries.
 EXCEPTION_MESSAGES = {
@@ -187,6 +187,7 @@ ENGLISH = {
     "sheets_list": "Your sheets",
     "sheets_changed": "This list changed. Pick a row again.",
     "sheets_remove_changed": "The sheet changed. Review it, select the row and press Remove again.",
+    **box_text.ENGLISH,
     "sheets_unsaved": "This form expired. Nothing was saved. Enter it again.",
     "sheets_again": "Screen reopened. Your choice wasn’t applied. Choose again.",
     "sheets_empty": "You have no sheets yet.",
@@ -430,6 +431,7 @@ CHINESE = {
     "sheets_list": "你的角色卡",
     "sheets_changed": "列表已更改，请重新选择一项。",
     "sheets_remove_changed": "角色卡已更改。请查看角色卡，重新选择一项，再按「移除」。",
+    **box_text.CHINESE,
     "sheets_unsaved": "表单已过期，未保存任何内容。请重新填写。",
     "sheets_again": "已重新打开界面。上次的选择未生效，请重新选择。",
     "sheets_empty": "你还没有角色卡。",

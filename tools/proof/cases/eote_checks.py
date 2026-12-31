@@ -104,7 +104,7 @@ async def assisted(g):
     await confirm(g, "test", "peer", subject=SKILL, helper=pip, difficulty="still", feed=[3]*3)
     assert "helper’s rank" in messages(g) and "Sun" in messages(g)
     notified(g, "hero")
-    await edit(g, await g.cmd("sheet", sheet=bud, who="peer"), "Characteristics 1–3", "5", "2", "1", who="peer")
+    await edit(g, await g.cmd("sheet", sheet=bud, who="peer"), "Characteristics", "Root: 5\nDrift: 2\nGlimmer: 1", who="peer")
     chosen, = await g.autocomplete("gm test", "helper", "Bud", who=GM)
     await confirm(g, "gm test", subject=SKILL, sheet=pip, helper=chosen, difficulty="still", feed=[3]*5)
     assert "helper’s characteristic" in messages(g)
@@ -116,7 +116,7 @@ async def assisted(g):
     assert "different sheets" in messages(g)
     await g.cmd("test", subject=SKILL, helper=bud, difficulty="still", adjustments="rank")
     assert "only when both" in messages(g)
-    await edit(g, await g.cmd("sheet", sheet=pip), "Characteristics 1–3", "6", "2", "1")
+    await edit(g, await g.cmd("sheet", sheet=pip), "Characteristics", "Root: 6\nDrift: 2\nGlimmer: 1")
     for word, expected, count in (("characteristic", "characteristic", 6), ("ran", "rank", 5)):
         await confirm(g, "test", "peer", subject=SKILL, helper=pip, difficulty="still",
                       adjustments=word + " 1 boo", feed=[3]*(count+1))
@@ -126,7 +126,7 @@ async def assisted(g):
 async def secret_help(g):
     pip, bud = await pair(g)
     await train(g, 0, 2)
-    await edit(g, await g.cmd("sheet", sheet=pip), "Characteristics 1–3", "6", "2", "1")
+    await edit(g, await g.cmd("sheet", sheet=pip), "Characteristics", "Root: 6\nDrift: 2\nGlimmer: 1")
     post = await confirm(g, "gm test", subject=SKILL, sheet=bud, helper=pip, against="3 2", feed=[3]*9)
     assert not any((m.get("mentions") or {}).get("users") for m in g.line["messages"])
     concealed(g, "NPC", "Kite", "Pip", "helper’s")
@@ -192,8 +192,8 @@ async def stale(g):
     pick, = await g.autocomplete("test", "against", "bud star")
     for score, options in (("4", dict(against=pick)), ("5", dict(helper=bud, difficulty="wave"))):
         preview = await g.cmd("test", subject=SKILL, **options)
-        await edit(g, await g.cmd("sheet", sheet=bud, who="peer"), "Characteristics 1–3",
-                   score, score, "1", who="peer")
+        await edit(g, await g.cmd("sheet", sheet=bud, who="peer"), "Characteristics",
+                   f"Root: {score}\nDrift: {score}\nGlimmer: 1", who="peer")
         fresh = await g.restart(preview, "Confirm")
         assert fresh.has("Confirm") and not scalar(g, "SELECT count(*) FROM tests")
         await g.press(fresh, "Cancel")

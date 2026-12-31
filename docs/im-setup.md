@@ -865,8 +865,10 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
 **Review** or **Details** for the recorded results. Reopen an interrupted form to type again.
 
 1. **Suggest** shows starting combinations (core p. 362). Choose how to set characteristics (core p. 50). After rolling, keep the order,
-   arrange the latest set or replace the whole set. Point buy takes additions in
-   the displayed order. Each method shows its award.
+   arrange the latest set or replace the whole set. Arrange takes the rolled scores.
+   Point buy takes the amounts to add. Enter one named value per line in any order,
+   using a colon after each name. A list of numbers alone still follows the displayed order.
+   Each method shows its award.
 2. Choose or roll an origin, then a faction (core pp. 51–73, Guide pp. 38–55). Agree on
    the chart with the GM. Select the whole duty or make the faction picks. **Reset picks**
    retains the method. Apply each package together. Resolve variable increases and contact

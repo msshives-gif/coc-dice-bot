@@ -106,15 +106,19 @@ def roll_skill(tx, character, selected, *, invalid=None):
 
 def repair(row, numbers):
     if row["finished"]:
-        for group, label in ((content().stats, "form_stats"), (content().saves, "form_saves")):
-            absent = [name for key, name in group.items() if key not in numbers]
-            if absent:
-                return render("sheet_repair", fields=", ".join(absent), page=render(label))
+        absent = [name for key, name in content().scores.items() if key not in numbers]
+        if absent:
+            return render("sheet_repair", fields=", ".join(absent), page=render("form_scores"))
+
+
+def score_box():
+    return c.Combined("scores", {k: tuple("score:" + code for code in group)
+                                 for k, group in (("stats", content().stats), ("saves", content().saves))})
 
 
 def forms():
-    return {"details": ("name", "career", "notes"), "stats": tuple("score:" + k for k in content().stats),
-            "saves": tuple("score:" + k for k in content().saves), "vitals": COUNTERS[:4], "stress": COUNTERS[4:]}
+    return {"details": ("name", "career", "notes"), "scores": score_box().keys,
+            "vitals": COUNTERS[:4], "stress": COUNTERS[4:]}
 
 
 def value_list():
@@ -130,7 +134,9 @@ def sheet_forms():
                            maximum={"notes": 400, "name": 70, "career": 40}.get(k, 9))
     manual = c.Form("reminder", "section", (c.FormField("reminder", render("hint_reminder"),
                                                        required=True, maximum=140),))
-    return tuple(c.Form(key, "always", tuple(map(field, keys))) for key, keys in forms().items()) + (manual, *gear.forms())
+    return tuple(score_box().form() if key == "scores"
+                 else c.Form(key, "always", tuple(map(field, keys)))
+                 for key, keys in forms().items()) + (manual, *gear.forms())
 
 
 def name_of(tx, kind, key, owner, viewer, place):
@@ -147,7 +153,7 @@ def edit_ops(key):
     low = None if key == "max_wounds" else -SCORE_LIMIT
     bounds = c.Bounds(low, SCORE_LIMIT) if key in COUNTERS else c.Bounds()
     if key.startswith("score:"):
-        bounds = SCORE_ENTRY
+        return {"set": SCORE_ENTRY}  # absolute scores require a number, including zero
     return {"set": bounds, "clear": bounds}
 
 

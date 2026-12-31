@@ -5,7 +5,8 @@ from collections import Counter
 import logging
 from dataclasses import dataclass, replace
 
-from engine.table import contracts as c
+from engine.table import contracts as c, typed_box
+from engine.text import limits
 from engine.table.steps import Control, Panel, Step
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -501,6 +502,20 @@ def last_scores(tx, character):
     return [int(r["result"]) for r in dice(tx, character, "scores")[-count:]]
 
 
+def assignment(rolled=()):
+    from imbot.sheet import SCORE_BOUNDS
+    ceiling = SCORE_BOUNDS.high - (0 if rolled else rules()["base"])
+    return typed_box.Ordered(content().characteristics, ceiling, tuple(rolled))
+
+
+def _numbers(label, rolled=()):
+    spec = assignment(rolled)
+    values = rolled or [0] * len(spec.names)
+    text = typed_box.lines(zip(typed_box.display(spec.names).values(), values))
+    return c.FormField("numbers", "", caption=render(label), maximum=limits.TEXT_INPUT,
+                       required=True, paragraph=True, initial=text, ordered=spec)
+
+
 def score_panel(tx, character):
     r = rules()
     stats = ", ".join(content().characteristics)
@@ -513,9 +528,9 @@ def score_panel(tx, character):
         lines.extend(("Roll · "+scores, render("build_reroll")))
         buttons.extend([Control("keep", f"Keep · {0 if again else r['keep']} XP", kind="commit"),
                         Control("arrange", f"Arrange · {0 if again else r['arrange']} XP",
-                                (field("numbers", "Scores in order", 100, default=scores),))])
+                                (_numbers("build_assign", rolled),))])
     buttons.extend([Control("roll", "Reroll · 0 XP" if rolled else "Roll", kind="discard" if rolled else "step"),
-                    Control("buy", "Point buy · 0 XP", (field("numbers", "Points to add in order", 100, stats),))])
+                    Control("buy", "Point buy · 0 XP", (_numbers("build_add"),))])
     buttons.append(personal.suggestions(""))
     return _panel(buttons, *lines, render("build_public"))
 

@@ -90,12 +90,12 @@ async def exercise():
     async def score_entry(g):
         n = await cast(g)
         page = await g.cmd("sheet", sheet=n)
-        ask = await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "41", "600")
+        ask = await g.fill(await g.press(await g.press(page, "Edit"), "Stats and Saves"), "Lilt: 41\nGlint: 600")
         assert all(s in private(g) for s in ("Glint", "600", "0–99", "Warden"))
         assert sheet.scores(g.db, n)["lilt"] == 42
         await g.press(ask, "Cancel")
         page = await g.cmd("sheet", sheet=n)
-        await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "41", "100000000")
+        await g.fill(await g.press(await g.press(page, "Edit"), "Stats and Saves"), "Lilt: 41\nGlint: 100000000")
         assert "99999999" in private(g)
         assert sheet.scores(g.db, n)["lilt"] == 42
         ask = await g.cmd("warden adjust", sheet=n, who=WARDEN, field="hush", amount=-30)

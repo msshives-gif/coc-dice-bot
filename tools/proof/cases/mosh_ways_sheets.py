@@ -16,14 +16,14 @@ def register(add):
 
     show(contractors.boundaries, "Contractor history")
 
-    show(contractors.confidence, "View sheet", at=16)
+    show(contractors.confidence, "View sheet", at=13, case_at=16)
 
     show(contractors.equipment, "Cancel")
     show(contractors.equipment, "Take")
 
-    show(contractors.gm_read, "View sheet", at=16, who="third")
+    show(contractors.gm_read, "View sheet", at=13, case_at=16, who="third")
 
-    show(contractors.payroll, "View sheet", at=6)
+    show(contractors.payroll, "View sheet", at=5, case_at=6)
 
     show(contractors.replacement, "Contractors")
 
@@ -43,7 +43,7 @@ def register(add):
     show(table.costs, "Effect", "Effect [+]", "Effect [−]", at=2)
 
     show(table.critical, "Add reminder")
-    show(table.critical, "View sheet", at=6)
+    show(table.critical, "View sheet", at=5, case_at=6)
     show(table.critical, "Remove")
 
     show(table.direct_loss, "Glee −2", "Glint −2", "Hush −2", at=2)
@@ -54,10 +54,10 @@ def register(add):
     show(table.entry, "~#")
 
     show(table.equipment, "Type weapon")
-    show(table.equipment, "View sheet", at=6)
+    show(table.equipment, "View sheet", at=5, case_at=6)
     show(table.equipment, "Type weapon", values=("Starlight", "Pond", "2d6 AA", "mist+", "7"))
     show(table.equipment, "Count by hand", "Edit special", "Remove")
-    show(table.equipment, "Edit", at=10)
+    show(table.equipment, "Edit", at=9, case_at=10)
     show(table.equipment, "Set current shots", values=("4",))
     show(table.equipment, "Reload")
     show(table.equipment, "Weapon special", values=("Silver sparks",))
@@ -65,7 +65,7 @@ def register(add):
     show(table.firing, "Resume counting")
 
     show(table.impact, "Set Bleeding", "Type armour")
-    show(table.impact, "View sheet", at=6)
+    show(table.impact, "View sheet", at=5, case_at=6)
     show(table.impact, "Cancel")
     show(table.impact, "Take")
     show(table.impact, "Remove armour")
@@ -89,9 +89,9 @@ def register(add):
 
     show(table.rounds, "Bleed one round")
 
-    show(table.signed, "View sheet", at=6)
+    show(table.signed, "View sheet", at=5, case_at=6)
 
     show(table.trauma, "Bleed with sign", "Bleed · Chime", "Bleed · Mist")
     show(table.trauma, "Set Bleeding", values=("1",))
 
-    show(table.withdrawals, "View sheet", at=11, who="peer")
+    show(table.withdrawals, "View sheet", at=9, case_at=11, who="peer")

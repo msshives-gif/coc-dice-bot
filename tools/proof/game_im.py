@@ -363,6 +363,9 @@ def _creation_options(g, mode):
     if mode != "restore":
         data = json.loads(g.r.CONTENT.read_text("utf8"))
         roles = {role["id"]: role for role in data["roles"]}
+        if mode == "overlap":
+            for name in ("Craft", "#Match"):
+                data["skills"].append(dict(data["skills"][0], name=name, specialisations=[]))
         if mode == "held":
             roles["rover"]["automatic"] = "bright_threads"
         if mode == "access":
@@ -392,6 +395,8 @@ def _old_redo(custom, view):
 
 
 LEGACY = {"unsuffixed": lambda custom, view: custom.rsplit(":", 1)[0], "old_redo": _old_redo}
+LEGACY_LABELS = {"scores1": "Characteristics 1 · Spark", "skills1": "Advances 1 · Whistling"}
+LEGACY.update(dict.fromkeys(LEGACY_LABELS, journal_adapter.old_form))
 
 
 class Mixin(journal_adapter.Mixin):

@@ -26,8 +26,8 @@ async def edit(g, page, form, *values, who="hero"):
 async def ready(g, who="hero", name="Pip", *, high=False):
     page = await g.cmd("sheet", name=name, who=who)
     page = await edit(g, page, "Details", name, "Moth", "Weaver", "Loom", "Lost spool", who=who)
-    page = await edit(g, page, "Characteristics 1–3", "3", "2", "1", who=who)
-    page = await edit(g, page, "Characteristics 4–6", "4", "5", "6" if high else "5", who=who)
+    page = await edit(g, page, "Characteristics",
+                      f"Root: 3\nDrift: 2\nGlimmer: 1\nEcho: 4\nMist: 5\nBloom: {6 if high else 5}", who=who)
     if high:
         page = await g.press(page, "Confirm", who=who)
     page = await edit(g, page, "Wounds and strain", "7", "0", "6", "0", who=who)
@@ -64,7 +64,7 @@ async def entry(g):
     await g.press(page, "Edit", who="peer")
     private(g)
     assert "opened" in messages(g)
-    await edit(g, page, "Characteristics 1–3", "7", "2", "1")
+    await edit(g, page, "Characteristics", "Root: 7\nDrift: 2\nGlimmer: 1")
     private(g)
     assert "1 to 6" in messages(g)
     await edit(g, await reopen(g), "Wounds and strain", "7", "15", "6", "7")
@@ -73,7 +73,7 @@ async def entry(g):
     assert "Critical Injury" in messages(g) and "Obligation" in messages(g)
     page = await edit(g, page, "Wounds and strain", "7", "7", "6", "6")
     assert "table decides" in messages(g) and "Obligation" in messages(g)
-    await edit(g, page, "Characteristics 1–3", "4", "2", "1")
+    await edit(g, page, "Characteristics", "Root: 4\nDrift: 2\nGlimmer: 1")
     assert " = 6" in messages(g)
     await train(g, 0, 2)
     await g.autocomplete("sheet", "sheet", "Pip")
@@ -199,7 +199,7 @@ async def previews(g):
     private(g)
     assert "23" in messages(g)
     pending = await g.cmd("test", subject="kite_mending", difficulty="still")
-    await edit(g, await reopen(g), "Characteristics 1–3", "4", "2", "1")
+    await edit(g, await reopen(g), "Characteristics", "Root: 4\nDrift: 2\nGlimmer: 1")
     await g.press(pending, "Confirm")
     assert "changed" in messages(g) and not scalar(g, "SELECT count(*) FROM tests")
     pending = await g.cmd("test", subject="Rain", pool="1 mint")

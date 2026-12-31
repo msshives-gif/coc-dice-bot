@@ -14,6 +14,11 @@ else:
     import offline_game
 
 
+def old_form(custom, view):
+    """The previous page and form used a full random suffix without a route marker."""
+    return custom + "0"
+
+
 def content_digest(path):
     """Keep byte-level changes visible except for the checkout's newline convention."""
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()

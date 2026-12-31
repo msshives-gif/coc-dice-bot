@@ -12,6 +12,13 @@ from engine.text import limits
 from engine.text.i18n import LANGS, both, localize, render
 
 
+class StepControls(sheets.Controls):
+    async def check_build(self, it):
+        return await step_place._admit(it, self.place, self.channel)
+
+    interaction_check = check_build
+
+
 def heading(name, title, number, count, lang, *, name_once=False):
     if name_once and lang == "both":
         first, second = (heading(name, title, number, count, loc) for loc in LANGS[:2])

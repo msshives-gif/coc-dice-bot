@@ -462,7 +462,7 @@ async def restart_applied(g):
 
 async def high_score(g):
     from cases.eote_table import edit
-    return await edit(g, await g.cmd("sheet", name="Elm"), "Characteristics 1–3", "6", "1", "2")
+    return await edit(g, await g.cmd("sheet", name="Elm"), "Characteristics", "Root: 6\nDrift: 1\nGlimmer: 2")
 
 
 async def high_pdf(g):
@@ -487,7 +487,7 @@ async def gm_page(g):
 async def incomplete_sheet(g):
     from cases.eote_table import edit
     page = await g.cmd("sheet", name="Elm")
-    for form, values in (("Characteristics 1–3", ("2", "1", "3")), ("Characteristics 4–6", ("4", "5", "1")),
+    for form, values in (("Characteristics", ("Root: 2\nDrift: 1\nGlimmer: 3\nEcho: 4\nMist: 5\nBloom: 1",)),
                          ("Wounds and strain", ("7", "0", "6", "0"))):
         page = await edit(g, page, form, *values)
     return page

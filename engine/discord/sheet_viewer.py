@@ -90,7 +90,7 @@ def _forms(state, *, section=False):
         return [f for f in contracts.sheet_forms() if section and f.fields and f.when == "section"]
     phase = "draft" if state.next is not None else "ready"
     allowed = ("always", phase, state.next) + (("section",) if section else ())
-    return [form for form in contracts.sheet_forms() if form.fields and form.when in allowed
+    return [form for form in contracts.sheet_forms() if (form.fields or form.box) and form.when in allowed
             and (state.forms is None or form.key in state.forms)]
 
 

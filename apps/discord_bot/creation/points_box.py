@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from engine.storage.one_tx import one_tx
+from engine.table import typed_box
 from apps.discord_bot.creation.creation_display import fit, skill_values
 from apps.discord_bot.creation.creation_views import StepContext, creation
 from apps.discord_bot.posts.panels import Ctx
@@ -29,8 +30,6 @@ from cocbot.pulp import quick_skills
 
 BOTH = "both"                       # /character allocate: occupation and interest points in one batch
 POINTS_MAX = 999                    # a longer number is not read (the services refuse far smaller ones)
-_SIGN = "+-−＋－"                       # a sign: the number would be a change, which these boxes never take
-_LINE = re.compile(r"(?P<name>.*?)\s*[:=：＝]?\s*(?P<sign>[" + re.escape(_SIGN) + r"]?)\s*(?P<num>\d+)")
 _BASE = re.compile(r"(?P<name>.*?\S)\s*(?:\bbase|基础)\s*(?P<base>\d+)", re.IGNORECASE)
 _TOTAL_WORDS = "|".join(re.escape(render("points_total", lang)) for lang in ("en", "zh"))
 _TOTAL_SUFFIX = re.compile(r"\s+[#＃]\s*(?:" + _TOTAL_WORDS + r")\s+([0-9０-９]+)\s*$")
@@ -233,39 +232,26 @@ def read_box(conn, inv, text: str) -> Reading:
     """Read a skill and a number per line ("Listen: 40", "Listen 40", "listen=40", "图书馆使用：40").
     Skip blank and comment lines. Only a complete total suffix is separate from the skill and points."""
     out = Reading()
-    first: Dict[str, int] = {}
-    for n, raw in enumerate((text or "").splitlines(), 1):
-        line = raw.strip()
-        if not line or line[0] in "#＃":
-            continue
-        suffix = _TOTAL_SUFFIX.search(raw)
-        entry = raw[:suffix.start()].strip() if suffix else line
-        # Parse full-width punctuation and decimal digits without changing a new label.
-        m = _LINE.fullmatch(entry)
-        name = m.group("name").strip() if m else ""
-        if m is None or not name:
-            out.unread.append((n, line, Msg("pts_r_no_number")))
-            continue
-        if m.group("sign"):
-            out.unread.append((n, line, Msg("pts_r_signed")))
-            continue
-        value = int(m.group("num"))
-        if value > POINTS_MAX:
-            out.unread.append((n, line, Msg("pts_r_too_big")))
-            continue
-        key, pend, why = resolve_name(conn, inv, name)
-        if key is None:
-            out.unread.append((n, line, why))
-            continue
-        if key in first:
-            out.unread.append((n, line, Msg("pts_r_twice", first=first[key])))
-            continue
-        first[key] = n
-        out.entries[key] = value
-        if suffix:
-            out.totals[key] = n, line, int(suffix[1])
-        if pend is not None:
-            out.pending.append(pend)
+    resolved = {}
+
+    def resolve(name):
+        if name not in resolved:
+            resolved[name] = resolve_name(conn, inv, name)
+        return resolved[name][0]
+
+    result = typed_box.read(text, resolve, largest=POINTS_MAX, suffix=_TOTAL_SUFFIX)
+    out.entries.update(result.entries)
+    for n, line, code in result.unread:
+        why = (resolved[result.spellings[n]][2] if code == "unknown" else Msg("pts_r_twice", **result.details[n])
+               if code == "twice" else Msg("pts_r_" + code))
+        out.unread.append((n, line.strip(), why))
+    rows = (text or "").splitlines()
+    for key, n in result.numbers.items():
+        raw = rows[n - 1]
+        if suffix := _TOTAL_SUFFIX.search(raw):
+            out.totals[key] = n, raw.strip(), int(suffix[1])
+        if pending := resolved[result.spellings[n]][1]:
+            out.pending.append(pending)
     return out
 
 

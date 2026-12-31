@@ -11,7 +11,7 @@ from discord import app_commands
 
 from engine import launch
 from engine.discord import (
-    controls, delivery, game_free, menu_reset, notifications, open_build, replies, sheet_receipts, tasks,
+    controls, delivery, form_drafts, game_free, menu_reset, notifications, open_build, replies, sheet_receipts, tasks,
 )
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
@@ -303,11 +303,15 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             return await game_free.reply(it)
     watch_response(it)
     rec = delivery.watch(it, control=control)
+    if (retry := getattr(source_view, "draft", None)) and isinstance(retry, form_drafts.Draft) and retry.user == it.user.id:
+        rec.draft = retry
+    if getattr(source_view, "keep_draft", False) and rec.draft is None:
+        source_view.capture_submission(it)
     # Channel resolution can itself need Discord. A list press or a submitted editor form
     # can acknowledge now, unlike a button whose first answer may have to open a form.
     if getattr(source_view, "build_card", None) and isinstance(source_view, discord.ui.Modal):
         # Bound forms skip interaction_check. Freeze their inputs before even the acknowledgement can wait.
-        if capture := getattr(source_view, "capture_submission", None):
+        if rec.draft is None and (capture := getattr(source_view, "capture_submission", None)):
             capture(it)
         if not it.response.is_done():
             await it.response.defer()
@@ -323,7 +327,7 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     here = getattr(it, "channel_id", None)
     scope = await channel_scope(it)
     if scope is None:
-        return await replies.private(it, render("channel_unresolved", replies.language(path, it)))
+        return await form_drafts.unavailable(it, render("channel_unresolved", replies.language(path, it)))
     ending = builds.collecting() if GAME.commands.open_draft else nullcontext([])
     with scope, request(it.user.id, here, getattr(it, "locale", None), getattr(it, "id", None), path) as req, \
             ending as ended:
@@ -333,10 +337,12 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
         if isinstance(source_view, View) and (source_view.post_in_thread or in_thread()):
             origin = source_view.post_channel_id
             if origin is not None and here is not None and str(here) != str(origin):
-                return await replies.private(it, render("screen_channel", replies.language(path, it)))
+                return await form_drafts.unavailable(it, render("screen_channel", replies.language(path, it)))
         if req.key in _active:
             # Only the first delivery owns the write, pending receipts and cleanup.
-            return await replies.private(it, render("action_gone", replies.language(path, it)))
+            if rec.draft:
+                return await rec.draft.busy(it)
+            return await form_drafts.unavailable(it, render("action_gone", replies.language(path, it)))
         _active.add(req.key)
         settle = False
         try:
@@ -464,6 +470,8 @@ def _answers_refusal(check):
         if getattr(self, "build_card", None):
             # Admission moves to dispatch where plain forms are covered too.
             return True
+        if isinstance(retry := getattr(self, "draft", None), form_drafts.Draft) and retry.user == interaction.user.id:
+            delivery.record(interaction).draft = retry
         outer = not _checking.get()
         token = _checking.set(True)
         try:

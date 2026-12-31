@@ -163,8 +163,8 @@ def valid_health(row):
 def edit(call, change):
     tx, character = call.tx, call.character
     row, numbers = sheet.sheet(tx, character), sheet.scores(tx, character)
-    allowed = sheet.forms().get(change.data.get("form"), ())
-    if change.data.get("form") == "reminder":
+    form, allowed = sheet.score_box().resolve(change.data.get("form"), sheet.forms())
+    if form == "reminder":
         if len(change.fields) != 1:
             return refuse("sheet_invalid")
         field, = change.fields

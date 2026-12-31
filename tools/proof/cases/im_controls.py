@@ -499,12 +499,8 @@ def confirm(reach, key="Confirm", **kw):
 
 
 EDITOR_FORMS = (("Character details", ("Amber", "left", "Quick hands", "A note")),
-                ("Characteristics 1 · Spark", ("45", "", "", "", "")),
-                ("Characteristics 2 · Mist", ("30", "", "", "")),
-                ("Advances 1 · Whistling", ("1", "", "", "", "")),
-                ("Advances 2 · Carving", ("1", "", "", "", "")),
-                ("Advances 3 · Craft 4", ("1", "", "", "", "")),
-                ("Advances 4 · Craft 9", ("1", "", "", "", "")),
+                ("Characteristics", ("Spark: 45\nMist: 30",)),
+                ("Advances", ("Whistling: 1\nCarving: 1\nCraft 4: 1\nCraft 9: 1",)),
                 ("Fate", ("9", "8", "6")),
                 ("Wounds", ("2",)),
                 ("Solars and sundries", ("40", "0")))
@@ -691,6 +687,11 @@ def guided_controls(add):
     path("delete", guided, "Delete")
     path("review", guided, "Review")
     typed("buy", guided, "Point buy · 0 XP", "7 7 7 7 7 7 7 7 7")
+    async def wrong(g):
+        form = await g.press(await guided(g), "Point buy · 0 XP")
+        return await g.fill(form, "Spark: 4\nMist: ?")
+
+    add("guided.retry-box", button(wrong, "Edit again"))
     rolled = path("roll", guided, "Roll")
     again = path("again", rolled, "Reroll · 0 XP")
     for slug, reach, xp in (("arrange", rolled, 14), ("reorder", again, 0)):
@@ -769,8 +770,8 @@ def guided_controls(add):
     submit("identity", story, "Name, goals and connections", "Sky", "Trek", "Rise", "Band")
     submit("look", story, "Appearance", "Budding", "Tall", "Bright", "Azure", "Short")
     submit("mark", story, "Features", "Speckles")
-    submit("reply", answers, "Questions 1–5", "Chips", "Kites", "School", "", "")
-    submit("last", answers, "Questions 6–7", "Pies", "")
+    questions = path("reply", answers, "Answer questions", ("q0", "q1", "q2", "q5", "q6"))
+    add("guided.reply-form", five_forms, questions, ("Chips", "Kites", "School", "Pies", ""))
     submit("choose-omen", end, "Choose Divination", "Park")
     pending = submit("advance", xp, "Price advance", "Sp", "", "", "", "")
     talent = submit("talent-price", xp, "Price talent", "Deep Pockets", "", "")
@@ -815,6 +816,12 @@ def register(add):
                        ("Finish", draft)):
         add("sheet." + key.lower().replace(" ", "-"), button(reach, key))
     add("sheet.previous", button(press_then(amber, "Next"), "Previous"))
+    from cases._warnings import box_retry
+    from functools import partial
+    for slug, title, text in (("scores", "Characteristics", "Spark: 31\nMist: 101"),
+                              ("skills", "Advances", "Whistling: 1\nCarving: 99")):
+        reach = partial(box_retry, editor=editor, caption=title, text=text)
+        add("editor.retry." + slug, button(reach, "Edit again"))
     add("editor.view-sheet", button(editor, "View sheet"))
     for i, (key, values) in enumerate(EDITOR_FORMS):
         add(f"editor.{i+1}.open", button(editor, key))

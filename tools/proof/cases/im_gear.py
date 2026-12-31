@@ -100,8 +100,8 @@ async def load(g):
     await kettle(bags, "2")
     await g.cmd("condition add", sheet=n, name="Inky")
     menu = await g.press(await g.cmd("sheet", sheet=n), "Edit")
-    for values in (("", "2", "", "43", "61"), ("", "", "", "43", "61"), ("", "52", "", "43", "61")):
-        await form(g, menu, "Characteristics 1 · Spark", *values)
+    for tide in ("2", "", "52"):
+        await form(g, menu, "Characteristics", f"Tide: {tide}\nBloom: 43\nFlint: 61")
     await form(g, bags, "Solars and sundries", "40", "0")
 
 

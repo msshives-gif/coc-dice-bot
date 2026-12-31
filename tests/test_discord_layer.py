@@ -736,18 +736,18 @@ class DiscordLayerTests(unittest.TestCase):
         inv_id = self._draft_with_characteristics()
         self._accountant_ready_but_for(inv_id)
         _, view = self._alloc_view(inv_id)
-        typed = "listen=40\n图书馆使用：30\nArt/Craft (Pottery) 20\nLisen 5\n# a note\n\nSpot Hidden +5"
+        typed = "listen=40\n图书馆使用：30\nArt/Craft (Pottery) 20\nLisen 5\n# a note\n\nSpot Hidden +5\nListen: 3.5"
         kw, _ = self._box(view, "interest", lambda t: typed)
         desc = kw["embed"].description
         for line in ("Listen 20 → 60 (+40 interest)", "Library Use 20 → 50 (+30 interest)",
                      "Art/Craft (Pottery) 5 → 25 (+20 interest)", "Line 4 “Lisen 5”: no skill has that name.",
-                     "Line 7 “Spot Hidden +5”: write the points"):
+                     "Line 7 “Spot Hidden +5”: write the points", "Line 8 “Listen: 3.5”: it does not end"):
             self.assertIn(line, desc)
         self.assertTrue(kw["view"].save_button.disabled)
         with get_conn(self.db) as conn:
             self.assertEqual(load_points(conn, inv_id), {"credit_rating": (40, 0)})      # nothing saved
             self.assertIsNone(conn.execute("SELECT 1 FROM skill_defs WHERE key = 'art_craft__pottery'").fetchone())
-        kw, modal = self._box(kw["view"], "interest", lambda t: t.replace("\nLisen 5", "").replace("\nSpot Hidden +5", ""),
+        kw, modal = self._box(kw["view"], "interest", lambda t: t.replace("\nLisen 5", "").split("\nSpot Hidden +5")[0],
                               edit=True)
         self.assertEqual(modal.box.default, typed)                        # Edit again: what was typed
         kw = self._press(kw["view"].save_button)

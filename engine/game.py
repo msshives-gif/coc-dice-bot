@@ -390,6 +390,8 @@ class Game:
                 return "discard"
             if key in self.step_commits:
                 return "commit"
+        if self.texts.exceptions and need.reasons == ("exception",):
+            return "commit"
         return None
 
     def screens(self) -> set[str]:

@@ -311,6 +311,7 @@ ENGLISH = {
                   "Cybernetics can raise these to 7 and 6 respectively. Some adversaries also exceed sheet limits. "
                   "Build the full pool by hand with /test pool and account for any difference in soak.",
     "form_details": "Details",
+    "form_scores": "Characteristics",
     "form_first": "Characteristics 1–3",
     "form_second": "Characteristics 4–6",
     "form_tracks": "Wounds and strain",

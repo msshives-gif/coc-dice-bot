@@ -1,6 +1,10 @@
 """Guided and ordinary entry alongside one another."""
 
 
+def score_lines(first, rest):
+    return f"Spark: {first}\n" + "\n".join(f"{k}: {rest}" for k in ("Ti", "Ec", "Bl", "Fl", "Mi", "Pe", "Da", "Du"))
+
+
 async def build(g):
     """All the way from a public throw to a still-unfinished sheet (core pp. 50, 55, 74, 90)."""
     first = await g.cmd("sheet", name="Ripple", guided=True)
@@ -34,7 +38,7 @@ async def build(g):
     await g.cmd("test", sheet=n, subject="Spark", feed=(3, 2))
     assert g.shows("Continue to editor")
     scores = await g.press(await g.press(review, "Edit Characteristics"), "Redo")
-    review = await g.fill(await g.press(scores, "Arrange · 14 XP"), "29 29 29 29 29 29 29 29 29")
+    review = await g.fill(await g.press(scores, "Arrange · 14 XP"), score_lines(29, 29))
     assert g.shows("97 XP") and g.shows("Review")
     stage = await g.press(await g.press(review, "Edit Faction or duty"), "Reset picks")
     review = await g.press(await g.pick(stage, "reed-cutter"), "Apply grants")
@@ -84,7 +88,7 @@ async def refused(g):
 async def guide(g):
     page = await g.cmd("sheet", name="Gust", guided=True)
     n = g.number("Gust")
-    page = await g.fill(await g.press(page, "Point buy · 0 XP"), "7 7 7 7 7 7 7 7 7")
+    page = await g.fill(await g.press(page, "Point buy · 0 XP"), score_lines(7, 7))
     page = await g.press(page, "Roll · Guide · 13 XP")
     page = await g.press(page, "Redo")
     assert g.shows("variable increases")
@@ -137,13 +141,21 @@ async def complete(g, leave=False):
     await g.pick(story, "7")
     assert g.shows("make room")
     answers = await g.press(await g.cmd("sheet", sheet=n), "Accept step")
-    answers = await g.fill(await g.press(answers, "Questions 1–5"), "Rain", "", "Linnet", "", "")
+    older = await g.press(answers, "Answer questions", value=("q1", "q3"))
+    chosen = await g.press(answers, "Answer questions", value=("q0", "q2"))
+    answers = await g.fill(chosen, "Rain", "Linnet")
     assert g.shows("2 entries")
+    await g.fill(older, "Summer", "Pond")
+    assert g.shows("Nothing was saved") and g.shows("Summer") and g.shows("Pond")
     end = await g.press(answers, "Accept step")
     end = await g.pick(end, "left")
     end = await g.press(end, "Roll Divination", feed=(50,))
     end = await g.restart(end, "Review")
     assert g.shows("Ochre")
+    await g.dead(older, "form", "hero", True, fields={"#0": "Summer", "#1": "Pond"})
+    assert g.shows("Nothing was saved") and g.shows("Summer") and g.shows("Pond")
+    await g.dead(chosen, "form", "hero", True, fields={"#0": "Rain", "#1": "Linnet"})
+    assert g.shows("already saved") and not g.shows("Nothing was saved")
     xp = await g.press(end, "Accept step")
     for invalid in ("Cups", "Drumming"):
         await g.fill(await g.press(xp, "Price advance"), invalid, "", "", "", "")
@@ -372,7 +384,7 @@ async def limited(g):
 
 async def score(g, value="65"):
     page = await g.press(await g.cmd("sheet", sheet=g.number("Amber")), "Edit")
-    return await g.fill(await g.press(page, "Characteristics 1 · Spark"), value, "", "", "", "")
+    return await g.fill(await g.press(page, "Characteristics"), f"Spark: {value}")
 
 
 async def high_pdf(g):
@@ -423,7 +435,7 @@ async def replace_pool(g):
 
 async def raised(g):
     page = await g.cmd("sheet", name="Light", guided=True)
-    prompt = await g.fill(await g.press(page, "Point buy · 0 XP"), "43 7 7 7 7 7 7 7 7")
+    prompt = await g.fill(await g.press(page, "Point buy · 0 XP"), score_lines(43, 7))
     page = await g.press(prompt, "Confirm")
     origin = await g.pick(page, "reed-bank")
     prompt = await g.press(await g.pick(origin, "Ti"), "Apply grants")
@@ -432,7 +444,36 @@ async def raised(g):
     assert g.has("im_characteristics", character_id=g.number("Light"), score=64)
 
 
+async def boxes(g):
+    page = await g.cmd("sheet", name="Wave", guided=True)
+    a, b = [await g.press(page, "Point buy · 0 XP") for _ in range(2)]
+    high = score_lines(8, 7).replace("Ti: 7", "Tide: 95")
+    blocked = await g.fill(a, high)
+    assert blocked.has("Edit again") and g.shows("Line 2") and g.shows("Tide: 95")
+    retry = await g.press(blocked, "Edit again")
+    assert retry.form()[0].parts[0][1].default == high
+    warning = await g.fill(retry, score_lines(8, 7).replace("Spark: 8\nTi: 7", "Ti: 7\nSpark: 8"))
+    assert g.shows("Tide 7, Spark 8") and warning.get("Confirm")[2].style.value == 3, g.line["messages"]
+    rolled = await g.press(page, "Roll", feed=(2, 4, 6)*9)
+    await g.press(blocked, "Edit again")
+    assert g.shows("Nothing was saved") and g.shows("Tide: 95")
+    await g.fill(b, score_lines(7, 7))
+    assert g.shows("Nothing was saved") and g.shows("Spark: 7")
+    arrange, unused = [await g.press(rolled, "Arrange · 14 XP") for _ in range(2)]
+    blocked = await g.fill(arrange, score_lines(28, 29))
+    assert g.shows("Line 1") and g.shows("Spark: 28")
+    good = await g.press(blocked, "Edit again")
+    await g.fill(good, score_lines(29, 29))
+    await g.fill(good, "?")
+    assert g.shows("already saved")
+    await g.restart(good, "form", fields={"#0": score_lines(29, 29)})
+    assert g.shows("already saved") and not g.shows("Nothing was saved"), g.line["messages"]
+    await g.restart(unused, "form", fields={"#0": "Spark: 28"})
+    assert g.shows("Nothing was saved") and g.shows("Spark: 28")
+
+
 def register(add):
+    add("boxes", boxes)
     from cases._warnings import attempts
     add("manual_editor", complete, True)
     for case in (replace_pool, raised, copy_flag, pending_price, gear, paid, cascade, exclusions, limits, limited, access):

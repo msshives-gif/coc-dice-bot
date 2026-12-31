@@ -162,12 +162,13 @@ async def attempt(g, story, label, occurrence, who, values, feed, fresh, other, 
 
 
 def screens(add):
-    def show(script, *labels, at=1, who="hero", values=(), feed=(), other=None, reveal=False, screen=False):
+    def show(script, *labels, at=1, case_at=None, who="hero", values=(), feed=(), other=None, reveal=False, screen=False):
+        # Keep the case name stable when a shorter setup moves the same screen earlier.
         story = script if isinstance(script, tuple) else (script,)
         for label in labels:
             name = label.replace("[+]", "plus").replace("[−]", "minus")
             slug = re.sub(r"[^\w]+", "_", name.lower()).strip("_") or "sheet"
-            prefix = ".".join([story[0].__name__, *map(str, story[1:]), slug, str(at)])
+            prefix = ".".join([story[0].__name__, *map(str, story[1:]), slug, str(case_at or at)])
             if values:
                 prefix += ".form"
             for fresh in (False, True):

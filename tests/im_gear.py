@@ -207,11 +207,11 @@ async def load(bot):
     # load holds it too while over, and lets it stay after (never inferred from the blank source).
     await say(bot, n, "condition add", name="Inky")
     menu = await press(bot, whole(await kit.command(bot, "sheet", sheet=n)), "Edit")
-    weak = whole(await submit(bot, await press(bot, menu, "Characteristics 1 · Spark"), "", "2", "", "43", "61"))
+    weak = whole(await submit(bot, await press(bot, menu, "Characteristics"), "Tide: 2\nBloom: 43\nFlint: 61"))
     assert "Inky was already on the sheet; the load now holds it too." in weak["posted"] and "Tide → 2" in weak["body"], weak
-    blank = whole(await submit(bot, await press(bot, menu, "Characteristics 1 · Spark"), "", "", "", "43", "61"))
+    blank = whole(await submit(bot, await press(bot, menu, "Characteristics"), "Tide: \nBloom: 43\nFlint: 61"))
     assert "The limit can't be worked out (Tide blank): Inky stays from the load until it can." in blank["posted"], blank
-    strong = whole(await submit(bot, await press(bot, menu, "Characteristics 1 · Spark"), "", "52", "", "43", "61"))
+    strong = whole(await submit(bot, await press(bot, menu, "Characteristics"), "Tide: 52\nBloom: 43\nFlint: 61"))
     assert "The load no longer holds Inky; it stays for its other cause." in strong["posted"], strong
     # The blank edit, read again now that Tide is filled in, still names what was blank.
     raw = one(f"SELECT lines FROM events WHERE character_id={n} AND kind='correct' ORDER BY event_id DESC LIMIT 1 OFFSET 1")

@@ -13,15 +13,21 @@ def register(add):
     add("discard", discard)
     add("paused", paused)
     add("typed", typed)
-    from cases._warnings import attempts
+    from cases._warnings import attempts, box_copies, old_boxes
+    add("copies", box_copies, editor, "Stats and Saves", "Lilt: 42", "Glint: 32", "Lilt: -2")
+    add("old_boxes", old_boxes, editor, (("stats", "Stats and Saves"), ("saves", "Stats and Saves")))
+    attempts(add, "retry", retry, "Edit again")
+    for fresh in (False, True):
+        add(f"corrected.{int(fresh)}", corrected, fresh)
     for case in (same_class, pdf_skill, exceptional, class_change, blank, restart_guided, custom):
         add(case.__name__, case)
     attempts(add, "pause", paused_version, "Start guided again", "Switch to typed entry")
     attempts(add, "replace", replacement, "Roll loadout", feed=(9,))
     attempts(add, "review", replaced, "Finish")
     attempts(add, "draft", incomplete, "Finish")
-    attempts(add, "editor", editor, "Stats", "Saves", "Details")
-    attempts(add, "numbers", editor, "Stats", "Saves", values=("-2", "101"))
+    attempts(add, "editor", campaign_editor, "Stats and Saves")
+    attempts(add, "editor", editor, "Details")
+    attempts(add, "numbers", campaign_editor, "Stats and Saves", values=("Lilt: -2\nGlint: 101\nGlee: -2\nHush: 101",))
     attempts(add, "text", editor, "Details", values=("Mist", "Navigator", ""))
     attempts(add, "picks", warned, "Take")
     attempts(add, "partial", picks, "Take")
@@ -464,9 +470,39 @@ async def editor(g):
     return await g.press(await g.cmd("sheet", name="Mist"), "Edit")
 
 
+async def campaign_editor(g):
+    from cases.mosh_table import cast
+    n = await cast(g, mate=True)
+    assert g.campaign_here()
+    return await g.press(await g.cmd("sheet", sheet=n), "Edit")
+
+
+BAD_SCORES = "Lilt: 1\nHush: ?\nGlee: 100000000\nGlint: -100000000"
+
+
+async def retry(g):
+    from cases._warnings import box_retry
+    return await box_retry(g, campaign_editor, "Stats and Saves", BAD_SCORES, allowed="-99999999 to 99999999")
+
+
+async def corrected(g, fresh):
+    """The reopened draft belongs to the original player and can save only once."""
+    from cases.mosh_table import number
+    form = await g.press(await retry(g), "Edit again")
+    assert form.form()[0].box.input.default == BAD_SCORES
+    text = "Lilt: 41"
+    count = events(g)
+    if not fresh:
+        count = await used(g, lambda who: g.fill(form, text, who=who), "hero")
+    await g.restart(form, "form", fields={"#0": text})
+    unchanged(g, count)
+    score, = g.db.execute("SELECT score FROM mosh_scores WHERE character_id=? AND code='lilt'", (number(g),)).fetchone()
+    assert score == (42 if fresh else 41)
+
+
 async def incomplete(g):
     page = await g.cmd("sheet", name="Mist")
-    for form, values in (("Stats", ("0", "99")), ("Saves", ("15", "27")),
+    for form, values in (("Stats and Saves", ("Lilt: 0\nGlint: 99\nGlee: 15\nHush: 27",)),
                          ("Health and Wounds", ("11", "14", "0", "3"))):
         page = await g.fill(await g.press(await g.press(page, "Edit"), form), *values)
     return page
@@ -487,7 +523,7 @@ async def blank(g):
 
 async def unusual(g):
     page = await g.cmd("sheet", name="Bud")
-    return await g.fill(await g.press(await g.press(page, "Edit"), "Stats"), "-2", "101")
+    return await g.fill(await g.press(await g.press(page, "Edit"), "Stats and Saves"), "Lilt: -2\nGlint: 101")
 
 
 async def pdf_warning(g):

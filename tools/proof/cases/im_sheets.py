@@ -8,8 +8,8 @@ async def make_sheet(g):
     """A new sheet through its forms: a score, the Fate points, Finish and its confirmation."""
     page = await g.cmd("sheet", name="Hazel")
     menu = await g.press(page, "Edit")
-    form = await g.press(menu, "Characteristics 1 · Spark")
-    await g.fill(form, "44", "", "", "", "")
+    form = await g.press(menu, "Characteristics")
+    await g.fill(form, "Spark: 44")
     page = await g.cmd("sheet", sheet=g.number("Hazel"))
     menu = await g.press(page, "Edit")
     form = await g.press(menu, "Fate")
@@ -26,8 +26,8 @@ async def details(g):
     menu = await g.press(page, "Edit")
     form = await g.press(menu, "Character details")
     await g.fill(form, "Amber", "left", "Quick hands", "A note")
-    form = await g.press(menu, "Advances 1 · Whistling")
-    await g.fill(form, "2", "", "", "", "")
+    form = await g.press(menu, "Advances")
+    await g.fill(form, "Whistling: 2")
     form = await g.press(menu, "Wounds")
     await g.fill(form, "3")
     view = await g.press(menu, "View sheet")
@@ -126,7 +126,67 @@ async def names(g):
     await g.cmd("sheet", sheet=g.number("Birch"), name="Mine now")
 
 
+async def two_copies(g):
+    from cases.im_controls import editor
+    n = g.number("Amber")
+    a = await g.press(await editor(g), "Characteristics")
+    b = await g.press(await editor(g), "Characteristics")
+    assert a.form()[0].box.input.default.startswith("Spark: 44\nTide:")
+    await g.fill(b, "Spark: 35")
+    assert g.has("im_characteristics", character_id=n, short_name="Sp", score=35)
+    await g.fill(a, "Spark: 44\nTide: 31")
+    assert g.has("im_characteristics", character_id=n, short_name="Sp", score=35)
+    assert g.shows("changed") or g.has("im_characteristics", character_id=n, short_name="Ti", score=31)
+
+
+async def retry(g):
+    from cases._warnings import box_retry
+    from cases.im_controls import editor
+    text = "Spark: 27\nTide: 101\nSpark: 42\nGhost: 9"
+    await box_retry(g, editor, "Advances", "Whistling: 2\nCarving: 5", allowed="0 to 4")
+    page = await box_retry(g, editor, "Characteristics", text, allowed="1 to 100")
+    assert g.shows("Line 3") and g.shows("Line 4")
+    n = g.number("Amber")
+    assert g.has("im_characteristics", character_id=n, short_name="Sp", score=44)
+    again = await g.press(page, "Edit again")
+    assert again.form()[0].box.input.default == text
+    many = "Spark: 27\n" + "?\n" * 1900
+    long = await g.fill(again, many)
+    sent = [m for m in g.line["messages"] if m.get("content")]
+    assert len(sent) == 1 and sent[0]["files"] and g.shows("more problems") and g.shows("Line 2")
+    again = await g.press(long, "Edit again")
+    assert again.form()[0].box.input.default == many
+    await g.fill(again, "Spark: 27\nTide: 21")
+    assert g.has("im_characteristics", character_id=n, short_name="Ti", score=21)
+    assert g.has("im_characteristics", character_id=n, short_name="Sp", score=27)
+
+
+async def overlap(g):
+    from cases.im_controls import editor
+    g.fixture("creation_options", "overlap")
+    form = await g.press(await editor(g), "Advances")
+    text = form.form()[0].box.input.default
+    assert "Craft:" in text and "Craft 2:" in text and "steps:#Match:" in text, text
+    blocked = await g.fill(form, "Craft 2")
+    assert g.shows("colon")
+    fresh = await g.press(blocked, "Edit again")
+    rows = {"Craft": 1, "Craft 2": 2, "steps:#Match": 3}
+    await g.fill(fresh, "\n".join(f"{name}: {rows[name]}" if (name := line.rsplit(":", 1)[0]) in rows else line
+                                  for line in text.splitlines()))
+    for name, value in rows.items():
+        assert g.has("im_skills", character_id=g.number("Amber"), name=name.removeprefix("steps:"), advances=value)
+    g.fixture("creation_options", "restore")
+    await g.cmd("sheet", sheet=g.number("Amber"))
+
+
 def register(add):
+    add("overlap", overlap)
+    from cases._warnings import box_copies, old_boxes
+    from cases.im_controls import editor
+    add("copies", box_copies, editor, "Characteristics", "Spark: 35", "Tide: 31", "Spark: 65")
+    add("old_boxes", old_boxes, editor, (("scores1", "Characteristics"), ("skills1", "Advances")))
+    add("two_copies", two_copies)
+    add("retry", retry)
     for name, fn in (("make", make_sheet), ("details", details), ("specialisations", specialisations), ("several", several_sheets),
                      ("copy-and-delete", copy_and_delete), ("collection", collection), ("names", names)):
         add(name, fn)

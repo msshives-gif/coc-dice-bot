@@ -11,7 +11,7 @@ async def enter(g, stress="5", minimum="2", career="Pond Singer", saves=("36", "
     if page is None:
         page = await g.cmd("sheet", name=name, who=who)
     for label, values in (("Details", (name, career, "Night watch")),
-                          ("Stats", ("42", "38")), ("Saves", saves),
+                          ("Stats and Saves", (f"Lilt: 42\nGlint: 38\nGlee: {saves[0]}\nHush: {saves[1]}",)),
                           ("Health and Wounds", ("11", "14", "0", "3")), ("Stress", (stress, minimum))):
         editor = await g.press(page, "Edit", who=who)
         page = await g.fill(await g.press(editor, label, who=who), *values, who=who)
@@ -312,7 +312,7 @@ async def underlying(g):
     await g.cmd("rest", feed=[31])
     assert "Glee class response" in shown(g)
     page = await g.cmd("sheet", sheet=number(g))
-    await g.fill(await g.press(await g.press(page, "Edit"), "Saves"), "36", "27")
+    await g.fill(await g.press(await g.press(page, "Edit"), "Stats and Saves"), "Glee: 36\nHush: 27")
     await g.cmd("rest", feed=[17])
     assert "nearby Hush response" in shown(g)
 
@@ -1266,7 +1266,7 @@ async def one_hit(g):
     form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
     await g.fill(form, "5", "15", "1", "3")
     page = await g.cmd("sheet", sheet=n)
-    await g.fill(await g.press(await g.press(page, "Edit"), "Saves"), "40", "29")
+    await g.fill(await g.press(await g.press(page, "Edit"), "Stats and Saves"), "Glee: 40\nHush: 29")
     offer = await g.cmd("hazard", hazard="fog", feed=[50])
     post = await g.press(offer, "Roll damage", feed=[5])
     choices = await g.press(post, "Review damage")

@@ -225,6 +225,7 @@ ENGLISH = {
     "relief_better": "Relief [+]",
     "relief_worse": "Relief [−]",
     "form_details": "Details",
+    "form_scores": "Stats and Saves",
     "form_stats": "Stats",
     "form_saves": "Saves",
     "form_vitals": "Health and Wounds",

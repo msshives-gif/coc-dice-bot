@@ -25,6 +25,8 @@ HANDLES = {"weapon": "weapon", "contest": "contest", "helper": "sheet", "campaig
 # Old pick and undo buttons shared the full-length address of a clean step.
 LEGACY = {f"{group}_{kind}": (lambda custom, view: custom)
           for group in ("basic", "bonus", "species", "outside") for kind in ("pick", "undo")}
+LEGACY_LABELS = {"first": "Characteristics 1–3", "second": "Characteristics 4–6"}
+LEGACY.update(dict.fromkeys(LEGACY_LABELS, adapter.old_form))
 ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = (

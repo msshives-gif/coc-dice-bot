@@ -74,3 +74,55 @@ async def rename(g, page, count):
     assert all(not control.required for _, _, control in controls[1:count+1])
     await g.fill(form, "Renamed", *["" for _ in controls[1:]])
     assert g.db.execute("SELECT 1 FROM characters WHERE name='Renamed'").fetchone()
+
+
+async def box_retry(g, editor, caption, text, *, allowed=None):
+    form = await g.press(await editor(g), caption)
+    preview = await g.fill(form, text)
+    assert preview.has("Edit again") and "Line 2" in str(g.line["messages"])
+    if allowed:
+        quote = "> " + text.replace("\n", "\n> ")
+        assert any(m.get("private") and quote in (m.get("content") or "") and allowed in m["content"]
+                   for m in g.line["messages"]), g.line["messages"]
+    return preview
+
+
+async def old_boxes(g, editor, cases):
+    page = await editor(g)
+    await g.restart()
+    for key, title in cases:
+        old = await g.dead(page, title, "hero", True, legacy=key, components=True)
+        assert old.form()[0].title == title
+    typed = "Typed value 74021963"
+    for legacy in (key, None):
+        expired = await g.restart(old, "form", legacy=legacy, fields={"#0": typed})
+        reply = "\n".join(m.get("content") or "" for m in g.line["messages"])
+        assert "Nothing was saved" in reply and expired.has(title)
+        assert (typed in reply) == (legacy is None)
+        assert not any(m.get("files") for m in g.line["messages"])
+
+
+async def box_copies(g, editor, caption, saved, other, outside):
+    """A blocked retry and an open form both predate another save."""
+    page = await editor(g)
+    a, b, bad, unused = [await g.press(page, caption) for _ in range(4)]
+    typed = other + "\n?"
+    blocked = await g.fill(bad, typed)
+    assert blocked.has("Edit again") and other in str(g.line["messages"])
+    await g.fill(b, saved)
+    for retry in (True, False):
+        fresh = await g.press(blocked, "Edit again") if retry else await g.fill(a, other)
+        reply = str(g.line["messages"])
+        assert "Nothing was saved" in reply and other in reply and fresh.has(caption), reply
+        current = await g.press(fresh, caption)
+        assert saved in current.form()[0].box.input.default
+    warning = await g.fill(current, outside)
+    assert warning.get("Confirm")[2].style.value == 3
+    await g.fill(b, "?")
+    assert "already saved" in str(g.line["messages"])
+    await g.restart(b, "form", fields={"#0": saved})
+    reply = str(g.line["messages"])
+    assert "already saved" in reply and "Nothing was saved" not in reply, reply
+    await g.restart(unused, "form", fields={"#0": other})
+    reply = str(g.line["messages"])
+    assert "Nothing was saved" in reply and other in reply

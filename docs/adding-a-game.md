@@ -136,6 +136,8 @@ including its header. Review registration changes as in section 6.
 
 ### Shared mechanisms
 
+- For named numbers declare one `Form(key, when, (), box=keys)` per group. The editor reads labels, defaults and bounds from the sheet and saves changed lines together only when all lines read. A step with more than five prose fields offers a menu to choose up to five per form.
+
 - For guided creation, give `engine/discord/steps.py` the game's ordered `Step` values and a `Panel` per step from `engine/table/steps.py`. The frame supplies the heading, step menu, Review links, missing work and overflow controls through `engine/discord/step_layout.py`.
 - For several picks use `Control.choices` with `many=ticks.Many(most, ticked=saved)`. Register the `step_ticks` operation and callback, and `take` in `step_commits`.
   The verdict supplies live guidance in place of saved progress. Recheck it and every group under lock with `steps.checked_ticks` before saving together.
@@ -536,7 +538,7 @@ Use these design goals for new games and when revising an existing flow.
   replacement rolls and permanent costs. A finished sheet needs no blue button.
 - **Spending goal.** Aim for one typed box per pool of points, money or experience.
   Start with current entries, use lists to find and add lines, then preview before
-  saving. The step frame supplies no shared spending form.
+  saving. Reuse the box form and the line reader in `engine/table/typed_box.py`. Keep costs in the game.
 - **One way to do each thing.** Avoid duplicate routes. Cut a line only if the same
   screen already shows the fact. Keep consequences visible before the press.
 

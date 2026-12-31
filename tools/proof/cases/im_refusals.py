@@ -63,9 +63,9 @@ async def forms(g):
     """One form typed wrong each, from Amber's editor and sections."""
     n = g.number("Amber")
     menu = await g.press(await g.cmd("sheet", sheet=n), "Edit")
-    for label, values in (("Characteristics 1 · Spark", ("150", "", "", "", "")),
-                          ("Characteristics 1 · Spark", ("abc", "", "", "", "")),
-                          ("Advances 1 · Whistling", ("9", "", "", "", "")),
+    for label, values in (("Characteristics", ("Spark: 150",)),
+                          ("Characteristics", ("Spark: abc",)),
+                          ("Advances", ("Whistling: 9",)),
                           ("Fate", ("abc", "9", "6")),
                           ("Fate", ("9", "12", "6")),
                           ("Character details", ("Amber", "xx", "", "")),

@@ -138,7 +138,7 @@ def edit(call, change):
     if form == "gear":
         from eotebot import gear
         return gear.edit(call, change.fields)
-    allowed = sheet.forms().get(form, ())
+    form, allowed = sheet.score_box().resolve(form, sheet.forms())
     row = sheet.sheet(tx, character)
     numbers = sheet.scores(tx, character)
     if form == "funds" and row["variant"] != "eote":
@@ -208,7 +208,7 @@ def edit(call, change):
         elif form == "funds":
             tx.execute("UPDATE eote_sheets SET earned=?,experience=?,credits=? WHERE character_id=?",
                        (*[row[k] for k in sheet.FUNDS], character))
-        elif form in ("first", "second"):
+        elif form == "scores":
             save_scores(tx, character, numbers)
         else:
             save_details(tx, character, row)

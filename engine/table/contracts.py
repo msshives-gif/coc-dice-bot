@@ -10,7 +10,7 @@ from engine.launch import current
 from engine.storage import builds
 from engine.storage.one_tx import Shared
 from engine.table import audience
-from engine.table.editor import Editor, EditorButton, Form, FormField
+from engine.table.editor import Combined, Editor, EditorButton, Form, FormField
 from engine.table.permits import EventPermit, EventScope, TestPermit  # noqa: F401 — public imports
 from engine.table.ticks import Many
 from engine.table.records import (

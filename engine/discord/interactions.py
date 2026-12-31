@@ -392,6 +392,12 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         else:
             viewer = _viewer(path, request.actor, action.character)
             body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
+        if form_id and (draft := delivery.record(it).draft):
+            if result.why == "out_of_date":
+                await draft.current(it, body)
+            else:
+                await draft.blocked(it, header=body)
+            return result
         if builds.current.get():
             await replies.private(it, body)
             return result

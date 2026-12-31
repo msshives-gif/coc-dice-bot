@@ -173,8 +173,8 @@ def panel(tx, n, key):
         lines += [BONDS, "Rolls are public and replace that field. Connections accumulate. Edit to personalise."]
     elif key == "answers":
         names = [f"q{i}" for i in range(len(content().creation["questions"]))]
-        for i in range(0, len(names), 5):
-            controls.append(_form(f"answer{i}", f"Questions {i+1}–{min(i+5,len(names))}", names[i:i+5], saved))
+        if names:
+            controls.append(_form("answers", render("build_answers"), names, saved))
         lines.append(render("build_optional"))
         for k in names:
             saved.setdefault(k, "")

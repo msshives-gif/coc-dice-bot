@@ -123,6 +123,12 @@ def register(add):
             add(name + (".fresh" if fresh else ".used"), attempt(reach, key, owner, fresh, values))
 
     editor = then(draft, "Edit")
+    from cases._warnings import box_copies, box_retry, old_boxes
+    from functools import partial
+    add("copies", box_copies, editor, "Characteristics", "Root: 2", "Drift: 3", "Root: 6")
+    add("old_boxes", old_boxes, editor, (("first", "Characteristics"), ("second", "Characteristics")))
+    control("retry", partial(box_retry, editor=editor, caption="Characteristics", text="Root: 2\nDrift: 7",
+                             allowed="1 to 6"), "Edit again")
     skills = then(draft, "Skills")
     picker = then(skills, "Choose skill")
     card = then(picker, None)
@@ -158,8 +164,7 @@ def register(add):
     control("signed.view", then(log, "Signed changes"), "View sheet")
     for name, reach, title, answers in (
             ("name", editor, "Details", ("Bud", "Moth", "Weaver", "", "")),
-            ("first", editor, "Characteristics 1–3", ("1", "1", "2")),
-            ("second", editor, "Characteristics 4–6", ("2", "1", "3")),
+            ("scores", editor, "Characteristics", ("Root: 1\nDrift: 1\nGlimmer: 2\nEcho: 2\nMist: 1\nBloom: 3",)),
             ("tracks", editor, "Wounds and strain", ("7", "0", "6", "2")),
             ("defence", editor, "Soak and defence", ("0", "1", "2")),
             ("skill", selected, "Edit", ("1", "1"))):

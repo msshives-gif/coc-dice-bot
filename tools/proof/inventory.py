@@ -179,7 +179,7 @@ class Inventory:
     def scan(self, path, text):
         module = path[:-3].replace("/", ".")
         stem = module.split(".")[-1]
-        vocabulary = stem in self.TEXT_STEMS or module == "engine.text.housekeeping"
+        vocabulary = stem in self.TEXT_STEMS or module in ("engine.text.housekeeping", "engine.text.box_text")
         ui = path.startswith(self.UI_PATHS)
         tree = ast.parse(text, path)
         parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}

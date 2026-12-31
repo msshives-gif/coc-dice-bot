@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-import re
 
 from engine.table.exceptions_log import Flag, warning
 from engine.table.changes import InvalidEdit, counter_edit
@@ -76,9 +75,10 @@ def _scores(call, key, fields):
         values = previous
     else:
         text = fields.get("numbers", "")
-        if not re.fullmatch(r"[0-9]{1,3}(?:[ ,]+[0-9]{1,3})*", text):
+        spec = flow.assignment(previous if key == "arrange" else ())
+        values, errors = spec.read(text, "en")
+        if errors:
             return _refuse("build_numbers")
-        values = list(map(int, re.split(r"[ ,]+", text)))
     if len(values) != len(stats):
         return _refuse("build_numbers")
     warnings = []
@@ -86,7 +86,8 @@ def _scores(call, key, fields):
         if max(values)+r["base"] > 100:
             return _refuse("build_permanent")
         if sum(values) != r["pool"] or min(values) < r["minimum"] or max(values) > r["maximum"]:
-            note = render("build_pool_note", values=text, actual=sum(values),
+            named = ", ".join(f"{stats[k]} {value}" for k, value in spec.parse(text).entries.items())
+            note = render("build_pool_note", values=named, actual=sum(values),
                           pool=r["pool"], low=r["minimum"], high=r["maximum"])
             warnings = _grant_flags(call, "scores", [note])
         values = [v+r["base"] for v in values]

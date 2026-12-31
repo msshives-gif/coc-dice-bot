@@ -4,6 +4,8 @@ from engine.text.neutral import EXCEPTION_MESSAGES
 
 CREATION = {
     **EXCEPTION_MESSAGES,
+    "old_scores": "Characteristics {n} · {first}",
+    "old_skills": "Advances {n} · {first}",
     "build_xp_short": "That costs {price} XP. You have {left} Creation XP. Choose a cheaper purchase. After handoff, use /xp award for agreed XP outside an active cast.{options}",
     "build_editor": "Continue to editor",
     "build_access_marker": "GM review · restricted training.",
@@ -72,7 +74,10 @@ CREATION = {
     "build_busy": "This sheet is in guided creation. Open /sheet, use Review and Finish or Continue to editor before play, edits or XP awards.",
     "build_stopped": "Guided creation stopped for this sheet. Recorded as applied — {applied}. XP from rolled steps was not credited automatically. Check the sheet and XP log with the GM and settle the rest by hand in the ordinary editor.",
     "build_input": "Use the current choices and fill each field. Open your draft with /sheet to try again.",
-    "build_numbers": "Enter one whole number per characteristic in order, separated by spaces.",
+    "build_numbers": "Enter one whole number for each characteristic.",
+    "build_answers": "Answer questions",
+    "build_assign": "Assigned scores",
+    "build_add": "Points to add",
     "build_arrange": "Use every rolled score exactly once. Try Arrange again.",
     "build_pool": "Split exactly {pool} points. Add {low} to {high} to each characteristic.",
     "build_cap": "{name} exceeds the creation limit of {limit}. Reset picks or redo an earlier step.",

@@ -91,7 +91,7 @@ async def stale(g):
     await g.press(old, "Confirm")
     assert g.has("im_sheets", character_id=n, xp_spent=17)
     menu = await g.press(await g.cmd("sheet", sheet=n), "Edit")
-    await g.fill(await g.press(menu, "Characteristics 1 · Spark"), "36")
+    await g.fill(await g.press(menu, "Characteristics"), "Spark: 36")
     assert g.has("im_characteristics", character_id=n, score=45)
     pending = await g.press(bought, "Take back")
     other = await g.press(await g.section(n, "XP log", 2), "Take back")

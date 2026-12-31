@@ -157,8 +157,10 @@ async def make_sheet(bot, name, user):
     page = reply(await command(bot, "sheet", user, name=name))
     assert name in page["body"], page
     menu = reply(await press(bot, page, "Edit", user))
-    for label, inputs in [("Characteristics 1 · Spark", ("44", "", "", "", "")),
-                          ("Fate", ("9", "9", "6"))]:
+    scores = ("Characteristics", ("Spark: 44",))
+    if mixed and not any(b.label == scores[0] for b in menu["view"].children):
+        scores = ("Characteristics 1 · Spark", ("44", "", "", "", ""))
+    for label, inputs in [scores, ("Fate", ("9", "9", "6"))]:
         form = reply(await press(bot, menu, label, user))
         if label == "Fate" and user == A:
             typo = reply(await submit(bot, form, "nine", "9", "6", user=user))["body"]
@@ -195,15 +197,30 @@ async def mixed_post(bot, phase):
     if phase == "make":
         await make_sheet(bot, "Amber", A)
         initial = post(await command(bot, "test", subject="Spark"))
-        transfer.write_text(json.dumps([initial.id, key(initial.data, ADD)]))
+        editor = reply(await press(bot, reply(await command(bot, "sheet", sheet=1)), "Edit"))
+        title = next(label for label in names(editor) if label.startswith("Characteristics"))
+        opened = reply(await press(bot, editor, title))
+        transfer.write_text(json.dumps([initial.id, key(initial.data, ADD), title,
+                                        button(editor["view"], title).custom_id, bare(opened.custom_id)]))
     else:
-        mid, offer = json.loads(transfer.read_text())
+        mid, offer, title, button_id, form_id = json.loads(transfer.read_text())
         original = Message({}, "channel")
         assert original.id == mid
         before = pool()
-        press = await click(bot, offer, message=mid)
-        assert pool() == (before[0], before[1] - 1, before[2]) and "bought +1" in body(reply(press))
+        purchase = await click(bot, offer, message=mid)
+        assert pool() == (before[0], before[1] - 1, before[2]) and "bought +1" in body(reply(purchase))
         assert original.edits == 1 and "bought +1" in body(original.data), original.data
+        before = query("SELECT * FROM im_characteristics")
+        posted = discord.ui.View()
+        posted.add_item(discord.ui.Button(label=title, custom_id=button_id))
+        answer = reply(await click(bot, bare(button_id), source=posted))
+        if (tree / "engine/table/typed_box.py").exists():
+            assert answer.title == "Characteristics" and "Spark: 44" in answer.box.input.default
+        else:
+            assert "Characteristics 1 · Spark" in names(answer)
+        expired = reply(await click(bot, form_id, modal=True))
+        assert "expired" in expired["body"] and any(s.startswith("Characteristics") for s in names(expired))
+        assert query("SELECT * FROM im_characteristics") == before
     await bot.close()
 
 

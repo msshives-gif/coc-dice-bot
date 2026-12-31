@@ -234,6 +234,8 @@ class Post:
         view = sheets.Controls(it)
         view.add("Create", partial(steps.show, character=number))
         view.add("Other", partial(steps.show, character=other))
+        if launch.current().creation_state:
+            view.add("Box", partial(sheets.edit, character=number, form_key="pleat"))
         with get_conn(kit.DB) as conn, one_tx(conn) as tx:
             build = open_build.reserve(tx, it, number, reopen=reopen)
         await open_build.publish(it, build, view, text="Wrap")
@@ -252,15 +254,17 @@ class Post:
             raise OSError("offline")
         return await self.send(**options)
 
-    async def press(self, label, *, form=None, request=None, user=412):
+    async def press(self, label, *, form=None, request=None, user=412, retry=None):
         it = kit.interaction(self.bot, user=user, request=request)
-        view = form or self.view
+        view = form or retry or self.view
         item = form or kit.button(view, label)
         it.message = None if form else self
+        if retry:
+            it.message = SimpleNamespace(id=719, flags=SimpleNamespace(ephemeral=True))
         it.data = dict(custom_id=item.custom_id, component_type=2)
         it.type = discord.InteractionType.modal_submit if form else discord.InteractionType.component
         if form:
-            field = form.parts[0][1]
+            field = form.box.input if getattr(form, "box", None) else form.parts[0][1]
             kit.set_input(field, label)
             original = it.response.defer
 
@@ -268,9 +272,11 @@ class Post:
                 kit.set_input(field, "later submission")
                 await original(**kwargs)
             it.response.defer = defer
+        lock = delivery.edit_lock(kit.DB, kit.CHANNEL, self.id)
+        locked = lock.locked()
         assert await view.interaction_check(it)
         await asyncio.wait_for((form.on_submit if form else item.callback)(it), 3)
-        assert not delivery.edit_lock(kit.DB, kit.CHANNEL, self.id).locked()
+        assert lock.locked() == locked
         assert delivery.record(it).sheet is None
         return it
 
@@ -329,3 +335,41 @@ async def shared(bot, number):
     assert "Stitched" in text and "build_failed" in text
     assert kit.query("SELECT message FROM open_builds") == [(None,)]
     assert kit.query("SELECT owner,fringe FROM hems ORDER BY owner") == [(number, "gold"), (other, "")]
+
+    with sample_game(creation_state="__main__:state", sheet_forms="step_screens:boxes",
+                     read_values="step_screens:numbers"):
+        draft = wrap(kit.USER)
+        await post.publish(bot, draft, other)
+        early = kit.answer(await post.press("Box", user=kit.USER))
+        later = kit.answer(await post.press("Box"))
+        original = post.text, post.view
+        async with delivery.edit_lock(kit.DB, kit.CHANNEL, post.id):
+            busy, retry = kit.answer(await post.press("trim: 8", form=later))
+            assert "trim: 8" in busy and "Nothing was saved" in busy and retry
+        assert kit.answer(await post.press("Edit again", retry=retry)).box.input.default == "trim: 8"
+        blocked, retry = kit.answer(await post.press("fringe: 8\ntrim: ?", form=later))
+        assert "fringe: 8" in blocked and "trim: ?" in blocked and "Nothing" in blocked and retry
+        assert (post.text, post.view) == original and "fringe: 8" not in post.text
+        denial, controls = kit.answer(await post.press("Edit again", retry=retry, user=kit.USER))
+        assert "fringe" not in denial and not controls and "yours" in denial, denial
+        fixed = kit.answer(await post.press("Edit again", retry=retry))
+        assert fixed.box.input.default == "fringe: 8\ntrim: ?"
+        await post.press("fringe: 1\ntrim: 7", form=fixed)
+        assert kit.changes[-1] == (kit.c.Edit("trim", "set", "7"),)
+        stale = await post.press("fringe: 9\ntrim: 2", form=early, user=kit.USER)
+        assert "fringe: 9" in kit.answer(stale)[0] and "Nothing was saved" in kit.answer(stale)[0]
+        stale_retry = kit.answer(await post.press("Edit again", retry=retry))[0]
+        assert "fringe: 8" in stale_retry and "Nothing was saved" in stale_retry
+        assert "already saved" in kit.answer(await post.press("trim: ?", form=fixed))[0]
+        assert kit.query(f"SELECT fringe,trim FROM hems WHERE owner={draft}") == [("", "7")]
+
+
+def boxes():
+    return (kit.c.Form("pleat", "always", (), box=("fringe", "trim")),)
+
+
+def numbers(tx, character, keys, viewer, place, purpose):
+    values = kit.values(tx, character, keys, viewer, place, purpose)
+    items = tuple(replace(v, stored=int(v.stored or i), ops={"set": kit.c.Bounds(0, 9)})
+                  for i, v in enumerate(values.items[:2], 1))
+    return replace(values, items=items)

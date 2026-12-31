@@ -10,10 +10,9 @@ import discord
 
 from engine import launch
 from engine.storage import builds
-from engine import launch
-from engine.discord import replies, screen_tags, sheet_list, sheets, sheet_navigation, sheet_viewer
+from engine.discord import form_drafts, replies, screen_tags, sheet_fields, sheet_list, sheets, sheet_navigation, sheet_viewer
 from engine.discord.confirm import asks
-from engine.discord.controls import on_message
+from engine.discord.controls import on_message, stamped
 from engine.discord.interactions import perform, present
 from engine.discord.post_views import hold
 from engine.storage.connection import get_conn
@@ -165,14 +164,30 @@ async def restore(it, custom):
             with get_conn(it.client.db_path) as conn, one_tx(conn, dry=True) as tx:
                 saved = receipts.editor_saved(tx, it.id, custom if screen == "form" else None)
             if saved:
+                if screen == "form" and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
+                    return await form_drafts.expired(it, *sheets.draw(it, character), saved_before=True)
                 again = (partial(sheets._redraw_rows, character=character, restore=hint, opened=opened) if screen == "rows"
                          else partial(sheets.redraw, character=character, editor_index=index))
                 return await present(it, saved, character, redraw=again)
-        if character and not await sheet_viewer._may_see(it, character, campaign):
+        answer = form_drafts.unavailable if modal and screen == "form" else None
+        if character and not await sheet_viewer._may_see(it, character, campaign, answer=answer):
             return None
         if screen == "tab":     # it names its page: opened as the live tab opens it
             return await turn(it, character, index=index, campaign=campaign, restored=True)
         text, view = sheets.draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
+        if modal and screen == "form" and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
+            return await form_drafts.expired(it, text, view)
+        if screen == "edit" and view and not launch.current().sheet_editor:
+            # Old IDs identify only a page. The posted caption, when present, identifies its button.
+            posted = getattr(getattr(it, "message", None), "components", ())
+            caption = next((getattr(item, "label", "") for r in posted for item in getattr(r, "children", ())
+                            if getattr(item, "custom_id", None) == stamped(custom)), "")
+            for form in contracts.sheet_forms():
+                if not form.box:
+                    continue
+                marked = screen_tags.marked(custom, sheet_fields.box_marker(form.key))
+                if marked or caption in dict(form.replaces).values():
+                    return await sheets.edit(it, character, form.key, index=index, fresh=True)
         if screen == "page" and campaign and view and launch.current().texts.exceptions and screen_tags.marked(custom, "ac"):
             text = render(launch.current().texts.exceptions.retry, lang) + "\n" + text
         elif modal and view is not None:

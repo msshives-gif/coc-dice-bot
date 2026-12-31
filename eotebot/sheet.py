@@ -51,9 +51,13 @@ def rank(tx, n, key):
     return max(0, minions.standing(row) - 1) if row["variant"] == "minion" else trained[key]["rank"]
 
 
+def score_box():
+    keys = tuple("score:" + key for key in content().characteristics)
+    return c.Combined("scores", {"first": keys[:3], "second": keys[3:]})
+
+
 def forms():
-    stats = tuple("score:" + key for key in content().characteristics)
-    return {"details": tuple(TEXT), "first": stats[:3], "second": stats[3:], "tracks": TRACKS,
+    return {"details": tuple(TEXT), "scores": score_box().keys, "tracks": TRACKS,
             "protection": PROTECTION, "skill": SKILL, "funds": FUNDS}
 
 
@@ -101,7 +105,8 @@ def sheet_forms():
         extra += (c.Form("minion", "always", tuple(map(field, GROUP))),)
     if content().gear:
         extra += (gear.form(),)
-    return extra + tuple(c.Form(key, "section" if key == "skill" else "always", tuple(map(field, group)))
+    return extra + tuple(score_box().form() if key == "scores"
+                 else c.Form(key, "section" if key == "skill" else "always", tuple(map(field, group)))
                  for key, group in forms().items())
 
 

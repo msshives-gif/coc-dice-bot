@@ -257,7 +257,7 @@ class Table(unittest.TestCase):
         assert one("SELECT score FROM im_characteristics WHERE short_name='Ti' AND character_id=?") == 32
         assert one("SELECT score FROM im_characteristics WHERE short_name='Ec' AND character_id=?") == 24
         assert act("scores", "redo_grant") == 0
-        act("scores", "buy", numbers="7 7 7 7 7 7 7 7 7")
+        act("scores", "buy", numbers="Tide: 7\nSp: 7\nEc: 7\nBl: 7\nFl: 7\nMi: 7\nPe: 7\nDa: 7\nDu: 7")
         act("review", "continue")
         assert c.creation_state(self.tx, n).next == "entry"
         assert self.finish(who).status == "done"
@@ -353,10 +353,28 @@ class Table(unittest.TestCase):
             for key, template in ENGLISH.items():
                 fields = {field: 2 for _, field, _, _ in Formatter().parse(template) if field}
                 assert render(key, lang, **fields).strip()
+        from engine.table import typed_box
+        names = {"s:one": "Craft", "s:two": "Craft 2", "s:three": "#Match", "s:four": "Craft: Blue"}
+        text = typed_box.lines(zip(typed_box.display(names).values(), (1, 3, 4, 2)))
+        assert "s:three: 4" in text
+        assert typed_box.read(text, names, largest=4).entries == {"s:one": 1, "s:two": 3, "s:three": 4, "s:four": 2}
+        bad = typed_box.read("Craft 2\nCraft: 3.5\nCraft – 3\nCraft: 0x10\nCraft: 2 4", names, largest=99)
+        assert not bad.entries and [code for _, _, code in bad.unread] == ["separator"] + ["no_number"] * 4
+        with self.assertRaises(ValueError):
+            typed_box.read("Craft: 1", names, aliases={"craft": "s:two"}, largest=4)
+        old = "s:two: 3\nCraft: Blue: 1\nMatch: 2"
+        assert typed_box.add(old, names, aliases={"match": "s:three"}) == old + "\nCraft:"
+        assert typed_box.add("Craft: Blue: 1", ["Craft"], vocabulary=names) == "Craft: Blue: 1\nCraft:"
+        limits = {"s:one": c.Bounds(-2, 4), "s:two": c.Bounds(0, 4)}
+        bad = typed_box.read("Craft: +1\nCraft 2: -2\nCraft: 999999999999999999999", names, largest=4, bounds=limits)
+        assert [code for _, _, code in bad.unread] == ["signed", "range", "range"]
+        assert bad.details[2] == {"low": 0, "high": 4} and bad.details[3] == {"low": -2, "high": 4}
+        assert typed_box.read("Craft: 9", names, largest=4).details[1] == {"largest": 4}
+        assert typed_box.read("Craft: -2", names, largest=4, bounds=limits).entries == {"s:one": -2}
         assert c.check_options()[0].default == "Cloudy"
         for form in c.sheet_forms():
             assert c.name_of(self.tx, "form", form.key, 1, self.a, "private")
-            keys = tuple(f.key for f in form.fields)
+            keys = form.box or tuple(f.key for f in form.fields)
             items = c.read_values(self.tx, 1, keys, self.a, "private", "edit").items
             assert all(any(v.key == k and v.row is None for v in items) for k in keys)
             assert all(c.name_of(self.tx, "value", k, 1, self.a, "private") for k in keys)
