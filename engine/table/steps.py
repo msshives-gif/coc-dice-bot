@@ -288,8 +288,6 @@ def checked_ticks(tx, panel, change, invalid):
     result = verdict(tx, change.target, change.data["step"], picks)
     if result.blocked:
         return None, Outcome("refused", why=result.blocked)
-    if any(k in picks[group] for group, k in result.omitted):
-        return None, refuse(invalid)
     return picks, None
 
 

@@ -44,12 +44,13 @@ def personal(conn, actor, guild, *, ambiguity="refuse", bound=None):
     if active:
         return active
     options = drafts(conn, actor)
-    if len(options) < 2:
-        return options[0] if options else None
     if bound is not None:
         for inv in options:
             if inv.id == bound:
                 return inv
+        raise InvalidState(Msg("pulp_changed"))
+    if len(options) < 2:
+        return options[0] if options else None
     if ambiguity == "ask":
         raise SeveralDrafts(options)
     if ambiguity == "suggest":

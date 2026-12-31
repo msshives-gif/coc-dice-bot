@@ -1,8 +1,10 @@
 """/check target resolution against the invoking player's investigator."""
 import unittest
 
+from cocbot.characters.acting import chosen, personal
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
 from cocbot.characters.service import InvestigatorService
+from engine.errors import InvalidState
 from tests.helpers import fresh_db
 
 ALICE, BOB, CAROL = "1001", "1002", "1003"
@@ -75,6 +77,18 @@ class CheckTargetTests(unittest.TestCase):
                 for plan, passed in ((base, False), (trained, True)):
                     level = roll_level(41, plan.target.value, "regular", plan.rules.to_check_rules())
                     self.assertEqual(meets(level, "regular"), passed)
+
+    def test_stored_prompt_cannot_switch_to_the_remaining_draft(self):
+        svc = InvestigatorService(self.conn)
+        other = svc.create(CAROL, "Robin")
+        prompt = svc.create(CAROL, "Morgan")
+        with chosen(CAROL, prompt.id, resume=True):
+            self.assertEqual(personal(self.conn, CAROL, GUILD).id, prompt.id)
+            svc.archive(CAROL, prompt.id)
+            with self.assertRaises(InvalidState) as refused:
+                personal(self.conn, CAROL, GUILD)
+            self.assertEqual(refused.exception.args[0].code, "pulp_changed")
+        self.assertEqual(personal(self.conn, CAROL, GUILD).id, other.id)
 
     def test_numeric_and_invalid_targets(self):
         with self.subTest("numeric independent of character"):

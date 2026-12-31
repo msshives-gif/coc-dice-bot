@@ -186,15 +186,30 @@ async def solo(g):
     await g.cmd("character view")
 
 
-async def incomplete(g):
+async def incomplete(g, draft_only=False):
+    if draft_only:
+        await g.leave()
+        g.at(g.r.rs.LOUNGE)
+        await g.cmd("character archive", g.name["hero"])
     await g.r.limits(g, True, "chars2", {"LUCK": "50"})
     await g.cmd("character select", g.r.HERO)
-    await g.cmd("pulp heal", g.r.play.choice("natural"))
-    await g.cmd("pulp scratch")
-    await g.cmd("pulp sanity", 3)
+
+    async def check(command, expected, *args):
+        await g.cmd(command, *args)
+        if draft_only:
+            text = expected[1] if g.lang == "zh" else expected[0]
+            assert text in str(g.line["messages"]), g.line["messages"]
+
+    if draft_only:
+        await check("character list", ("`/character edit` → **Finish**", "`/character edit` → **完成**"))
+    unknown = ("hit points are not known yet", "生命值尚未确定")
+    await check("pulp heal", unknown, g.r.play.choice("natural"))
+    await check("pulp scratch", unknown)
+    await check("pulp sanity", ("Sanity is not known yet", "理智值尚未确定"), 3)
     await g.submit(await g.r.edit_form(g, await g.edit(g.r.HERO), "chars1"), CON="1", SIZ="1")
-    await g.cmd("pulp heal", g.r.play.choice("medicine"))
-    await g.cmd("pulp scratch")
+    zero = ("hit point maximum of 0", "生命值上限为 0")
+    await check("pulp heal", zero, g.r.play.choice("medicine"))
+    await check("pulp scratch", zero)
 
 
 def register(add):
@@ -203,6 +218,7 @@ def register(add):
         for case in (conscious, healing, recovery, reference, sanity, scratch, talents, scope, solo,
                      restrictions, incomplete):
             add(f"{case.__name__}.{lang}", case, zh=zh)
+        add(f"incomplete.draft_only.{lang}", incomplete, True, zh=zh)
         for case in (scope, recovery, reference):
             add(f"standard.{case.__name__}.{lang}", case, std=True, zh=zh)
         for state in ("dead", "dying"):
