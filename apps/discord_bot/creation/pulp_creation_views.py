@@ -198,7 +198,7 @@ def _tables() -> List[Tuple[str, int]]:
     return [(key, d4) for d4, key in sorted(pulp_rules.talent_table_order().items())]
 
 
-class TalentsStepView(StepView):
+class TalentsStepView(step_layout.StepItems, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = (), window=0):
         super().__init__(ctx, investigator_id, "talents")
         lang = ctx.lang
@@ -244,21 +244,14 @@ class TalentsStepView(StepView):
         def turn(title, at, key, disabled, row):
             async def move(it):
                 await self.show(it, step, window=at.window)
-            title = label("tal_more" if key == "later" else "tal_back", r.lang, 80)
             button = discord.ui.Button(label=title, disabled=disabled, row=row, style=discord.ButtonStyle.secondary)
             button.callback = move
             setattr(self, key + "_button", button)
             self.add_item(button)
 
-        visible, _, self.window = step_layout.arrange(
-            [*self.children, *self.table_selects.values()], Place(r.inv.id, window=self.window), turn, r.lang)
-        controls = self.children
-        self.clear_items()
-        for menu in self.table_selects.values():
-            if menu in visible:
-                self.add_item(menu)
-        for control in controls:
-            self.add_item(control)
+        _, _, self.window = self.place_items(
+            Place(r.inv.id, window=self.window), turn, r.lang, first=self.table_selects.values(),
+            turn_names=(r.lbl("tal_back", 80), r.lbl("tal_more", 80)))
 
     def _redrawer(self, interaction: discord.Interaction):
         """After a choice this step asked for is answered, this step's message (the one ``interaction`` answered

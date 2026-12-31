@@ -48,6 +48,7 @@ SCREENS = {
     "archetype": ("archetype", "", "Choose an archetype…", "Archetype", "No archetype chosen yet"),
     "preview": ("archetype", "beefcake", "Take Beefcake (core STR)", "Beefcake", "Core characteristic", "STR"),
     "talents": ("talents", "", "Roll randomly (0 left)", "Talents", "2 talents at creation"),
+    "talents second": ("talents", "", "Miscellaneous talents…", "Talents", "2 talents at creation"),
     "talent form": ("talents", "", "Roll randomly (1 left)", "Talents", "Lore", "2 talents at creation"),
     "campaign": ("campaign", "", "Make this investigator for…", "Campaign", "Now: no campaign"),
     "options": ("options", "", "Talents at creation: 2", "Pulp options", "double hit points", "24"),
@@ -127,7 +128,7 @@ CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
 def sequences():
     for case in CASES:
         yield case, case[6:] not in ("archetype", "preview", "roll now", "roll overwrite", "roll moved", "switch back",
-                                    "talents", "talent form", "options", "archetype points",
+                                    "talents", "talents second", "talent form", "options", "archetype points",
                                     "package", *OLD, *ROWS, "sections", "catalogue", "editor pages"), False
 
 
@@ -300,6 +301,9 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, "campaign_button"), "campaign_select")
     if kind == "talents":
         return g.mark(await g.press(page, "talents_button"), 0)
+    if kind == "talents second":
+        first = await g.press(page, "talents_button")
+        return g.mark(await g.press(first, "later_button"), "earlier_button")
     if kind == "talent form":
         cleared = await g.press(await g.press(page, "talents_button"), 0, value=())
         lore = await g.press(cleared, 1, value=D.ticked(cleared, 1, "Lore"))
@@ -786,7 +790,8 @@ def issued(g, kind):
         here, at = parse(raw, unbound=True)
         assert (here, at.character, at.revision, at.code, at.detail) == (
             channel, iid, row["rev"], codes.index(screen), part), raw
-        assert not (at.fixing or at.page or at.window or at.live)
+        assert at.window == (1 if kind == "talents second" else 0)
+        assert not (at.fixing or at.page or at.live)
         if kind in ("points", "points command", "points edit"):
             from engine.discord.screen_tags import marked
             assert marked(raw, "d") == (kind != "points edit" and Path("engine/discord/step_preview.py").is_file())

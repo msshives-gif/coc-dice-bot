@@ -335,10 +335,11 @@ class StepView(OwnedView):
 
     def navigation(self, r, step, order):
         links = [(key, r.lbl(steps.TITLES[key], 100), self._goto(key), None) for key in order]
-        links.append(("sheet", r.lbl("nav_sheet", 100), self._to_sheet, "📄"))
         age = steps.age_link(r.svc.conn, r.inv)
-        self.step_menu, = step_layout.jumps(self, step, links, order=order, placeholder=r.lbl("steps_jump", 150),
-                                            descriptions={"age": r.lbl(age, 100)} if age else {})
+        self.step_menu = step_layout.draw_step_menu(
+            self, links, r.lang, row=4, current=step, order=order, placeholder=r.lbl("steps_jump", 150),
+            descriptions={"age": r.lbl(age, 100)} if age else {},
+            exits=[("sheet", r.lbl("nav_sheet", 100), self._to_sheet, "📄")])
         if r.ctx.fixing is not None:
             row = next(i for i in (3, 2, 1, 0) if sum(b.width for b in self.children if b.row == i) < 5)
             self.review_button, = step_layout.jumps(self, step, [

@@ -89,23 +89,49 @@ def step_menu(view, display, panel, navigate, lang, page=0):
     if not allowed:
         links.append(("review", render("steps_review", lang),
                       partial(navigate, destination=at.route(steps.Target("review"))), None))
+    draw_step_menu(view, links, lang, page=page, turn=partial(navigate, destination=at))
+
+
+def draw_step_menu(view, links, lang, *, row=3, current="", order=(), descriptions=None, exits=(),
+                   placeholder="", page=0, turn=None):
+    """Draw the host's destinations in order. Only a paged menu needs a turn callback."""
+    links = [*links, *exits]
+    if not links:
+        return None
     if len(links) > limits.OPTIONS:
+        if turn is None:
+            raise ValueError("A paged step menu needs a turn callback")
         # The menu window is local to this view. A restart restores the step itself.
         size = limits.OPTIONS - 2
         page = min(page, (len(links) - 1) // size)
         start = page * size
-        # Use local indices so that a game key cannot collide with an arrow.
-        window = [(str(i), title, callback, icon)
-                  for i, (_, title, callback, icon) in enumerate(links[start:start+size])]
+        # Resolve decoration before replacing game keys that could collide with an arrow.
+        icons = _icons(links, current, order)
+        window = []
+        hints = {}
+        for i, (key, title, callback, _) in enumerate(links[start:start+size]):
+            window.append((str(i), title, callback, icons.get(key)))
+            if descriptions and key in descriptions:
+                hints[str(i)] = descriptions[key]
         if page:
             window.insert(0, ("back", render("steps_previous_page", lang),
-                              partial(navigate, destination=at, menu_page=page-1), None))
+                              partial(turn, menu_page=page-1), None))
         if start + size < len(links):
             window.append(("more", render("steps_next_page", lang),
-                           partial(navigate, destination=at, menu_page=page+1), None))
-        links = window
-    if links:
-        jumps(view, "", links, row=3, placeholder=render("steps_jump", lang))
+                           partial(turn, menu_page=page+1), None))
+        links, descriptions, order = window, hints, ()
+    menu, = jumps(view, current, links, row=row, order=order, descriptions=descriptions,
+                  placeholder=placeholder or render("steps_jump", lang))
+    return menu
+
+
+def _icons(links, current, order):
+    icons = {}
+    if current in order:
+        back, forward = neighbours(order, current)
+        icons = {back: "◀️", forward: "▶️"}
+    icons.update({k: icon for k, _, _, icon in links if icon})
+    return icons
 
 
 def jumps(view, current, links, *, order=(), row=4, placeholder="", primary="", descriptions=None):
@@ -114,11 +140,7 @@ def jumps(view, current, links, *, order=(), row=4, placeholder="", primary="", 
     Each link is (key, translated caption, callback, icon). An explicit icon takes priority.
     """
     links = list(links)
-    icons = {}
-    if current in order:
-        back, forward = neighbours(order, current)
-        icons = {back: "◀️", forward: "▶️"}
-    icons.update({k: icon for k, _, _, icon in links if icon})
+    icons = _icons(links, current, order)
     if placeholder:
         if len(links) > limits.OPTIONS:
             raise ValueError("Too many step jumps")
@@ -176,7 +198,37 @@ def _windows(items, room):
     return windows
 
 
-def arrange(items, place, go, lang):
+class StepItems:
+    """Collect a step's controls until the visible window can be attached to the Discord view."""
+    _pending = None
+
+    @property
+    def children(self):
+        return list(self._pending) if self._pending is not None else super().children
+
+    def add_item(self, item):
+        if self._pending is None:
+            return super().add_item(item)
+        self._pending.append(item)
+        return self
+
+    def place_items(self, place, go, lang, *, first=(), turn_names=None, prepare=None):
+        """Prepend any detached controls. Page turns join the same list through add_item."""
+        if self._pending is None:
+            self._pending = self.children
+            self.clear_items()
+        self._pending[:0] = first
+        visible, info, window = arrange(self._pending, place, go, lang, turn_names=turn_names)
+        self._pending = None
+        # The host must bind callbacks before add_item wraps them in the shared post dispatcher.
+        if prepare:
+            prepare(visible, window)
+        for item in visible:
+            self.add_item(item)
+        return visible, info, window
+
+
+def arrange(items, place, go, lang, *, turn_names=None):
     """Fixed rows repeat. Flow other controls into the remaining space, reserving paging when needed."""
     room = [limits.ROW_WIDTH] * limits.ROWS
     for item in items:
@@ -192,8 +244,9 @@ def arrange(items, place, go, lang):
         room[row] -= 2
         windows = _windows(items, room)
         page = min(place.window, len(windows)-1)
-        go("‹ "+render("steps_earlier", lang), place._replace(window=max(0, page-1)), "earlier", not page, row)
-        go(render("steps_more", lang)+" ›", place._replace(window=page+1), "later", page+1 == len(windows), row)
+        earlier, later = turn_names or ("‹ "+render("steps_earlier", lang), render("steps_more", lang)+" ›")
+        go(earlier, place._replace(window=max(0, page-1)), "earlier", not page, row)
+        go(later, place._replace(window=page+1), "later", page+1 == len(windows), row)
     else:
         page = 0
     visible = []

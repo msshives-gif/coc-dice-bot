@@ -76,34 +76,23 @@ async def expired_start(it, custom):
         await replies.private(it, hint+render("steps_open", lang))
 
 
-class Frame(step_layout.StepControls):
+class Frame(step_layout.StepItems, step_layout.StepControls):
     """Collect host and step controls before attaching the visible page and its callbacks."""
     def __init__(self, it):
         self._pending = []
         self.kinds = {}
         super().__init__(it)
 
-    @property
-    def children(self):
-        return list(self._pending) if self._pending is not None else super().children
-
-    def add_item(self, item):
-        if self._pending is None:
-            return super().add_item(item)
-        self._pending.append(item)
-        return self
-
     def arrange(self, go, lang, unfinished):
-        visible, info, window = step_layout.arrange(self._pending, self.place, go, lang)
-        if window != self.place.window:
-            self.notice = "action_gone"
-            self.place = self.place._replace(window=window)
-        self._pending = None
-        step_layout.colours(visible, self.kinds, unfinished)
-        if self.selection:
-            self.selection.bind(visible)
-        for item in visible:
-            self.add_item(item)
+        def prepare(visible, window):
+            if window != self.place.window:
+                self.notice = "action_gone"
+                self.place = self.place._replace(window=window)
+            step_layout.colours(visible, self.kinds, unfinished)
+            if self.selection:
+                self.selection.bind(visible)
+
+        _, info, _ = self.place_items(self.place, go, lang, prepare=prepare)
         return info
 
 

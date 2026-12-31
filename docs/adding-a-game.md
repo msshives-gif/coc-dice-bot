@@ -139,6 +139,7 @@ including its header. Review registration changes as in section 6.
 - For named numbers declare one `Form(key, when, (), box=keys)` per group. The editor reads labels, defaults and bounds from the sheet and saves changed lines together only when all lines read. A step with more than five prose fields offers a menu to choose up to five per form.
 
 - For guided creation, give `engine/discord/steps.py` the game's ordered `Step` values and a `Panel` per step from `engine/table/steps.py`. The frame supplies the heading, step menu, Review links, missing work and overflow controls through `engine/discord/step_layout.py`.
+- Hosts can set the menu row, placeholder, neighbour icons, descriptions and exits in `step_layout.draw_step_menu` and pass page-turn captions to `step_layout.StepItems.place_items` with `turn_names`.
 - For several picks use `Control.choices` with `many=ticks.Many(most, ticked=saved)`. Register the `step_ticks` operation and callback, and `take` in `step_commits`.
   The verdict supplies live guidance in place of saved progress. Recheck it and every group under lock with `steps.checked_ticks` before saving together.
 - Declare a forward button with `Control.kind="step"`, a safe save with `"commit"` and a loss with `"discard"`. The default is `"plain"`. The frame recognises `Panel.finish` and preview saves. Only a unique, enabled forward button on an unfinished step can be blue.
