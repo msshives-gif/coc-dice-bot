@@ -41,6 +41,8 @@ def register(show):
     action = 'apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press,stored=roll.casting'
     show('pulp.casting.pulp', 'table_controls.casting', 3, action,
          'Keeper · Failed casting', 'keeper', 'dice casting', alternate="assistant")
+    show('pulp.casting.pulp_zh', 'rehearsal.casting.zh', 3, action,
+         '守秘人 · 施法失败', 'keeper', 'dice casting', zh=True, alternate="assistant")
     action = 'apps.discord_bot.play.rolls.keeper_pick_views.KeeperPickView._cancel,stored=talent'
     show('pulp.cancel_the_request.pulp', 'B.effect.answer-1', 1, action,
          'Cancel the request', 'hero', 'cancel:talent')

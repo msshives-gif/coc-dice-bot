@@ -257,7 +257,7 @@ async def membership(g, kind):
         await g.leave()
         page = await r.numbers(g, await g.submit(await g.cmd("character create"), **r.BIO), "manual")
         offer = await g.press(await g.press(page, "finish_button"), 0)
-        return Answer(offer, 0)
+        return Answer(offer, "join_button")
     if kind == "console":
         return Answer(await r.question(g, "console", {}), "confirm_button", k)
     button, fields = r.console_forms[kind.split(".")[1]]

@@ -297,7 +297,18 @@ class PanelScreenTests(unittest.TestCase):
         text = "\n".join(f.value for f in fields)
         rows = [x for x in text.split("\n") if x and x != "```" and not x.startswith("  SKILL")]
         self.assertEqual(len(rows), 20)
-        for name in ("Accounting", "Stealth", "Spot Hidden", "Jump", "Credit (10-40)"):
+        from unicodedata import east_asian_width
+        from cocbot.ui import skills_panel as sp
+        from cocbot.occupations.rules import SkillRow
+        stress = SkillRow("credit_rating", 25, 40, 20, True, 15, 10)
+        for lang, label in (("en", "Credit Rating"), ("zh", "信誉"), ("both", "Credit Rating · 信誉")):
+            line, = sp.panel_lines([stress], {stress.key: label}, lang, True, credit=(40, 90), compact=True)
+            self.assertLessEqual(sum(2 if east_asian_width(c) in ("W", "F") else 1 for c in line), 30)
+            self.assertIn("110=25+15", line)
+            self.assertNotIn("40-90", line)
+        self.assertTrue(all(len(line) <= 30 for line in rows))
+        self.assertTrue(any("Credit Rating 25=0+25o" in line for line in rows))
+        for name in ("Accounting", "Stealth", "Spot Hidden", "Jump"):
             self.assertTrue(any(x[2:].startswith(name) for x in rows), name)
         self.assertFalse(any(x.startswith("»") for x in rows))     # no form on the Review step
         self.assertNotIn("more skills not shown", text)

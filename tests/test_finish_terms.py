@@ -366,7 +366,8 @@ class FinishTermsTests(unittest.TestCase):
             CreationService(conn).allocate_batch(ALICE, iid, {"accounting": (0, 10)})
         fresh = self.click(old.finish_btn.callback)[2]
         self.assertIn("Values changed", fresh["embed"].description)
-        self.assertIn("260/150/0/0", fresh["embed"].description)
+        self.assertIn("**Occupation** 40 of 300 · 260 left", fresh["embed"].description)
+        self.assertIn("**Personal interest** 10 of 160 · 150 left", fresh["embed"].description)
         self.assertEqual(self.inv(iid).status, "draft")
         confirm = armed()
         self.assertEqual(confirm.finish_btn.label, old.finish_btn.label)
@@ -386,7 +387,7 @@ class FinishTermsTests(unittest.TestCase):
             self.assertEqual(self.inv(iid).status, "ready")
             self.click(last.finish_btn.callback)
             save.assert_called_once()
-        join = it.followup.calls[0][1]["view"].children[0]
+        join = visible_reply(it)[2]["view"].join_button
         self.assertEqual(join.label, "Join Night")
         self.assertIn("joined", self.click(join.callback)[2]["content"])
 

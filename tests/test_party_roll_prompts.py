@@ -42,6 +42,22 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.arun(post.roll_button.callback(i))
         return i
 
+    def prompt_press(self, error=None):
+        press = play.it(KEEPER, TABLE, message=Message())
+        press.client = self.bot
+        press.channel = SimpleNamespace(id=TABLE, send=AsyncMock(return_value=None, side_effect=error))
+        if error:
+            followup = press.followup.send
+            press.public_retry = AsyncMock(side_effect=error)
+
+            async def send(*args, **kw):
+                if kw.get("ephemeral"):
+                    return await followup(*args, **kw)
+                return await press.public_retry(*args, **kw)
+
+            press.followup.send = send
+        return press
+
     def test_keeper_roll_keeps_the_presenter_and_reports_a_failed_post(self):
         from tests.test_roll_discord import FakeMessage, GameBot, register_commands
         for failed in (True, False):
@@ -92,9 +108,10 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         set_language(self.reader, KEEPER, "both")
         panel = self.readout("SAN")
         panel.loss = "0/2"
-        first = play.it(KEEPER, TABLE)
+        first = self.prompt_press()
         self.arun(panel.all_button.callback(first))
-        post = first.response.calls[0][2]["view"]
+        first.channel.send.assert_awaited_once()
+        post = first.channel.send.await_args.kwargs["view"]
         msg = Message()
         msg.id = 820
         hold(post, msg)
@@ -103,12 +120,12 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.arun(panel.all_button.callback(again))
         self.assertIn("Check the channel", play.text_of(again.response.calls[0]))
         confirm = again.response.calls[0][2]["view"].confirm_button
-        denied = play.it(KEEPER, TABLE)
-        denied.client = self.bot
-        denied.followup.send = AsyncMock(side_effect=discord.Forbidden(
-            SimpleNamespace(status=403, reason="Forbidden"), "locked"))
+        error = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "locked")
+        denied = self.prompt_press(error)
         denied.edit_original_response = AsyncMock()
         self.arun(confirm.callback(denied))
+        denied.channel.send.assert_awaited_once()
+        denied.public_retry.assert_awaited_once()
         notice = denied.edit_original_response.await_args.kwargs["content"]
         self.assertIn("Could not post", notice)
         self.assertIn("无法在该团的频道中公开", notice)
@@ -130,11 +147,12 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.waiting import keeper_waiting
         for status, text in ((403, "Could not post"), (503, "Check the channel")):
             with self.subTest(status=status):
-                press = play.it(KEEPER, TABLE)
                 error = discord.HTTPException(SimpleNamespace(status=status, reason="failed"), "no")
-                press.followup.send = AsyncMock(side_effect=error)
+                press = self.prompt_press(error)
                 press.edit_original_response = AsyncMock()
                 self.arun(self.warning().callback(press))
+                press.channel.send.assert_awaited_once()
+                self.assertEqual(press.public_retry.await_count, int(status == 403))
                 self.assertEqual(play.text_of(press.response.calls[0]), "Posted.")
                 self.assertIn(text, press.edit_original_response.await_args.kwargs["content"])
                 self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
@@ -143,7 +161,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def test_warning_does_not_publish_twice_while_sending(self):
         panel = self.readout("Luck")
         button = self.warning(panel)
-        first, second = play.it(KEEPER, TABLE), play.it(KEEPER, TABLE)
+        first, second = self.prompt_press(), self.prompt_press()
         first.edit_original_response = AsyncMock()
         second.edit_original_response = AsyncMock()
         edit = first.response.edit_message
@@ -156,9 +174,11 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         first.response.edit_message = close_warning
         self.arun(button.callback(first))
         self.assertEqual(play.text_of(first.response.calls[0]), "Posted.")
+        first.channel.send.assert_awaited_once()
+        second.channel.send.assert_not_awaited()
         self.assertFalse(second.followup.calls)
         self.assertIn("used already", play.text_of(second.response.calls[0]))
-        self.press(first.followup.calls[0][1]["view"], ALICE)
+        self.press(first.channel.send.await_args.kwargs["view"], ALICE)
         self.assertEqual(self.values()[3], 52)
 
         queued = self.warning()
@@ -201,7 +221,8 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         from tests.test_buttons_after_restart import BOT
         from apps.discord_bot.recovery.question_recovery import recover
         from cocbot.campaigns.waiting import keeper_waiting
-        press = play.it(KEEPER, TABLE)
+        # A refused channel post reaches the webhook fallback and its retry loop.
+        press = self.prompt_press(discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "locked"))
         press.edit_original_response = AsyncMock()
         msg = Message()
         state = self.bot._connection
@@ -225,6 +246,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         press.followup._state = state
         with patch("asyncio.sleep", new=AsyncMock()):
             self.arun(self.warning().callback(press))
+        press.channel.send.assert_awaited_once()
         self.assertEqual(session.attempts, 2)
         self.assertIn("it may already be saved", press.edit_original_response.await_args.kwargs["content"])
         due = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
@@ -239,19 +261,13 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.waiting import keeper_waiting
         panel = self.readout("SAN")
         panel.loss = "0/2"
-        press = play.it(KEEPER, TABLE)
-        send = press.response.send_message
-
-        async def fail_first(*args, **kw):
-            if kw.get("ephemeral"):
-                return await send(*args, **kw)
-            self.assertNotIn("view", kw)
-            raise discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "failed")
-
-        press.response.send_message = fail_first
+        press = self.prompt_press(discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "failed"))
         with patch("apps.discord_bot.keeper.party_prompts.PromptView.text", return_value="line\n" * 600):
             self.arun(panel.all_button.callback(press))
-        self.assertIn("it may already be saved", play.text_of(press.response.calls[0]))
+        press.channel.send.assert_awaited_once()
+        press.public_retry.assert_not_awaited()
+        self.assertNotIn("view", press.channel.send.await_args.kwargs)
+        self.assertIn("it may already be saved", play.text_of(visible_reply(press)))
         self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
         self.assertTrue(self.q("SELECT 1 FROM questions WHERE kind='party'"))
 

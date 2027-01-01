@@ -115,24 +115,13 @@ def labelled(posts, label):
     raise LookupError(f"no menu entry {label}")
 
 
-async def pulp_numbers(g, page, talents=("Keen Vision", "Quick Healer")):
-    """Archetype, characteristics and (talents) two talents, as replay.numbers does for a Pulp draft."""
+async def pulp_numbers(g, page, key):
+    """Model an older draft saved before its follow-up was answered."""
     r = g.r
-    arch = await g.live_press(page, "arch_select", labelled(page, "Beefcake")[1])
-    page = await g.live_press(arch, "core_buttons.0")
-    page = await g.press(page, "step_menu", value="characteristics")
-    page = await g.r.fill_box(g, page, "chars1", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
-    page = await g.r.fill_box(g, page, "chars2", INT="80", POW="45", EDU="75", LUCK="50")
-    page = await g.press(page, "step_menu", value="sheet")
-    if talents:
-        step = await g.press(page, "talents_button")
-        for talent in talents:          # each on its table's own menu
-            if talent == "Gadget":
-                step = await g.press(step, "later_button")
-            key, _ = labelled(step, talent)
-            step = await g.press(step, key, value=r.ticked(step, key, talent))
-        page = await g.edit(r.HERO)
-    return page
+    page = await r.numbers(g, page, "manual")
+    g.setup.append(["unfinished_talent", key])
+    g.game.prepare(g, g.setup[-1:])
+    return await g.edit(r.HERO)
 
 
 async def credit(g):
@@ -158,15 +147,23 @@ async def con_zero(g):
 
 async def talents(g):
     """Pulp: three talents allowed (Pulp options) on a checked draft holding two. The Fix opens the Talents step;
-    a third talent ticked on the menu of the two is the save."""
+    tick the third talent and save the set."""
     r = g.r
     await checked(g)
     options = await g.live_press(await g.edit(r.HERO), "pulp_options_button")
     await g.live_press(options, "talents_select", 3)
     opened = await press_fix(g, await review(g), "talents:count")
+    from cases.wizard_colours import check
+    check(opened, "talents")
+    assert not opened.has("next_button")
     held = ("Keen Vision", "Quick Healer")
     third = next(o.label for o in opened.get(0)[2].options if o.label not in held)
-    saved = await g.press(opened, 0, value=r.ticked(opened, 0, *held, third))
+    staged = await g.press(opened, 0, value=r.ticked(opened, 0, *held, third))
+    check(staged, "talents", green=("take_button",))
+    saved = await g.press(staged, "take_button")
+    check(saved, "talents", "review_button")
+    saved = await g.restart(saved, "review_button")
+    check(saved, "talents", "review_button")
     await back_to_review(g, saved)
 
 
@@ -185,7 +182,7 @@ async def talent_choice(g):
     draws Review again (review_views: _redrawer)."""
     r = g.r
     await r.accountant(g, await pulp_numbers(g, await draft(g, numbers=False, occupation=None),
-                                             talents=("Keen Vision", "Fast Load")))
+                                             "fast_load"))
     opened = await press_fix(g, await review(g), "choice")
     key, index = labelled(opened, "Handgun")
     await g.live_press(opened, key, index)
@@ -196,7 +193,7 @@ async def text_choice(g):
     opens a form, and the name saved is said and Review drawn again."""
     r = g.r
     await r.accountant(g, await pulp_numbers(g, await draft(g, numbers=False, occupation=None),
-                                             talents=("Keen Vision", "Gadget")))
+                                             "gadget"))
     opened = await press_fix(g, await review(g), "choice")
     saved = await g.form(opened, "~Type it", **{"#0": "Pocket radio"})
     assert not any(k.startswith("choice:") for k in fix_keys(saved)), fix_keys(saved)

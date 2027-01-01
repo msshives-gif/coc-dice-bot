@@ -197,6 +197,18 @@ async def reply(client, interaction, *, at=None) -> None:
         return
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=raw)
+    if private and pressed and view and question and question["kind"] == "join.offer":
+        # Restore both destinations when the creation and channel campaigns differ.
+        offers = []
+        for item in items:
+            other = bare(getattr(item, "custom_id", None) or "")
+            if other == raw:
+                offers.append(view)
+            elif other.startswith("question:"):
+                sibling, _ = recover(client.db_path, interaction.user.id, interaction.channel_id, lang, custom=other)
+                if isinstance(sibling, type(view)) and sibling.investigator_id == view.investigator_id:
+                    offers.append(sibling)
+        return await view.reopen(interaction, offers)
     if question and question["kind"] == "sheet.package" and interaction.type is discord.InteractionType.modal_submit:
         fields = decisions.form_values(interaction.data)
         typed = "\n".join(v or "" for v in fields.values())
@@ -230,7 +242,7 @@ async def reply(client, interaction, *, at=None) -> None:
         number = _roll_number(message)
         loss_button = pressed and any(
                 getattr(pressed, "label", None) == label(code, loc, 80)
-                for code in ("rs3_btn_loss", "tr2_loss_receipt") for loc in ("en", "zh", "both"))
+                for code in ("rs3_btn_loss", "tr2_loss_receipt", "san_loss_check") for loc in ("en", "zh", "both"))
         if number and len(number) <= 18 and (loss_button or (not items and len(custom) == 1)):
             with get_conn(client.db_path) as conn:
                 key = shown_ids.resolve(conn, number)

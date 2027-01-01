@@ -43,6 +43,8 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
         at = at or places.legacy(iid, screen, detail)
         step, state = places.destination(at)
         # A preview opened from a Review Fix is still a preview: only its way back (fix) is set; it stays for the draw.
+        if preview and step == "talents":
+            notices = [render("pc_tal_expired", lang)]
         if preview and step == "allocation" and not {k: v for k, v in state.items() if k != "fix"}:
             notices = [render("preview_lost", lang), render("creation_press_no_save", lang)]
         if not recoverable(inv, step, state):
@@ -153,7 +155,8 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
             naming = form and screen == "jstep" and screen_tags.marked(":".join(parts), "f")
             return _step(ctx, iid, at, screen, detail, form, naming=naming,
                          post=getattr(getattr(interaction, "message", None), "id", None) if not form and at else None,
-                         preview=bool(at and not form and places.lost_preview(":".join(parts))))
+                         preview=bool(at and (not form or screen == "jstep" and at.code == places.STEPS.index("talents"))
+                                      and places.lost_preview(":".join(parts))))
         if screen in ("console", "history"):
             cid = int(detail)
             if screen == "history":

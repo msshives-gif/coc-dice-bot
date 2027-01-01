@@ -115,6 +115,13 @@ def check(g, row, outcome, data):
     assert [(e["campaign"], e["kind"]) for e in events] == [(cid, kind)], events
     if kind == "request":
         assert facts(row, "membership")[0]["pendingHero"] == hero
+        # A pending request leaves the sheet editable on the same Finish receipt.
+        press = data["press"]
+        _, _, items = g.views[press["post"], press["edition"]]
+        labels = [item.label for i, item in enumerate(items) if i != press["index"]]
+        receipt, = [m for m in row["messages"] if m.get("post") == press["post"]]
+        assert receipt["private"] and receipt["embeds"] and labels
+        assert [c["label"] for c in receipt["controls"]] == labels
     if kind in ("leave", "remove", "join"):
         assert [(p["campaign"], p["hero"], p["user"], p["status"]) for p in facts(row, "participation")
                 if "status" in p] == [(cid, hero, uid, "active" if kind == "join" else "left")], row

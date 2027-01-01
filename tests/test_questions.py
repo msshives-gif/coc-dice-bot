@@ -78,7 +78,7 @@ EXCEPTIONS = {
     "pulp_cog": "UnderstandingView",
     "pulp_creation_views": "TalentsStepView PulpOptionsView",
     "post_views": "JoinedView",
-    "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
+    "pulp_talent_choice": "_Owned TalentChoiceView CreationChoice TalentChoiceModal ChooseTalentView",
     "question_recovery": "Offers Pages",
     "contests": "AnswerForm Invitation",
     "contest": "Contest",

@@ -76,6 +76,7 @@ UNSAVED = frozenset({
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
     "cf_draft", "cf_refunds",                           # choices form: answers sent, a return to confirm
+    "ticks",
     "ag_split", "ag_sent", "ag_undo",                   # Age step: a split to save, one refused, an undo
 })
 
@@ -325,13 +326,17 @@ class StepView(OwnedView):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id
         self.kinds = {}
-        self.unfinished = False
+        self.unfinished = True  # Subscreens have no implied completion.
 
     def forward(self, button, needed):
         """Only the first outstanding task on this page can lead."""
-        if needed and not button.disabled and not self.unfinished:
+        if needed and not button.disabled and "step" not in self.kinds.values():
             self.kinds[button] = "step"
             self.unfinished = True
+
+    def onward(self, button):
+        if self.ctx.fixing is None:
+            self.kinds[button] = "next"
 
     def navigation(self, r, step, order):
         links = [(key, r.lbl(steps.TITLES[key], 100), self._goto(key), None) for key in order]
@@ -344,6 +349,8 @@ class StepView(OwnedView):
             row = next(i for i in (3, 2, 1, 0) if sum(b.width for b in self.children if b.row == i) < 5)
             self.review_button, = step_layout.jumps(self, step, [
                 ("review", r.lbl("nav_review", 80), self._goto("review"), "◀️")], row=row)
+            self.kinds[self.review_button] = "next"
+
     def t(self, code: str, **kw) -> str:
         return render(code, self.ctx.lang, **kw)
 

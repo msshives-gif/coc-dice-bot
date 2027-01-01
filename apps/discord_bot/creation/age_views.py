@@ -223,7 +223,13 @@ class AgeStepView(Question, StepView):
         elif status in (age_rules.APPLIED, age_rules.SKIPPED):
             add("ag_btn_undo", self._undo, 0)
         add("ag_btn_age", self._open_age, 1)
-        add("ag_btn_later" if status == age_rules.PENDING else "ag_btn_next", self._next, 1)
+        if status == age_rules.PENDING:
+            add("ag_btn_later", self._next, 1)
+        else:
+            self.unfinished = undo
+            self.forward(self.age_buttons["ag_btn_age"], status in (age_rules.UNSET, age_rules.OUTSIDE))
+            add("ag_btn_next", self._next, 1)
+            self.onward(self.age_buttons["ag_btn_next"])
         if cancel is not None:
             self.add_item(cancel)
 

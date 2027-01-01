@@ -200,10 +200,10 @@ async def second(g, route):
     elif route == "talent":
         talents = await g.press(page, "talents_button")
         cleared = await g.option(talents, 0, ())
-        lore = await g.option(cleared, 1, 7)
+        lore = await g.press(await g.option(cleared, 1, 7), "take_button")
         await g.form(lore, r.emoji(lore, "✏️"), value_input="Sea lights")
         talents = await g.press(await g.edit(r.HERO), "talents_button")
-        await g.option(await g.option(talents, 2, 2), 0)
+        await g.option(await g.press(await g.option(talents, 2, 2), "take_button"), 0)
         talents = await g.press(await g.edit(r.HERO), "talents_button")
         await g.option(await g.press(talents, "~Talent choices"), 0, 1)
 

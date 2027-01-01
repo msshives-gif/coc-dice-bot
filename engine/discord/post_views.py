@@ -86,8 +86,12 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
         target, channel = await _destination(interaction, targets, screen)
         check = notifications.link_guard(interaction, channel, path=db_path, target=target, expected=targets[target])
         # Controls belong on the last part of a long post (send_parts).
-        if channel is None:
-            status = await announcer.post(interaction, text, view, signed=True, check=check, notify=notify)
+        # Sheet changes on a local notice still need their signed receipt and claim.
+        receipt = (sheet_receipts.Receipt(interaction)
+                   if channel is not None and GAME.facilities.outbox and target == str(here) else None)
+        if channel is None or receipt and receipt.ids:
+            status = await announcer.post(interaction, text, view, receipt=receipt, signed=True, check=check,
+                                          standalone=channel is not None, notify=notify)
             return status is delivery.Status.DELIVERED
         else:
             standalone = screen and screen.standalone_posts

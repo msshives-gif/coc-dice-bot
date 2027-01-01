@@ -400,6 +400,10 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
     view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, shown=shown,
                               ranges=[rg[0] for rg in ranges], arch_name=arch_name if sugg else None, held=held,
                               room=room)
+    if r.ctx.fixing is not None and r.inv.imported_sheet:
+        from cocbot.export.sheet_import import GO_OCC, stored_notes
+        if any(go == GO_OCC for _, go in stored_notes(r.inv)):
+            view.unfinished = True
     # The shared list says the result in the message too: a closed menu alone read as "nothing happened".
     e.description = limits.fit("\n".join(top + view.listed + lines), cap)
     return e, view
@@ -455,10 +459,12 @@ class OccupationStepView(StepView):
         custom.callback = self._custom  # type: ignore[assignment]
         self.custom_button = custom
         self.add_item(custom)
+        self.unfinished = not held
         if held:
             keep = discord.ui.Button(label=label("ou_btn_keep", lang, 80, name=_names(held)), row=2,
                                      style=discord.ButtonStyle.secondary)
             keep.callback = self._keep  # type: ignore[assignment]
+            self.onward(keep)
             self.keep_button = keep
             self.add_item(keep)
         pick_controls.in_rows(self)     # Suggested before Search and Custom after it, as Discord shows them

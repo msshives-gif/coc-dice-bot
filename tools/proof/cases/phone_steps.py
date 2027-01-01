@@ -30,11 +30,11 @@ async def source(g, key, value):
         return page
     if key in ("earlier_button", "later_button"):
         page = await g.press(page, "talents_button")
-        focus(page, "next_button")
+        focus(page, None)
         assert "Miscellaneous" in page.get("later_button")[2].label
         if key == "earlier_button":
             page = await g.press(page, "later_button")
-            focus(page, "next_button")
+            focus(page, None)
             assert "Physical" in page.get("earlier_button")[2].label
         return page
     if key == "edit_select" and not value.startswith("chars"):
@@ -59,7 +59,10 @@ async def attempt(g, key, value):
         page = await r.characteristics(g, await g.edit(r.HERO))
         assert page.get("arrange_button")[2].disabled
         await g.press(page, "roll_button", feed=r.ROLLS)
-        focus(await g.edit(r.HERO), "creation_button" if g.standard else "talents_button")
+        draft = await g.edit(r.HERO)
+        finish = draft.get("finish_button")[2]
+        assert not finish.disabled and finish.style.value == 3
+        focus(draft, "creation_button" if g.standard else "talents_button")
     old, copy = await source(g, key, value), await source(g, key, value)
     saved = old.get(key)
     await g.press(old, key, "peer", value)

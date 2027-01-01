@@ -22,7 +22,7 @@ from engine.discord import confirm as confirmation, picker, pick_controls, repli
 from engine.text import limits
 from apps.discord_bot.creation.creation_views import Fixing, StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step, step_context
 from apps.discord_bot.creation import places
-from engine.discord import screen_tags, step_place
+from engine.discord import delivery, screen_tags, step_place, tick_menu
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Decision, restoring, restoring_question
 from cocbot import specializations as specs
@@ -143,8 +143,8 @@ def _skills_blocks(r: StepContext, check, occ, full: bool, form_keys: Sequence[s
     rows, unknown = skills_panel.panel_rows(check.rows, skill_bases(r.svc.conn, r.inv), offered, r.names, full,
                                             current=r.inv.skills)
     credit = (occ.credit_min, occ.credit_max) if occ is not None else None
-    lines = skills_panel.panel_lines(rows, r.names, r.lang, r.inv.is_pulp, form_keys, credit, unknown)
-    return skills_panel.pack(lines, r.lang, limits, total, more=render("sp_more", r.lang, n="{n}"))
+    lines = skills_panel.panel_lines(rows, r.names, r.lang, r.inv.is_pulp, form_keys, credit, unknown, compact=True)
+    return skills_panel.pack(lines, r.lang, limits, total, more=render("sp_more", r.lang, n="{n}"), compact=True)
 
 
 def _read(r):
@@ -153,7 +153,7 @@ def _read(r):
     check = r.svc.check_for(inv)
     found = review.findings(r.svc, inv, check, lambda words: _button(r, words))
     values = editor.totals(conn, inv, check)
-    totals = editor.summary(values, r.lang)
+    totals = editor.summary(values, r.lang, review=True)
     if inv.imported_sheet and (line := editor.mark_line(conn, inv, r.lang, values)):
         found.notes.append(review.Finding(review.NOTE, (line,)))
     terms = dict(revision=inv.rev, totals=values, displayed=totals, notes=_lines(r, found.notes), ok=found.finish_ok)
@@ -180,7 +180,7 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
     if xp.taken(r.svc.conn, r.inv) is not None:        # the package's roll and note (its name: the summary)
         fields.append(experience_views.summary_field(r))
     first, more = r.t("review_skills")[:256], r.t("sp_continued")[:256]
-    if r.lang == "en":
+    if r.lang != "zh":
         first += " · " + r.t("tr3_skill_key_pulp" if r.inv.is_pulp else "tr3_skill_key")
     # the room: what Discord takes in one embed, less the title, footer, these fields and the skills' least
     room = min(limits.DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
@@ -237,6 +237,7 @@ class ReviewStepView(StepView):
                  confirm: bool = False, manual: Optional[list] = None, imported: bool = False, mpage: int = 0,
                  *, terms=None, overflow=False, attaching=False):
         super().__init__(ctx, investigator_id, "review")
+        self.choice_edition = tick_menu.Edition()
         self.overflow = overflow
         self.unspent, self.confirm = unspent, confirm and ok and bool(sum(unspent)) and (not overflow or attaching)
         self.original = restoring_question.get()
@@ -281,6 +282,14 @@ class ReviewStepView(StepView):
         state = {"page": self.page, "mpage": self.mpage,
                  "quoted": self.guard.quote if self.guard else None, **change}
         return {k: v for k, v in state.items() if v}
+
+    async def private_control(self, it, callback, args, kwargs):
+        async with replies.host_lock(it):
+            try:
+                return await callback(*args, **kwargs)
+            finally:
+                if delivery.record(it).replaced:
+                    self.choice_edition.claim()
 
     async def _manual_page(self, interaction: discord.Interaction, there) -> None:
         # A turn disarms Finish: its terms are quoted afresh on the next Finish (they may have changed meanwhile).
@@ -373,7 +382,6 @@ class ReviewStepView(StepView):
 
     async def _finish(self, interaction: discord.Interaction) -> None:
         await replies.defer_private(interaction)
-        from apps.discord_bot.sheet.editor import refresh_panel
         if not self.guard:
             return await self._confirm_finish(interaction)
         try:
@@ -390,13 +398,16 @@ class ReviewStepView(StepView):
             return await self._confirm_finish(interaction, changed=True)
         except CharacterError as e:
             return await replies.reply_error(interaction, e, self.ctx.db_path)
-        from apps.discord_bot.campaigns.join_views import offer_join
+        from apps.discord_bot.campaigns.join_views import finish_offer
+        from apps.discord_bot.sheet.editor import render_panel
         done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
                 else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
         if builds.current.get():
             return await replies.update(interaction, content=done + finish_copy_line(inv, saved, self.ctx.lang))
-        await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
-        await offer_join(interaction, self.ctx, inv.id)
+        embed, view = render_panel(self.ctx, inv.id)
+        offer = finish_offer(interaction, inv.id, view, ctx=self.ctx)
+        content = "\n".join(filter(None, (done + finish_copy_line(inv, saved, self.ctx.lang), offer)))
+        await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
     def add_fixes(self, fixes: Sequence[Fix], page: int = 0) -> None:
         room = []
@@ -413,7 +424,6 @@ class ReviewStepView(StepView):
         for fix, row in zip(self.fixes, room):
             b = discord.ui.Button(label=limits.fit(fix.button, limits.BUTTON_LABEL, separators=()), row=row,
                                   style=discord.ButtonStyle.secondary)
-            self.forward(b, fix.blocking)
             b.callback = self._fix(fix)  # type: ignore[assignment]
             self.fix_buttons.append(b)
             self.add_item(b)
@@ -497,12 +507,13 @@ class ReviewStepView(StepView):
             from_review(interaction, self.investigator_id, self.pages())     # Back returns to these pages
             await sheets.show(interaction, self.investigator_id, key="rows", place=REVIEW)
         elif kind == "choice":
-            from apps.discord_bot.creation.pulp_talent_choice import TalentChoiceView, prompt_text
+            from apps.discord_bot.creation.pulp_talent_choice import Redraw, TalentChoiceView, prompt_text
             await interaction.response.defer()            # this message stays the one the answer redraws
             send = replies.screen if builds.current.get() else replies.private
             await send(interaction, prompt_text(where[1], self.ctx.lang),
                                   view=TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
-                                      where[1], redraw=self._redrawer(interaction)))
+                                      where[1], redraw=Redraw(self, interaction, self.choice_edition,
+                                                              "review", **self.pages())))
 
     async def _imported_alloc(self, interaction: discord.Interaction, convert: Optional[str], key: str = "") -> None:
         """An imported draft's points warning opens Skill points, which shows points; the values typed on
@@ -526,22 +537,6 @@ class ReviewStepView(StepView):
             listed = ", ".join(f"{names.get(k, k)} {v}" for k, v in sorted(manual.items(), key=lambda kv: names.get(kv[0], kv[0])))
             content.append(limits.fit(self.t("fx15i_alloc_manual", values=listed), 1500))
         await self.show(interaction, "allocation", content="\n".join(content) or None, ctx=self.fixing(key, "allocation"))
-
-    def _redrawer(self, interaction: discord.Interaction):
-        """After the talent's choice is saved, this Review is drawn again (with the revision it now has)."""
-        async def redraw(it=None, text="") -> None:
-            if it is not None:
-                return await self.show(it, "review", content=text, rev=None, **self.pages())
-            try:
-                embed, view = render_step(self.ctx, self.investigator_id, "review", **self.pages())
-                fields = replies.quote_edit(getattr(interaction, "message", None))
-                if view.lead or fields:
-                    fields["content"] = view.lead or None
-                await interaction.edit_original_response(embed=embed, view=view, **fields)
-            except (CharacterError, discord.HTTPException):
-                return
-            self.stop()
-        return redraw
 
 
 def review_gear_modal(ctx: Ctx, inv, pages: Optional[dict] = None):

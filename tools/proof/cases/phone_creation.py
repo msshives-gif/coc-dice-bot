@@ -41,7 +41,7 @@ async def walk(g):
     page = await r.allocate(g, page, "occupation", dict(zip(names, (40, 40, 30, 30, 30, 30, 30, 30)), **{"Credit Rating": 40}))
     focus(page, "box_buttons.interest")
     page = await r.allocate(g, page, "interest", dict.fromkeys(("Navigate", "Occult", "Stealth", "Track"), 40))
-    focus(page, None)
+    focus(page, "~Review")
     await g.press(page, "~Review")
     await r.weapon(g, await r.story(g, await g.edit(r.HERO)))
     await exercise(g, "review", "build_open_button", None)

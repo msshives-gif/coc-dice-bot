@@ -329,9 +329,6 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
         with service(ctx) as svc:
             svc.check_current(who.user, iid, revision)
         return await asks_first(it, ctx, iid, revision, {e.key: e.value for e in edits}, back)
-    if key == "join":
-        from apps.discord_bot.campaigns.join_views import offer_join
-        return await offer_join(it, ctx, iid)
     if key == "select":
         with service(ctx) as svc:
             if svc.get(who.user, iid).status == STATUS_DRAFT:

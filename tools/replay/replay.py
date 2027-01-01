@@ -1857,7 +1857,9 @@ async def numbers(g, page, method, archetype="beefcake"):
         page = await g.press(page, "step_menu", value="sheet")
     if not g.standard:
         talents = await g.press(page, "talents_button")
-        await g.press(talents, 0, value=ticked(talents, 0, "Keen Vision", "Quick Healer"))
+        pick = await g.press(talents, 0, value=ticked(talents, 0, "Keen Vision", "Quick Healer"))
+        if pick.has("take_button"):
+            await g.press(pick, "take_button")
         page = await g.edit(HERO)
     return page
 
@@ -1994,9 +1996,13 @@ async def draft(g, mode, stop_before_pick=False):
         talents = await g.press(page, "talents_button")
         cleared = await g.press(talents, 0, value=())
         choose = await g.press(cleared, 1, value=ticked(cleared, 1, "Lore"))
+        if choose.has("take_button"):
+            choose = await g.press(choose, "take_button")
         await g.form(choose, emoji(choose, "✏️"), value_input="Sea legends")
         talents = await g.press(await g.edit(HERO), "talents_button")
         choose = await g.press(talents, 2, value=ticked(talents, 2, "Fast Load"))
+        if choose.has("take_button"):
+            choose = await g.press(choose, "take_button")
         await g.option(choose, 0)
     elif mode == "homebrew":
         occ = await g.cmd("character occupation", "Accountant", HERO)
@@ -2087,7 +2093,7 @@ async def extras(g, route):
         page = await g.submit(await g.cmd("character create"), **BIO)
         page = await numbers(g, page, "manual")
         offer = await g.press(await g.press(page, "finish_button"), 0)
-        await g.press(offer, 0)
+        await g.press(offer, "join_button" if offer.has("join_button") else 0)
         await decide_join(g)
         return
     page = await g.submit(await new_sheet(g, "free"), **BIO)
@@ -3189,6 +3195,9 @@ async def pause_sheet(g, path, args, key, occurrence=1, modal=False):
             button_key = key
         else:
             button_key = button
+        # The occupation card and the earlier talent menu both have a Take.
+        if button == "take_button" and hasattr(screen(page), "table_selects"):
+            button_key = "talent_take"
         if button == "edit_select" and value != "credit_rating":
             button_key = value
         if button_key == key:
@@ -3426,8 +3435,13 @@ async def draft_branch(g, path, mode, target):
             await g.press(await g.press(page, "finish_button"), key, value=value)
         elif mode == "talent":
             choices = await g.press(page, "talents_button")
-            choices = await g.press(choices, "~Talent choices")
-            lore = await g.press(choices, 0, value="lore")
+            if choices.has("take_button"):
+                cleared = await g.press(choices, 0, value=())
+                pending = await g.press(cleared, 1, value=ticked(cleared, 1, "Lore"))
+                lore = await g.press(pending, "take_button")
+            else:
+                choices = await g.press(choices, "~Talent choices")
+                lore = await g.press(choices, 0, value="lore")
             await g.form(lore, emoji(lore, "✏️"), **fields)
         elif mode == "random":
             await g.press(await g.press(page, "talents_button"), key, feed=feed)

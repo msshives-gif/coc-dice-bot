@@ -245,13 +245,13 @@ def receipt_names(ctx: Ctx, investigator_id: int, outcome: Outcome) -> Dict[str,
 
 
 def receipt(ctx: Ctx, investigator_id: int, outcome: Outcome, names: Dict[str, str], *, standalone=False) -> str:
-    """After a save: what changed (whole lines, "… N more" when they do not all fit one message), then the
-    balance block as it is now."""
-    with creation(ctx) as (inv_svc, svc):
-        inv = inv_svc.get(ctx.owner_id, investigator_id)
-        block = balance(_r(ctx, svc, inv), svc.check_for(inv))
+    """Only standalone receipts need balances. The points card already shows them."""
     head = render("pts_saved", ctx.lang)
-    if standalone:  # /character allocate removes the preview, including its investigator name.
+    block = ""
+    if standalone:
+        with creation(ctx) as (inv_svc, svc):
+            inv = inv_svc.get(ctx.owner_id, investigator_id)
+            block = balance(_r(ctx, svc, inv), svc.check_for(inv))
         head = f"**{inv.name}** · " + head
     room = limits.MESSAGE - len(head) - len(block) - 2
     shown, _ = fit(change_lines(ctx.lang, names, outcome.changes), (room,), room,
@@ -536,9 +536,11 @@ class AllocationStepView(StepView):
         package.callback = self._package  # type: ignore[assignment]
         self.add_item(package)
         self.review_focus = focus == "review"
+        self.unfinished = not self.review_focus
         if ctx.fixing is None:
             review = discord.ui.Button(label=label("nav_review", lang, 80), emoji="▶️", row=1 if len(self.pools) + switch >= 5 else 0,
                                        style=discord.ButtonStyle.secondary)
+            self.onward(review)
             review.callback = self._goto("review")
             self.add_item(review)
         if stat_options:

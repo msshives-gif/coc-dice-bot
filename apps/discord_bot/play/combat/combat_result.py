@@ -134,4 +134,13 @@ def heavy_hitter_line(conn, roll, lang: str) -> Optional[str]:
     if _heavy_hitter_paid(conn, roll) is not None:
         return None
     t = data.talent(C.HH_KEY)
-    return render("cs_c_hh_hint", lang, name=roll.investigator_name or "?", cost=getattr(t, "luck_cost", 10) or 10)
+    from cocbot.combat_attacks import heavy_hitter_target
+    from engine.errors import InvalidState
+    try:
+        target = heavy_hitter_target(conn, inv, roll.campaign_id, inv.owner_user_id)
+    except InvalidState:
+        target = None
+    if not target or target.id != roll.id:
+        return render("cs_c_hh_other", lang, id=roll.shown)
+    return render("cs_c_hh_hint", lang, id=roll.shown, name=roll.investigator_name or "?",
+                  cost=getattr(t, "luck_cost", 10) or 10)

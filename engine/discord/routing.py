@@ -197,6 +197,20 @@ def _creation_game(it, owners, selected):
         return selected
     choices = [o for o in node.get("options", ()) if o["name"] == "game"]
     if not choices:
+        if isinstance(selected, Refusal):
+            selectors = {game.creation_selector for key, game in it.client.started.items()
+                         if key in owners and game.creation_selector}
+            choices = [o for o in node.get("options", ()) if o["name"] in selectors]
+            leaf = it.extras["merged_leaf"]
+            if len(choices) == 1:
+                rule = choices[0]
+                matches = [key for key, own in leaf.declared.get(rule["name"], {}).items()
+                           for param in leaf.own[key]["options"] if param["name"] == own
+                           and param["type"] == rule["type"]
+                           and any(c["value"] == rule.get("value") for c in param.get("choices", ()))]
+                if (len(matches) == 1 and matches[0] in it.client.started
+                        and it.client.started[matches[0]].creation_selector == rule["name"]):
+                    return gate(it.client, it, matches[0])
         return selected
     option = choices[0]
     if (len(choices) != 1 or option["type"] != 3 or not isinstance(option.get("value"), str)
@@ -398,6 +412,8 @@ class UniversalTree(announcer.Tree):
                     path, _ = _leaf(it.data)
                     if path == "help":
                         selected = Refusal("help_games", fields=dict(games=_titles(self.client, games)))
+                    elif path == "campaign create" and len(owners) > 1:
+                        selected = Refusal("choose_creation_game")
                     else:
                         selected = Refusal("choose_game")
                     menu = None if it.type is discord.InteractionType.autocomplete else bot_admin.channel_menu(it)

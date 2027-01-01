@@ -45,21 +45,24 @@ def kind(panel, control, game):
 
 
 def colours(visible, kinds, unfinished):
-    """Highlight a unique, declared forward action only while that step needs an answer."""
+    """Highlight the outstanding action, or the next step once the work is done."""
     forward = []
+    committing = False
     for item in visible:
         if not isinstance(item, discord.ui.Button):
             continue
         role = kinds.get(item)
         if role == "commit":
             item.style = discord.ButtonStyle.success
+            if unfinished and not item.disabled:
+                committing = True
         elif role == "discard":
             item.style = discord.ButtonStyle.danger
         elif item.style == discord.ButtonStyle.primary:
             item.style = discord.ButtonStyle.secondary
-        if role == "step" and not item.disabled:
+        if role == ("step" if unfinished else "next") and not item.disabled:
             forward.append(item)
-    if unfinished and len(forward) == 1:
+    if not committing and len(forward) == 1:
         forward[0].style = discord.ButtonStyle.primary
 
 
@@ -212,13 +215,13 @@ class StepItems:
         self._pending.append(item)
         return self
 
-    def place_items(self, place, go, lang, *, first=(), turn_names=None, prepare=None):
+    def place_items(self, place, go, lang, *, first=(), turn_names=None, prepare=None, compact=False):
         """Prepend any detached controls. Page turns join the same list through add_item."""
         if self._pending is None:
             self._pending = self.children
             self.clear_items()
         self._pending[:0] = first
-        visible, info, window = arrange(self._pending, place, go, lang, turn_names=turn_names)
+        visible, info, window = arrange(self._pending, place, go, lang, turn_names=turn_names, compact=compact)
         self._pending = None
         # The host must bind callbacks before add_item wraps them in the shared post dispatcher.
         if prepare:
@@ -228,7 +231,7 @@ class StepItems:
         return visible, info, window
 
 
-def arrange(items, place, go, lang, *, turn_names=None):
+def arrange(items, place, go, lang, *, turn_names=None, compact=False):
     """Fixed rows repeat. Flow other controls into the remaining space, reserving paging when needed."""
     room = [limits.ROW_WIDTH] * limits.ROWS
     for item in items:
@@ -238,15 +241,18 @@ def arrange(items, place, go, lang, *, turn_names=None):
         raise ValueError("Too many fixed controls in a step row")
     windows = _windows(items, room)
     if len(windows) > 1:
-        row = next((i for i in reversed(range(limits.ROWS)) if room[i] >= 2), None)
+        reserve = 1 if compact and len(windows) == 2 else 2
+        row = next((i for i in reversed(range(limits.ROWS)) if room[i] >= reserve), None)
         if row is None:
             raise ValueError("Leave room for the step page buttons")
-        room[row] -= 2
+        room[row] -= reserve
         windows = _windows(items, room)
         page = min(place.window, len(windows)-1)
         earlier, later = turn_names or ("‹ "+render("steps_earlier", lang), render("steps_more", lang)+" ›")
-        go(earlier, place._replace(window=max(0, page-1)), "earlier", not page, row)
-        go(later, place._replace(window=page+1), "later", page+1 == len(windows), row)
+        if reserve == 2 or page:
+            go(earlier, place._replace(window=max(0, page-1)), "earlier", not page, row)
+        if reserve == 2 or page + 1 < len(windows):
+            go(later, place._replace(window=page+1), "later", page+1 == len(windows), row)
     else:
         page = 0
     visible = []

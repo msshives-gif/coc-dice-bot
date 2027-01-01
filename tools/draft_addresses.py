@@ -307,6 +307,9 @@ async def prepare(g, kind):
     if kind == "talent form":
         cleared = await g.press(await g.press(page, "talents_button"), 0, value=())
         lore = await g.press(cleared, 1, value=D.ticked(cleared, 1, "Lore"))
+        g.pending_talent = lore.has("take_button")
+        if g.pending_talent:
+            lore = await g.press(lore, "take_button")
         return g.mark(await g.press(lore, D.emoji(lore, "✏️")), "form")
     if kind == "typed card":
         return g.mark(await g.cmd("character occupation", "Accountant", D.HERO), "take_button")
@@ -769,7 +772,7 @@ def issued(g, kind):
         detail = r"\d+\.6055657050705570"
     codes = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
     row = draft(g)
-    channel = 0 if kind == "talent form" else g.ch
+    channel = 0 if kind == "talent form" and not g.pending_talent else g.ch
     iid = row["investigator_id"]
     for _, cid, _ in g.targets.values():
         raw = D.bare_id(cid)
@@ -859,6 +862,10 @@ async def check(g, kind, recovery):
                     await package_copy(g, kind, raw, page, body)
                 elif kind in SCREENS:
                     _, _, caption, *identity = SCREENS[kind]
+                    if kind == "talent form" and raw.startswith("screen:jstep:"):
+                        from engine.discord.step_place import parse
+                        if parse(raw, unbound=True)[0]:  # the channel-bound prompt precedes the write
+                            caption, *identity = SCREENS["talents"][2:]
                     if kind == "undo" and (FINDER or ":undo:" not in raw):
                         caption, *identity = SCREENS["half"][2:]
                     if FINDER and kind == "swap":

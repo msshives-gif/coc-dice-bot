@@ -1,15 +1,16 @@
 """A single edition owns the unsaved groups on one step, including hidden rows."""
+from dataclasses import dataclass, replace
 from functools import partial, wraps
 
 from engine import launch
-from engine.discord import replies, step_layout, tick_menu
+from engine.discord import replies, sheets, step_layout, tick_menu
 from engine.table import contracts, steps
 from engine.text import limits
 from engine.text.i18n import localize, render
 
 
 class Selection(tick_menu.Edition):
-    def __init__(self, tx, at, panel, lang, title, previous=None, key=None, change=None):
+    def __init__(self, tx, at, panel, lang, title, previous=None, key=None, change=None, *, judge=steps.verdict, pending="ticks_pending"):
         super().__init__()
         self.drafts = {}
         self.lines = []
@@ -18,20 +19,23 @@ class Selection(tick_menu.Edition):
         self.entries = {}
         over = False
         for name, group in panel.groups().items():
-            picks = contracts.Picks(group.choices, many=group.many)
+            # A categorized list lets the player correct excess ticks across menus before Take.
+            many = replace(group.many, most=len(group.choices)) if group.categories and group.many.most else group.many
+            picks = contracts.Picks(group.choices, many=many)
             old = previous.get(name) if previous else None
             notes = []
             draft, _ = tick_menu.read(picks, at.revision, old, change if name == key else None, lang, notes)
             self.drafts[name] = draft
             self.lines.extend(notes)
-            over |= len(draft.keys) > group.many.most
+            over |= not group.categories and len(draft.keys) > group.many.most
             label = localize(group.label, lang)
             for sign, left, right in (("+", draft.keys, group.many.ticked), ("−", group.many.ticked, draft.keys)):
                 if changed := [k for k in left if k not in right]:
-                    self.changes.append(f"{label} {sign} " + tick_menu.names(changed, picks))
+                    prefix = "" if label == localize(title, lang) else label + " "
+                    self.changes.append(f"{prefix}{sign} " + tick_menu.names(changed, picks))
         self.dirty = bool(self.changes)
         self.values = {name: list(draft.keys) for name, draft in self.drafts.items()}
-        verdict = steps.verdict(tx, at.character, at.step, self.values)
+        verdict = judge(tx, at.character, at.step, self.values)
         for name, group in panel.groups().items():
             keys = self.drafts[name].keys
             entries = tuple(e for e in group.choices if (name, e.key) not in verdict.omitted)
@@ -39,12 +43,12 @@ class Selection(tick_menu.Edition):
             picks = contracts.Picks(entries, many=group.many)
             count, *more = tick_menu.lines(picks, keys, entries, lang)
             self.lines.extend((f"**{localize(group.label, lang)}** · {count}", *more))
-            if len(entries) > limits.OPTIONS:
+            if not group.categories and len(entries) > limits.OPTIONS:
                 self.lines.append(", ".join((tick_menu.MARK if e.key in keys else "") + e.label for e in entries))
             elif keys:
                 self.lines.append(tick_menu.names(keys, picks))
         if self.dirty:
-            self.lines.append(render("ticks_pending", lang))
+            self.lines.append(render(pending, lang))
         self.lines.extend(verdict.lines)
         if verdict.blocked:
             self.lines.append(verdict.blocked)
@@ -54,22 +58,38 @@ class Selection(tick_menu.Edition):
 
     def menus(self, view, control, label, redraw):
         entries = self.entries[control.key]
-        for i in range(0, len(entries), limits.OPTIONS):
-            chunk = entries[i:i+limits.OPTIONS]
-            title = label
-            if len(entries) > limits.OPTIONS:
-                title = " · ".join((limits.fit(label, 44), limits.fit(chunk[0].label, 48),
-                                    limits.fit(chunk[-1].label, 48)))
-            item = tick_menu.menu(view, [(e.key, e.label, e.line) for e in chunk], control.many,
-                                  self.drafts[control.key].keys, title,
-                                  partial(redraw, previous=self, key=control.key), transition=True, judged=True)
-            self.handled.add(item)
+        many = control.many
+        if control.categories:
+            if many.most:
+                many = replace(many, most=len(control.choices))
+            groups = [(title, tuple(e for e in entries if e.category == name)) for name, title in control.categories]
+        else:
+            groups = [(label, entries)]
+        menus = []
+        for title, group in groups:
+            for i in range(0, len(group), limits.OPTIONS):
+                chunk = group[i:i+limits.OPTIONS]
+                if not many.most:
+                    # Keep the page in place, but only offer removals at zero.
+                    held = self.drafts[control.key].keys
+                    chunk = tuple(e for e in chunk if e.key in held) or chunk
+                caption = title
+                if len(group) > limits.OPTIONS:
+                    caption = " · ".join((limits.fit(title, 44), limits.fit(chunk[0].label, 48),
+                                          limits.fit(chunk[-1].label, 48)))
+                item = tick_menu.menu(view, [(e.key, e.label, e.line) for e in chunk], many,
+                                      self.drafts[control.key].keys, caption,
+                                      partial(redraw, previous=self, key=control.key), transition=True, judged=True)
+                self.handled.add(item)
+                menus.append(item)
+        return menus
 
-    def button(self, view, panel, lang, take):
-        control = steps.Control("take", render("ticks_take", lang), disabled=self.disabled)
-        view.add(control.label, partial(take, previous=self), disabled=control.disabled, row=4)
-        self.handled.add(view.children[-1])
-        view.kinds[view.children[-1]] = step_layout.kind(panel, control, launch.current())
+    def button(self, view, panel, lang, take, *, row=4):
+        control = steps.Control("take", render("ticks_take", lang), disabled=self.disabled, kind="commit")
+        button = sheets.Controls.add(view, control.label, partial(take, previous=self), disabled=control.disabled, row=row)
+        self.handled.add(button)
+        view.kinds[button] = step_layout.kind(panel, control, launch.current())
+        return button
 
     def route(self, at, destination, hint):
         if destination.step == at.step and destination.detail == at.detail and not destination.editor:
@@ -101,3 +121,19 @@ def resume(data, revision):
     if data.get("control") == "take" and isinstance(data.get("ticks"), dict):
         return ({k: tick_menu.Draft(revision, tuple(v)) for k, v in data["ticks"].items()},)
     return ()
+
+
+@dataclass(frozen=True)
+class Followups:
+    """A proposed replacement. Each answer consumes one prompt. Only the final set is written."""
+    keys: tuple[str, ...]
+    waiting: tuple[str, ...]
+    answers: tuple[tuple[str, str], ...] = ()
+    skipped: tuple[str, ...] = ()
+
+    def answer(self, value):
+        key, *tail = self.waiting
+        if value is None:
+            return Followups(tuple(k for k in self.keys if k != key), tuple(tail), self.answers,
+                             (*self.skipped, key))
+        return Followups(self.keys, tuple(tail), (*self.answers, (key, value)), self.skipped)

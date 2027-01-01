@@ -126,6 +126,8 @@ async def talent_choice(g):
             step = await g.press(step, "later_button")
         key, _ = labelled(step, talent)
         step = await g.press(step, key, value=r.ticked(step, key, talent))
+    detail = await g.option(await g.press(step, "take_button"), 0)
+    await g.form(detail, "~Type it", value_input="Pocket radio")
     step = await g.press(await g.edit(r.HERO), "talents_button")
     menu = await g.press(step, "~Talent choices")
     key, gadget = labelled(menu, "Gadget")
@@ -199,6 +201,7 @@ async def talent_again(g):
     step = await g.press(page, "talents_button")
     key, _ = labelled(step, "Fast Load")
     step = await g.press(step, key, value=r.ticked(step, key, "Fast Load"))
+    await g.option(await g.press(step, "take_button"), 0)
     step = await g.press(await g.edit(r.HERO), "talents_button")
     await fast_load_twice(g, await g.press(step, "~Talent choices"))
 

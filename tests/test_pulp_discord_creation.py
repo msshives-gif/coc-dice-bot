@@ -231,13 +231,18 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].next_button.callback)
         tal = kw["view"]
         self.assertIsInstance(tal, P.TalentsStepView)
-        self.assertIn("Chosen: **0 of 2**", kw["embed"].description)
+        self.assertIn("Ticked: 0 of 2", kw["embed"].description)
         self.assertIn("Choose the remaining talents", kw["embed"].description)
         # talents from two tables (1.8)
-        _, _, kw = self.click(tal.save_table, "physical", ["keen_vision"])
-        self.assertIn("Talents saved: Keen Vision", kw["content"])
-        _, _, kw = self.click(kw["view"].save_table, "mental", ["resilient"])
-        self.assertIn("Chosen: **2 of 2**", kw["embed"].description)
+        tal.table_selects["physical"]._values = ["e:keen_vision"]
+        _, _, kw = self.click(tal.table_selects["physical"].callback)
+        mental = kw["view"].table_selects["mental"]
+        mental._values = ["e:resilient"]
+        _, _, kw = self.click(mental.callback)
+        self.assertFalse(self.inv(inv_id).talents)
+        _, _, kw = self.click(kw["view"].take_button.callback)
+        self.assertIn("Talents saved: Keen Vision, Resilient", kw["content"])
+        self.assertIn("Ticked: 2 of 2", kw["embed"].description)
         self.assertNotIn("Choose the remaining talents", kw["embed"].description)
         # resume: the next step is the occupation, opening on the archetype's suggestions
         _, _, kw = self.click(kw["view"].next_button.callback)
@@ -794,19 +799,17 @@ class PulpDiscordTests(unittest.TestCase):
             self.assertEqual(len(sel.options), 10)
         self.assertIn("Must include: Hardened.", embed.description)
         self.assertIn("This archetype requires the Hardened talent.", embed.description)
-        # problems the service reports are shown: three talents when two are allowed
-        _, _, kw = self.click(view.save_table, "physical", ["keen_vision", "night_vision"])
-        self.assertIn("Chosen: **2 of 2**", kw["embed"].description)
+        menu = view.table_selects["physical"]
+        menu._values = ["e:keen_vision", "e:night_vision"]
+        staged = self.click(menu.callback)[2]["view"]
+        _, _, kw = self.click(staged.take_button.callback)
         self.assertIn("This archetype requires the Hardened talent.", kw["embed"].description)
-        it = fake_interaction(ALICE)
-        self.arun(kw["view"].save_table(it, "combat", ["hardened"]))
-        self.assertIn("At most 2 talents may be chosen", visible_reply(it)[1][0])
-        with self.svc() as conn:
-            self.assertEqual(creation_talents(conn, inv_id), ["keen_vision", "night_vision"])   # nothing saved
-        # random roll fills only the open places: none open here, so clear first
         view = kw["view"]
         self.assertTrue(view.random_button.disabled)
-        _, _, kw = self.click(view.save, [])
+        menu = view.table_selects["physical"]
+        menu._values = []
+        staged = self.click(menu.callback)[2]["view"]
+        _, _, kw = self.click(staged.take_button.callback)
         self.assertEqual(kw["view"].random_button.label, "Roll randomly (2 left)")
         with mock.patch.object(P, "make_rng", lambda: SeqRandom([1, 1, 2, 2])):
             _, _, kw = self.click(kw["view"]._random)

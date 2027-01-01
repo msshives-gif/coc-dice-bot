@@ -175,17 +175,24 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             campaign_name=plan.campaign.name if plan.campaign is not None else None, ruleset_asked=plan.asked))
 
     async def campaign_autocomplete(self, interaction: discord.Interaction, current: str):
-        """"No campaign", then the campaigns the player may make an investigator for here."""
+        """Suggest campaigns by name or number and filter the opt-out too."""
         ctx = self.ctx(interaction)
         with get_conn(self.db_path) as conn:
             found = choosable_campaigns(conn, interaction.user.id, interaction.guild_id)
         return self._campaign_list(ctx, found, current)[:25]
 
     def _campaign_list(self, ctx, found, current):
-        cur = current.lower().strip().lstrip("#")
-        out = [app_commands.Choice(name=label("ha_no_campaign", ctx.lang, 100), value=NO_CAMPAIGN_OPTION)]
-        out += [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
-                for c in found if not cur or cur in c.name.lower() or cur == str(c.id)]
+        typed = current.strip().casefold()
+        cur = typed.removeprefix("#")
+        matches = [c for c in found if not cur or cur == str(c.id) or cur in c.name.casefold()]
+        matches.sort(key=lambda c: (cur != str(c.id), cur != c.name.casefold()))
+        out = [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id)) for c in matches]
+        none = label("ha_no_campaign", ctx.lang, 100)
+        option = app_commands.Choice(name=none, value=NO_CAMPAIGN_OPTION)
+        if not typed:
+            return [option, *out]
+        if typed in none.casefold() or typed == NO_CAMPAIGN_OPTION:
+            out.append(option)
         return out
 
     @announcer.command(name="list", defer_private=True, description="List your investigators and which one is active here")

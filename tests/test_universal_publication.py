@@ -338,6 +338,13 @@ async def ownership(c, base, servers, wire):
         with closing(sqlite3.connect(c.database_paths["coc"])) as db:
             return bool(db.execute("SELECT 1 FROM campaign_links WHERE channel_id=?", (str(channel),)).fetchone())
 
+    options = [dict(name="name", type=3, value="Rehearsal")]
+    line = await submit(c, 113, "campaign create", options, key=None)
+    options.append(dict(name="ruleset", type=3, value="pulp"))
+    created = await submit(c, 113, "campaign create", options, perms=16)
+    assert "Rehearsal" in created and linked(113)
+    assert "/campaign create" in line and "game" in line and "/bot channel" in line
+
     ask = servers._ask
     base._campaign(c, "im", "Earlier", 95)
     await ask(c, "default", "mosh", write=True)

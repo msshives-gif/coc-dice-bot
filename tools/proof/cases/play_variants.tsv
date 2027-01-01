@@ -91,6 +91,7 @@ apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=swap,stored=sw
 apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	Spend 3 Luck: win the tie	pulp-en
 apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	Spend 4 Luck: win the tie	pulp-en
 apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press,stored=roll.casting	Keeper · Failed casting	pulp-en
+apps.discord_bot.play.rolls.failed_casting.casting_button.<locals>.press,stored=roll.casting	守秘人 · 施法失败	pulp-zh
 apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Ada	pulp-en
 apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Bob	7e-en
 apps.discord_bot.play.rolls.improvement_views.DevelopmentView._press.<locals>.cb,stored=develop	Roll my improvements: Cy	pulp-en
@@ -210,9 +211,9 @@ apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=
 apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (5 MP)	pulp-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (enter MP)	pulp-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=therapy.recorded	Treat Fin	7e-en
-apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Re-enter SAN loss after revert (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Check SAN loss (Keeper)	7e-en pulp-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Sanity loss (Keeper)	7e-en pulp-en
-apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	撤销后重新录入理智损失（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	查看理智损失（守秘人）	pulp-zh
 apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	理智损失（守秘人）	pulp-zh
 apps.discord_bot.play.sanity.belief_views.ConfirmBelief.confirm_button,stored=belief	Become a believer	7e-en pulp-en
 apps.discord_bot.play.sanity.belief_views.ConfirmBelief.confirm_button,stored=belief	成为信徒	7e-zh pulp-zh

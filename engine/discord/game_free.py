@@ -34,6 +34,9 @@ _LINES = {
     "stale": (
         "Commands here are being updated. Try again in a few minutes.",
         "这里的命令正在更新。请几分钟后再试。"),
+    "choose_creation_game": (
+        "Choose game on /campaign create. Someone with Manage Channels can also set the game with /bot channel.",
+        "请在 /campaign create 中选择 game。拥有“管理频道”权限的人也可以用 /bot channel 设置游戏。"),
     "nogame": (
         "No game is chosen for this channel. A campaign linked here determines the game. "
         "Someone with Manage Server decides which games are enabled.",

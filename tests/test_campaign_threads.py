@@ -38,6 +38,13 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.arun(press_offer(button, it))
         return it.response.calls[0]
 
+    def party_post(self, button):
+        it = self.scene(KEEPER)
+        it.channel.send = AsyncMock(return_value=Message())
+        self.press(button, it)
+        it.channel.send.assert_awaited_once()
+        return it.channel.send.await_args.kwargs["view"]
+
     def restart(self):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         self.arun(self.bot.close())
@@ -209,7 +216,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         from apps.discord_bot.recovery.dead_buttons import reply
         panel = self.keeper_cmd("party", self.scene(KEEPER), "SAN")[2]["view"]
         panel.loss, panel.picked = "0/2", [self.ada_id, self.erin_id]
-        post = self.press(panel.picked_button, self.scene(KEEPER))[2]["view"]
+        post = self.party_post(panel.picked_button)
         msg = Message()
         msg.flags = discord.MessageFlags()
         msg.id, msg.channel, msg.created_at = 812, self.scene().channel, discord.utils.utcnow()
@@ -252,7 +259,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         svc = CampaignService(self.reader)
         panel = self.keeper_cmd("party", self.scene(KEEPER), "SAN")[2]["view"]
         panel.loss, panel.picked = "0/2", [self.ada_id]
-        post = self.press(panel.picked_button, self.scene(KEEPER))[2]["view"]
+        post = self.party_post(panel.picked_button)
 
         msg = Message()
         msg.id, msg.channel = 812, self.scene().channel
@@ -304,9 +311,10 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.assertIsNotNone(self.arun(channel_scope(it)))
         self.assertEqual(it.client.fetch_channel.await_count, 2)
         invite = self.scene(KEEPER)
+        invite.channel.send = AsyncMock(return_value=Message())
         self.keeper_cmd("invite", invite, SimpleNamespace(id=1234567))
-        self.assertIn("<@1234567>", invite.followup.calls[0][0][0])
-        self.assertFalse(invite.followup.calls[0][1].get("ephemeral"))
+        invite.channel.send.assert_awaited_once()
+        self.assertIn("<@1234567>", invite.channel.send.await_args.args[0])
 
     def blocked(self, actor=ALICE):
         it = self.scene(actor)

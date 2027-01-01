@@ -37,7 +37,7 @@ def saved_draw(conn, path, key, it, lang):
     if not q or q["status"] != "answered":
         return None
     if not questions.allowed(conn, q, it.user.id, it.channel_id):
-        return None
+        raise InvalidState(Msg("nt_keeper_only"))
     here = CampaignService(conn).campaign_for_channel(it.channel_id)
     if not here or here.id != q["campaign_id"] or str(it.channel_id) != q["channel_id"]:
         raise InvalidState(Msg("phase_changed"))

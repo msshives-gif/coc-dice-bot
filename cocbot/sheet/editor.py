@@ -266,25 +266,42 @@ def mark_line(tx, inv, lang, shown):
     return render("finish_marks", lang, apply=show(applied), drop=show(dropped, unknown))
 
 
-def summary(values, lang):
+def summary(values, lang, *, review=False):
     def item(key):
         now = values.get(key)
         shown = str(now) if now is not None and now != "" else "—"
         return escape_markdown(shown)
 
-    lines = [render("editor_totals", lang, **{key: item(key) for key in values})]
-    if values["campaign"]:
-        lines.append(render("editor_profile", lang, **{key: item(key) for key in
-                            ("campaign", "profile", "cap", "packages", "age", "mixed")}))
-    if values["talents"] is not None:
-        lines.append(render("editor_pulp", lang, **{key: item(key) for key in ("core", "low", "talents")}))
-    if "points" in values:
+    if review:
+        from cocbot.campaigns.rules import RAW_PROFILE
+        from cocbot.ui.keeper_text import skill_cap_text
+        options = []
+        if values["campaign"]:
+            options.append(item("campaign"))
+            if values["profile"] != values["ruleset"]:
+                options.append(render("pp_ruleset_" + values["ruleset"], lang))
+            if values["cap"] != RAW_PROFILE.skill_cap:
+                options.append(skill_cap_text(values["cap"], lang))
+        if not values["belief"]:
+            options.append(render("fx17c3_nonbeliever", lang))
+        lines = [" · ".join(options)] if options else []
+        lines.append(render("review_resources", lang, **{key: item(key) for key in values}))
+        if values["start"] != values["san"]:
+            lines.append(render("review_start", lang, start=item("start")))
+    else:
+        lines = [render("editor_totals", lang, **{key: item(key) for key in values})]
+        if values["campaign"]:
+            lines.append(render("editor_profile", lang, **{key: item(key) for key in
+                                ("campaign", "profile", "cap", "packages", "age", "mixed")}))
         if values["talents"] is not None:
-            occupation, interest, archetype, package = item("points").split("/")
-            points = "/".join((archetype, occupation, interest, package))
-            lines.append(render("editor_points_pulp", lang, points=points))
-        else:
-            lines.append(render("editor_points", lang, points=item("points")))
+            lines.append(render("editor_pulp", lang, **{key: item(key) for key in ("core", "low", "talents")}))
+        if "points" in values:
+            if values["talents"] is not None:
+                occupation, interest, archetype, package = item("points").split("/")
+                points = "/".join((archetype, occupation, interest, package))
+                lines.append(render("editor_points_pulp", lang, points=points))
+            else:
+                lines.append(render("editor_points", lang, points=item("points")))
     if "db" in values:
         derived = [f"{render('sw_k_kc_f_' + key, lang)} {item(key)}"
                    for key in ("db", "build", "mov", "dodge", "language_own")]
@@ -356,7 +373,9 @@ def decide(call, change):
         if key in ("roll", "finish"):
             current = totals(call.tx, inv, roll=key == "roll")
             shown.update(current)
-            lines.append(summary(current, lang))
+            lines.append(summary(current, lang, review=key == "finish"))
+            if key == "finish" and current["talents"] is not None:
+                lines.append(render("pc_talents_allowed_ph", lang, n=current["talents"]))
             if key == "finish" and inv.imported_sheet and (line := mark_line(call.tx, inv, lang, shown)):
                 lines.append(line)
         if key == "roll":

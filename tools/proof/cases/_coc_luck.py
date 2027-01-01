@@ -93,12 +93,12 @@ def register(show):
          'Roll the bout in summary (Keeper)', 'keeper', 'dice answer:bout_summary', alternate="assistant")
     action = 'apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity'
     show('luck.more.revert.pulp_zh', 'reverted', 3, action,
-         '撤销后重新录入理智损失（守秘人）', 'keeper', 'form:理智损失 open:loss', zh=True, alternate="assistant")
+         '查看理智损失（守秘人）', 'keeper', 'form:理智损失 open:loss', zh=True, alternate="assistant")
     show('luck.re_enter_san_loss_after_revert_keeper.pulp', 'reverted', 3, action,
-         'Re-enter SAN loss after revert (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss',
+         'Check SAN loss (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss',
           alternate="assistant")
     show('luck.re_enter_san_loss_after_revert_keeper.std', 'reverted', 3, action,
-         'Re-enter SAN loss after revert (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss', std=True,
+         'Check SAN loss (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss', std=True,
           alternate="assistant")
     show('luck.sanity_loss_keeper.pulp', 'pending_answers.live.loss', 1, action,
          'Sanity loss (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss', alternate="assistant")

@@ -61,6 +61,10 @@ def thresholds(a, numbers):
     return (species["wound"] + numbers[wound], species["strain"] + numbers[strain])
 
 
+def thresholds_changed(tx, n, a, row):
+    return thresholds(a, sheet.scores(tx, n)) != (row["wound_threshold"], row["strain_threshold"])
+
+
 def threshold_lines(a, row, numbers):
     species = f.species(a)
     book = content()
@@ -94,7 +98,7 @@ def order(tx, n, a):
     steps.append(Step("xp_step", word("xp_step"), word("available", xp=row["experience"]),
                       code=CODES["xp_step"], resume=missing))
     steps.append(Step("thresholds", word("thresholds"), missing=(word("save"),) if missing else (),
-                      code=CODES["thresholds"]))
+                      code=CODES["thresholds"], resume=not missing and thresholds_changed(tx, n, a, row)))
     need = motivation.missing(a)
     steps.append(Step("motivation", word("motivation"), missing=(need,) if need else (),
                       code=CODES["motivation"]))
@@ -106,7 +110,7 @@ def order(tx, n, a):
 def warnings(tx, n, a, row, *, finishing=False):
     if not row["wound_threshold"] or not row["strain_threshold"]:
         yield "thresholds", word("save")
-    elif thresholds(a, sheet.scores(tx, n)) != (row["wound_threshold"], row["strain_threshold"]):
+    elif thresholds_changed(tx, n, a, row):
         yield "thresholds", word("again_finish" if finishing else "again")
     if need := motivation.missing(a):
         yield "motivation", need

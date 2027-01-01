@@ -119,7 +119,7 @@ def reserve(picks, ticked, lang):
 def lines(picks, ticked, shown, lang):
     """How many are ticked, those ticked but not on this page, and what keeps the ticks from being saved."""
     many = picks.many
-    key = "ticks_count" if not many.least else "ticks_exact" if many.least == many.most else "ticks_range"
+    key = "ticks_exact" if many.exact or many.least == many.most else "ticks_range" if many.least else "ticks_count"
     out = [render(key, lang, count=len(ticked), most=many.most, least=many.least)]
     here = {e.key for e in shown}
     if away := [key for key in ticked if key not in here]:

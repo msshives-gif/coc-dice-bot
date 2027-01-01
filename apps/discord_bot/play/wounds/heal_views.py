@@ -56,7 +56,13 @@ def self_heal_refusal(conn, roll, target_id: int):
         return Msg("fx14m_heal_self_carried", name=roll.investigator_name or "?")
     if not marked & set(held(conn, roll.campaign_id, int(target_id))):
         return None
-    return Msg("b14s_heal_self_marked", name=roll.investigator_name or "?")
+    from cocbot.campaigns.party import DOWN
+    from engine.text.post_text import escape_markdown
+    svc = CampaignService(conn)
+    ready = [escape_markdown(svc._view(p).name) for p in svc.active_participants(roll.campaign_id)
+             if not set(DOWN).intersection(held(conn, roll.campaign_id, p.investigator_id))]
+    return Msg("b14s_heal_self_marked", name=roll.investigator_name or "?",
+               healers=", ".join(ready) if ready else Msg("heal_nobody"))
 
 
 def dying_ids(conn, campaign_id, people) -> set:

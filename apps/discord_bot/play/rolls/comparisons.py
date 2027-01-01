@@ -382,7 +382,8 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
         elif prior.message is not None:
             # Comparisons are text posts. An embed leaves the original verdict and
             # any receipt intact even on a full-length or partial Discord message.
-            note = render("opposed_superseded", p.lang, first=out.first.shown, second=out.second.shown)
+            key = "opposed_judged"
+            note = render(key, p.lang, first=out.first.shown, second=out.second.shown)
             missing |= not await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
                                                  embed=discord.Embed(description=note))
         elif not cleared:

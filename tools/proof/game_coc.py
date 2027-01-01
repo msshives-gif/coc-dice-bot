@@ -275,6 +275,11 @@ def prepare(g, instructions):
             for seat in ("hero", "peer", "third"):
                 uid = g.uid(seat)
                 inv.create(uid, "Spare " + g.name[seat], ruleset="coc7e" if g.standard else "pulp")
+        elif op == "unfinished_talent":
+            from cocbot.pulp.service import PulpService
+            actor = g.uid(r.P)
+            inv = r.InvestigatorService(db).find(actor, r.HERO)
+            PulpService(db).set_creation_talents(actor, inv.id, ["keen_vision", args[0]])
         elif op == "second_patient":
             r.fixture_hp(db, 8, g.iid["third"])
             db.commit()
@@ -433,22 +438,22 @@ LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.di
 class Mixin(coc_controls.People):
     """CoC fixture helpers and the legacy adjustment command's in-step confirmation."""
 
+    def furnish(self, channel):
+        # Give the fault injector the same sender a standalone post finds via the client.
+        if self.action.get("channel_failure"):
+            return self.room(channel.id) if getattr(self.r, "host", None) else self.bot.get_channel(channel.id)
+        return channel
+
     async def perform(self, who, action, feed=()):
-        if fault := action.get("party_response"):
-            original = self.r.Response.send_message
-
-            async def delivered(response, *args, **kw):
-                post = await original(response, *args, **kw)
-                if kw.get("ephemeral"):
-                    return post
-                if fault == "lost":
-                    raise TimeoutError("Public response lost after acceptance")
-                assert fault in ("id", "empty")
-                return SimpleNamespace(id=response.i.id, resource=None,
-                                       message_id=post.id if fault == "id" else None)
-
-            with patch.object(self.r.Response, "send_message", delivered):
-                return await super().perform(who, action, feed)
+        if fault := action.get("channel_failure"):
+            result = await super().perform(who, action, feed)
+            # Playback runs the recorded input without the case's assertions.
+            expected = [fault]
+            if retry := action.get("refuse_once"):
+                expected.append(retry)
+            if self.send_faults != expected:
+                raise ValueError(f"expected send faults {expected}, got {self.send_faults}")
+            return result
         if not action.get("sample_pdf"):
             return await super().perform(who, action, feed)
         # Exercise the command, loader, sheet projection and private file delivery.

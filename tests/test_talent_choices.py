@@ -81,17 +81,22 @@ class TalentsStepChoiceTests(_CreationBase):
         from cocbot.pulp.hero_creation import creation_talents
         inv_id = self.pulp_hero()
         _, view = self.step(inv_id, "talents")
-        picked = self.press(view.save_table, "combat", ["fast_load"])
-        (_, prompt), = picked.followup.calls                    # the private prompt for Fast Load's firearm
-        menu = prompt["view"].children[0]
-        menu._values = ["handgun"]
-        picked.edited.clear()                                  # discard the initial save before the answer
-        self.press(menu.callback)
-        (redrawn,) = picked.edited                               # the step drawn again, the choice shown
+        from tests.fakes import visible_reply
+
+        def page(control, *keys):
+            if keys:
+                control._values = list(keys)
+            return visible_reply(self.press(control.callback))[2]
+
+        staged = page(view.table_selects["combat"], "e:fast_load")["view"]
+        prompt = page(staged.take_button)["view"]
+        with self.svc() as conn:
+            self.assertEqual(creation_talents(conn, inv_id), [])
+        redrawn = page(prompt.children[0], "handgun")
         self.assertIn("Fast Load: Handgun", redrawn["embed"].description)
-        choices = next(c for c in redrawn["view"].children if getattr(c, "label", None) == "Talent choices…")
-        second = self.press(redrawn["view"].save_table, "physical", ["keen_vision"])
-        (kw,) = second.edited                                   # not refused as out of date
+        staged = page(redrawn["view"].table_selects["physical"], "e:keen_vision")["view"]
+        kw = page(staged.take_button)
+        choices = next(c for c in kw["view"].children if getattr(c, "label", None) == "Talent choices…")
         self.assertIn("Fast Load: Handgun", kw["embed"].description)
         with self.svc() as conn:
             self.assertEqual(creation_talents(conn, inv_id), ["fast_load", "keen_vision"])

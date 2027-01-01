@@ -373,9 +373,13 @@ class IntegrationTests(unittest.TestCase):
             repo.add_talent(c, iid, "alert", "pulp", "award")
             c.commit()
         embed, view = self.step(iid, "talents")
-        self.assertIn("Choose **3**", embed.description)
+        self.assertIn("Ticked: 0 of 3.", embed.description)
         self.assertEqual(view.random_button.label, "Roll randomly (3 left)")
-        _, _, kw = self.click(view.save, ["keen_vision"])
+        physical = view.table_selects["physical"]
+        physical._values = ["e:keen_vision"]
+        _, _, kw = self.click(physical.callback)
+        with self.conn() as c:
+            self.assertEqual(creation_talents(c, iid), [])
         view = kw["view"]
         self.assertEqual(view.random_button.label, "Roll randomly (2 left)")
         # (1,1) Keen Vision held, (3,1) Alert held: both rolled again; then (2,1) Hardened, (2,2) Resilient

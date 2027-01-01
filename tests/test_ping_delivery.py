@@ -80,7 +80,7 @@ def test_reassignment_inside_member_lookup_never_sends_to_new_campaign():
         press.channel.send.assert_not_awaited()
         (args, options), = press.followup.calls
         assert options["ephemeral"] and f"<@{BOB}>" in args[0]
-        assert "I couldn’t post in this channel." in args[0]
+        assert "could not post it in the campaign's channel" in args[0]
 
     with prepared_db(in_memory=True) as (path, _):
         asyncio.run(exercise(path))

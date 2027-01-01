@@ -6,17 +6,18 @@ the value the sheet holds for them (their base, or a value a talent gave). Prese
 rows come from the creation check (cocbot.occupations.rules), the bases from
 cocbot.characters.skill_bases.skill_bases and the stored values from the investigator.
 
-English is a fixed-width table, kept narrow for phones: an ordinary row is at most 36 characters.
+Review omits column padding. Other English tables use a fixed name column.
 Other languages use a plain list, because CJK text is double-width in a code block.
 """
 from __future__ import annotations
 
+import unicodedata
 from typing import Collection, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.occupations.rules import SkillRow
 from cocbot.specializations import family_of, short_name
 
-from engine.text.limits import distinct
+from engine.text.limits import apart, distinct
 
 NAME_WIDTH = 18
 # (on the current form, occupation skill, neither)
@@ -74,12 +75,39 @@ def _mark(row: SkillRow, form_keys: Sequence[str], lang: str) -> str:
     return occ if row.is_occupation_skill else none
 
 
+REVIEW_WIDTH = 30
+
+
+def _width(text):
+    return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in text)
+
+
+def _compact(name, value, base, sources, lang, credit):
+    """Keep every amount and its source. Spend the last columns on the name."""
+    room = REVIEW_WIDTH - 2  # the mark and space
+    parts = [(n, zh if lang == "zh" else letter) for n, letter, _, zh in sources if n]
+    suffix = " " + value
+    if parts:
+        suffix += "=" + base + "".join(f"+{n}{tag}" for n, tag in parts)
+    if credit:
+        span = f" ({credit[0]}-{credit[1]})"
+        if _width(name + suffix + span) <= room:
+            suffix += span
+    if parts and _width(name + suffix) > room:
+        suffix = f" {value}={base}+" + "".join(f"{n}{tag[0]}" for n, tag in parts)
+    # apart() works in code points and may keep either end to resolve collisions.
+    left = room - _width(suffix)
+    size = len(name) if _width(name) <= left else left // max(map(_width, name), default=1)
+    return suffix, max(1, size)
+
+
 def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False,
                 form_keys: Sequence[str] = (), credit: Optional[Tuple[int, int]] = None,
-                unknown: Collection[str] = ()) -> List[str]:
+                unknown: Collection[str] = (), *, compact=False) -> List[str]:
     """One line per skill. ``form_keys`` are the occupation skills the point forms open now;
     ``credit`` is the occupation's Credit Rating range, shown with that row's name."""
     out: List[str] = []
+    labels, suffixes, rooms = [], [], []
     column = fit_names([(r.key, f"Credit ({credit[0]}-{credit[1]})" if credit and r.key == CREDIT_KEY  # type: ignore[index]
                          else names.get(r.key, r.key)) for r in rows]) if lang == "en" else ()
     for n, r in enumerate(rows):
@@ -90,7 +118,12 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
         sources = ((r.archetype_points if pulp else 0, "a", "Arc", "原"),
                    (r.occupation_points, "o", "Occ", "职"), (r.interest_points, "i", "Int", "兴"),
                    (r.package_points, "p", "Pkg", "经历"))          # experience package points
-        if lang == "en":
+        if compact:
+            suffix, room = _compact(name, value, base, sources, lang, credit if is_credit else None)
+            rooms.append(room)
+            labels.append(name.replace("`", "ʼ"))
+            suffixes.append(suffix)
+        elif lang == "en":
             shown = column[n]                               # Credit's range is in the name column, so the row stays narrow
             parts = ""
             if has_points(r):
@@ -103,6 +136,10 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
                                                  for points, _, en, zh in sources if points)
             rng = f" ({credit[0]}-{credit[1]})" if is_credit else ""  # type: ignore[index]
             out.append(f"{_mark(r, form_keys, lang)} **{name}** {value}{parts}{rng}")
+    if compact:
+        fitted = apart(labels, rooms, separators=())
+        return [f"{_mark(row, form_keys, lang)} {name}{suffix}"
+                for row, name, suffix in zip(rows, fitted, suffixes)]
     return out
 
 
@@ -110,7 +147,7 @@ HEADER = f"  {'SKILL':<{NAME_WIDTH}}{'NOW':>4}"
 
 
 def pack(lines: Sequence[str], lang: str, limits: Sequence[int], total: Optional[int] = None,
-         more: str = "… {n} more") -> List[str]:
+         more: str = "… {n} more", *, compact=False) -> List[str]:
     """Lines packed, in order, into text blocks no longer than ``limits`` (one block per limit) and
     no longer than ``total`` together. English blocks are code blocks and the first carries the column
     header. Lines that do not fit are never dropped silently: ``more`` (with their number) ends the
@@ -126,14 +163,14 @@ def pack(lines: Sequence[str], lang: str, limits: Sequence[int], total: Optional
     for limit in limits:
         room = min(limit, left_total) - wrap - note_room
         block: List[str] = []
-        if table and not blocks:
+        if table and not compact and not blocks:
             room -= len(HEADER) + 1
         while rows_left and len(rows_left[0]) + 1 <= room:
             room -= len(rows_left[0]) + 1
             block.append(rows_left.pop(0))
         if not block:
             break
-        if table and not blocks:
+        if table and not compact and not blocks:
             block.insert(0, HEADER)
         blocks.append(block)
         left_total -= sum(len(x) + 1 for x in block) + wrap

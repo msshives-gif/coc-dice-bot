@@ -250,6 +250,7 @@ class ChoicesFormView(ChoiceExits, PickerStep):
         self.form_buttons: List[discord.ui.Button] = []
         self.picker_buttons: List[discord.ui.Button] = []
         self.confirm_button = self.cancel_button = self.panels_button = None
+        self.unfinished = bool(draft or refunds or any(p.open(slot) for slot in p.slots))
         if not p.slots:
             return
         if refunds:
@@ -289,6 +290,15 @@ class ChoicesFormView(ChoiceExits, PickerStep):
             first_open = next((g for g, s in enumerate(p.slots) if p.open(s)), 0)
             self.panels_button.callback = self._goto_panel(first_open, self.panels_button.label)  # type: ignore[assignment]
             self.add_item(self.panels_button)
+
+    def navigation(self, r, step, order):
+        super().navigation(r, step, order)
+        if not self.unfinished and r.ctx.fixing is None:
+            onward = discord.ui.Button(label=r.lbl("chars_next", 80), emoji="▶️", row=3,
+                                       style=discord.ButtonStyle.secondary)
+            onward.callback = self._goto("allocation")
+            self.onward(onward)
+            self.add_item(onward)
 
     # --- buttons ---
     def _open_form(self, i: int):

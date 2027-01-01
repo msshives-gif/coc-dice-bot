@@ -108,7 +108,7 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     view.recovery = recovery
     if recorded and view.sanity_button:
         # Keep the Keeper's route to re-entry after a History reversal.
-        view.sanity_button.label = label("tr2_loss_receipt", lang, 80)
+        view.sanity_button.label = label("san_loss_check", lang, 80)
         view.sanity_button.style = discord.ButtonStyle.secondary
     if casting:
         from apps.discord_bot.play.rolls.failed_casting import casting_button

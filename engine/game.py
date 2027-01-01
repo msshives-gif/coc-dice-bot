@@ -175,6 +175,7 @@ class Commands:
     editor_return: str | None = None  # redraw an adjacent step after cancelling its question
     build_text: str | None = None  # game-specific sharing controls and recovery commands
     open_draft: str | None = None  # check the draft, owner and optional opening revision
+    editor_receipt: str | None = None  # (interaction, character, view) -> extra text on private Finish
     editor_link: str | None = None  # hand-off from an editor to another screen
     sheet_answer: tuple[str, str] | None = None  # Sheet label key and options callback (tx, channel, actor)
     cast_invitations: bool = False  # Named sheets require an active seat at the opening table.
@@ -338,6 +339,7 @@ class Game:
     housekeeping: str | None = None  # Archive and account transfer checks and consequences
     delete_refusal: str | None = None  # (tx, character) -> reason to disable Delete, or None
     history_browser: str | None = None  # () -> campaign History feed, host and undo decision
+    creation_selector: str | None = None  # published choice that can identify this game's campaign
     waiting_members: bool = False  # allow seated players to page their own filtered feed
     waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
     sheet_entries: str | None = None
@@ -427,6 +429,7 @@ class Game:
             ("commands.editor_return", commands.editor_return),
             ("commands.open_draft", commands.open_draft),
             ("commands.build_text", commands.build_text),
+            ("commands.editor_receipt", commands.editor_receipt),
             ("commands.editor_link", commands.editor_link),
             ("commands.step_action", commands.step_action),
             ("commands.step_edit_preview", commands.step_edit_preview),

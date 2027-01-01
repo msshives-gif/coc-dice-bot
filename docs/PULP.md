@@ -306,19 +306,18 @@ as no campaign.
   `talents` setting (item 1.20) instead of the hero's own; the Pulp options panel shows it as set by the campaign. At
   Finish the number in force becomes the hero's own setting, and from then on that stored number is the hero's,
   whatever the campaign says later (`/pulp table` random talents too; with 0 it says that nothing is rolled). The
-  message after creation and the archetype preview give the number this draft takes. A hero holding more talents than
-  the number in force (the Keeper lowered it, even to 0) can remove them on the Talents step: a choice that only
-  removes is always accepted; one that adds is judged against the number, and while the hero holds more than the
-  number the refusal says to take talents away first. On the Talents step an empty list's menu allows only what the
-  number leaves after the other lists' talents, a list holding a talent is a tick list that can be emptied, and each
-  press is judged by that rule against the sheet and number as they are when pressed. Once the number is reached the
-  lists holding none are greyed with the reason; above the number the step says how many to untick before an empty
-  list opens. At 0 the step asks for no choice. Since sweep O the campaign's
+  message after creation and the archetype preview give the number this draft takes. On Talents the category pages share one pending set. Tick across pages, then use
+  Take to replace the saved creation talents. Roll randomly fills the remaining spaces and saves the replacement
+  too. The card names removals before either action. A partial set can be saved, but Finish requires the exact
+  allowance. Excess ticks remain visible for correction. At zero only removals are offered.
+  Follow-up questions collect answers before the single write. Skipping a question omits that talent.
+  Dismissing a form leaves its question open. Restarting loses all pending picks and answers.
+  Since sweep O the campaign's
   number binds a guided, basic or imported draft. Finish reads the current count even after a warning.
   Too many creation talents stop Finish. The message names them and says how many to drop.
   Fewer stop Finish too, at every number: the campaign's number is exactly the talents a hero takes at creation, 0
   meaning none (batch fifteen C, the owner's decision; the book gives two as standard, one or none for low pulp and
-  three for high pulp, pp. 8, 42, and reading each as exact is **ours**). Talents a Keeper grants later in play are not
+  three as an option on p. 42 and up to four for high pulp on p. 8. Treating the setting as exact is **ours**). Talents a Keeper grants later in play are not
   creation and are not counted. When the Keeper changes the number,
   `/keeper rules` names the finished heroes playing in the campaign that hold more creation talents than the new
   number; the bot removes none.

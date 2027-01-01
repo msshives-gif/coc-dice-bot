@@ -167,6 +167,8 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
     def go(label, destination, key, disabled=False, row=4):
         callback = partial(navigate, at=at, destination=destination, key=key, previous=selection)
         view.add(label, callback, row=row, disabled=disabled)
+        if key == "next":
+            view.kinds[view.children[-1]] = "next"
         if selection:
             selection.handled.add(view.children[-1])
 
@@ -189,7 +191,7 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
         lines.append("**" + step_layout.heading(name, localize(step.title, lang), number+1, len(order), lang) + "**")
         lines.append("" if selection else localize(step.summary, lang))
         needed = [localize(m, lang) for m in step.missing]
-        unfinished = bool(needed) or step.resume
+        unfinished = bool(needed or step.resume or pending or selection and selection.dirty)
         route = [s.key for s in order if s.available or s.key == at.step] + ["review"]
         previous, following = step_layout.neighbours(route, at.step)
         page = number//10 if at.review_page is None else at.review_page
@@ -259,6 +261,9 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
             else:
                 view.add(label, partial(press, at=at, key=control.key, control=control), row=row,
                          disabled=control.disabled)
+            # A commit awaiting confirmation can have all its inputs without being saved yet.
+            if kind == "commit" and control.confirm and not control.disabled:
+                unfinished = True
             view.kinds[view.children[-1]] = kind
     if selection:
         lines.extend(selection.lines)

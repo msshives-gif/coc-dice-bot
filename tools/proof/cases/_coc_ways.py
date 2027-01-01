@@ -347,7 +347,7 @@ async def finish(g, row, original, owner, feed, expected):
         return
 
     names = {label}
-    if label.startswith(("Re-enter SAN", "撤销后")):
+    if label.startswith(("Check SAN loss", "查看理智损失")):
         names.update(("Sanity loss (Keeper)", "理智损失（守秘人）"))
     if not label:
         names.add("Spend Luck on a roll…")

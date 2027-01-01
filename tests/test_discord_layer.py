@@ -557,7 +557,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Accounting 5 → 65 (+60 occupation)", kw["embed"].description)
         kw = self._press(kw["view"].save_button)
         self.assertIn("**Saved.**", kw["content"])
-        self.assertIn("**Occupation** 80 of 300 · 220 left", kw["content"])
+        self.assertIn("**Occupation** 80 of 300 · 220 left", kw["embed"].description)
 
         # Credit Rating via the slash command (the same preview), then review and finish
         it = fake_interaction(ALICE)
@@ -751,7 +751,7 @@ class DiscordLayerTests(unittest.TestCase):
                               edit=True)
         self.assertEqual(modal.box.default, typed)                        # Edit again: what was typed
         kw = self._press(kw["view"].save_button)
-        self.assertIn("**Personal interest** 90 of 160", kw["content"])
+        self.assertIn("**Personal interest** 90 of 160", kw["embed"].description)
         with get_conn(self.db) as conn:
             self.assertEqual(load_points(conn, inv_id)["art_craft__pottery"], (0, 20))
 
@@ -769,7 +769,7 @@ class DiscordLayerTests(unittest.TestCase):
             return text
         kw, _ = self._box(view, "occupation", spend_all)
         kw = self._press(kw["view"].save_button)
-        self.assertIn("**Occupation** 300 of 300 · 0 left ✓", kw["content"])
+        self.assertIn("**Occupation** 300 of 300 · 0 left ✓", kw["embed"].description)
         kw, modal = self._box(kw["view"], "occupation", lambda t: t.replace("Accounting: 70", "Accounting: 40")
                               .replace("Persuade: 0", "persuade=30"))
         self.assertIn("Accounting: 70", modal.box.default)               # the box opens with what is saved
@@ -778,7 +778,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("Persuade 10 → 40 (+30 occupation)", kw["embed"].description)
         kw = self._press(kw["view"].save_button)
         self.assertIn("**Saved.**", kw["content"])
-        self.assertIn("**Occupation** 300 of 300 · 0 left ✓", kw["content"])
+        self.assertIn("**Occupation** 300 of 300 · 0 left ✓", kw["embed"].description)
 
     def test_choice_picker_categories_search_and_navigation(self):
         """Grouped choices: tick skills across categories and search, then save the group once."""

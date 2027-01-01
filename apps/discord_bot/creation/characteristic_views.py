@@ -83,7 +83,9 @@ class CharacteristicsView(RollingStep):
         target = step_layout.neighbours(order, self.roll_step)[1]
         self.next_button, = step_layout.jumps(self, self.roll_step, [
             (target, r.lbl("chars_next", 80), self._goto(target), "▶️")], row=2)
-        self.forward(self.next_button, not r.inv.occupation_id)
+        self.onward(self.next_button)
+        self.unfinished = bool(r.inv.missing_characteristics)
+        self.forward(self.roll_button, self.unfinished)
 
     async def interaction_check(self, interaction):
         return await sheets.allowed(interaction, self.ctx.owner_id, self.ctx.channel_id)

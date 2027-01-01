@@ -8,7 +8,7 @@ from __future__ import annotations
 from apps.discord_bot.creation.characteristic_views import RollingStep
 
 import random
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import discord
 
@@ -17,18 +17,20 @@ from apps.discord_bot.creation.creation_views import StepView, render_step
 from apps.discord_bot.creation.pulp_options import (
     cleared_text, render_options, render_ruleset, rules_name, show_ruleset,
 )
-from apps.discord_bot.creation.pulp_steps import _talent_names, archetype_step, talents_step
+from apps.discord_bot.creation.pulp_steps import _talent_names, archetype_step, talents_number, talents_step
 from engine.storage import builds
-from engine.discord import confirm, replies, step_layout, tick_menu
-from engine.table import ticks
+from engine.discord import confirm, replies, step_layout, step_ticks, tick_menu
+from engine.discord.step_place import Place
+from engine.storage.one_tx import one_tx
+from engine.table import contracts, steps, ticks
 from engine.text import limits
 from apps.discord_bot.posts.panels import ConfirmView, Ctx, OwnedView, service
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.collection import check_current
-from engine.errors import CharacterError, InvalidState
+from engine.errors import CharacterError, InvalidState, StaleScreen
 from engine.storage.connection import get_conn
-from engine.text.i18n import Msg, label, render
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
@@ -53,6 +55,7 @@ class ArchetypeStepView(RollingStep):
         lang = ctx.lang
         self.preview = preview
         self.previous_core = previous_core
+        self.unfinished = not (current and core) or bool(preview or reroll)
         self.core = core                  # the core the Keep button names
         shown_key = preview.key if preview else (current.key if current else None)
         every = list(pulp_data.archetypes().values())
@@ -104,6 +107,7 @@ class ArchetypeStepView(RollingStep):
                 b = discord.ui.Button(label=label("pc_btn_next_talents", lang, 80), emoji="▶️", row=2,
                                       style=discord.ButtonStyle.secondary)
                 b.callback = self._goto("talents")  # type: ignore[assignment]
+                self.onward(b)
                 self.next_button = b
                 self.add_item(b)
 
@@ -198,137 +202,190 @@ def _tables() -> List[Tuple[str, int]]:
     return [(key, d4) for d4, key in sorted(pulp_rules.talent_table_order().items())]
 
 
+def talent_panel(chosen, n, lang):
+    categories = tuple((key, label("pc_tal_ph", lang, 150, table=each(f"pc_table_{key}"))) for key, _ in _tables())
+    talents = sorted(pulp_data.talents().values(), key=lambda t: t.roll)
+    entries = tuple(contracts.Entry(t.key, t.name, limits.fit(t.summary, limits.OPTION_TEXT, separators=()), t.table)
+                    for t in talents)
+    return steps.Panel((steps.Control("talents", Msg("pc_nav_talents"), choices=entries, categories=categories,
+                                      many=ticks.Many(n, ticked=tuple(chosen), exact=True)),))
+
+
 class TalentsStepView(step_layout.StepItems, StepView):
-    def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = (), window=0):
+    def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = (),
+                 window=0, revision=0, ticks=()):
+        self._pending = []
         super().__init__(ctx, investigator_id, "talents")
         lang = ctx.lang
         self.chosen, self.n, self.held = list(chosen), n, tuple(held)
-        self.open = max(0, n - len(self.chosen))     # talents "Roll randomly" adds
-        talents = pulp_data.talents().values()
-        self.table_selects: Dict[str, discord.ui.Select] = {}
-        # One shared menu a table, its whole row. Bounds: up to the number in force across the four, and a table
-        # holding more than that (a campaign lowered it, even to 0) only unticks. A full table greys the others.
-        # A press saves at once: the service judges it against the sheet and count as they are then (judged).
-        many = ticks.Many(n, 0, tuple(self.chosen))
         self.window = window
-        for table, _ in _tables():
-            entries = sorted((t for t in talents if t.table == table), key=lambda t: t.roll)
-            # A summary is prose: fitted here as prose, so the menu keeps it as it is.
-            sel = tick_menu.menu(self, [(t.key, t.name, limits.fit(t.summary, limits.OPTION_TEXT, separators=()))
-                                        for t in entries], many, many.ticked,
-                                 # Give each language once.
-                                 label("pc_tal_ph", lang, 150, table=each(f"pc_table_{table}")),
-                                 self._on_table(table), transition=True, judged=True)
-            self.table_selects[table] = sel
-        self.clear_items()  # let the step frame place the four whole-row menus around fixed controls
+        panel = talent_panel(chosen, n, lang)
+        group, = panel.controls
+        at = Place(investigator_id, revision, "talents", window=window)
+        self.place = at
+        self.selection = step_ticks.Selection(None, at, panel, lang, group.label, *ticks,
+                                              judge=steps.count_only, pending="pc_tal_pending")
+        menus = self.selection.menus(self, group, str(group.label), self.retick)
+        self.table_selects = dict(zip((k for k, _ in group.categories), menus, strict=True))
+        self.take_button = self.selection.button(self, panel, lang, self.take, row=3)
+        self.open = max(0, n - len(self.selection.values["talents"]))
         rnd = discord.ui.Button(label=label("pc_btn_random_open", lang, 80, n=self.open), emoji="🎲", row=3,
                                 style=discord.ButtonStyle.secondary, disabled=self.open == 0)
         rnd.callback = self._random
         self.random_button = rnd
+        self.selection.handled.add(rnd)
         self.add_item(rnd)
-        self.next_button, = step_layout.jumps(self, "talents", [
-            ("occupation", label("pc_btn_next_occupation", lang, 80), self._goto("occupation"), "▶️")
-        ], row=3)
+        if ctx.fixing is None:
+            self.next_button, = step_layout.jumps(self, "talents", [
+                ("occupation", label("pc_btn_next_occupation", lang, 80), self._goto("occupation"), "▶️")
+            ], row=3)
+            self.onward(self.next_button)
         from apps.discord_bot.creation.pulp_talent_choice import choosable
-        if choosable(self.held):                    # make or change a talent's choice
+        self.choices_button = None
+        if choosable(self.held):
             ch = discord.ui.Button(label=label("hc_btn_choices", lang, 80), emoji="📝", row=3,
-                                   style=discord.ButtonStyle.secondary)
-            ch.callback = self._choices  # type: ignore[assignment]
+                                   style=discord.ButtonStyle.secondary, disabled=self.selection.dirty)
+            ch.callback = self._choices
+            self.choices_button = ch
             self.add_item(ch)
 
     def navigation(self, r, step, order):
-        from engine.discord.step_place import Place
         super().navigation(r, step, order)
-        self.forward(self.next_button, not r.inv.occupation_id)
 
         def turn(title, at, key, disabled, row):
             async def move(it):
-                await self.show(it, step, window=at.window)
+                await self.show(it, step, window=at.window, ticks=(self.selection.drafts,))
             button = discord.ui.Button(label=title, disabled=disabled, row=row, style=discord.ButtonStyle.secondary)
             button.callback = move
             setattr(self, key + "_button", button)
+            self.selection.handled.add(button)
             self.add_item(button)
 
+        def prepare(visible, window):
+            # A separate private choices menu leaves this post usable until an answer changes it.
+            self.selection.handled.update((self.step_menu, getattr(self, "next_button", None),
+                                           getattr(self, "review_button", None)))
+            self.selection.bind(item for item in visible if item is not self.choices_button)
+
         _, _, self.window = self.place_items(
-            Place(r.inv.id, window=self.window), turn, r.lang, first=self.table_selects.values(),
+            Place(r.inv.id, window=self.window), turn, r.lang, compact=True,
+            prepare=prepare,
             turn_names=(r.lbl("tal_back", 80), r.lbl("tal_more", 80)))
 
-    def _redrawer(self, interaction: discord.Interaction):
-        """After a choice this step asked for is answered, this step's message (the one ``interaction`` answered
-        by editing it) is drawn again: the choice shown, the current revision held."""
-        async def redraw(it=None, text="") -> None:
-            from apps.discord_bot.creation.creation_views import render_step
-            if it is not None:
-                return await self.show(it, "talents", content=text, rev=None)
-            try:
-                embed, view = render_step(self.ctx, self.investigator_id, "talents", window=self.window)
-                await interaction.edit_original_response(embed=embed, view=view)
-            except (CharacterError, discord.HTTPException):     # the step moved on, or its message is gone
-                return
-            self.stop()
-        return redraw
+    def _goto(self, step):
+        async def go(it):
+            ticks, notice = self.selection.route(self.place, Place(self.investigator_id, step=step), "")
+            await self.show(it, step, content=notice or None, **({"ticks": ticks} if ticks else {}))
+        return go
+
+    async def _to_sheet(self, interaction, *, content=None):
+        await super()._to_sheet(interaction, content=self.selection.loss or content)
+
+    async def retick(self, it, change, *, previous, key):
+        await self.show(it, "talents", window=self.window, ticks=(previous.drafts, key, change), rev=None)
 
     async def _choices(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.creation.pulp_talent_choice import ChooseTalentView
+        from apps.discord_bot.creation.pulp_talent_choice import ChooseTalentView, Redraw
         await interaction.response.defer()          # this step's message stays the one the answer redraws
         send = replies.screen if builds.current.get() else replies.private
         await send(interaction, render("hc_choose_ph", self.ctx.lang),
                               view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
-                                  redraw=self._redrawer(interaction)))
+                                  redraw=Redraw(self, interaction, self.selection, "talents", window=self.window)))
 
-    @property
-    def full(self) -> bool:
-        """Whether a table is greyed because the talents in force are all chosen (said on the screen)."""
-        return self.n > 0 and any(s.disabled for s in self.table_selects.values())
+    async def take(self, interaction, *, previous):
+        await self.propose(interaction, previous.values["talents"])
 
-    def _on_table(self, table: str):
-        async def cb(interaction: discord.Interaction, change: tick_menu.Replacement) -> None:
-            await self.save_table(interaction, table, list(change.selected))
-        return cb
+    def checked(self, tx, keys):
+        from cocbot.pulp.hero_creation import creation_talents
+        svc = PulpService(tx)
+        svc.investigators.check_current(self.ctx.owner_id, self.investigator_id, self.rev)
+        inv = svc.investigators.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
+        if not inv.is_pulp or inv.status != STATUS_DRAFT:
+            raise InvalidState(Msg("not_draft"))
+        panel = talent_panel(creation_talents(tx, inv.id), talents_number(inv, tx), self.ctx.lang)
+        change = contracts.Change("step", inv.id, (), "", dict(step="talents", control="take", ticks={"talents": keys}))
+        values, error = steps.checked_ticks(tx, panel, change, "action_changed", judge=steps.count_only)
+        if error:
+            raise InvalidState(error.why)
+        return svc, inv, values["talents"]
 
-    async def save_table(self, interaction: discord.Interaction, table: str, picked: Sequence[str]) -> None:
-        """The talents of one table become picked; the other tables' talents stay as they were."""
-        keep = [k for k in self.chosen if pulp_data.talent(k) is None or pulp_data.talent(k).table != table]
-        await self.save(interaction, keep + [k for k in picked if k not in keep])
+    async def propose(self, it, keys, content=""):
+        from cocbot.pulp.talents import choice_kind
+        await replies.defer_private(it)
+        waiting = tuple(k for k in keys if k not in self.chosen and choice_kind(k))
+        proposal = step_ticks.Followups(tuple(keys), waiting)
+        await self.advance(it, proposal, content)
 
-    async def save(self, interaction: discord.Interaction, keys: Sequence[str], content: Optional[str] = None) -> None:
-        await replies.defer_private(interaction)
+    async def show_stale(self, it):
+        from apps.discord_bot.sheet.editor import show_stale
+        return await show_stale(it, self.ctx, self.investigator_id, self.redraw)
+
+    def removal(self, keys, *, saved=False):
+        removed = [k for k in self.chosen if k not in keys]
+        if not removed:
+            return ""
+        return self.t("pc_tal_removed" if saved else "pc_tal_remove", list=_talent_names(removed))
+
+    async def refused(self, it, proposal, receipt, error):
+        # The count on the rebuilt step already gives the exact overage.
+        why = error.args[0]
+        text = self.t("pc_tal_retry") if getattr(why, "code", "") == "ticks_over" else localize(why, self.ctx.lang)
+        draft = tick_menu.Draft(self.rev, proposal.keys)
+        await self.show(it, "talents", window=self.window, rev=None,
+                        content=self.notice(proposal, receipt, text), ticks=({"talents": draft},))
+
+    async def advance(self, it, proposal, receipt, *, validation=""):
+        from apps.discord_bot.creation.pulp_talent_choice import CreationChoice, prompt_text
         lang = self.ctx.lang
         try:
-            with get_conn(self.ctx.db_path) as conn:     # the hero's own number of talents
-                result = PulpService(conn).set_creation_talents(self.ctx.owner_id, self.investigator_id, list(keys),
-                                                                expect_rev=self.rev)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
-        # a line carrying English-only talent names is shown once, in English, in bilingual mode
+            if proposal.waiting:
+                with get_conn(self.ctx.db_path) as conn:
+                    self.checked(conn, proposal.keys)
+                prompt = CreationChoice(self, proposal, receipt)
+                key = proposal.waiting[0]
+                keep = [k for k in proposal.keys if k != key]
+                skip = self.t("pc_tal_if_skip", list=_talent_names(keep)) if keep else self.t("pc_tal_skip_empty")
+                pending = self.t("pc_tal_batch", list=_talent_names(proposal.keys))
+                text = self.notice(proposal, pending, skip, self.removal(proposal.keys),
+                                   prompt_text(key, lang), validation, receipt)
+                return await replies.edit_private(it, text, prompt, embed=None, fallback=True)
+            if set(proposal.keys) == set(self.chosen):
+                return await self.show(it, "talents", window=self.window, content=self.notice(proposal, receipt))
+            with get_conn(self.ctx.db_path) as conn, one_tx(conn) as tx:
+                svc, inv, keys = self.checked(tx, proposal.keys)
+                result = svc.set_creation_talents(self.ctx.owner_id, inv.id, keys, expect_rev=self.rev)
+                for key, value in proposal.answers:
+                    svc.set_talent_choice(self.ctx.owner_id, inv.id, key, value)
+        except StaleScreen:
+            return await self.show_stale(it)
+        except CharacterError as error:
+            return await self.refused(it, proposal, receipt, error)
         saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
                  else render("pc_tal_cleared", lang))
-        await self.show(interaction, "talents", window=self.window, content=limits.fit((content + "\n" if content else "") + saved,
-                                                             limits.MESSAGE), saved=True)
-        if builds.current.get():
-            return  # Choices on the new card opens one prompt at a time.
-        from apps.discord_bot.creation.pulp_talent_choice import ask_choice
-        for k in result.talents:
-            if k not in self.chosen:
-                await ask_choice(interaction, self.ctx.db_path, lang, self.investigator_id, k,
-                                 redraw=self._redrawer(interaction))
+        text = self.notice(proposal, self.removal(proposal.keys, saved=True), receipt, saved)
+        await self.show(it, "talents", window=self.window, content=text, saved=True)
+
+    def notice(self, proposal, *lines):
+        skipped = render("ticks_left", self.ctx.lang, step=self.t("pc_nav_talents"),
+                         changes=_talent_names(proposal.skipped)) if proposal.skipped else ""
+        return limits.fit("\n".join(filter(None, (skipped, *lines))), limits.MESSAGE)
 
     async def _random(self, interaction: discord.Interaction) -> None:
         """Roll the talents the hero's setting leaves open, never one the hero already holds; the
-        talents already chosen stay."""
+        pending ticks are saved along with the roll."""
         lang = self.ctx.lang
         if self.open == 0:
             from apps.discord_bot.creation.creation_display import counted
             await self.show(interaction, "talents", window=self.window, content=render(counted("pc_random_none", self.n), lang, n=self.n))
             return
-        rolled = random_talents(self.open, make_rng(), exclude=self.held)
+        picked = self.selection.values["talents"]
+        rolled = random_talents(self.open, make_rng(), exclude=(*self.held, *picked))
         by_d4 = {d4: key for key, d4 in _tables()}
         dl = data_lang(lang)          # the rolled talent names once, in English, in bilingual mode
         lines = [render("pc_random_roll", dl, table_roll=x.table_roll,
                         table=render(f"pc_table_{by_d4[x.table_roll]}", dl), entry_roll=x.entry_roll,
                         name=pulp_data.talent(x.key).name) for x in rolled]
-        await self.save(interaction, self.chosen + [x.key for x in rolled],
+        await self.propose(interaction, picked + [x.key for x in rolled],
                         content=render("pc_random_done", dl, rolls="; ".join(lines)))
 
 

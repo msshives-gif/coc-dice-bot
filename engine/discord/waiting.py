@@ -65,7 +65,7 @@ def group(items, lang, start=0, *, channel=None):
     title = "waiting_players" if page[0][0].player_roll else "waiting_title"
     lines = ["**" + render(title, lang, n=len(items)) + "**"]
     subjects = limits.distinct([_plain(item.subject) for item, _ in page], 28, separators=())
-    formatted, rooms = [], []
+    formatted = []
     for (item, phrase), subject in zip(page, subjects):
         phrase = limits.fit(phrase, 108, separators=())
         if subject:
@@ -78,7 +78,6 @@ def group(items, lang, start=0, *, channel=None):
             where = f" · <#{item.channel}>"
         if item.number:
             where += " · " + (item.reopen if item.reopen and _id(item.channel) else f"#{item.number}")
-        rooms.append(max(4, min(32, 82 - len(phrase + age + where))))
         if linked:
             # A typed subject cannot close the link and supply its own target.
             visible = phrase.replace("\\", "＼").replace("[", "［").replace("]", "］")
@@ -86,7 +85,7 @@ def group(items, lang, start=0, *, channel=None):
         elif item.instruction:
             phrase += " · " + render(item.instruction, lang)
         formatted.append(f"{phrase} · {age}{where}")
-    names = limits.apart([_plain(item.name) for item, _ in page], rooms, separators=())
+    names = limits.distinct([_plain(item.name) for item, _ in page], 32, separators=())
     for name, line in zip(names, formatted):
         lines.append((f"`{name}` · " if name else "") + line)
     more = len(items) - start - PAGE

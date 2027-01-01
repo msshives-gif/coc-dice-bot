@@ -75,6 +75,8 @@ async def followups(g, route):
         await g.option(panel, "diff_select", 1, k)
         await g.option(panel, "bp_select", 3, k)
         await g.press(panel, "picked_button", k)
+        assert not any("Discord refused" in str(m) for m in g.line["messages"])
+        assert any(m["kind"] == "channel" and m.get("controls") for m in g.line["messages"])
     elif route == "resilient":
         g.talent("resilient")
         loss = await r.loss(g)

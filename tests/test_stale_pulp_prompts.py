@@ -114,7 +114,16 @@ class StalePulpPromptsCreationTests(_Creation):
             InvestigatorService(conn).set_talents_allowed(ALICE, inv_id, 4)       # planted: four talents
         _, view = self.step(inv_id, "talents", lang=lang)
         with mock.patch.object(P, "make_rng", lambda: SeqRandom([1, 2, 2, 2, 3, 3, 4, 4])):
-            _, _, kw = self.click(view._random)
+            _, _, kw = self.click(view.random_button.callback)
+        from apps.discord_bot.creation.pulp_talent_choice import CreationChoice
+        for _ in range(4):
+            prompt = kw["view"]
+            if not isinstance(prompt, CreationChoice):
+                break
+            self.assertFalse(self.inv(inv_id).talents)
+            menu = next((b for b in prompt.children if hasattr(b, "options")), None)
+            _, _, kw = self.click(prompt.choose, menu.options[0].value if menu else "Radio")
+        self.assertEqual(len(self.inv(inv_id).talents), 4)
         return kw["content"]
 
     def test_random_roll_shows_each_talent_as_often_as_english(self):

@@ -227,7 +227,8 @@ class CopyTests(unittest.TestCase):
 class JoinAtFinishTests(unittest.TestCase):
     def test_the_join_button_at_finish_joins_the_channels_campaign(self):
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.campaigns.join_views import JoinOfferView, offer_join
+        import discord
+        from apps.discord_bot.campaigns.join_views import finish_offer
         from engine.storage.connection import get_conn
         from apps.discord_bot.sheet.editor import render_panel
         from tests.fakes import fake_interaction, visible_reply
@@ -255,10 +256,21 @@ class JoinAtFinishTests(unittest.TestCase):
                     return second
                 done = loop.run_until_complete(finish())
                 self.assertIn("Ada (as created)", visible_reply(done)[2]["content"])
-                view = done.followup.calls[0][1]["view"]
-                self.assertIsInstance(view, JoinOfferView)
-                button = view.children[0]
+                view = visible_reply(done)[2]["view"]
+                self.assertIn("**Join Masks**", visible_reply(done)[2]["content"])
+                button, = [b for b in view.children if getattr(b, "style", None) == discord.ButtonStyle.success]
                 self.assertEqual(button.label, "Join Masks")
+                self.assertEqual([b.label for b in view.children if (getattr(b, "label", "") or "").startswith("Join ")],
+                                 ["Join Masks"])
+                # Simulate a capacity refusal between Finish and Join. The same offer must still work.
+                full = on_private_button(fake_interaction(int(ALICE)), button)
+                with mock.patch("apps.discord_bot.campaigns.join_views.join_action",
+                                side_effect=InvalidState("Campaign full")):
+                    loop.run_until_complete(button.callback(full))
+                kind, args, fields = full.response.calls[0]
+                self.assertEqual(kind, "send_message")
+                self.assertTrue(fields["ephemeral"])
+                self.assertIn("Campaign full", args[0] if args else fields["content"])
                 press = fake_interaction(int(ALICE))
                 loop.run_until_complete(button.callback(press))
                 self.assertIn("joined", press.response.calls[0][2]["content"])
@@ -271,12 +283,17 @@ class JoinAtFinishTests(unittest.TestCase):
                     inv.set_characteristics(ALICE, second.id, FULL)
                     inv.finalize(ALICE, second.id)
                 follow = fake_interaction(int(ALICE))
-                loop.run_until_complete(offer_join(follow, ctx, second.id))
-                _, args, kwargs = visible_reply(follow)
-                self.assertEqual([b.label for b in kwargs["view"].children], ["Join Other"])
-                self.assertIn("already play", args[0])
-                self.assertNotIn(f"campaign:{camp.id}`", args[0])
-                self.assertIn(f"campaign:{other.id}`", args[0])
+                async def redo():
+                    panel = render_panel(ctx, second.id)[1]
+                    return finish_offer(follow, second.id, panel, ctx=ctx), panel
+                text, panel = loop.run_until_complete(redo())
+                self.assertEqual([b.label for b in panel.children if getattr(b, "style", None)
+                                  == discord.ButtonStyle.success], ["Join Other"])
+                self.assertEqual([b.label for b in panel.children if (getattr(b, "label", "") or "").startswith("Join ")],
+                                 ["Join Other"])
+                self.assertIn("already play", text)
+                self.assertNotIn(f"campaign:{camp.id}`", text)
+                self.assertIn(f"campaign:{other.id}`", text)
             finally:
                 loop.close()
             conn = sqlite3.connect(db)
@@ -299,6 +316,7 @@ if HAVE_DISCORD:
 
 class _Channel:
     def __init__(self, fail=False):
+        self.id = play.TABLE
         self.sent, self.fail = [], fail
         self.allowed_mentions = None
 
@@ -341,18 +359,19 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         import discord
 
         cid = self.campaign(pulp=False)
-        i = self.it(play.BOB, play.TABLE)
+        table = _Channel()
+        i = self.it(play.BOB, play.TABLE, table)
         expired = discord.NotFound(SimpleNamespace(status=404, reason="expired"), "Unknown interaction")
-        i.followup.send = mock.AsyncMock(side_effect=[expired, object()])
+        i.followup.send = mock.AsyncMock(side_effect=expired)
         with mock.patch.object(CampaignService, "join_warnings", return_value=["x" * 2001]), \
                 self.assertLogs(replies.log, "ERROR"):
             self.arun(self.campaign_cog.join.callback(self.campaign_cog, i, "Bob"))
         with self.conn() as conn:
             self.assertEqual(CampaignService(conn).member(cid, play.BOB).status, "requested")
-        failed, announcement = i.followup.send.await_args_list
+        failed, = i.followup.send.await_args_list
         self.assertTrue(failed.kwargs["ephemeral"])
-        self.assertFalse(announcement.kwargs.get("ephemeral"))
-        self.assertIn(f"<@{play.KEEPER}>", announcement.args[0])
+        announcement, = table.sent
+        self.assertIn(f"<@{play.KEEPER}>", announcement)
 
     def test_request_approve_leave_each_post_a_line(self):
         from engine.discord.campaign_requests import render_request
@@ -371,13 +390,13 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         with self.conn() as c:
             self.assertIsNone(CampaignService(c).member(cid, play.BOB))
         # the request, in the campaign's channel: the line there names the Keeper
-        i = self.it(play.BOB, play.TABLE)
+        table = _Channel()
+        i = self.it(play.BOB, play.TABLE, table)
         self.arun(self.campaign_cog.app_command.get_command("join").callback(self.campaign_cog, i, "Bob"))
         self.assertTrue(i.response.calls[0][2]["ephemeral"])
-        ((args, kw),) = i.followup.calls
-        self.assertEqual(args[0], f"⏳ {bob} asks to join **Masks** with **Bob**. {keeper}: review it in "
-                                  f"`/keeper panel`.")
-        self.assertFalse(kw.get("ephemeral"))
+        self.assertFalse(i.followup.calls)
+        self.assertEqual(table.sent, [f"⏳ {bob} asks to join **Masks** with **Bob**. {keeper}: review it in "
+                                      "`/keeper panel`."])
         # approved from the panel opened in another channel: posted in the campaign's channel, naming the player
         table = _Channel()
         ctx = Ctx(self.db, play.KEEPER, play.GUILD, channel_id=play.LOUNGE)
@@ -421,10 +440,12 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertIn("joined", join_by_name(f"  mAsKs (#{cid})  "))
         i = self.it(play.BOB, play.TABLE)
         self.arun(self.campaign_cog.app_command.get_command("leave").callback(self.campaign_cog, i, None))
-        press = self.it(play.BOB, play.TABLE)
+        table = _Channel()
+        press = self.it(play.BOB, play.TABLE, table)
         button = i.response.calls[0][2]["view"].confirm_button
         self.arun(button.callback(on_private_button(press, button)))
-        self.assertNotIn(keeper, press.followup.calls[0][0][0])
+        leave, = table.sent
+        self.assertNotIn(keeper, leave)
 
     def test_the_panels_adjust_posts(self):
         from apps.discord_bot.keeper.keeper_views import render_detail

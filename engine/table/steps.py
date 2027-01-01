@@ -84,10 +84,15 @@ class Control:
     kind: Literal["step", "commit", "discard", "plain"] = "plain"
     finished_notice: str = ""  # response if this old control outlives the draft
     many: ticks.Many | None = None
+    categories: tuple[tuple[str, str], ...] = ()  # named menus sharing one editable allowance
 
     def __post_init__(self):
         if len(self.fields) > limits.OPTIONS or len({f.key for f in self.fields}) != len(self.fields):
             raise ValueError("A field menu needs distinct keys and at most 25 entries")
+        if self.categories:
+            names = {k for k, _ in self.categories}
+            if not self.many or len(names) != len(self.categories) or names != {e.category for e in self.choices}:
+                raise ValueError("Categorized ticks need one caption per category")
         if self.many is not None:
             keys = {e.key for e in self.choices}
             if (ticks.checked(self.many).least or not keys or len(keys) != len(self.choices)
@@ -264,13 +269,18 @@ def verdict(tx, character, step, selections):
     return c._read("step_ticks", tx, character, step, selections)
 
 
+def count_only(tx, character, step, selections):
+    """For hosts whose only tick restriction is the declared allowance."""
+    return Verdict()
+
+
 def checked_step(tx, panel, change, invalid, *, bad_fields=None):
     if change.data.get("control") == "take":
         return checked_ticks(tx, panel, change, invalid)
     return checked(panel, change, invalid, bad_fields=bad_fields)
 
 
-def checked_ticks(tx, panel, change, invalid):
+def checked_ticks(tx, panel, change, invalid, *, judge=verdict):
     """Recheck the whole offer under lock, including unchanged groups and game limits."""
     groups = panel.groups()
     values = change.data.get("ticks")
@@ -280,15 +290,19 @@ def checked_ticks(tx, panel, change, invalid):
     dirty = False
     for key, group in groups.items():
         keys = values[key]
-        if (not isinstance(keys, (list, tuple)) or len(keys) > group.many.most
+        if (not isinstance(keys, (list, tuple))
                 or not all(isinstance(k, str) for k in keys) or len(keys) != len(set(keys))
                 or not set(keys) <= {e.key for e in group.choices}):
+            return None, refuse(invalid)
+        if len(keys) > group.many.most:
+            if group.categories:
+                return None, refuse("ticks_over", count=len(keys) - group.many.most, most=group.many.most)
             return None, refuse(invalid)
         dirty |= set(keys) != set(group.many.ticked)
     if not dirty:
         return None, refuse(invalid)
     picks = {key: list(values[key]) for key in groups}
-    result = verdict(tx, change.target, change.data["step"], picks)
+    result = judge(tx, change.target, change.data["step"], picks)
     if result.blocked:
         return None, Outcome("refused", why=result.blocked)
     return picks, None

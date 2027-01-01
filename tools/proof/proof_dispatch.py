@@ -31,6 +31,7 @@ class Dispatch:
                 action["place"] = self.place
         self.action = dict(action, feed=list(feed), channel=self.ch, guild=r.play.GUILD, setup=self.setup)
         self.setup = []
+        self.send_faults = []
         self.hits.clear()
         self.last_target = None
         self.reader.hits.clear()
@@ -267,6 +268,7 @@ class Dispatch:
 
                 async def refuse_once(*args, **kwargs):
                     setattr(target, method, first)
+                    self.send_faults.append("private" if kwargs.get("ephemeral") else refusal)
                     raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
 
                 setattr(target, method, refuse_once)
@@ -307,13 +309,19 @@ class Dispatch:
                 original_send = i.channel.send
 
                 async def failed_send(*args, **kw):
-                    if failure in ("lost_reply", "accepted_503"):
-                        await original_send(*args, **kw)
+                    if failure in ("id_only", "empty", "lost_reply", "accepted_503"):
+                        post = await original_send(*args, **kw)
+                        self.send_faults.append(failure)
+                        if failure == "id_only":
+                            return SimpleNamespace(id=post.id)
+                        if failure == "empty":
+                            return None
                         if failure == "accepted_503":
                             raise discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "After posting")
                         raise TimeoutError("Reply lost after posting")
                     if host:
                         host.sending()
+                    self.send_faults.append("refused")
                     raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
 
                 i.channel.send = failed_send

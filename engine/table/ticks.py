@@ -22,6 +22,7 @@ class Many:
     least: int = 0
     ticked: tuple[str, ...] = ()
     action: str = ""
+    exact: bool = False  # finish needs most, even if a partial set can be saved
 
 
 def checked(many) -> Many:

@@ -241,7 +241,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{talent_display(k)} ({cost} Luck)"[:100], value=k)
                 for k, cost in (luck_cost_talents(inv) if inv else [])
-                if not cur or cur in talent_display(k).lower()]
+                if not cur or cur in k.casefold() or cur in talent_display(k).casefold()]
 
     def _hero_or_none(self, interaction: discord.Interaction):
         try:
@@ -541,7 +541,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
         inv = self._hero_or_none(interaction)
         cur = current.lower().strip()
         return [app_commands.Choice(name=talent_display(k)[:100], value=k) for k in (inv.talents if inv else ())
-                if not cur or cur in talent_display(k).lower()][:25]
+                if not cur or cur in k.casefold() or cur in talent_display(k).casefold()][:25]
 
     # --- reference ("ref" items in docs/PULP.md) -------------------------------------------------------
     @announcer.command(name="reference", description="Short reminders of rules the bot does not automate (Pulp; firearms for both rulesets)")

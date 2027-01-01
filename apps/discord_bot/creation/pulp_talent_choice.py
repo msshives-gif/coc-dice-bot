@@ -5,8 +5,8 @@ Fast Load's firearm), a Lore specialization (a menu of the names the naming scre
 short free text (Gadget, Animal Companion: a one-line form). The choice is stored by
 ``PulpService.set_talent_choice`` in the talent's note.
 
-* ``ask_choice``: after a talent is added (/pulp talent_add, a table result's "Add" button, the creation Talents
-  step), a private prompt for the talent's choice.
+* ``ask_choice`` asks after a grant during play. CreationChoice gathers answers before the single
+  replacement write. A restart discards the entire proposal, including any answers already given.
 * ``ChooseTalentView``: where talents are listed (/pulp talents, the Talents step), a menu of the held talents that
   take a choice, those still without one first: picking one asks for it, or changes it.
 
@@ -15,19 +15,20 @@ Presentation only.
 from __future__ import annotations
 
 import logging
-from typing import Awaitable, Callable, List, Optional, Sequence
+from contextlib import nullcontext
+from typing import List, Optional, Sequence
 
 from engine.storage import builds
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import InvestigatorService
-from engine.discord import announcer, delivery, menu_reset, replies
+from engine.discord import announcer, delivery, menu_reset, replies, tick_menu
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.creation.places import tag_step
-from engine.errors import CharacterError
+from engine.errors import CharacterError, StaleScreen
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, render
+from engine.text.i18n import label, localize, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp import data
 from cocbot.pulp.service import PulpService
@@ -40,7 +41,30 @@ from engine.table import audience
 
 log = logging.getLogger(__name__)
 OPTIONS_MAX = 25
-Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
+
+
+class Redraw:
+    """A private child belongs to one parent edition, even when its ticks haven't touched the database."""
+
+    def __init__(self, parent, source, edition, step, **state):
+        self.parent, self.source, self.edition = parent, source, edition
+        self.revision = parent.rev
+        self.step, self.state = step, state
+
+    async def __call__(self, it=None, text=""):
+        parent = self.parent
+        if it is not None:
+            return await parent.show(it, self.step, content=text, rev=None, **self.state)
+        from apps.discord_bot.creation.creation_views import render_step
+        try:
+            embed, view = render_step(parent.ctx, parent.investigator_id, self.step, **self.state)
+            fields = replies.quote_edit(getattr(self.source, "message", None))
+            if getattr(view, "lead", None) or fields:
+                fields["content"] = getattr(view, "lead", None) or None
+            await self.source.edit_original_response(embed=embed, view=view, **fields)
+        except (CharacterError, discord.HTTPException):
+            return
+        parent.stop()
 
 
 def choosable(talents: Sequence[str]) -> List[str]:
@@ -65,19 +89,24 @@ class _Owned(announcer.View):
         self.db_path, self.lang, self.owner_id, self.investigator_id = (
             db_path, lang, owner_id, investigator_id)
         self.redraw = redraw
-        self.revision = None
+        self.revision = redraw.revision if redraw else None
         if builds.current.get():
-            with get_conn(db_path) as tx:
-                self.revision = InvestigatorService(tx).get(owner_id, investigator_id).rev
+            if self.revision is None:
+                with get_conn(db_path) as tx:
+                    self.revision = InvestigatorService(tx).get(owner_id, investigator_id).rev
+            if redraw is None:
+                return
             back = discord.ui.Button(label=label("browse_back", lang, 80), row=2)
             back.callback = self._back
             self.add_item(back)
 
     def tag(self):
-        # Private choices previously had an unbound channel. Their write check is unchanged.
+        # Recovery can be unbound. The write still belongs to the originating revision.
         self.ctx = Ctx(self.db_path, self.owner_id, None, self.lang)
-        with get_conn(self.db_path) as tx:
-            self.rev = InvestigatorService(tx).get(self.owner_id, self.investigator_id).rev
+        self.rev = self.revision
+        if self.rev is None:
+            with get_conn(self.db_path) as tx:
+                self.rev = InvestigatorService(tx).get(self.owner_id, self.investigator_id).rev
         tag_step(self, self.investigator_id, "talents", {})
 
     async def _back(self, it):
@@ -125,8 +154,57 @@ class TalentChoiceView(_Owned):
         await interaction.response.send_modal(TalentChoiceModal(self))
 
     async def choose(self, interaction: discord.Interaction, value: str) -> None:
-        await set_choice(interaction, self.db_path, self.lang, self.investigator_id, self.talent_key, value,
-                         self.redraw, revision=self.revision)
+        origin = self.redraw
+        # A shared build already owns the dispatcher lock. Private answers lock the parent post.
+        lock = replies.host_lock(origin.source) if origin and not builds.current.get() else nullcontext()
+        async with lock:
+            if origin and (origin.edition.claimed or origin.parent.is_finished()):
+                return await replies.private(interaction, render("pc_choice_changed", self.lang))
+            await set_choice(interaction, self.db_path, self.lang, self.investigator_id, self.talent_key, value,
+                             origin, revision=self.revision)
+
+
+class CreationChoice(TalentChoiceView):
+    """Only the answered proposal can grant a new creation talent."""
+
+    def __init__(self, step, proposal, content):
+        self.step, self.proposal, self.content = step, proposal, content
+        self.edition = tick_menu.Edition()
+        ctx = step.ctx
+        super().__init__(ctx.db_path, ctx.lang, ctx.owner_id, step.investigator_id, proposal.waiting[0], public=True)
+        self.ctx, self.rev = ctx, step.rev
+        skip = discord.ui.Button(label=label("pc_tal_skip", ctx.lang, 80, name=data.talent(self.talent_key).name),
+                                 row=2, style=discord.ButtonStyle.secondary)
+        skip.callback = self.skip
+        self.add_item(skip)
+        tag_step(self, self.investigator_id, "talents", {"window": step.window}, preview=True)
+
+    async def interaction_check(self, interaction):
+        return await self.step.interaction_check(interaction)
+
+    async def skip(self, it):
+        await self.choose(it, None)
+
+    async def choose(self, interaction, value):
+        if not self.edition.claim():
+            return await self.edition.old(interaction, self.db_path)
+        await replies.defer_private(interaction)
+        if value is not None:
+            try:
+                with get_conn(self.db_path) as conn:
+                    svc, inv, _ = self.step.checked(conn, self.proposal.keys)
+                    validation = ""
+                    try:
+                        svc.validate_choice(inv, data.talent(self.talent_key), value)
+                    except CharacterError as error:
+                        validation = localize(error.args[0], self.lang)
+            except StaleScreen:
+                return await self.step.show_stale(interaction)
+            except CharacterError as error:
+                return await self.step.refused(interaction, self.proposal, self.content, error)
+            if validation:
+                return await self.step.advance(interaction, self.proposal, self.content, validation=validation)
+        await self.step.advance(interaction, self.proposal.answer(value), self.content)
 
 
 class TalentChoiceModal(announcer.Modal):
@@ -134,12 +212,15 @@ class TalentChoiceModal(announcer.Modal):
 
     def __init__(self, parent: TalentChoiceView):
         super().__init__(title=data.talent(parent.talent_key).name[:45], timeout=PANEL_TIMEOUT)
-        tag_form(self, parent)
+        tag_form(self, parent, marker="d" if isinstance(parent, CreationChoice) else "")
         self.parent = parent
         lore = talent_rules.choice_kind(parent.talent_key) == "lore"
         ph = text_choice_example(parent.talent_key, parent.lang)
         self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45), required=True,
                                          max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX, placeholder=ph[:100])
+
+    async def interaction_check(self, interaction):
+        return await self.parent.interaction_check(interaction)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.choose(interaction, self.value_input.value)
@@ -155,9 +236,15 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
             owner = builds.owner(interaction.user.id, investigator_id)
             inv, key, before, _ = PulpService(conn).set_talent_choice(owner, investigator_id, talent_key, value,
                                                                       expect_rev=revision)
+    except StaleScreen:
+        if redraw:
+            return await replies.private(interaction, render("pc_choice_changed", lang))
+        raise
     except CharacterError as e:
         await replies.reply_error(interaction, e, db_path)
         return
+    if redraw:
+        redraw.edition.claim()
     if inv.status == STATUS_READY:
         await replies.private(interaction, render("kp_applied", lang))
     else:

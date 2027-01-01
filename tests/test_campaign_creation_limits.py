@@ -538,22 +538,19 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("sw_o_talents_over", codes(self.review_of(i).errors))    # the campaign binds a draft
         steps = [("physical", ["hardened", "alert"]), ("mental", ["alert"]), ("combat", [])][:3 - number]
         for table, left in steps:
-            kind, _, kw = self.click(self.talents_screen(i).save_table, table, [])
-            self.assertEqual(kind, "edit_message")
+            menu = view.table_selects[table]
+            menu._values = []
+            view = self.click(menu.callback)[2]["view"]
+            self.assertEqual(view.selection.values["talents"], left)
             with self.conn() as conn:
                 from cocbot.pulp.hero_creation import creation_talents
-                self.assertEqual(creation_talents(conn, i), left)
-            # over the campaign's number stops Finish, until the number is reached
-            warned = "sw_o_talents_over" in codes(self.review_of(i).errors)
-            self.assertEqual(warned, len(left) > number)      # the error goes when the number is reached
-            if len(left) > number:                            # adding while above the number: refused with instructions
-                kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
-                self.assertEqual(kind, "send_message")
-                self.assertEqual(args[0], f"⚠️ Nothing was saved: this hero holds more talents than its number now "
-                                          f"({number}), so none can be added. Take talents away first.")
-        if number:                                            # at the number, adding is still refused (singular)
-            kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
-            self.assertEqual(args[0], "⚠️ At most 1 talent may be chosen.")
+                self.assertEqual(creation_talents(conn, i), ["endurance", "hardened", "alert"])
+            self.assertIn("sw_o_talents_over", codes(self.review_of(i).errors))
+        self.click(view.take_button.callback)
+        with self.conn() as conn:
+            from cocbot.pulp.hero_creation import creation_talents
+            self.assertEqual(creation_talents(conn, i), left)
+        self.assertNotIn("sw_o_talents_over", codes(self.review_of(i).errors))
         return i
 
     def test_three_talents_come_down_to_a_lowered_one_through_the_step(self):
@@ -631,8 +628,10 @@ class DiscordTests(unittest.TestCase):
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
         with self.conn() as conn:
             PulpService(conn).set_creation_talents(D_ALICE, i, ["alert"])
-        kind, args, _ = self.click(self.talents_screen(i).save_table, "miscellaneous", ["gadget"])
-        self.assertEqual(args[0], "⚠️ At most 1 talent may be chosen.")
+        menu = self.talents_screen(i).table_selects["physical"]
+        menu._values = ["e:keen_vision"]
+        page = self.click(menu.callback)[2]["view"]
+        self.assertIn("Untick 1", self.click(page.take_button.callback)[2]["embed"].description)
         with self.conn() as conn:
             CampaignService(conn).set_rules(D_KEEPER, cid, pulp_talents=0)
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))

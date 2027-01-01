@@ -300,7 +300,11 @@ class ReviewReturnTests(unittest.TestCase):
         _, _, kw = self.click(view.fix_buttons[n].callback)
         talents = kw["view"]
         self.assertEqual((talents.review_button.label, str(talents.review_button.emoji)), ("Review", "◀️"))
-        self.assertIn("Next: occupation", [getattr(b, "label", "") for b in talents.children])   # room for it here
+        self.assertFalse(hasattr(talents, "next_button"))
+        _, copy = self.step(hero, "review")
+        menu = self.click(copy.fix_buttons[n].callback)[2]["view"].step_menu
+        menu._values = ["occupation"]
+        self.assertTrue(hasattr(self.click(menu.callback)[2]["view"], "search_button"))
         _, _, kw = self.click(talents.review_button.callback)
         self.assertIsInstance(kw["view"], ReviewStepView)
         self.assertIsNone(kw["view"].ctx.fixing)

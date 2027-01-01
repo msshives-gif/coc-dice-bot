@@ -759,19 +759,24 @@ class GameSites(unittest.TestCase):
         self.assertEqual(outcomes[1][1], 1)                                  # the second copy shows it
 
     def test_the_talent_choices_menu_refused_gets_the_note(self):
-        from apps.discord_bot.creation.pulp_creation_views import TalentsStepView, pulp_data
+        from apps.discord_bot.creation.creation_views import render_step
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.pulp.service import PulpService
         from apps.discord_bot.posts.panels import Ctx
         from tests.test_keeper_talent_choices import ALICE, GUILD, TABLE, KeeperPickTests, _it
         t = KeeperPickTests()
         self.addCleanup(t.doCleanups)   # the borrowed fixture's own cleanups, after its tearDown
         t.setUp()
         self.addCleanup(t.tearDown)
-        talent = next(tal.key for tal in pulp_data.talents().values() if tal.choice)
-        view = TalentsStepView(Ctx(t.db, ALICE, GUILD), t.ada_id, [talent], 2, [talent])
+        with t.conn() as conn:
+            draft = InvestigatorService(conn).create(ALICE, "Bud", "pulp")
+            PulpService(conn).set_creation_talents(ALICE, draft.id, ["fast_load"])
+        _, view = render_step(Ctx(t.db, ALICE, GUILD), draft.id, "talents")
+        choices = next(item for item in view.children if getattr(item, "label", None) == "Talent choices…")
         press = _it(ALICE, TABLE)
         press.data, press.client = {}, t.bot
         press.followup.send = Once(press.followup.send)
-        t.arun(view._scheduled_task(view.children[-1], press))
+        t.arun(view._scheduled_task(choices, press))
         said = texts(press)
         self.assertEqual(len(said), 1)
         self.assertIn(NOTE, said[0])

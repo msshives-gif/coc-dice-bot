@@ -792,7 +792,7 @@ button's label: `b1_btn_sheet`, `b1_btn_backstory` or `b1_btn_story` in English,
 characters. Rewording one makes those old tabs open the page that was shown instead; it never grants a view.
 
 A current Sanity roll can still carry a plain loss button. Recovery matches its id on
-the post and checks the label (`rs3_btn_loss` or `tr2_loss_receipt`) and roll footer.
+the post and checks the label (`rs3_btn_loss`, `tr2_loss_receipt` or `san_loss_check`) and roll footer.
 Private weapon and Reload choices use `ja:<question>:<version>.<action>` in the engine. The action names
 a control on the saved stage of `attack.option` or `attack.action`.
 The live shotgun buttons use `weapon:<same|two>:<request>:<opener>` and the live Add offer uses

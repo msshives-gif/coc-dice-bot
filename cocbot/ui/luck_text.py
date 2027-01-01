@@ -93,7 +93,7 @@ def confirm_text(p, lang: str, talents: Sequence[str] = (), manual: bool = True)
         if getattr(p, "talent_roll", None) is not None:      # Heavy Hitter names the attack it goes to
             lines.append(render("fx13c_hh_for", lang, id=p.talent_shown, subject=p.talent_roll_subject or "?",
                                 natural=f"{int(p.talent_roll_natural or 0):02d}"))
-        rest = talent_luck_lines(key, lang, campaign) if manual else []
+        rest = talent_luck_lines(key, lang, campaign) if manual and not getattr(p, "talent_roll", None) else []
         if rest:
             lines += [render("pp_confirm_talent_yours", lang)] + rest
         body = "\n".join(lines)
@@ -165,8 +165,8 @@ def outcome_text(res, lang: str, campaign_name: Optional[str] = None, talents: S
         done = [render("pp_done_talent" if archive else "con1d_spend", data_lang(lang), tag=tag("auto"), talent=talent_display(key), **common)]
         if getattr(res, "talent_roll", None) is not None:    # the attack the payment went to
             done.append(render("fx13c_hh_done_for", lang, id=res.talent_shown))
-        text = "\n".join(done + (talent_luck_lines(key, lang, keeper_applies(context=campaign_name)) if manual
-                                  else []))       # as confirm_text's manual
+        text = "\n".join(done + (talent_luck_lines(key, lang, keeper_applies(context=campaign_name))
+                                  if manual and not getattr(res, "talent_roll", None) else []))       # as confirm_text's manual
     else:  # pragma: no cover - programming error
         raise ValueError(k)
     text += state_lines(getattr(res, "states", ()), lang)       # e.g. Avoiding Certain Death ends Dying

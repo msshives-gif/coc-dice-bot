@@ -51,6 +51,7 @@ LEGACY = decision_types.Legacy("question:", _owns, _old_key, _old_choice)
 
 
 class CampaignScreen(Screen):
+    standalone_posts = True
     gm_param = "keeper"
     gm_audience = "opener_keeper"
     character_key = "investigator"

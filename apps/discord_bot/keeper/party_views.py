@@ -482,7 +482,7 @@ class ReadoutView(OwnedView):
 
     async def _publish(self, interaction, ro, rows, down, cannot, group, confirmed, among, data, approval):
         """The one public post in the campaign's channel, naming and pinging the prompted players. confirmed: the
-        press is the private question's Confirm, which closes the question and posts as a follow-up."""
+        press is the private question's Confirm, which closes the question before announcing."""
         difficulty = "regular" if ro.no_dice else self.difficulty
         bp = self.bp
         if bp and (ro.no_dice or abs(bp) > MAX_BONUS_PENALTY_DICE):
@@ -509,20 +509,20 @@ class ReadoutView(OwnedView):
         async def publish(part, **kw):
             nonlocal sending_button, response_id
             view.guard_destination()
+            # A failed acknowledgement happens before any public send attempt.
+            if getattr(interaction, "message", None) is not None and not interaction.response.is_done():
+                await interaction.response.defer()
             sending_button = "view" in kw
             attempts.count = 0
             token = async_context.set(attempts)
             try:
-                followup = interaction.response.is_done()
-                if followup:
-                    sent = await interaction.followup.send(part, wait=True, **kw)
-                else:
-                    sent = await interaction.response.send_message(part, **kw)
+                sent = await announcer.announce(interaction, str(interaction.channel_id), part,
+                                                check=view.guard_destination, fallback_on_forbidden=True, **kw)
                 if sending_button:
-                    # A callback's own id belongs to the interaction, not the post.
+                    # Channel and follow-up sends return the post directly. A callback wraps it.
                     response_id = getattr(sent, "message_id", None)
                     if not response_id:
-                        message = getattr(sent, "resource", sent if followup else None)
+                        message = getattr(sent, "resource", sent)
                         response_id = getattr(message, "id", None)
                 return sent
             finally:

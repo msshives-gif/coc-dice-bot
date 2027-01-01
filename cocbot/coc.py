@@ -88,6 +88,7 @@ GAME = InvestigatorGame(
     check_options="cocbot.combat_pick:check_options",
     attack_prompt="apps.discord_bot.play.combat.weapon_pick_views:restore",
     history_browser="apps.discord_bot.keeper.history_posts:browser",
+    creation_selector="ruleset",
     waiting_host="apps.discord_bot.keeper.roster_views:waiting_host",
     # The shared sheet draws the investigator's pages (/character view, the Keeper's read-only view).
     sheet_view="apps.discord_bot.sheet.sheet_view:sheet_view",
@@ -120,6 +121,7 @@ GAME = InvestigatorGame(
         editor_return="apps.discord_bot.sheet.editor:return_step",
         build_text="cocbot.sheet.editor:build_text",
         open_draft="cocbot.sheet.editor:open_draft",
+        editor_receipt="apps.discord_bot.campaigns.join_views:finish_offer",
         editor_link="apps.discord_bot.sheet.editor:link",
         groups=("apps.discord_bot.sheet.characters_cog:CharacterCog",
                 "apps.discord_bot.campaigns.campaign_cog:CampaignCog",

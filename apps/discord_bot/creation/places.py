@@ -44,7 +44,7 @@ def tag_step(view, iid, step, state, *, source=None, preview=False):
     if (fixing := getattr(source.ctx, "fixing", None)) is not None and step != "review":
         state = {**state, "fix": fixing.page}
     at = location(iid, source.rev, step, state)
-    if preview:
+    if preview or getattr(getattr(view, "selection", None), "dirty", False):
         # Earlier readers reject the live bit. Keep their saved destination and mark only the suffix.
         return screen_tags.tag(view, "jstep", iid, step_place.address(at), ctx=source.ctx, marker="d")
     return step_place.tag(view, source.ctx, at)

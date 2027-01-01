@@ -20,11 +20,12 @@ def stories(add):
             variant = ("std" if std else "pulp") + ("_zh" if zh else "")
             for case in ("loss", "award"):
                 add("f5.everyone." + case + "." + variant, twice, case, True, std=std, zh=zh)
-    for fault in ("id", "empty", "lost"):
-        add("f5.award." + fault, delivery, fault)
+    for name, fault in (("id", "id_only"), ("empty", "empty"), ("lost", "lost_reply")):
+        add("f5.award." + name, delivery, fault)
     for zh in (False, True):
         add("f5.changed." + ("zh" if zh else "en"), changed, zh=zh)
-    add("f5.refused", refused)
+    add("f5.refused", refused, "picked")
+    add("f5.award.refused", refused, "award")
 
 
 def button(g, posts, key):
@@ -55,6 +56,7 @@ async def start(g, case, everyone=False):
 
 def public(g, row, case):
     post, = [m for m in messages(row) if not m["private"]]
+    assert post["kind"] == "channel"
     assert post["channel"] == g.ch and g.name["hero"] in post["content"]
     assert not row["dice"] and not facts(row, "history")
     labels = {"Roll my award", "掷我的奖励"} if case == "award" else {"Roll", "掷骰"}
@@ -198,10 +200,29 @@ async def publishing_again(g, first, repeat, way):
         inert(await send(g, data, seat, (2, 3)))
 
 
+async def faulted(g, press, fault):
+    action = dict(press, channel_failure=fault)
+    expected = [fault]
+    if fault == "refused":
+        action["refuse_once"] = "followup"
+        expected.append("followup")
+    row = await send(g, action, "keeper", ())
+    assert g.send_faults == expected, (expected, g.send_faults)
+    return row
+
+
 async def delivery(g, fault):
     publish = await readout(g, "award")
-    first = public(g, await send(g, dict(publish, party_response=fault), "keeper", ()), "award")
-    question(g, await send(g, publish, "keeper", ()), first, unknown=fault != "id")
+    row = await faulted(g, publish, fault)
+    first = public(g, row, "award")
+    receipt, = [q for q in facts(row, "decision") if q.get("kind") == "party.sent"]
+    address = str(g.views[first[:2]][1].id) if fault == "id_only" else None
+    assert receipt["snapshot"]["data"]["post"] == address
+    assert receipt["answer"] == ("uncertain" if fault == "lost_reply" else "sent")
+    if fault == "lost_reply":
+        assert any(m["to"] == "keeper" and m["private"] and "Delivery is uncertain" in m["content"]
+                   for m in messages(row))
+    question(g, await send(g, publish, "keeper", ()), first, unknown=fault != "id_only")
     confirm = button(g, g.posts, "confirm_button")
     second = public(g, await send(g, confirm, "keeper", ()), "award")
     quiet(await send(g, confirm, "keeper", ()))
@@ -243,14 +264,25 @@ async def changed(g):
         quiet(await send(g, publish, "keeper", (), old=True))
 
 
-async def refused(g):
-    publish = await readout(g, "picked")
-    failed = await send(g, dict(publish, fail_public=True), "keeper", ())
-    assert not failed["facts"] and all(m["private"] for m in messages(failed))
-    first = public(g, await send(g, publish, "keeper", ()), "picked")
+async def refused(g, case):
+    publish = await readout(g, case)
+    failed = await faulted(g, publish, "refused")
+    assert "Could not post" in text(failed) and all(m["private"] for m in messages(failed))
+    if case == "picked":
+        assert not failed["facts"]
+    else:
+        # An award prepares the player's question before sending. It has no public address.
+        assert not failed["dice"] and all(k.startswith("decision/") for k in failed["facts"])
+        assert [(q["kind"], q["message"]) for q in facts(failed, "decision") if "kind" in q] == [("party", None)]
+    first = public(g, await send(g, publish, "keeper", ()), case)
     question(g, await send(g, publish, "keeper", ()), first)
     confirm = button(g, g.posts, "confirm_button")
-    failed = await send(g, dict(confirm, refuse_once="followup"), "keeper", ())
+    failed = await faulted(g, confirm, "refused")
     assert not failed["dice"] and all(m["private"] for m in messages(failed))
+    assert "Could not post" in text(failed)
     assert any(q.get("answer") == "not_sent" for q in facts(failed, "decision"))
+    assert not any(q.get("kind") == "party.sent" for q in facts(failed, "decision"))
+    question(g, await send(g, publish, "keeper", ()), first)
+    cancelled(await send(g, button(g, g.posts, "cancel_button"), "keeper", ()))
+    await play(g, first, case, 0)
     await no_send(g, confirm)

@@ -69,14 +69,17 @@ class EditorView(sheets.Controls):
         self.channel_id = viewer.channel
         self.rev = model.revision
         self.card = sheet_page.card(model.page, model.page.lines)
+        kinds = {}
         for item in model.buttons:
             press = partial(self.press, item=item, model=model)
             press.defer_update = item.defer_update
             button = self.add(item.title, press, row=item.row,
                               emoji=item.emoji, style=discord.ButtonStyle[item.style], disabled=item.disabled)
             setattr(self, item.key + "_button", button)
+            if item.key == model.forward:
+                kinds[button] = "step"
         if model.forward:
-            step_layout.colours(self.children, {getattr(self, model.forward + "_button"): "step"}, True)
+            step_layout.colours(self.children, kinds, True)
         if model.actions:
             actions = {item.key: item for item in model.actions}
 
@@ -290,18 +293,17 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
         screen, view, *fields = _back(interaction, {**terms, "origin": origin})
         if fields:
             view.card = fields[0]["embed"]
+        receipt = launch.current().commands.editor_receipt
+        if (receipt and any(tag.startswith("link:") for tag in result.redraw) and result.status == "done" and view is not None
+                and not builds.current.get()):
+            attach = launch.current().resolve_target("commands.editor_receipt", receipt)
+            screen = "\n".join(filter(None, (screen, attach(interaction, character, view))))
         return screen, view
 
     async def after(interaction, result):
         if key == "archive":
             from engine.discord import transfer
             await transfer.retired(interaction, character, "archived")
-        for tag in result.redraw:
-            if tag.startswith("link:"):
-                with get_conn(interaction.client.db_path) as tx:
-                    viewer = sheet_viewer._viewing(tx, interaction, character)
-                if viewer:
-                    await _link(interaction, tag[5:], viewer, revision, path=interaction.client.db_path)
 
     ask = confirm.Ask("editor", terms, danger=True, what=key, stale_key="screen_stale",
                       attach_overflow=refresh_terms or key == "archive",

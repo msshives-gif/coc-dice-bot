@@ -236,67 +236,41 @@ class TalentTableTests(unittest.TestCase):
             CampaignService(conn).set_rules(self.KEEPER, cid, pulp_talents=number)
 
     def test_the_writer_judges_the_count_as_it_is_when_pressed(self):
-        # lowered to 1, the screen opened, raised to 2 again: a one-for-one replacement saves, in main's order
-        cid, iid = self.campaign_hero(1, ("keen_vision", "resilient"))
-        embed, view = self.step(iid, "talents")
-        self.assertIn("Chosen: **2 of 1**", embed.description)
-        self.keeper_sets(cid, 2)
-        self.tick(view, "physical", ["quick_healer"])
-        self.assertEqual(self.held(iid), ["resilient", "quick_healer"])
-        # 0 raised to 2 on the open screen: the held table's replacement saves too
-        cid, iid = self.campaign_hero(0, ("keen_vision",), "Bea")
-        embed, view = self.step(iid, "talents")
-        self.assertIn("Chosen: **1 of 0**", embed.description)
-        self.keeper_sets(cid, 2)
-        self.tick(view, "physical", ["quick_healer", "night_vision"])
-        self.assertEqual(self.held(iid), ["quick_healer", "night_vision"])
-
-    def test_a_second_copy_and_a_swap_over_the_count_get_the_writers_words(self):
-        from cocbot.characters.service import InvestigatorService
-        iid = self.pulp_hero(archetype="beefcake", core="STR",
-                             talents=("keen_vision", "resilient", "alert", "gadget"))
-        with self.svc() as conn:
-            InvestigatorService(conn).set_talents_allowed(ALICE, iid, 1)
-        _, first = self.step(iid, "talents")
-        _, second = self.step(iid, "talents")
-        for table in ("combat", "miscellaneous", "mental"):        # the other copy clears three tables
-            second = self.tick(second, table, [])[2]["view"]
-        self.assertEqual(self.held(iid), ["keen_vision"])
-        stale = self.tick(first, "physical", ["quick_healer"])     # this copy is out of date, as on main
-        self.assertIn("out of date", stale[2]["content"])
-        self.assertEqual(self.held(iid), ["keen_vision"])
-        # over the count, a swap in a held table: the writer's refusal, as on main
-        cid, iid = self.campaign_hero(1, ("keen_vision", "resilient"), "Bea")
+        cid, iid = self.campaign_hero(2, ("keen_vision", "resilient"))
         _, view = self.step(iid, "talents")
-        refused = self.tick(view, "physical", ["quick_healer"])
-        self.assertIn("holds more talents than its number now (1), so none can be added. Take talents away first.",
-                      str(refused))
+        staged = self.tick(view, "physical", ["quick_healer"])[2]["view"]
+        self.keeper_sets(cid, 1)
+        refusal = self.click(staged.take_button.callback)[2]
+        self.assertIn("Untick 1", refusal["embed"].description)
         self.assertEqual(self.held(iid), ["keen_vision", "resilient"])
+        self.keeper_sets(cid, 0)
+        zero = self.click(refusal["view"].take_button.callback)[2]
+        self.assertIn("takes none", zero["embed"].description)
+        for menu in zero["view"].table_selects.values():
+            self.assertTrue(menu.disabled or all(o.default for o in menu.options))
+        self.keeper_sets(cid, 2)
+        self.click(zero["view"].take_button.callback)
+        self.assertEqual(self.held(iid), ["resilient", "quick_healer"])
 
-    def test_held_tables_are_tick_lists_and_the_reason_says_how_many_to_untick(self):
-        from cocbot.characters.service import InvestigatorService
-        iid = self.pulp_hero(archetype="beefcake", core="STR", talents=("keen_vision", "resilient", "alert"))
-        with self.svc() as conn:
-            InvestigatorService(conn).set_talents_allowed(ALICE, iid, 1)
-        for lang, words in (("en", "To pick from an empty list, untick 3 first."),
-                            ("zh", "要从空的列表中选择，请先取消勾选 3 项。")):
-            embed, view = self.step(iid, "talents", lang)
-            self.assertIn(words, embed.description)
-            self.assertNotIn("取消勾选一项才能" if lang == "zh" else "As many as allowed", embed.description)
-        self.assertEqual([(t, s.disabled, s.max_values) for t, s in view.table_selects.items()],
-                         [("physical", False, 2), ("mental", False, 2), ("combat", False, 2),
-                          ("miscellaneous", True, 1)])
-        view = self.tick(view, "combat", [])[2]["view"]            # an emptied table saves the removal
-        self.assertEqual(self.held(iid), ["keen_vision", "resilient"])
-        with self.svc() as conn:
-            InvestigatorService(conn).set_talents_allowed(ALICE, iid, 0)
-        embed, view = self.step(iid, "talents")
-        self.assertNotIn("untick", embed.description)              # at 0 the step's own words explain it
-        refused = self.tick(view, "physical", ["keen_vision", "quick_healer"])     # adding: refused privately
-        self.assertIn("Take talents away first", str(refused))
-        self.assertEqual(self.held(iid), ["keen_vision", "resilient"])
-        self.tick(view, "physical", [])
-        self.assertEqual(self.held(iid), ["resilient"])
+    def test_only_the_first_copy_can_replace_the_set(self):
+        _, iid = self.campaign_hero(1, ("keen_vision",))
+        def proposed(name):
+            return self.tick(self.step(iid, "talents")[1], "physical", [name])[2]["view"]
+        first, second = proposed("quick_healer"), proposed("night_vision")
+        self.click(first.take_button.callback)
+        stale = self.click(second.take_button.callback)
+        self.assertIn("out of date", stale[2]["content"])
+        self.assertEqual(self.held(iid), ["quick_healer"])
+
+    def test_excess_is_kept_and_counted_in_each_language(self):
+        _, iid = self.campaign_hero(1, ("keen_vision", "resilient"))
+        for lang, words in (("en", "Untick 2"), ("zh", "取消勾选 2 项")):
+            view = self.step(iid, "talents", lang)[1]
+            page = self.tick(view, "combat", ["alert"])[2]
+            self.assertIn(words, page["embed"].description)
+            refused = self.click(page["view"].take_button.callback)[2]
+            self.assertEqual((refused["content"] + refused["embed"].description).count(words), 1)
+            self.assertEqual(self.held(iid), ["keen_vision", "resilient"])
 
     def test_a_default_host_draws_a_removable_tick_as_a_list_and_bounds_the_press(self):
         import discord
@@ -325,7 +299,7 @@ class TalentTableTests(unittest.TestCase):
         self.arun(as_discord(menu.callback, fake_interaction(ALICE)))
         self.assertEqual(got, [()])
 
-    def test_full_count_greys_the_other_tables_with_the_reason_and_random_skips_held(self):
+    def test_full_count_still_allows_swapping_and_random_skips_held(self):
         from apps.discord_bot.creation import pulp_creation_views as P
         from cocbot.pulp import data
         from tests.helpers import SeqRandom
@@ -335,12 +309,14 @@ class TalentTableTests(unittest.TestCase):
         iid = self.pulp_hero(archetype="beefcake", core="STR", talents=("keen_vision",))
         _, view = self.step(iid, "talents")
         kw = self.tick(view, "physical", ["keen_vision", "quick_healer"])[2]
+        kw = self.click(kw["view"].take_button.callback)[2]
         self.assertEqual(self.held(iid), ["keen_vision", "quick_healer"])
         for lang in ("en", "zh", "both"):
             embed, full = self.step(iid, "talents", lang)
             check_view_limits(self, full)
-            self.assertEqual([s.disabled for s in full.table_selects.values()], [False, True, True, True])
+            self.assertEqual([s.disabled for s in full.table_selects.values()], [False]*4)
         kw = self.tick(kw["view"], "physical", ["quick_healer"])[2]     # one open: Random fills it, never a held one
+        kw = self.click(kw["view"].take_button.callback)[2]
         self.assertEqual(kw["view"].random_button.label, "Roll randomly (1 left)")
         with unittest.mock.patch.object(P, "make_rng", lambda: SeqRandom([1, 2, 1, 1])):
             self.click(kw["view"]._random)
