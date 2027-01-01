@@ -27,6 +27,7 @@ from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Decision, restoring, restoring_question
 from cocbot import specializations as specs
 from cocbot.campaigns import modern, questions
+from cocbot.campaigns.creation import creation_rules, join_warning
 from cocbot.ui import skills_panel
 from engine.errors import CharacterError
 from cocbot.characters.models import STATUS_DRAFT
@@ -42,6 +43,9 @@ from cocbot.characters import experience as xp
 from cocbot.export.sheet_import import kind_label
 
 SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
+# A menu refresh can add the warning without repacking skills. The longest Finish footer
+# uses Standard 7e and a 19-digit campaign ID in both languages (130 + newline + 60).
+JOIN_WARNING_ROOM = 191
 BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
 
 
@@ -157,6 +161,9 @@ def _read(r):
     if inv.imported_sheet and (line := editor.mark_line(conn, inv, r.lang, values)):
         found.notes.append(review.Finding(review.NOTE, (line,)))
     terms = dict(revision=inv.rev, totals=values, displayed=totals, notes=_lines(r, found.notes), ok=found.finish_ok)
+    if inv.creation_campaign_id and (warning := join_warning(inv, creation_rules(conn, inv).campaign,
+                                                            finishing=True, plain=True)):
+        terms["join"] = localize(warning, r.lang)
     return check, found, terms
 
 
@@ -170,6 +177,7 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
     check, f, terms = _read(r)
     manual = r.svc.unreconciled(r.inv)
     e = base_embed(r, "review")
+    room_for_card = EMBED_ROOM - (JOIN_WARNING_ROOM if r.inv.creation_campaign_id else 0)
     fields = []
     if manual:
         bases = skill_bases(r.svc.conn, r.inv)
@@ -183,7 +191,7 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
     if r.lang != "zh":
         first += " · " + r.t("tr3_skill_key_pulp" if r.inv.is_pulp else "tr3_skill_key")
     # the room: what Discord takes in one embed, less the title, footer, these fields and the skills' least
-    room = min(limits.DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
+    room = min(limits.DESCRIPTION, room_for_card - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
                - len(first) - SKILLS_ROOM)
     summary = "\n".join(summary_lines(r, check))
     if f.imported is not None:          # Review says the draft was imported
@@ -208,7 +216,7 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
         e.add_field(**x)
     review_fields = PANEL_FIELDS + 2
     blocks = _skills_blocks(r, check, occ, False, (), limits=(1024,) * review_fields,
-                            total=EMBED_ROOM - len(e) - len(first) - (review_fields - 1) * len(more))
+                            total=room_for_card - len(e) - len(first) - (review_fields - 1) * len(more))
     for n, block in enumerate(blocks):
         e.insert_field_at(n, name=first if n == 0 else more, value=block, inline=False)
     unspent = check.unspent if f.finish_ok else (0, 0)

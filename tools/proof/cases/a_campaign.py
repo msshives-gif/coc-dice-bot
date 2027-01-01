@@ -187,6 +187,10 @@ async def retry(g):
         await g.submit(box, who=k, raw=text)
         notice, = g.line["messages"]
         assert notice["private"] and not notice["controls"] and "0, 30–200" in notice["content"]
+        lines = notice["content"].splitlines()
+        assert lines[0] == ("未保存任何更改。" if zh else "Nothing saved.")
+        assert lines[1].startswith("第 3 行" if zh else "Line 3")
+        assert lines[-1] == ("重新打开「数值…」即可修改原输入。" if zh else "Reopen Numbers… to correct your entries.")
         assert len(notice["content"]) < 150 and counts(g) == before
         box = await g.press(page, number, k)
         assert box.form()[0].raw.default == text
@@ -226,6 +230,7 @@ async def retry_after_change(g, other):
     msg = g.line["messages"][0]["content"]
     actor = f"<@{writer}> changed critical range." if other else "You changed critical range on another copy"
     assert actor in msg and "Kept the saved value of 4" in msg and f"<@{k}>" not in msg, msg
+    assert "Numbers kept" not in msg, msg
     box = await g.press(page, "=Numbers…", k)
     reopened = box.form()[0].raw.default
     assert reopened == text.replace("critical range: 01", "critical range: 4"), reopened
@@ -250,6 +255,9 @@ async def retry_edited_range(g, attempted, final):
     await g.r.campaign_options(g, critical_max=4)
     page = await g.press(page, "=Numbers…", k)
     assert page.get(0)[0].draft.values["critical_max"] == 4
+    msg = g.line["messages"][0]["content"]
+    assert "Kept the saved value of 4" in msg
+    assert ("Numbers kept 5. Submit and Save to use it." in msg) == (attempted == 5), msg
     box = await g.press(page, "=Numbers…", k)
     assert box.form()[0].raw.default == text
     page = await g.submit(box, who=k, raw=f"critical range: {final}\nskill_cap: 50")
@@ -296,6 +304,47 @@ async def retry_after_switch(g):
     draft = page.get(0)[0].draft
     assert draft.values["skill_cap"] == 50 and draft.values["critical_max"] == 3
     assert not draft.explicit.intersection({"pulp_talents", "pulp_fumble_cost"})
+
+
+async def retry_switch_two_copies(g, switch_first):
+    """An unsaved local ruleset can hide a number the other copy just saved."""
+    k = g.r.K
+    page = await g.r.campaign_options(g)
+    box = await g.press(page, "=Numbers…", k)
+    text = "pulp_talents: 3\nskill_cap: 21"
+    await g.submit(box, who=k, raw=text)
+    assert "Nothing saved." in g.line["messages"][0]["content"]
+    if switch_first:
+        page = await g.press(page, 0, k, "coc7e")
+    await g.r.campaign_options(g, pulp_talents=1)
+    page = (await g.press(page, "=Numbers…", k) if switch_first else
+            await g.press(page, 0, k, "coc7e"))
+    msg = g.line["messages"][0]["content"]
+    assert "Not used with these rules · talents per hero" in msg, msg
+    assert "Numbers kept" not in msg and "changed talents per hero" not in msg, msg
+    box = await g.press(page, "=Numbers…", k)
+    assert box.form()[0].raw.default == text
+    page = await g.submit(box, who=k, raw=text.replace("21", "50"))
+    values = page.get(0)[0].draft.values
+    assert (values["ruleset"], values["pulp_talents"], values["skill_cap"]) == ("coc7e", 1, 50)
+
+
+async def edit_after_return(g, numbers):
+    k = g.r.K
+    page = await g.r.campaign_options(g)
+    menu = page.get(1)[2]
+    page = await g.press(page, 1, k, tuple(o.value for o in menu.options if o.default or o.value == "e:pulp_low_hp"))
+    question = await g.press(page, "=Save", k)
+    assert question.has("=Confirm")
+    page = await g.press(question, "=Back", k)
+    if numbers:
+        page = await g.submit(await g.press(page, "=Numbers…", k), who=k, raw="critical_max: 3")
+    else:
+        options = page.get(1)[2].options
+        page = await g.press(page, 1, k, tuple(o.value for o in options if o.default or o.value == "e:modern_game"))
+    await g.press(page, "=Back", k)
+    msg = g.line["messages"][0]["content"]
+    assert "You left without pressing Save." in msg and "left before confirming" not in msg, msg
 
 
 async def control(g, step, fresh):
@@ -356,8 +405,8 @@ async def control(g, step, fresh):
 
     await exercise(g, page, key, k, fresh, value=value, fields=fields, verify=verify, saved=step in ("Save", "Confirm"),
                    recovered=button("Back"), entry=button("Rules"),
-                   leave=(("规则 · 未完成「保存」，已保存的选择未变。" if zh else
-                           "Rules · Save did not complete. Your saved choices are unchanged."), "1 → 3")
+                   leave=(("规则 · 你在确认前离开，未保存。已保存的选择未变。" if zh else
+                           "Rules · Not saved: you left before confirming. Your saved choices are unchanged."), "1 → 3")
                    if step == "return" else ())
 
 
@@ -515,3 +564,7 @@ def register(add):
     add("rules.retry.restore_refused", retry_edited_range, 99, 1)
     add("rules.retry.keep_edited", retry_edited_range, 5, 5)
     add("rules.retry.switch", retry_after_switch)
+    for first in (False, True):
+        add(f"rules.retry.switch_two.{first}", retry_switch_two_copies, first)
+    for numbers in (False, True):
+        add(f"rules.after_return.{numbers}", edit_after_return, numbers)

@@ -35,8 +35,8 @@ def _rules_msg(ruleset: str) -> Msg:
     return Msg("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e")
 
 
-def join_notice(inv, camp, lang):
-    warning = join_warning(inv, camp)
+def join_notice(inv, camp, lang, *, finishing=False, plain=False):
+    warning = join_warning(inv, camp, finishing=finishing, plain=plain)
     return localize(warning, lang) if warning else ""
 
 

@@ -127,9 +127,9 @@ class FinishTermsTests(unittest.TestCase):
                 marked = replace(self.inv(iid), imported_sheet=json.dumps(record))
                 self.assertEqual(marks_at_finish(conn, marked), (["accounting"], ["credit_rating"], []))
 
-    def press(self, message, item):
+    def press(self, message, item, who=ALICE):
         from engine.discord import delivery
-        it = on_private_button(fake_interaction(ALICE), item)
+        it = on_private_button(fake_interaction(who), item)
         message.components = it.message.components
         it.message, it.client, it.channel_id = message, self.bot, 900
         it.edit_original_response = it.response.edit_message = message.edit
@@ -161,7 +161,7 @@ class FinishTermsTests(unittest.TestCase):
         for recheck in (False, True):
             with self.subTest(recheck=recheck):
                 with self.svc() as conn:
-                    cid = CampaignService(conn).create(base.BOB, f"Night {recheck}", channel_id=910 + recheck,
+                    cid = CampaignService(conn).create(base.BOB, f"Night {int(recheck)}", channel_id=910 + recheck,
                                                        guild_id=base.GUILD).id
                     svc = InvestigatorService(conn)
                     iid = svc.create(ALICE, f"Ada {recheck}", "coc7e", creation_campaign_id=cid).id
@@ -170,15 +170,82 @@ class FinishTermsTests(unittest.TestCase):
                 post = Message(False)
                 if recheck:
                     self.press(post, editor.finish_button)
-                    self.assertNotIn("Join requires", post.content)
+                    self.assertNotIn("⚠️ Join ", post.content)
+                    self.assertNotIn("Only drafts", post.content)
                 with self.svc() as conn:
                     CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
                 self.press(post, post.view.children[0] if recheck else editor.finish_button)
                 self.assertEqual(self.inv(iid).status, "draft")
-                self.assertIn("Join requires Pulp. Only drafts can switch rulesets.", post.content)
-                self.assertLess(post.content.index("Join requires"), post.content.index(f"Ada {recheck}"))
+                self.assertLess(post.content.index(f"Ada {recheck}"), post.content.index("⚠️ Join "))
+                self.assertTrue(post.content.endswith(
+                    f"⚠️ Join Night {int(recheck)} requires Pulp.\nOnly drafts can switch rulesets.\n"
+                    "Switch before Finish or pick another campaign."), post.content)
                 self.accept_unchanged(post)
                 self.assertEqual(self.inv(iid).status, "ready")
+
+    def test_unspent_finish_rechecks_the_campaign_below_the_skills(self):
+        from cocbot.campaigns.service import CampaignService
+        for recheck in (False, True):
+            with self.subTest(recheck=recheck):
+                iid = self.seven(credit=40, name=f"Ada {recheck}")
+                with self.svc() as conn:
+                    campaigns = CampaignService(conn)
+                    name = f"**Bold** _{int(recheck)}_"
+                    cid = campaigns.create(base.BOB, name, channel_id=910 + recheck,
+                                           guild_id=GUILD).id
+                    campaigns.set_creation_campaign(ALICE, iid, cid, guild_id=GUILD)
+                _, view = self.step(iid, "review", "both")
+                if recheck:
+                    view = self.click(view.finish_btn.callback)[2]["view"]
+                    self.assertTrue(view.confirm)
+                with self.svc() as conn:
+                    CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
+                reply = self.click(view.finish_btn.callback)[2]
+                self.assertEqual(self.inv(iid).status, "draft")
+                card, armed = reply["embed"], reply["view"]
+                self.assertTrue(armed.confirm and card.fields)
+                self.assertIn(f"Join {name} requires Pulp.\nOnly drafts can switch rulesets.\n"
+                              "Switch before Finish or pick another campaign.", card.footer.text)
+                self.assertIn(f"加入「{name}」须用低俗。\n只有草稿能切换规则集。\n请在完成前切换或另选战役。", card.footer.text)
+                self.click(armed.finish_btn.callback)
+                self.assertEqual(self.inv(iid).status, "ready")
+
+    def test_full_armed_review_can_gain_a_warning_on_menu_reset(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.ui import skills_panel
+        from engine.discord import delivery, menu_reset
+        from engine.text import limits
+        from tests.test_menu_reset import EditingFollowup
+
+        iid = self.seven(credit=40)
+        with self.svc() as conn:
+            campaigns = CampaignService(conn)
+            cid = campaigns.create(base.BOB, "Lantern Nights", channel_id=910, guild_id=GUILD).id
+            campaigns.set_creation_campaign(ALICE, iid, cid, guild_id=GUILD)
+        # Fill the real skills packer without needing hundreds of installed skills.
+        with patch("apps.discord_bot.creation.review_views.skills_panel", wraps=skills_panel) as panel:
+            panel.panel_lines.return_value = ["Skill 50"] * 700
+            card, view = self.step(iid, "review", "both", confirm=True)
+        self.assertIsNotNone(view.guard)
+        self.assertGreater(len(card), 5600)
+        self.assertFalse(card.footer.text)
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
+
+        menu = view.step_menu
+        it = on_private_button(fake_interaction(ALICE), menu)
+        it.data.update(component_type=3, values=[menu.options[0].value])
+        it.message.id, it.message.embeds = 707, [card]
+        it.client, it.followup = self.bot, EditingFollowup()
+        delivery.watch(it, control=True).form = True
+        with patch.dict(self.bot._connection._view_store._synced_message_views, {it.message.id: view}):
+            self.arun(menu_reset.redraw(it, view))
+        (_, edit), = it.followup.edits
+        self.assertIs(edit["view"], view)
+        fresh = edit["embed"]
+        self.assertIn("Join Lantern Nights requires Pulp.", fresh.footer.text)
+        self.assertIn("加入「Lantern Nights」须用低俗。", fresh.footer.text)
+        self.assertLessEqual(len(fresh), limits.EMBED_TOTAL)
 
     def test_plain_draft_routes(self):
         from apps.discord_bot.sheet.editor import render_panel
@@ -227,11 +294,10 @@ class FinishTermsTests(unittest.TestCase):
                     self.click(armed.finish_btn.callback)
                 self.assertEqual(self.inv(iid).status, "ready")
 
-    def test_unchecked_import_keeps_paper_values_and_all_warnings(self):
-        from apps.discord_bot.sheet.editor import render_panel
+    def long_import(self):
+        from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         from cocbot.export import sheet_import as si, sheet_pdf as pdf
-        from cocbot.rolls.improvement import ticks
         from tests.test_character_sheet_import import as_fields
         src = self.inv(self.seven(credit=40))
         with self.svc() as conn:
@@ -242,27 +308,48 @@ class FinishTermsTests(unittest.TestCase):
                 fields[f"skill_{key}"] = "incorrect value xxx"
             iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
             InvestigatorService(conn).set_characteristics(ALICE, iid, {"CON": 55})
+            campaigns = CampaignService(conn)
+            cid = campaigns.create(base.BOB, "Night", channel_id=900, guild_id=GUILD).id
+            campaigns.set_creation_campaign(ALICE, iid, cid, guild_id=GUILD)
             inv = self.inv(iid)
             self.assertFalse(inv.occupation_id)
             self.assertEqual(inv.hp, 12)
             n = len(si.finish_warnings(conn, inv))
+        return inv, cid, n
+
+    def check_long_question(self, post, n):
+        warning = ("⚠️ Join Night requires Pulp.\nOnly drafts can switch rulesets.\n"
+                   "Switch before Finish or pick another campaign.")
+        self.assertLessEqual(len(post.content), 2000)
+        self.assertTrue(post.content.endswith("📎 Review.txt\n" + warning), post.content)
+        full = post.attachments[-1].fp.read().decode()
+        self.assertTrue(full.endswith(warning))
+        self.assertEqual(full.count("⚠️"), n + 1)
+        self.assertIn("Finish unchecked skips", full)
+        return full
+
+    def test_unchecked_import_keeps_paper_values_and_all_warnings(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.rolls.improvement import ticks
+        inv, cid, n = self.long_import()
+        iid = inv.id
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
         post = Message(False)
         _, editor = self.build(lambda: render_panel(self.ctx(), iid))
         self.press(post, editor.finish_button)
         self.assertIn("HP 2/12", post.content)
         self.assertIn("Starting Luck 88", post.content)
-        other, file = post.attachments
-        full = file.fp.read().decode()
-        self.assertEqual(full.count("⚠️"), n)
-        self.assertIn("marks to apply Accounting", full)
-        self.assertIn("Finish unchecked skips", full)
+        other, _ = post.attachments
+        self.assertIn("marks to apply Accounting", self.check_long_question(post, n))
         # A mark becomes unavailable without changing any warning or the draft revision.
         with patch("cocbot.rolls.improvement.holding_refusal", return_value="unavailable"):
             self.press(post, post.view.children[0])
-            self.assertIn("Dropped Accounting", post.attachments[-1].fp.read().decode())
+            self.assertIn("Dropped Accounting", self.check_long_question(post, n))
             self.assertEqual(self.inv(iid).status, "draft")
         self.press(post, post.view.children[0])
-        self.assertIn("marks to apply Accounting", post.attachments[-1].fp.read().decode())
+        self.assertIn("marks to apply Accounting", self.check_long_question(post, n))
         self.assertEqual(self.inv(iid).rev, inv.rev)
         self.accept_unchanged(post)
         self.assertEqual(post.attachments, [other])
@@ -271,6 +358,33 @@ class FinishTermsTests(unittest.TestCase):
         self.assertFalse(done.creation_validated)
         with self.svc() as conn:
             self.assertEqual(list(ticks(conn, iid)), ["accounting"])
+
+    def test_keeper_rechecks_long_unchecked_import_on_shared_card(self):
+        from dataclasses import replace
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord.open_build import Card
+        from engine.storage import builds
+        from engine.storage.one_tx import one_tx
+
+        inv, cid, n = self.long_import()
+        post = Message(True)
+        _, editor = self.build(lambda: render_panel(replace(self.ctx(), channel_id=900), inv.id))
+        with self.svc() as conn, one_tx(conn) as tx:
+            builds.start(tx, inv.id, ALICE, GUILD, 900, "begin")
+            tx.execute("UPDATE open_builds SET message='40' WHERE character_id=?", (inv.id,))
+            Card(builds.read(tx, inv.id), "en", message=post).bind(editor)
+        self.press(post, editor.finish_button, base.BOB)
+        self.assertNotIn("⚠️ Join ", post.content)
+        self.assertEqual(post.attachments[-1].fp.read().decode().count("⚠️"), n)
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
+        self.press(post, post.view.children[0], base.BOB)
+        self.assertEqual(self.inv(inv.id).status, "draft")
+        self.assertIn(f"<@{base.BOB}>", post.content)
+        self.check_long_question(post, n)
+        self.press(post, post.view.children[0], base.BOB)
+        self.assertEqual(self.inv(inv.id).status, "ready")
 
     def test_replace_only_this_quote(self):
         from dataclasses import replace

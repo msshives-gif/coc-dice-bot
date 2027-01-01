@@ -201,7 +201,7 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
     embed, view = builder[step](r, **state)
     if switch:
         embed.description = r.t(switch) + "\n" + (embed.description or "")
-    show_join_notice(embed, view, svc.conn, inv, ctx)
+    show_join_notice(embed, view, svc.conn, inv, ctx, finishing=step == "review" and view.guard is not None)
     if isinstance(view, StepView) and inv.status == STATUS_DRAFT:
         view.navigation(r, step, steps.heading(svc.conn, inv))
     if isinstance(view, StepView):
@@ -209,7 +209,7 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
     return embed, _drawn(view, inv, step, state, origin)
 
 
-def show_join_notice(embed, view, conn, inv, ctx):
+def show_join_notice(embed, view, conn, inv, ctx, *, finishing=False):
     if inv.status != STATUS_DRAFT or not inv.creation_campaign_id:
         return
     original = embed.copy()
@@ -224,13 +224,18 @@ def show_join_notice(embed, view, conn, inv, ctx):
         return {"embed": fresh} if fresh != message.embeds[0] else {}
 
     def apply(embed, conn, inv):
-        warning = join_notice(inv, creation_rules(conn, inv).campaign, ctx.lang)
+        camp = creation_rules(conn, inv).campaign
+        warning = join_notice(inv, camp, ctx.lang, finishing=finishing, plain=finishing)
         if not warning:
+            return
+        if finishing:
+            # The skills fields can fill a phone screen between the description and Finish.
+            embed.set_footer(text=warning)
             return
         body = embed.description or ""
         if len(body) + len(warning) + 1 > limits.DESCRIPTION:
             # Preserve the whole preview or Finish quote even on a full card.
-            embed.set_author(name=warning)
+            embed.set_author(name=join_notice(inv, camp, ctx.lang, plain=True))
         else:
             embed.description = warning + "\n" + body
 

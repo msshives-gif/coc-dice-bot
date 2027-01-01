@@ -374,10 +374,6 @@ def decide(call, change):
         if key in ("roll", "finish"):
             current = totals(call.tx, inv, roll=key == "roll")
             shown.update(current)
-            if key == "finish":
-                warning = join_warning(inv, creation_rules(call.tx, inv).campaign, finishing=True)
-                if warning:
-                    lines.insert(0, localize(warning, lang))
             lines.append(summary(current, lang, review=key == "finish"))
             if key == "finish" and current["talents"] is not None:
                 lines.append(render("pc_talents_allowed_ph", lang, n=current["talents"]))
@@ -392,6 +388,11 @@ def decide(call, change):
                 raise authority.Cancel(Outcome("refused", work.blocks[0]))
             prompt = work.terms(prompt, shown)
         lines.append(localize(prompt, lang))
+        if key == "finish":
+            warning = join_warning(inv, creation_rules(call.tx, inv).campaign, finishing=True)
+            if warning:
+                shown["final_block"] = localize(warning, lang)
+                lines.append(shown["final_block"])
         # The runner recomputes this Need inside Confirm before it allows the writer to run.
         body = "\n".join(lines)
         if key not in ("finish", "archive"):

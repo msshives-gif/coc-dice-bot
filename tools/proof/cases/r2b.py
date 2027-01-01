@@ -50,7 +50,8 @@ async def lead(g, fix):
             assert not page.get("take_button")[2].disabled
             page = await g.press(page, "take_button")
         assert len(held(g)) == count
-        assert ("Tick 2 in total" in description(g)) == (count < 2)
+        assert ("Tick 2 in total" in description(g)) == (count == 0)
+        assert ("Tick 1 more from the lists, then press **Take**." in description(g)) == (count == 1)
         turn = page.get("later_button")[2]
         assert not turn.disabled and turn.style.value == 2
         focus(page, None if count < 2 else onward, onward)
@@ -71,6 +72,7 @@ async def lowered_take(g):
 async def leave(g):
     page = await tick(g, await opened(g), "physical", "Keen Vision")
     saved = await g.press(page, "take_button")
+    assert ("从列表中再勾选 1 项，再按**选取**。" if g.lang == "zh" else "Tick 1 more from the lists") in description(g)
     page = await tick(g, saved, "physical", "Quick Healer")
     await g.press(page, "step_menu", value="sheet")
     assert content(g) == (

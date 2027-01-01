@@ -69,6 +69,9 @@ class NumberInput:
         return typed_box.read(self.text, names, largest=max(s.high for s in switches.values()),
                               accepts=lambda key, value: switches[key].accepts(value), inactive=hidden)
 
+    def edits(self, reading):
+        return {k: v for k, v in reading.entries.items() if v != self.defaults.get(k)}
+
     def reopen(self, page):
         # Preserve spelling, spacing, comments and rejected lines. Only a number
         # which still matches its original default can follow an intervening save.
@@ -127,8 +130,7 @@ class Numbers(announcer.Modal):
             errors.append(render("cr_one_more", lang))
         elif len(reading.unread) > 3:
             errors.append(render("cr_more", lang, n=len(reading.unread) - 2))
-        edits = {k: v for k, v in reading.entries.items() if v != submitted.defaults.get(k)}
-        await page.act(it, "submit", edits, submitted=submitted, errors=errors,
+        await page.act(it, "submit", submitted.edits(reading), submitted=submitted, errors=errors,
                        skipped=_skipped(switches, reading, lang))
 
 
@@ -143,7 +145,7 @@ class Page(announcer.View):
         super().__init__(timeout=900)
         self.ctx, self.cid, self.draft = ctx, cid, draft
         self.edition = tick_menu.Edition()
-        self.attempted_save = asking
+        self.leave_notice = "cr_incomplete" if asking else "cr_discarded"
         self.retry = None
         self.numeric = {s.key: s for s in spec.switches if s.kind == "number"}
         self.numbers = []
@@ -219,11 +221,19 @@ class Page(announcer.View):
         changes.extend(spec.changes(before, after, lang, include_flags=False))
         if not changes:
             return ""
-        notice = "cr_incomplete" if self.attempted_save or not writable else "cr_discarded"
+        notice = self.leave_notice if writable else "cr_incomplete"
         return "\n".join([*changes, render(notice, lang, button=render("cr_save", lang))])
 
     async def act(self, it, action, edits=None, **options):
         return await show(it, self.ctx, self.cid, self, action, edits, **options)
+
+    def refresh(self, spec, tx, pending, saved, notes, submitted, viewer):
+        def retry(values):
+            reading = self.retry.read(self.numeric, values, self.ctx.lang)
+            return self.retry.edits(reading), reading.skipped
+
+        return pending.refresh(spec, tx, self.cid, saved, self.ctx.lang, notes, viewer=viewer,
+                               retry=retry if self.retry and not submitted else None)
 
 
 def _card(ctx, camp, draft, spec, primary, asking, notes):
@@ -263,7 +273,13 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
             return await form_drafts.give_back(it, (raw,), reopen=False)
         return await page.edition.old(it, path)
     spec = model.rules()
-    attempted_save = action in ("save", "confirm")
+    leave_notice = page.leave_notice if page else "cr_discarded"
+    if action == "return":
+        leave_notice = "cr_unconfirmed"
+    elif leave_notice == "cr_unconfirmed" and action in ("edit", "submit"):
+        leave_notice = "cr_discarded"
+    elif action in ("save", "confirm"):
+        leave_notice = "cr_incomplete"
     post, asking, notify = "", False, ()
     notes = [render("cr_restart", lang)] if recovered else []
     if skipped:
@@ -279,7 +295,9 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
                 if errors:
                     # Neither opening a form nor refusing its input replaces the live screen.
                     page.retry = submitted
-                    return await replies.private(it, "\n".join([*errors, *notes, render("cr_retry", lang)]))
+                    page.leave_notice = leave_notice
+                    return await replies.private(it, "\n".join([render("cr_nothing_saved", lang), *errors, *notes,
+                                                                render("cr_retry", lang)]))
                 if action == "numbers" and page.draft.version == draft.version:
                     return await it.response.send_modal(Numbers(page))
             if page:
@@ -287,7 +305,7 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
             if page and writable and action != "back":
                 pending = page.draft.edit(spec, edits or {}, lang, notes)
                 if page.draft.version != draft.version:
-                    draft = pending.refresh(spec, tx, cid, draft, lang, notes, viewer=it.user.id)
+                    draft = page.refresh(spec, tx, pending, draft, notes, submitted, it.user.id)
                     action = "refresh"
                 else:
                     draft = pending.preview(spec, tx, cid)
@@ -302,7 +320,7 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
                                                              quote=draft, **draft.values)
                         except model.Changed:
                             now = model.saved(svc, cid, spec)
-                            draft = draft.refresh(spec, tx, cid, now, lang, notes, viewer=it.user.id)
+                            draft = page.refresh(spec, tx, draft, now, notes, submitted, it.user.id)
                             notes.append(render("cr_recheck", lang))
                         else:
                             page.edition.saved = True
@@ -333,7 +351,7 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
                     notes.append(notice)
         text, view = _card(ctx, camp, draft, spec, primary, asking, notes)
         if page and draft.dirty:
-            view.attempted_save = page.attempted_save or attempted_save
+            view.leave_notice = leave_notice
         view.retry = retry
         lost_input = action == "refresh" and any(draft.values[k] != v for k, v in (edits or {}).items())
         if fresh:

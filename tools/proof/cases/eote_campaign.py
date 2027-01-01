@@ -195,7 +195,7 @@ async def rule_control(g, step, fresh):
 
     key = g.r.MENU if selected else "Back" if step == "return" else step
     await exercise(g, page, key, GM, fresh, value=selected, verify=verify, saved=step in ("Save", "Confirm"),
-                   leave=("Rules · Save did not complete. Your saved choices are unchanged.",
+                   leave=("Rules · Not saved: you left before confirming. Your saved choices are unchanged.",
                           "Ticked but not saved — Only the targeted player can answer an NPC, "
                           "Each eligible player can answer once") if step == "return" else ())
     if step in ("Confirm", "return"):

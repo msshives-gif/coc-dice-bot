@@ -23,8 +23,9 @@ from engine.storage.channel_links import linked_channel
 from cocbot.characters.creation_log import log_enabled
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
-from engine.text import refusals
+from engine.text import limits, refusals
 from engine.text.i18n import Msg
+from engine.text.post_text import escape_typed
 from engine.storage import campaigns
 from engine.errors import NotFound
 from engine.table.contracts import Value, Values
@@ -147,10 +148,19 @@ def creation_rules(conn: sqlite3.Connection, inv) -> CreationRules:
     return _creation_rules(inv, camp)
 
 
-def join_warning(inv, camp, *, finishing=False):
+def join_warning(inv, camp, *, finishing=False, plain=False):
     """Joining checks the profile. Finishing ends the opportunity to switch it."""
     if inv.status == STATUS_DRAFT and camp is not None and not camp.accepts(inv.ruleset):
+        name = " ".join(camp.name.split())
+        # Leave room for the ruleset on the same line, even with a full-width name.
+        room = 14 if name.isascii() else 7
+        if room == 14 and sum(ch in "MWwm@%" for ch in name[:14]) > 4:
+            room = 9
+        name = limits.fit(name, room, separators=())
+        if not name.strip(" …"):
+            name = f"#{camp.id}"
         return Msg("ha_join_finish" if finishing else "ha_join_ruleset",
+                   campaign=name if plain else escape_typed(name),
                    rules=Msg("cr_pulp" if camp.ruleset == PULP else "cr_7e"))
     return None
 

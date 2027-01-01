@@ -142,7 +142,8 @@ def talents_step(r: StepContext, window=0, ticks=()) -> Tuple[discord.Embed, "Ta
     if not n:
         lines.insert(0, r.t("ha_tal_intro_0"))
     elif view.open and not view.selection.dirty:
-        lines.append(r.t("tal_still", n=n, page=r.lbl("tal_back" if window else "tal_more", 80)))
+        lines.append(r.t("tal_more_needed" if chosen else "tal_still", n=view.open,
+                         page=r.lbl("tal_back" if window else "tal_more", 80)))
     if removed := view.removal(view.selection.values["talents"]):
         lines.append(removed)
     if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets

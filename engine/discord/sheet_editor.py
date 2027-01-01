@@ -315,6 +315,7 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
             from engine.discord import transfer
             await transfer.retired(interaction, character, "archived")
 
+    # The game's Need can mark the last lines of an overflowing quote with shown["final_block"].
     ask = confirm.Ask("editor", terms, danger=True, what=key, stale_key="screen_stale",
                       attach_overflow=refresh_terms or key == "archive",
                       in_place=asked.in_place if asked else (replies.on_private_screen(it) or bool(builds.current.get())))

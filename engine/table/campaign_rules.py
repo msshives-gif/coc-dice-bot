@@ -154,7 +154,7 @@ class Draft:
         check = spec.checked(tx, cid, self.before, self.values) if self.dirty else Check()
         return replace(self, check=check)
 
-    def refresh(self, spec, tx, cid, current, lang, notes, *, viewer=None):
+    def refresh(self, spec, tx, cid, current, lang, notes, *, viewer=None, retry=None):
         """Replay intervening versions, including a switch changed and changed back."""
         touched = {}
         previous = self.before
@@ -172,15 +172,25 @@ class Draft:
             previous = stored
         for s in spec.switches:
             k = s.key
-            if k in touched or self.before[k] != current.before[k]:
+            if self.before[k] != current.before[k]:
                 touched.setdefault(k, actor)
-                code = "cr_newer_self" if str(touched[k]) == str(viewer) else "cr_newer"
-                notes.append(render(code, lang, user=mention(touched[k]),
-                                    switch=s.label(lang), value=s.value(current.before[k], lang)))
         # Treat the intervening saves as deliberate edits, even if a value changed back.
         kept = {k: self.values[k] for k in self.explicit if k not in touched}
         merged = replace(current, explicit=self.explicit.union(touched))
-        return merged.edit(spec, kept, lang, notes).preview(spec, tx, cid)
+        hidden = []
+        merged = merged.edit(spec, kept, lang, hidden).preview(spec, tx, cid)
+        # A local choice may hide a field that the other copy still offered.
+        typed, skipped = retry(merged.values) if retry else ({}, ())
+        for s in spec.switches:
+            k = s.key
+            if k in touched and k not in skipped:
+                code = "cr_newer_self" if str(touched[k]) == str(viewer) else "cr_newer"
+                notes.append(render(code, lang, user=mention(touched[k]),
+                                    switch=s.label(lang), value=s.value(current.before[k], lang)))
+                if k in typed and typed[k] != current.before[k]:
+                    notes.append(render("cr_typed", lang, value=typed[k]))
+        notes.extend(hidden)
+        return merged
 
 
 def saved(svc, cid, spec):

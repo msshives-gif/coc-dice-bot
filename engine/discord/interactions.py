@@ -143,6 +143,16 @@ async def _dismiss(it, body):
     return await confirmation.deliver(it, body)
 
 
+def _inline_quote(prompt, final_block=""):
+    """Keep the game's mandatory closing lines next to Confirm, even with a file."""
+    link = "\n📎 Review.txt"
+    if not final_block:
+        return limits.fit(prompt, limits.MESSAGE - 180, lines_only=True) + link
+    last = "\n" + final_block
+    room = limits.MESSAGE - 160 - len(link) - len(last)
+    return limits.fit(prompt.removesuffix(last), room, lines_only=True) + link + last
+
+
 async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, clock=None, reopened=False):
     """The question before a write, with its Confirm and Cancel (engine/discord/confirm.py). When the terms changed
     under a pressed Confirm, the new question replaces the old one; a question asked from a private screen its asker
@@ -155,7 +165,7 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     elif ask and ask.attach_overflow and len(prompt) > limits.MESSAGE - 160:
         # Only the inline preview is shortened. The fingerprint and file use the entire question.
         fields["quote"] = prompt
-        prompt = limits.fit(prompt, limits.MESSAGE - 180, lines_only=True) + "\n📎 Review.txt"
+        prompt = _inline_quote(prompt, result.need.shown.get("final_block", ""))
     if reopened and result.why == "out_of_date":
         prompt = render("sheets_again", lang) + "\n" + prompt
     elif result.why:

@@ -54,7 +54,7 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
         from tests.fakes import on_private_button
         from tests.test_menu_reset import EditingFollowup
 
-        warning = "⚠️ Join requires Standard 7e.\nSwitch rulesets or pick another campaign."
+        warning = "⚠️ Join Night requires Standard 7e.\nSwitch rulesets or pick another campaign."
         cid = self.campaign("Night", 7001, ruleset="pulp")
         other = self.campaign("Day", 7002, ruleset="pulp")
         ctx = self.ctx()
@@ -107,11 +107,34 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
         with self.conn() as db:
             ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, ruleset="pulp")
         age, _ = self.build(lambda: render_step(self.ctx("both"), two, "age"))
-        self.assertTrue(age.description.startswith("⚠️ Join requires Pulp."))
+        self.assertTrue(age.description.startswith("⚠️ Join Night requires Pulp."))
+        self.assertIn("加入「Night」须用低俗。", age.description)
         self.assertIn("请切换规则集或另选战役。", age.description)
         with self.conn() as db:
             ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, allow_other_ruleset=True)
-        self.assertNotIn("Join requires", self.build(lambda: render_step(ctx, two, "age"))[0].description)
+        self.assertNotIn("⚠️ Join ", self.build(lambda: render_step(ctx, two, "age"))[0].description)
+
+    def test_warning_identifies_a_campaign_even_when_its_name_cannot_be_split(self):
+        from apps.discord_bot.creation.creation_views import render_step, show_join_notice
+        cases = (("1" * 40, None), ("<@123456789012345678>", None),
+                 ("The Very Long Campaign", "The Very Long…"), ("**Bold** _x_", r"\*\*Bold\*\* \_x\_"))
+        for i, (name, expected) in enumerate(cases):
+            with self.subTest(name=name):
+                cid = self.campaign(name, 7100 + i, ruleset="pulp")
+                iid = ha.DiscordTests.draft(self, cid, "pulp", f"Ada {i}")
+                with self.conn() as db:
+                    ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, ruleset="coc7e", allow_other_ruleset=False)
+                ctx = self.ctx("both")
+                card, view = self.build(lambda: render_step(ctx, iid, "age"))
+                short = expected or f"#{cid}"
+                self.assertIn(f"⚠️ Join {short} requires Standard 7e.", card.description)
+                self.assertIn(f"⚠️ 加入「{short}」须用标准七版。", card.description)
+                if name.startswith("**"):
+                    card.description = "x" * 4096
+                    with self.conn() as db:
+                        show_join_notice(card, view, db, self.hero(f"Ada {i}"), ctx)
+                    self.assertIn(f"Join {name} requires Standard 7e.", card.author.name)
+                    self.assertEqual(card.description, "x" * 4096)
 
     def test_campaign_ruleset_through_the_command_and_the_form(self):
         # Each way of finding a campaign, including overriding the option in either direction.
