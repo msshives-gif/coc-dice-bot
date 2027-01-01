@@ -266,6 +266,15 @@ def prepare(g, instructions):
             r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
         elif op in ("talent", "skill"):
             getattr(r.Game, op)(g, *args)
+        elif op == "recipient_language":
+            from engine.text.preferences import set_language
+            set_language(db, *args)
+            db.commit()
+        elif op == "reserves":
+            inv = r.InvestigatorService(db)
+            for seat in ("hero", "peer", "third"):
+                uid = g.uid(seat)
+                inv.create(uid, "Spare " + g.name[seat], ruleset="coc7e" if g.standard else "pulp")
         elif op == "second_patient":
             r.fixture_hp(db, 8, g.iid["third"])
             db.commit()
@@ -422,7 +431,38 @@ LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.di
 
 
 class Mixin(coc_controls.People):
-    """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
+    """CoC fixture helpers and the legacy adjustment command's in-step confirmation."""
+
+    async def perform(self, who, action, feed=()):
+        if fault := action.get("party_response"):
+            original = self.r.Response.send_message
+
+            async def delivered(response, *args, **kw):
+                post = await original(response, *args, **kw)
+                if kw.get("ephemeral"):
+                    return post
+                if fault == "lost":
+                    raise TimeoutError("Public response lost after acceptance")
+                assert fault in ("id", "empty")
+                return SimpleNamespace(id=response.i.id, resource=None,
+                                       message_id=post.id if fault == "id" else None)
+
+            with patch.object(self.r.Response, "send_message", delivered):
+                return await super().perform(who, action, feed)
+        if not action.get("sample_pdf"):
+            return await super().perform(who, action, feed)
+        # Exercise the command, loader, sheet projection and private file delivery.
+        # Substitute only the template boundary. Never open a publisher's blank.
+        command = importlib.import_module("apps.discord_bot.sheet.sheet_pdf_command")
+
+        def sample(blank, values, font):
+            data = self.r._pdf({"investigator_name": values.text["investigator_name"]})
+            return self.r.sheet_pdf.FillResult(data, [], [])
+
+        template = SimpleNamespace(**(vars(command.sp) | {"fill": sample}))
+        with patch.object(command, "not_ready", return_value=None), patch.object(command, "sp", template):
+            return await super().perform(who, action, feed)
+
 
     async def press(self, posts, key, who="hero", value=None, feed=()):
         # These menus open forms. Record the gateway's menu reset too, or the next

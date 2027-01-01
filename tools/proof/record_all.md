@@ -27,15 +27,21 @@ Look at any missing catalogue warnings and receipts showing an earlier
 maximum. The runner prints each of these even on a successful comparison.
 
 For CoC the runner passes `--require-groups coc` to coverage. Pass it
-also when checking a complete recording by hand. This checks the six play
-groups independently of the whole-game switch. Each declared case needs
+also when checking a complete recording by hand. It checks rolls, Luck,
+combat, wounds, Pulp, tables, campaigns, Keeper screens, waiting, lists
+and transfers, and restored copies. Whole-game enforcement remains off.
+Each declared case needs
 its own used and fresh branches, plus the alternate branch where another
 actor may act. The recorder checks outcomes, and coverage checks the
 attempts at the published addresses. New live captions need cases.
 Keep the required rules and language fixtures in `cases/play_variants.tsv`
-alongside their cases. A change to that list changes what the gate requires.
-`cases/witness_play.py` lists excluded findings. To retry one, remove
-its entry locally and record with `--only witness_play.<case>.`.
+and `cases/table_variants.tsv`. Changes to those lists change the gate.
+The two case registries in `cases/witness_play.py` and `cases/_coc_table.py`
+list excluded findings. To retry one, remove its entry locally and record
+with `--only witness_play.<case>.`. The Keeper rule commands live in
+`cases/_coc_keeper_rules.py`. A wire-only edit has no live callback.
+An `unbound` press delivers its stamped ID through the router before
+the next client replacement. A dead press delivers it after replacement.
 Keep the checks in place when investigating a failure.
 
 The repeat calls the callback on the original copy. This is stricter

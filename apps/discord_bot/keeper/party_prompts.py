@@ -401,7 +401,7 @@ class PromptView(QuestionView):
             await self._keeper_roll(interaction, waiting[0], prompt, lang)
             return
         await replies.private(interaction, render("b15j_k_which", lang),
-                              view=KeeperWhichView(self, waiting, prompt, lang))
+                              view=KeeperWhichView(self, waiting, prompt, lang, interaction.user.id))
 
     def _keeper_refusal(self, keeper: object, uid: str, lang: str) -> Optional[str]:
         """Why a Keeper's roll for uid is not made now: the presser no longer a Keeper of the campaign
@@ -666,9 +666,9 @@ def award_line(got, lang: str, by: Optional[str] = None) -> str:
 class KeeperWhichView(QuestionView):
     """Which prompted player a Keeper's press rolls for (those not yet rolled); answered once."""
 
-    def __init__(self, prompt_view: PromptView, waiting: List[str], prompt, lang: str):
+    def __init__(self, prompt_view: PromptView, waiting: List[str], prompt, lang: str, owner):
         super().__init__(timeout=PANEL_TIMEOUT)
-        self.prompt_view, self.prompt, self.lang, self.owner = prompt_view, prompt, lang, None
+        self.prompt_view, self.prompt, self.lang, self.owner = prompt_view, prompt, lang, owner
         rows = [prompt_view.prompted[u] for u in waiting][:SELECT_MAX]
         self.select = discord.ui.Select(placeholder=label("b15j_k_which_ph", lang, 150), options=[
             discord.SelectOption(label=r.name[:100], value=r.user_id) for r in rows])
@@ -678,6 +678,10 @@ class KeeperWhichView(QuestionView):
         self.used = False
 
     async def _picked(self, interaction: discord.Interaction) -> None:
+        path = self.prompt_view.db_path
+        about = audience.About(actor=self.owner, campaign=self.prompt_view.ro.campaign_id, private=True)
+        if not await replies.admit(interaction, audience.ACTOR_IF_GM, about, path):
+            return
         values = getattr(self.select, "values", None) or []
         if not values or values[0] not in {option.value for option in self.select.options}:
             return await replies.refuse(interaction, "gone", self.prompt_view.db_path)
@@ -685,12 +689,11 @@ class KeeperWhichView(QuestionView):
         self.prompt_view._sync_slots()
         self.prompt_view._sync_answers()
         if self.used:
-            if uid in self.prompt_view.rolled and self.prompt_view._is_keeper(str(interaction.user.id)):
+            if uid in self.prompt_view.rolled:
                 why = self.prompt_view._keeper_refusal(interaction.user.id, uid, self.lang)
                 return await replies.private(interaction, why, allowed_mentions=discord.AllowedMentions.none())
             await replies.refuse(interaction, "used", self.prompt_view.db_path)
             return
         self.used = True
         self.stop()
-        await self.prompt_view._keeper_roll(interaction, uid, self.prompt,
-                                            replies.language(self.prompt_view.db_path, interaction))
+        await self.prompt_view._keeper_roll(interaction, uid, self.prompt, replies.language(path, interaction))

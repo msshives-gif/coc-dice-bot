@@ -244,6 +244,8 @@ class Handles:
                 key = data["key"]
                 if kind == "con.major":
                     data["key"] = self.get("history", key)
+                elif isinstance(key, str) and re.fullmatch(r"rejoin:\d+", key):
+                    data["key"] = "rejoin:" + self.get("decision", key.partition(":")[2])
                 elif isinstance(key, str) and re.fullmatch(r"(?:heal|fatal|dying|chk|sw_w|\d+)(?::\d+)+", key):
                     data["key"] = re.sub(r":(\d+)", lambda m: ":" + str(self.get("roll", m[1])), key)
             if kind.startswith("therapy"):
@@ -252,8 +254,12 @@ class Handles:
             if isinstance(data.get("therapy"), dict):
                 for option in data["therapy"].get("options", ()):
                     option[1] = self.get("hero", option[1])
-            if isinstance(data.get("source"), int):
-                data["source"] = self.get("history", data["source"])
+            source = data.get("source")
+            if isinstance(source, int):
+                data["source"] = self.get("history", source)
+            elif kind == "spend" and isinstance(source, dict) and "about" in source:
+                # Tough Guy saves the previous pulp payment from the b15t request, or zero.
+                source["last"] = self.get("payment", source["last"])
         return self.nested(obj)
 
     def nested(self, obj, key=""):

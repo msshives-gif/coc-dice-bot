@@ -126,6 +126,15 @@ async def restore(it, custom):
         return await sheet_list.restore(it, channel, user, index, window, row)
     modal = it.type is discord.InteractionType.modal_submit
     kind = None if modal else it.data.get("component_type")
+    if (screen == "list" and it.type is discord.InteractionType.component
+            and transfer.list_picker(it) and launch.current().housekeeping
+            and not any((character, index, match[6], campaign, match[10])) and max(channel, user) < 2**64):
+        # Give's member picker saved the list owner, but not the sheet. Reopen
+        # the cards so the owner can choose both again without making an offer.
+        if not await sheet_viewer.allowed(it, user, channel):
+            return
+        text, view = sheets.draw(it, key="list", listing={"page": 0, "give": True}, restore=True)
+        return await sheet_list.reopen(it, text, view)
     values = it.data.get("values") if kind == 3 else None
     picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
               and values[0].isdecimal() and values[0].isascii() and len(values[0]) <= 19)

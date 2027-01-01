@@ -13,7 +13,8 @@ import sqlite3
 from typing import Callable, Optional
 
 from engine.storage.one_tx import one_tx
-from engine.table import results
+from engine.table import results, shown_ids
+from cocbot.campaigns import questions
 from cocbot.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
@@ -25,10 +26,33 @@ from engine.text.i18n import Msg, encode_msgs
 from cocbot.rolls.service import Roll, RollService, check_typed_dice
 
 
+def hidden_results(conn, prompt, actor, channel, *, player=None, investigator=None):
+    """One command interaction identifies every copy, even after the picker is gone."""
+    rows = conn.execute(
+        "SELECT question_id FROM questions WHERE kind='party.hidden' AND status='answered' "
+        "AND json_extract(snapshot,'$.data.prompt')=? ORDER BY question_id", (str(prompt),))
+    rolls = []
+    for key, in rows:
+        q = questions.get(conn, key)
+        if player is not None and q["snapshot"]["data"]["player"] != player:
+            if q["investigator_id"] == investigator:
+                raise InvalidState(Msg("party_seat_changed"))
+            continue
+        if not questions.allowed(conn, q, actor, channel):
+            raise InvalidState(Msg("screen_party"))
+        if player is None:
+            seat = conn.execute("SELECT user_id FROM campaign_cast WHERE campaign_id=? AND character_id=?",
+                                (q["campaign_id"], q["investigator_id"])).fetchone()
+            if seat and str(seat[0]) != q["snapshot"]["data"]["player"]:
+                raise InvalidState(Msg("party_seat_changed"))
+        rolls.append(q["roll_id"])
+    return ", ".join(f"#{code}" for code in shown_ids.shown_many(conn, rolls).values())
+
+
 def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, raw: str, *,
                     bonus_penalty: int = 0, difficulty: str = "regular", guild_id: Optional[object] = None,
                     channel_id: Optional[object] = None, dice_requested: bool = False,
-                    title: Optional[Callable[[CheckPlan], CheckPlan]] = None) -> Roll:
+                    title: Optional[Callable[[CheckPlan], CheckPlan]] = None, party_prompt=None, party_player=None) -> Roll:
     """Roll ``raw`` (a skill, a characteristic or a number) for an active participant of a campaign ``actor_id``
     keeps, with that investigator's values in the campaign and the campaign's rules. Stored and logged in one
     transaction; refusals (Keeper roles, active participant, the subject) write nothing. ``title``: the /check label
@@ -39,6 +63,13 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         camp = svc.require_keeper(actor_id, campaign_id)
         version, rules = svc.channel_rules(camp.id)
         inv = entry.investigator
+        if party_prompt is not None:
+            player = str(entry.participant.user_id)
+            if party_player is not None and str(party_player) != player:
+                raise InvalidState(Msg("party_seat_changed"))
+            prior = hidden_results(conn, party_prompt, actor_id, channel_id, player=player, investigator=inv.id)
+            if prior:
+                raise InvalidState(Msg("party_hidden_done", rolls=prior))
         target = resolve_check_target(conn, actor_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
         check_typed_dice(target, dice_requested or bonus_penalty)  # the two options may cancel
         if target.investigator is None:                                 # a plain number is not their value
@@ -56,6 +87,13 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
                    difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
                    level=Msg(f"lvl_{outcome(roll).level.name}"))
         svc.log_event(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
+        if party_prompt is not None:
+            # The check, event and answered question commit together. An invalid
+            # choice leaves no outstanding question or consumed opportunity.
+            data = dict(prompt=str(party_prompt), player=player)
+            key = questions.ask(conn, "party.hidden", dict(data=data), "opener_keeper",
+                                user=actor_id, campaign=camp.id, investigator=inv.id, roll=roll.id, channel=channel_id)
+            questions.finish(conn, key, "answered", actor_id, "roll")
     return roll
 
 

@@ -98,17 +98,18 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         msg = Message()
         msg.id = 820
         hold(post, msg)
+        # The first send gave no address. A repeat now needs the Keeper's consent.
+        again = play.it(KEEPER, TABLE)
+        self.arun(panel.all_button.callback(again))
+        self.assertIn("Check the channel", play.text_of(again.response.calls[0]))
+        confirm = again.response.calls[0][2]["view"].confirm_button
         denied = play.it(KEEPER, TABLE)
-        send = denied.response.send_message
-
-        async def refuse_public(*args, **kw):
-            if not kw.get("ephemeral"):
-                raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "locked")
-            return await send(*args, **kw)
-
-        denied.response.send_message = refuse_public
-        self.arun(panel.all_button.callback(denied))
-        notice = play.text_of(denied.response.calls[0])
+        denied.client = self.bot
+        denied.followup.send = AsyncMock(side_effect=discord.Forbidden(
+            SimpleNamespace(status=403, reason="Forbidden"), "locked"))
+        denied.edit_original_response = AsyncMock()
+        self.arun(confirm.callback(denied))
+        notice = denied.edit_original_response.await_args.kwargs["content"]
         self.assertIn("Could not post", notice)
         self.assertIn("无法在该团的频道中公开", notice)
         self.assertNotIn("Post it again", notice)
@@ -127,7 +128,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def test_warning_corrects_posted_and_keeps_the_questions(self):
         import discord
         from cocbot.campaigns.waiting import keeper_waiting
-        for status, text in ((403, "Could not post"), (503, "it may already be saved")):
+        for status, text in ((403, "Could not post"), (503, "Check the channel")):
             with self.subTest(status=status):
                 press = play.it(KEEPER, TABLE)
                 error = discord.HTTPException(SimpleNamespace(status=status, reason="failed"), "no")

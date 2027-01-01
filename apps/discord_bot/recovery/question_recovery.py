@@ -68,6 +68,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, None
             keys = [int(parts[1])]
             linked = store.get(conn, keys[0])
+            if linked and linked["kind"] == "party.repeat":
+                from apps.discord_bot.keeper.party_repeat import expired
+                return None, Receipt(expired(conn, linked, user, channel, lang))
             if linked and linked["kind"] == "rejoin" and linked["channel_id"] == str(channel):
                 if why := store.refusal(conn, linked, user, channel):
                     return None, refusals.text(why, lang, store.rule_of(linked))
@@ -229,7 +232,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 else:
                     token = restoring_question.set(q)
                     try:
-                        view = rebuild(conn, db_path, q, lang)
+                        view = rebuild(conn, db_path, dict(q, recipient=user), lang)
                         if view and q["kind"] in ("con.major", "con.wound"):
                             view.validate_press(conn, q)
                     finally:
@@ -380,20 +383,23 @@ class Offers(JoinedView):
 
 def resume(db, q, lang, callback):
     """Ask again through the original presenter with its original question id."""
-    from engine.text.i18n import Msg
-    from engine.errors import InvalidState
     view = QuestionView(timeout=900)
     button = discord.ui.Button(label=render("con1c_resume", lang))
+    recipient = q.get("recipient", q["user_id"])
 
     async def press(it):
+        if not await replies.admit(it, *audience.private_copy(recipient), db):
+            return
         token = restoring_question.set(q)
         try:
             with get_conn(db) as conn:
                 current = store.get(conn, q["question_id"])
                 if current is None:             # the row is gone since Resume was drawn
                     return await replies.refuse(it, "gone", db)
-                if current["status"] != "open" or not store.allowed(conn, current, it.user.id, it.channel_id):
-                    raise InvalidState(Msg("nb_used"))
+                if current["status"] != "open":
+                    return await replies.refuse(it, "used", db)
+                if why := store.refusal(conn, current, it.user.id, it.channel_id):
+                    return await replies.private(it, refusals.text(why, lang, store.rule_of(current), private=True))
                 store.check(conn, current)
             await callback(it)
         except CharacterError as exc:
@@ -403,7 +409,10 @@ def resume(db, q, lang, callback):
 
     button.callback = press
     view.add_item(button)
-    return view.ask(db, q["kind"], q["audience"])
+    view.ask(db, q["kind"], q["audience"])
+    if "recipient" in q:
+        button.custom_id = f"question:{q['question_id']}:reopen-{recipient}"
+    return view
 
 
 def rebuild(conn, db_path, q, lang):

@@ -244,6 +244,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `table.hit` | rule on the hit raised by Apply | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::_hit` | shared decision |
 | `san.talent` | identify the offer when the loss has no Mythos question | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py` | `apps/discord_bot/recovery/talent_recovery.py::recover_talent` |
 | `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_draw.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_draw.py::restore_insane_talent` |
+| `party.repeat` | send another party prompt | opener_keeper | `apps/discord_bot/keeper/party_repeat.py::confirmation` | expires with directions to open a fresh readout |
 | `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_prompts.py::PromptView` | `apps/discord_bot/keeper/party_prompts.py::PromptView` or `apps/discord_bot/keeper/party_prompts.py::AwardPromptView` |
 | `develop` | roll a participant's improvements | either | `apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView` | the same class |
 | `self_help` | self-help, or skip it, in the development phase | either | `apps/discord_bot/play/rolls/improvement_views.py::SelfHelpView` | the same class |
@@ -378,7 +379,11 @@ database for the presser: a draft at its creation step, the editor, the Console 
 participant, History. The reply names the command that reopens it, and for a
 form says that what was typed must be entered again. A press from another channel is told to reopen the screen
 there. The `create`, `party` and `prompt` screens are not drawn again; the reply says which command to
-run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
+run. An expired party publishing button describes the previous send and points to `/keeper party`.
+The `party.sent` receipt identifies the readout and button even when the message address is unknown.
+A crash after Discord accepts the post but before this receipt is stored can leave no record of that send.
+Only a live readout asks whether to send another prompt. A used hidden roll points the Keeper
+to the result codes. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 For archived investigators the owner gets `/character restore` with the investigator number.
 
 **Known limit of a roll-back: menus with a part new on every draw.** A menu picked again after its screen is

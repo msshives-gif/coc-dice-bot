@@ -12,12 +12,13 @@ import discord
 from discord.webhook.async_ import async_context
 
 from engine.discord.post_views import hold
+from apps.discord_bot.keeper import party_repeat
 from apps.discord_bot.keeper.party_prompts import (
     AwardPromptView, PromptView, SELECT_MAX, _dice_code, _names, _still_here,
 )
 from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, PANEL_TIMEOUT
-from engine.discord.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag, tag_form, tag_item
 from engine.text import limits
 
 from cocbot.campaigns.party import Readout, Row, parse_award, readout
@@ -156,7 +157,7 @@ async def party_command(bot, db_path: str, interaction: discord.Interaction, wha
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    view = ReadoutView(bot, ctx, ro)
+    view = ReadoutView(bot, ctx, ro, interaction.id)
     await replies.private(interaction, readout_text(ro, lang), view=view,
                           allowed_mentions=discord.AllowedMentions.none())
 
@@ -234,15 +235,17 @@ class ReadoutView(OwnedView):
     """The Keeper's controls under the readout: the names (the first 25), the difficulty and the dice (not for Luck
     or Sanity), and the buttons. Each button reads the readout again first: what it acts on is the present state."""
 
-    def __init__(self, bot, ctx: Ctx, ro: Readout):
+    def __init__(self, bot, ctx: Ctx, ro: Readout, prompt_id: int):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.bot, self.ro = bot, ro
+        self.prompt_id = prompt_id
         self.picked: List[int] = []
         self.difficulty, self.bp, self.loss = "regular", 0, None
         self.creature: Optional[str] = None             # the creature the loss is to (optional)
         self.award: Optional[str] = None                # an award instead of a check
         lang = ctx.lang
         rows = ro.rows[:SELECT_MAX]
+        self.players = {r.investigator_id: r.user_id for r in rows}
         self.pick = discord.ui.Select(placeholder=label("b15r_pick_ph", lang, 150), min_values=1,
                                       max_values=max(1, len(rows)), row=0, options=[
             discord.SelectOption(label=f"{r.name} {'—' if r.value is None else r.value}"[:100],
@@ -262,10 +265,14 @@ class ReadoutView(OwnedView):
             self.add_item(self.bp_select)
         self.picked_button = self._button("b15r_btn_picked", self._prompt_picked, discord.ButtonStyle.primary, "📣")
         self.all_button = self._button("b15r_btn_all", self._prompt_all, discord.ButtonStyle.primary, "📢")
+        tag_item(self.picked_button, "party", detail=f"picked.{prompt_id}", ctx=ctx)
+        tag_item(self.all_button, "party", detail=f"all.{prompt_id}", ctx=ctx)
         self.hidden_button = self._button("b15r_btn_hidden", self._hidden, discord.ButtonStyle.secondary, "🕵️")
+        tag_item(self.hidden_button, "party", detail=f"hidden.{prompt_id}", ctx=ctx)
         self.group_button = self.loss_button = None
         if ro.luck:
             self.group_button = self._button("b15r_btn_group", self._group, discord.ButtonStyle.success, "🍀")
+            tag_item(self.group_button, "party", detail=f"group.{prompt_id}", ctx=ctx)
         if ro.sanity:
             self.loss_button = self._button("b15r_btn_loss", self._set_loss, discord.ButtonStyle.secondary, "🧠")
         if ro.sanity or ro.luck:
@@ -340,10 +347,14 @@ class ReadoutView(OwnedView):
                 self.ro = readout(conn, interaction.user.id, self.ro.campaign_id, self.ro.what,
                                   getattr(interaction, "guild_id", None))
         except CheckTargetError as e:
-            await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, self.ctx.lang)}")
+            text = localize(e.args[0] if e.args else e, self.ctx.lang)
+            await replies.private(interaction, f"❌ {text}\n{render('party_subject', self.ctx.lang)}")
             return None
         except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
+            if e.args and getattr(e.args[0], "code", None) == "b15r_nobody":
+                await replies.private(interaction, render("party_subject", self.ctx.lang))
+            else:
+                await replies.reply_error(interaction, e, self.ctx.db_path)
             return None
         return self.ro
 
@@ -351,7 +362,7 @@ class ReadoutView(OwnedView):
         ids = set(self.picked)
         return [r for r in ro.rows if r.investigator_id in ids]
 
-    async def _prompt_picked(self, interaction: discord.Interaction) -> None:
+    async def _prompt_picked(self, interaction: discord.Interaction, *, approval=None) -> None:
         lang = self.ctx.lang
         ro = await self._fresh(interaction)
         if ro is None:
@@ -363,11 +374,13 @@ class ReadoutView(OwnedView):
         cannot = [r for r in rows if r.value is None]
         rows = [r for r in rows if r.value is not None]
         if not rows:
+            if approval:
+                return await interaction.response.edit_message(content=render("fx17w_prompt_changed", lang), view=None)
             await replies.private(interaction, f"⚠️ {render('b15r_none_able', lang, people=_names(cannot, lang) or '—')}")
             return
         down = [r for r in rows if r.down]
-        if not down:
-            await self._post(interaction, ro, rows, [], cannot)
+        if not down or approval or party_repeat.previous(self.ctx, self.prompt_id, "picked"):
+            await self._post(interaction, ro, rows, [], cannot, approval=approval)
             return
         from apps.discord_bot.posts.panels import ConfirmView
 
@@ -411,7 +424,7 @@ class ReadoutView(OwnedView):
         await replies.private(interaction, render("b15r_confirm_down", lang, people=people),
                               ConfirmView(self.ctx, confirm, cancel))
 
-    async def _prompt_all(self, interaction: discord.Interaction) -> None:
+    async def _prompt_all(self, interaction: discord.Interaction, *, approval=None) -> None:
         ro = await self._fresh(interaction)
         if ro is None:
             return
@@ -419,11 +432,13 @@ class ReadoutView(OwnedView):
         down = [r for r in ro.rows if r.value is not None and r.down]
         cannot = [r for r in ro.rows if r.value is None]
         if not able:
+            if approval:
+                return await interaction.response.edit_message(content=render("fx17w_prompt_changed", self.ctx.lang), view=None)
             await replies.private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down + cannot, self.ctx.lang, marks=True) or '—')}")
             return
-        await self._post(interaction, ro, able, down, cannot)
+        await self._post(interaction, ro, able, down, cannot, control="all", approval=approval)
 
-    async def _group(self, interaction: discord.Interaction) -> None:
+    async def _group(self, interaction: discord.Interaction, *, approval=None) -> None:
         """The group Luck roll (Keeper Rulebook p. 90: the lowest Luck among those in the scene). With names
         picked, those are the scene, and the lowest among them who are not left out rolls; with none picked, among
         everyone not left out (the bot's reading: it does not know who is in the scene)."""
@@ -434,9 +449,12 @@ class ReadoutView(OwnedView):
         lowest = ro.lowest(among)
         down = [r for r in among if r.down]
         if lowest is None:
+            if approval:
+                return await interaction.response.edit_message(content=render("fx17w_prompt_changed", self.ctx.lang), view=None)
             await replies.private(interaction, f"⚠️ {render('b15r_none_able', self.ctx.lang, people=_names(down, self.ctx.lang, marks=True) or '—')}")
             return
-        await self._post(interaction, ro, [lowest], down, [], group="picked" if self.picked else True,
+        await self._post(interaction, ro, [lowest], down, [], control="group", approval=approval,
+                         group="picked" if self.picked else True,
                          among=[r.investigator_id for r in among] if self.picked else None)
 
     async def _hidden(self, interaction: discord.Interaction) -> None:
@@ -450,10 +468,19 @@ class ReadoutView(OwnedView):
         bp = self.bp
         await check_command(self.ctx.db_path, interaction, str(self.picked[0]), self.ro.what,
                             "regular" if self.ro.no_dice else self.difficulty, max(bp, 0), max(-bp, 0),
-                            str(self.ro.campaign_id))
+                            str(self.ro.campaign_id), party_prompt=self.prompt_id,
+                            party_player=self.players.get(self.picked[0]))
 
-    async def _post(self, interaction, ro: Readout, rows: List[Row], down: List[Row], cannot: List[Row],
-                    group: bool = False, confirmed: bool = False, among: Optional[List[int]] = None) -> None:
+    async def _post(self, interaction, ro, rows, down, cannot, *, control="picked", approval=None,
+                    group=False, confirmed=False, among=None):
+        data = await party_repeat.prepare(self, interaction, control, rows, group, approval)
+        if data is None:
+            return
+        with party_repeat.sending(self, control):
+            await self._publish(interaction, ro, rows, down, cannot, group,
+                                confirmed or approval is not None, among, data, approval)
+
+    async def _publish(self, interaction, ro, rows, down, cannot, group, confirmed, among, data, approval):
         """The one public post in the campaign's channel, naming and pinging the prompted players. confirmed: the
         press is the private question's Confirm, which closes the question and posts as a follow-up."""
         difficulty = "regular" if ro.no_dice else self.difficulty
@@ -477,19 +504,26 @@ class ReadoutView(OwnedView):
 
         attempts = _Attempts()
         sending_button = False
+        response_id = None
 
         async def publish(part, **kw):
-            nonlocal sending_button
+            nonlocal sending_button, response_id
             view.guard_destination()
             sending_button = "view" in kw
             attempts.count = 0
             token = async_context.set(attempts)
             try:
-                if interaction.response.is_done():
+                followup = interaction.response.is_done()
+                if followup:
                     sent = await interaction.followup.send(part, wait=True, **kw)
                 else:
                     sent = await interaction.response.send_message(part, **kw)
-                sending_button = False
+                if sending_button:
+                    # A callback's own id belongs to the interaction, not the post.
+                    response_id = getattr(sent, "message_id", None)
+                    if not response_id:
+                        message = getattr(sent, "resource", sent if followup else None)
+                        response_id = getattr(message, "id", None)
                 return sent
             finally:
                 async_context.reset(token)
@@ -505,12 +539,18 @@ class ReadoutView(OwnedView):
                     _find_delivery(self.bot, interaction.channel_id, view)
                 except Exception:
                     log.warning("Could not verify party prompt delivery", exc_info=True)
-                    return await _post_failure(interaction, confirmed, notice)
-            if (sending_button and attempts.count <= 1 and view.message is None
+            if view.message is not None or response_id:
+                party_repeat.record(self, data, response_id or view.message.id, approval)
+            elif (sending_button and attempts.count <= 1
                     and isinstance(exc, discord.HTTPException) and exc.status in (403, 404)):
                 # Only the first sentence applies. The rest names a concealed check's Post it button.
                 notice = re.sub(r"(?<=[.。]).*", "", render("ks_not_posted", self.ctx.lang))
+            elif sending_button:
+                party_repeat.record(self, data, None, approval, uncertain=True)
+                notice = render("party_check_channel", self.ctx.lang)
             await _post_failure(interaction, confirmed, notice)
+        else:
+            party_repeat.record(self, data, response_id or getattr(view.message, "id", None), approval)
 
 
 __all__ = ["AwardModal", "ReadoutView", "party_command", "readout_text", "LossModal"]

@@ -159,6 +159,14 @@ def progress(view, lines, done, complete):
         lines.append(render(complete, view.lang))
 
 
+def unanswered(ctx, post):
+    """Only warn about answering both while the earlier invitation is still live."""
+    view = _posts.get((str(ctx.db_path), str(ctx.channel_id), int(post)))
+    if not view or view.is_finished():
+        return set()
+    return view.prompted.keys() - view.rolled.keys() - view.departed.keys()
+
+
 def restore(conn, path, q, lang):
     from apps.discord_bot.keeper.party_prompts import PromptView, AwardPromptView
     data = q["snapshot"]["data"]

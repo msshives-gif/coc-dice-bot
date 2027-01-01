@@ -81,6 +81,12 @@ async def _manage(it):
     return await replies.screen(it, *sheets.draw(it, key="list", listing={"page": 0}))
 
 
+def _offers_give(entry):
+    game = launch.current()
+    return (entry.card is not None and entry.toggle == "archive" and game.uses("sheet_edit")
+            and game.housekeeping and settings.DISCORD_GIVE)
+
+
 def _detail(it, view, spot, entry, lang):
     game = launch.current()
     number = int(entry.key)
@@ -116,7 +122,7 @@ def _detail(it, view, spot, entry, lang):
             write = transfer.toggle
         view.add(render(key, lang), partial(write, character=number, key=entry.toggle, revision=entry.revision),
                  disabled=entry.toggle_disabled)
-        if entry.toggle == "archive" and game.housekeeping and settings.DISCORD_GIVE:
+        if _offers_give(entry):
             view.add(render("give_button", lang), partial(transfer.picker, character=number))
     return (pick_layout._listed(entry), *card.lines)
 
@@ -125,6 +131,12 @@ def draw(tx, it, viewer, index, listing):
     lang = viewer.lang
     picks = _entries(tx, viewer)
     title = picks.title or render("sheets_list", lang)
+    hint = ""
+    if listing and listing.get("give"):
+        if any(_offers_give(e) for e in picks.entries):
+            hint = f"{render('sheets_list', lang)} → **{render('give_button', lang)}**\n"
+        else:
+            hint = render("give_need_sheet", lang) + "\n"
     view = sheets.Controls(it)
 
     def inbox():
@@ -140,7 +152,7 @@ def draw(tx, it, viewer, index, listing):
         inbox()
         if starts:
             steps.starts(it, view, lang, starts)
-        return render("sheets_empty", lang), sheet_navigation.tag(view, it, "list", None, 0) if view.children else None
+        return hint + render("sheets_empty", lang), sheet_navigation.tag(view, it, "list", None, 0) if view.children else None
     state = listing or {}
     default = "live" if picks.categories and not launch.current().sheet_entries and not listing else ""
     spot = picker.Spot(category=state.get("category", default), page=state.get("page", index), entry=state.get("entry", ""))
@@ -176,14 +188,14 @@ def draw(tx, it, viewer, index, listing):
     if not menu:
         if any(e.toggle for e in picks.entries):
             view.add(render("give_manage", lang), _manage)
-        return title, sheet_navigation.tag(view, it, "list", None, spot.page)
+        return hint + title, sheet_navigation.tag(view, it, "list", None, spot.page)
     code = pick_listing.code(spot.category, 10**4)
     # Even the longest user/channel pair keeps the category. Drop the selection before the page.
     head = f"{it.user.id}.{code}"
     detail = next(d for d in (f"{head}.{spot.page}.{spot.entry or 0}", f"{head}.{spot.page}.0", f"{head}.0.0")
                   if screen_tags.fits("jlist", it.channel_id, 0, d))
     text = "\n".join(localize(line, lang) for line in lines if line)
-    return text, screen_tags.tag(view, "jlist", detail=detail, ctx=it)
+    return hint + text, screen_tags.tag(view, "jlist", detail=detail, ctx=it)
 
 
 async def reopen(it, text, view):

@@ -36,12 +36,17 @@ async def disabled(it):
     return await replies.private(it, render("give_disabled", replies.language(it.client.db_path, it)))
 
 
+def list_picker(it):
+    """Give is the only user select on a sheet list."""
+    return it.data.get("component_type") == discord.ComponentType.user_select.value
+
+
 def disabled_list_press(it, custom):
     """Old navigation IDs shared one route. Identify the pressed control on its source message."""
     if settings.DISCORD_GIVE:
         return False
-    if it.data.get("component_type") == discord.ComponentType.user_select.value:
-        return True  # Only the Give picker uses a user select on a sheet list.
+    if list_picker(it):
+        return True
     for row in getattr(getattr(it, "message", None), "components", ()):
         for item in getattr(row, "children", ()):
             if controls.bare(getattr(item, "custom_id", None) or "") != custom:

@@ -471,3 +471,12 @@ engine.discord.decisions._live,custom=jd:table.mark	Add as condition (Keeper)	7e
 engine.discord.decisions._live,custom=jd:table.mark	添加为状态（守秘人）	pulp-zh
 engine.discord.post_views.JoinedView._draw.<locals>.change	▶	pulp-en
 engine.discord.post_views.JoinedView._draw.<locals>.change	◀	pulp-en
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−18 幸运	7e-zh
+apps.discord_bot.play.wounds.rest_recovery_views.RecoveryDiceView._picked,stored=week	奖励骰或惩罚骰	7e-zh
+apps.discord_bot.play.wounds.rest_recovery_views.RecoveryView._press.<locals>.cb,stored=week	恢复检定：Bob	7e-zh
+apps.discord_bot.play.wounds.wake_views.WakeView._wake,stored=wake	醒来（守秘人） · #⟨⟩ Bob	7e-zh
+apps.discord_bot.play.wounds.zero_hit.PersonalUndo.undo,stored=undo	撤销本次裁定	7e-zh
+engine.discord.action_groups.press,custom=jg:c	消耗幸运 · 30 分钟内且在治疗或下次掷骰前	7e-zh
+engine.discord.decisions._live,custom=jd:table	应用到 Bob	7e-zh
+engine.discord.decisions._live,custom=jd:table.hit	忽略伤害（通常）	7e-zh
+engine.discord.decisions._live,custom=jd:table.hit	致命一击	7e-zh

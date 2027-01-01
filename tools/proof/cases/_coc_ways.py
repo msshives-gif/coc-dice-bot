@@ -1,5 +1,6 @@
 """Keep the published edition through a challenge, a repeat and real restart dispatch."""
 import importlib
+from pathlib import Path
 import json
 import re
 from unittest.mock import patch
@@ -7,6 +8,11 @@ from unittest.mock import patch
 import screens
 from cases._coc_outcomes import bind
 from cases import _coc_effects as effects
+
+
+# Batch one's older restart receipts must not inflate either completion
+# count. Keep the exact set visible until its command paths are exercised.
+PRIOR_DIRECTIONS = set(Path(__file__).with_name("coc_prior_directions.txt").read_text("utf8").splitlines())
 
 
 class Reached(Exception):
@@ -43,16 +49,20 @@ def locate(g, action, caption):
     raise AssertionError((action, caption))
 
 
-def answer(g, target, fields=None):
+def answer(g, target, fields=None, *, option=0, member=None):
     p, e, i, _ = target
     view, msg, items = g.views[p, e]
     if i is None:
-        data = dict(submit=g.address(view, msg, view), fields=screens.form_inputs(view, fields))
+        # A reused Modal object may now be bound to its second post.
+        address = g.form_addresses[p, e].copy()
+        data = dict(submit=address, fields=screens.form_inputs(view, fields))
     else:
         item = items[i]
         data = dict(press=g.editions[p, e, i].copy())
-        if hasattr(item, "options"):
-            data["choose"] = screens.choices(item, item.options[0].value)
+        if member is not None:
+            data["choose"] = screens.choices(item, g.uid(member))
+        elif hasattr(item, "options"):
+            data["choose"] = screens.choices(item, item.options[option].value)
     return g.reader.ids.text(data)
 
 
@@ -105,11 +115,19 @@ async def pushed(g):
     await g.r.push(g, await g.check("Spot Hidden", 75), 11)
 
 
-async def crowded(g):
+async def crowded(g, pages=False):
     g.setup.append(["crowded_cast"])
     g.game.prepare(g, g.setup[-1:])
     post = await g.r.attack(g, "single")
-    await g.press(post, "apply_button", g.r.K)
+    menu = await g.press(post, "apply_button", g.r.K)
+    if pages:
+        keeper = g.r.K
+        await g.option(await g.press(menu, "~More targets", keeper), "select", 1, keeper)
+        blast = await g.r.attack(g, "blast")
+        for index in range(1, 11):
+            await g.option(await g.press(blast, "apply_button", keeper), "select", index, keeper)
+        await g.restart()
+        await g.press(await g.detail(keeper), 2, keeper)
 
 
 async def fatal(g):
@@ -125,6 +143,8 @@ async def fatal(g):
 
 
 def story(g, name):
+    if name == "crowded_pages":
+        return crowded, (True,)
     if name == "party_warning":
         return party_warning, ()
     if name in ("crowded", "fatal"):
@@ -171,6 +191,10 @@ async def run(g, source, step, checks, way):
     """Press exactly the original input. No code path after restart calls a retained callback."""
     from cases import rejoin_day
 
+    if g.scenario.startswith(("witness_play.wounds.rejoin_", "witness_play.tables.rejoin_",
+                              "witness_play.luck.rejoin_")):
+        g.setup.append(["reserves"])
+        g.game.prepare(g, g.setup[-1:])
     bilingual_damage = any(label.startswith("Roll damage:") and " / 掷伤害" in label for _, label, *_ in checks)
     if bilingual_damage or (source == "luck_offers.price.both" and step == 3):
         g.setup.append(["long_roll_numbers"])
@@ -223,13 +247,20 @@ async def run(g, source, step, checks, way):
             effects.check(row, *expected)
         return
 
-    if way == "used":
+    if way in ("used", "copies"):
         for data, owner, feed, other, _, expected in saved:
             g.require_player(other)
             assert other != owner
             effects.refusal(await send(g, data, other, feed))
-            effects.check(await send(g, data, owner, feed), *expected)
-            effects.inert(await send(g, data, owner, feed))
+            from cases._coc_again import require
+
+            first = await send(g, data, owner, feed)
+            effects.check(first, *expected)
+            repeat = await send(g, data, owner, feed)
+            effects.inert(repeat)
+            await require(g, first, repeat, way)
+        if way == "copies":
+            return
 
     previous = g.bot
     await g.restart()
@@ -256,7 +287,31 @@ async def finish(g, row, original, owner, feed, expected):
     if row["dice"] or any(k.split("/")[0] not in {"decision", "waiting", "campaign"} for k in row["facts"]):
         return effects.check(row, *expected)
     if not effects.controls(row) and re.search(r"/rolls|/check|restart|重启", effects.text(row), re.I):
-        return effects.inert(row)
+        effects.inert(row)
+        if g.scenario.startswith("witness_play.combat.follow.jam."):
+            assert "/rolls roll:⟨r1⟩" in effects.text(row)
+            await g.detail(owner, g.reader.ids.raw["r1"])
+            assert "/pulp shrug_fumble" in str(g.line["messages"])
+            bill = await send(g, dict(command="pulp shrug_fumble", options={}), owner, ())
+            effects.check(bill, *expected)
+            from cases._coc_waiting import check
+            check(g, bill, "waiting.jam", {})
+            return
+        if g.scenario.startswith(("witness_play.rolls.follow.page", "witness_play.rolls.extra.pages.",
+                                  "witness_play.rolls.extra.resume")):
+            assert "/rolls" in effects.text(row)
+            page = await g.detail(g.game.actor(g.r, owner))
+            if label.startswith("Resume ("):
+                number = int(re.search(r"\d+", label)[0])
+                for _ in range(min(number - 1, 13 - number)):
+                    page = await g.press(page, 2 if number <= 6 else 1, g.r.K)
+            target = recovered({"coverage": g.hits}, {label})
+            assert target and target[3] == owner, (label, g.hits)
+            effects.check(await send(g, answer(g, target), owner, feed), *expected)
+            return
+        name = g.scenario.removeprefix("witness_play.").removesuffix(".fresh")
+        assert name in PRIOR_DIRECTIONS, ("follow the directions before claiming recovery", name)
+        return
 
     async def press(target, result, *, retry=False):
         assert target, (label, effects.text(result))
@@ -316,8 +371,9 @@ async def finish(g, row, original, owner, feed, expected):
 
 
 async def submit(g, row, owner, feed, *, fields=None, saved=None):
-    form, = [json.loads(desc[8:]) for k, desc in row["coverage"] if k == "offered"]
-    p, e, i, _, title, person = form
+    forms = [json.loads(desc[8:]) for k, desc in row["coverage"] if k == "offered"]
+    assert len(forms) == 1, ("expected one reopened form", forms, effects.text(row))
+    p, e, i, _, title, person = forms[0]
     assert i is None, title
     data = answer(g, (p, e, None, person), fields or {})
     if saved is not None:

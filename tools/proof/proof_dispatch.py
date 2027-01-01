@@ -160,7 +160,9 @@ class Dispatch:
                     i.data = {"custom_id": custom}
                     if not host and mode != "dead" and not r.recovery.admit(i, gateway=False):
                         raise ValueError("published control refused by admission")
-                if mode == "dead":
+                # A wire-only edit has no live callback. Deliver the stamped
+                # press to the router even before another client replacement.
+                if mode == "dead" or action.get("unbound"):
                     if action["ready"]:
                         if host:
                             await host.ready()

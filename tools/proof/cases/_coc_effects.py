@@ -28,7 +28,11 @@ def refusal(row):
         assert m.get("private") and m.get("to") == row["actor"] and m.get("content"), row
         assert not m.get("controls") and m["kind"] != "send_modal", row
     assert not row["dice"] and not row["facts"], row
-    assert re.search(r"Only |belongs to someone else|Someone else must|only |只有|必须|属于其他人|须由", text(row)), row
+    assert re.search(
+        r"Only [^\n]+ (?:can |makes )|This roll prompt is not for you: it asks \*\*|"
+        r"belongs to someone else|Someone else must answer|只有[^\n]+(?:可以|才能)|"
+        r"^仅 <@\d+> 可接受、确认或拒绝。仅 <@\d+> 可撤回。$|"
+        r"这条检定提示不是给你的：它提示的是 \*\*|此项属于其他人|须由其他人应对", text(row)), row
 
 
 def inert(row):
@@ -98,6 +102,19 @@ def check(row, effect, caption, uid, hero, subject):
             ticks = facts(row, "tick")
             assert {t["skillKey"] for t in ticks} == set(value.split("+")), test
             assert all(t["hero"] == hero and t["roll"] for t in ticks), test
+        elif kind in ("round", "fall"):
+            cost = int(re.findall(r"\d+", caption)[-1])
+            assert not row["dice"] and not facts(row, "payment")
+            if kind == "round":
+                expected = [q["snapshot"]["data"]["expect"] for q in questions
+                            if q["kind"] == "spend" and q["status"] == "open"]
+                assert buttons and [(e["investigator_id"], e["campaign_id"], e["luck"], e["cost"])
+                                    for e in expected] == [(hero, subject.campaign, int(value), cost)], row
+            else:
+                assert cost > int(value) and str(cost) in text(row) and value in text(row)
+                assert [(v["hero"], v["label"]) for v in facts(row, "condition")] == [(hero, "Unconscious")]
+                assert [(e["campaign"], e["hero"]) for e in events
+                        if e["kind"] == "conscious_fall"] == [(subject.campaign, hero)]
         elif kind == "price":
             cost = int(re.search(r"−?(\d+)", caption)[1])
             spend, = facts(row, "spend")

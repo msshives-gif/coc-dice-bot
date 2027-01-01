@@ -367,7 +367,8 @@ def check(tx, n, owner, campaign, now, *, archiving=False):
                   blockers=tuple(items),
                   follows=PLAYER_ROLLS,
                   retained=(
-                      "rejoin", "keeper.adjust", "keeper.change", "keeper.condition", "campaign.luck",
+                      "party.sent", "party.repeat",
+                      "rejoin", "keeper.adjust", "keeper.change", "keeper.condition", "campaign.luck", "party.hidden",
                       "damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto",
                       "damage.hits", "damage.zero", "typed.zero", "npc", "fatal.rule", "wake", "rest",
                       "roll.bout", "roll.casting", "bout", "recovery", "san.talent", "mythos", "san.bout", "loss", "table.mark"),

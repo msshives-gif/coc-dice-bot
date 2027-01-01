@@ -49,10 +49,47 @@ class People:
             return self.db.execute("SELECT kind, audience, user_id, campaign_id FROM question_records "
                                    "WHERE question_id=?", (number,)).fetchone()
 
+    def locate(self, entry, normalize):
+        if "title" in entry:
+            # A Reopen button can publish the very same modal object twice.
+            # Its newest binding does not identify the previous publication.
+            key = entry["post"], entry["edition"]
+            form, msg, _ = self.views[key]
+            if normalize(self.form_addresses[key]) != entry:
+                raise LookupError(f"missing form {entry}")
+            return form, msg, form
+        return super().locate(entry, normalize)
+
+    def offered(self, view, msg, post, edition, modal):
+        # An old table result can be edited twice. The second edit copies
+        # only legacy question IDs, with no jd: sibling left to identify it.
+        from engine.discord.controls import bare
+
+        if modal:
+            if not hasattr(self, "form_addresses"):
+                self.form_addresses = {}
+            self.form_addresses[post, edition] = dict(post=post, edition=edition, title=view.title)
+        elif edition > 1 and view.is_finished():
+            old, _, items = self.views[post, edition - 1]
+            if old.is_finished():
+                previous = {button.custom_id: button for button in items if getattr(button, "custom_id", None)}
+                for item in view.children:
+                    code = getattr(item, "custom_id", None) or ""
+                    original = previous.get(code)
+                    if (bare(code).startswith("question:") and type(original) is type(item)
+                            and hasattr(original, "proof_site") and not hasattr(item, "proof_site")
+                            and original.label == item.label and original.style == item.style):
+                        item.proof_site = original.proof_site
+        super().offered(view, msg, post, edition, modal)
+
     def control_action(self, view, item):
         # Older screens reuse one ConfirmView for unrelated decisions. Keep the
         # stored kind or the underlying handler, never a particular row number.
         name = super().control_action(view, item)
+        # The retired campaign and history presenters have no callable
+        # continuation. Only the component router can answer these addresses.
+        if name.endswith("question_recovery.resume.<locals>.press") and binding(item, "callback") is None:
+            name = "apps.discord_bot.recovery.dead_buttons.legacy_resume"
         name = re.sub(r",custom=(against|opposed_luck):\d+", r",custom=\1", name)
         if ",custom=jd:" not in name and (row := self.stored_question(item)):
             return name + ",stored=" + row[0]
@@ -75,6 +112,15 @@ class People:
         if msg is None or msg.flags.ephemeral:
             return super().person(item, msg)
         code = bare(getattr(item, "custom_id", None) or "")
+        if type(item.view).__name__ in ("PromptView", "AwardPromptView") and hasattr(item.view, "prompted"):
+            return self.actor_name(next(iter(item.view.prompted)))
+        if code.startswith("question:"):
+            # The legacy table result can be posted by the Keeper on the
+            # investigator's behalf. Its stamp still identifies the opener.
+            row = self.db.execute("SELECT user_id FROM question_records WHERE question_id=? AND kind='amnesia'",
+                                  (code.split(":")[1],)).fetchone()
+            if row and row[0]:
+                return self.actor_name(row[0])
         if code.startswith("against:"):
             return "!" + msg.poster
         if code.startswith("jd:") and code.endswith((":accept", ":decline", ":withdraw")):
@@ -119,7 +165,14 @@ class People:
 
 
 PREFIX = "witness_play."
-GROUPS = ("rolls", "luck", "combat", "wounds", "pulp", "tables")
+GROUPS = ("rolls", "luck", "combat", "wounds", "pulp", "tables", "campaign", "keeper", "waiting",
+          "lists", "restored")
+
+
+# These shared modules mix play with editor, creation and help. Classify
+# known callbacks individually so a new neighbour cannot escape discovery.
+OTHER = dict(line.split("\t") for line in Path(__file__).with_name("cases").joinpath(
+    "coc_other.tsv").read_text("utf8").splitlines())
 
 
 def group(key):
@@ -127,7 +180,25 @@ def group(key):
     action, label = key
     a = action.removeprefix("apps.discord_bot.").removeprefix("engine.discord.")
     if label in ("Resume", "继续") and ",stored=" in a:
-        return "waiting"  # outside play, but explicitly classified
+        return "waiting"
+    if a.startswith("discord.ui.item."):
+        return "combat" if label in ("Tick Handgun (yours)", "Tick Submachine Gun (yours)") else "restored"
+    if a.startswith(("campaigns.", "campaign_requests.")) or "jd:campaign." in a or a.endswith((
+            "stored=campaign.end", "stored=campaign.leave", "stored=campaign.remove")):
+        return "campaign"
+    if a.startswith(("keeper.", "history.")) or "jd:console" in a or a.endswith(("stored=console", "stored=party.repeat")) or (
+            "handler=apps.discord_bot.keeper.adjust_commands." in a):
+        return "keeper"
+    if a.startswith("waiting."):
+        return "waiting"
+    if (a.startswith(("sheet_list.", "transfer.", "open_build.escape.", "sheets.delete")) or "jd:sheet.give" in a
+            or a in ("sheet_editor.write,key=archive", "sheet_editor.write,key=restore", "sheets.show")
+            or (a == "sheets.show,key=edit" and label in ("Edit", "编辑"))
+            or (a == "sheet_editor.EditorView.press" and label in ("Archive", "归档"))
+            or ",question=editor/editor//archive/" in a or ",question=sheet/delete/" in a):
+        return "lists"
+    if "jd:creation." in a or (a.startswith("posts.") and ",stored=sheet." in a):
+        return "creation"
     if a == "play.draft_pick.DraftPick.choose,stored=draft.pick":
         return "creation"
     if a.startswith(("decisions.", "posts.")):
@@ -161,41 +232,58 @@ def group(key):
         if any(s in a for s in ("keeper_pick", "psychic", "failed_casting", "._apply")) or (
                 "MP" in label or "psychic" in label):
             return "pulp"
-        if "comparisons" in a or "fumble" in label:
+        if "comparisons" in a or "fumble" in label or "大失败" in label:
             return "combat"
         return "wounds" if "._next." in a else "rolls"
+    return OTHER.get(action)
 
 
 def check(all_controls, witnesses, kinds):
     """Require dedicated scenarios as well as the five addresses on the tape.
     A previous story's refusal cannot fill a missing case. Quarantine only exact keys.
     """
-    from cases.witness_play import FINDINGS, sets
+    import asyncio
+    from cases import witness_play, _coc_table, _coc_findings
+    from cases._coc_again import COPIES
+    from cases._coc_ways import PRIOR_DIRECTIONS
+    from cases import _coc_children
+    groups = {**witness_play.sets(), **_coc_table.sets(), **_coc_children.sets()}
+    findings = {**witness_play.FINDINGS, **_coc_table.FINDINGS}
 
     # A deleted case cannot erase its own requirement. This inventory is
     # independent of discovery and includes variants sharing a caption.
     required_variants = set()
-    path = Path(__file__).with_name("cases") / "play_variants.tsv"
-    for line in path.read_text("utf8").splitlines():
+    directory = Path(__file__).with_name("cases")
+    for line in (directory / "play_variants.tsv").read_text("utf8").splitlines() + (
+            directory / "table_variants.tsv").read_text("utf8").splitlines():
         action, caption, variants = line.split("\t")
         for variant in variants.split():
             required_variants.add(((action, caption), variant))
     declared = set()
-    expected, defects = set(), set()
+    expected, defects, directions = set(), set(), set()
+    by_way = {}
+    earlier = {tuple(check[:2]) for name in PRIOR_DIRECTIONS for check in groups[name][1]}
+    if COPIES - groups.keys():
+        raise ValueError(f"unknown copy checks: {COPIES - groups.keys()}")
     missing = []
     incomplete = set()
-    for name, ((_, _, standard, zh), checks) in sets().items():
+    for name, ((_, _, standard, zh), checks) in groups.items():
         keys = {(action, label) for action, label, *_ in checks}
         if any(group(key) != name.partition(".")[0] for key in keys):
             raise ValueError(f"wrong play group for {name}")
         language = "zh" if zh else "en"
         variant = ("7e-" if standard else "pulp-") + language
         declared.update((key, variant) for key in keys)
-        if name in FINDINGS:
+        omit = _coc_table.quarantine(name)
+        if name in findings:
+            if not omit or len(keys) != 1:
+                raise ValueError(f"quarantine must name exactly one way of one control: {name}")
             defects.update(keys)
-            continue
+            by_way[name] = (next(iter(keys)), omit)
         expected.update(keys)
-        for way in ("used", "fresh", "alternate"):
+        for way in ("used", "fresh", "alternate", "copies"):
+            if way == "copies" and name not in COPIES or way == "fresh" and omit == kinds[-1]:
+                continue
             if way == "alternate" and not checks[0][-1]:
                 continue
             case = PREFIX + name + "." + way
@@ -204,14 +292,36 @@ def check(all_controls, witnesses, kinds):
                 incomplete.update(keys)
                 continue
             # No other story or ruleset may supply an attempt for this set.
-            required = {"used": kinds[:-1], "fresh": kinds[-1:], "alternate": kinds[:1]}[way]
+            required = set({"used": kinds[:-1], "fresh": kinds[-1:], "alternate": kinds[:1],
+                            "copies": kinds[1:3]}[way]) - {omit}
             for key in keys:
                 attempts = witnesses[case].ways.get(key, {})
                 if way == "alternate":
                     # The other respondent to an open invitation is also "its person".
                     if attempts:
                         continue
-                if not set(required).issubset(attempts):
+                if way == "fresh" and name.startswith("combat.follow.jam."):
+                    directions.add(key)
+                    if not any(k[1] == "确认" for k in witnesses[case].shown):
+                        missing.append(case + " missing replacement confirmation")
+                        incomplete.add(key)
+                if way == "fresh" and _coc_table.by_command(name):
+                    # A dead press alone never earns the way back.
+                    directions.add(key)
+                    required.add("its person")
+                    if attempts.get("its person", ("", -1))[1] <= attempts.get(kinds[-1], ("", 0))[1]:
+                        missing.append(case + " missing later owner press")
+                        incomplete.add(key)
+                if ".dead_buttons.legacy_resume" in key[0] and way in ("used", "fresh"):
+                    from cases._coc_waiting import live_action
+                    companion = live_action(checks[0][2]), key[1]
+                    live = witnesses[case].ways.get(companion, {})
+                    restart = kinds[3] if way == "used" else kinds[4]
+                    if not {"its person", restart}.issubset(live) or (
+                            way == "fresh" and live["its person"][1] <= live[restart][1]):
+                        incomplete.add(key)
+                        missing.append(case + " missing live Resume or restart")
+                if not required.issubset(attempts):
                     incomplete.add(key)
                     missing.append(case)
     for direction in ("next", "previous"):
@@ -220,16 +330,35 @@ def check(all_controls, witnesses, kinds):
             missing.append(case)
     if declared != required_variants:
         raise ValueError(f"play variants changed: {sorted(declared ^ required_variants)}")
-    unmapped = [k for k in all_controls.shown if k[0].startswith("apps.discord_bot.play.") and group(k) is None]
+    for variant in ("std", "pulp"):
+        for command in ("campaign.commands", "lists.exchange", "waiting.rolls", "keeper.rules.switches",
+                        "keeper.rules.visibility", "keeper.party.proxy"):
+            for language in (("", "_zh") if command.startswith("keeper.") else ("",)):
+                case = PREFIX + command + "." + variant + language
+                if case not in witnesses or witnesses[case].fixture != (variant == "std", "zh" if language else "en"):
+                    missing.append(case)
+    packages = ("apps.discord_bot.play.", "apps.discord_bot.keeper.", "apps.discord_bot.campaigns.",
+                "apps.discord_bot.posts.", "apps.discord_bot.recovery.", "engine.discord.campaign_requests.",
+                "engine.discord.history.", "engine.discord.waiting.", "engine.discord.sheet_list.",
+                "engine.discord.transfer.", "engine.discord.decisions.", "engine.discord.open_build.",
+                "discord.ui.item.")
+    packages += tuple("engine.discord." + m + "." for m in (
+        "sheets", "interactions", "confirm", "campaign_screen", "campaign_commands", "sheet_editor",
+        "keeper_panel", "sheet_open", "picker", "step_layout", "replies"))
+    packages += ("apps.discord_bot.sheet.", "apps.discord_bot.creation.", "apps.discord_bot.help.")
+    unmapped = [k for k in all_controls.shown.keys() | all_controls.greyed.keys()
+                if (k in all_controls.shown or k[0].startswith(packages)) and group(k) is None]
     if unmapped:
         raise ValueError(f"unclassified play handlers: {unmapped}")
     live = {key for key in all_controls.shown if group(key) in GROUPS}
-    complete = expected - incomplete
-    defects -= expected
+    complete = expected - incomplete - defects - earlier
     for name in GROUPS:
         keys = {k for k in live if group(k) == name}
-        print(f"{name}: {len(keys)} live, {len(keys & complete)} every way in play cases, "
-              f"{len(keys & defects)} quarantined")
+        count = sum(key in keys for key, _ in by_way.values())
+        print(f"{name}: {len(keys)} live, {len(keys & complete - directions)} all five at restored address, "
+              f"{len(keys & complete & directions)} by the way back, {len(keys & defects)} controls "
+              f"with {count} quarantined ways, {len(keys & earlier)} prior directions only")
     gaps = incomplete | (live ^ (expected | defects))
     if gaps or missing:
         raise ValueError(f"incomplete play controls {sorted(gaps)}, missing cases {missing}")
+    asyncio.run(_coc_findings.verify())

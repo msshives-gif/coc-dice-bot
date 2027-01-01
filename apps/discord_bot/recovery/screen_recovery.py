@@ -122,6 +122,26 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
             return refusals.text(why, lang, audience.GM, private=True), {}
     elif here != "0" and here != str(channel):
         return render("screen_channel", lang), {}
+    if screen == "party" and re.fullmatch(r"(picked|all|group)\.[0-9]{1,20}", detail):
+        from apps.discord_bot.keeper import party_repeat
+        control, prompt = detail.split(".")
+        try:
+            if prior := party_repeat.previous(ctx, prompt, control):
+                return party_repeat.describe_sent(ctx, prior) + "\n" + render("screen_party", lang), {}
+        except CharacterError:
+            return render("screen_party", lang), {}
+    if screen == "party" and re.fullmatch(r"hidden\.[0-9]{1,20}", detail):
+        from cocbot.campaigns.concealed import hidden_results
+        # The readout can have several results. The last selection was local.
+        with service(ctx) as svc:
+            try:
+                rolls = hidden_results(svc.conn, detail[7:], user, channel)
+            except CharacterError as exc:
+                if exc.args and getattr(exc.args[0], "code", None) == "party_seat_changed":
+                    return render("party_seat_changed", lang), {}
+                rolls = None
+        if rolls:
+            return render("party_hidden_done", lang, rolls=rolls), {}
     if screen in ("create", "party", "prompt"):
         return render("screen_" + screen, lang), {}
     try:

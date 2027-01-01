@@ -1,0 +1,296 @@
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Lamp	7e-en
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Masks	pulp-en
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	加入 Lamp	7e-zh
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	加入 Masks	pulp-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Ask about treatment	7e-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Ask for dying roll	7e-en pulp-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Ask for hourly CON	7e-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Ask for weekly recovery	7e-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Ask for wound CON	7e-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Offer Avoid death	pulp-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Offer Stay conscious	7e-en pulp-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Offer wake-up	7e-en
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发保持清醒选项	7e-zh pulp-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发恢复意识选项	7e-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发每周恢复检定	7e-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发每小时体质检定	7e-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发治疗裁定	7e-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发濒死检定	7e-zh pulp-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发避免死亡选项	pulp-zh
+apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	重发重伤体质检定	7e-zh
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	Adjust Ada	pulp-en
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	Adjust Bob	7e-en
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	Adjust Dora	7e-en
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	Adjust Erin	pulp-en
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	调整 Ada	pulp-zh
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	调整 Bob	7e-zh
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	调整 Dora	7e-zh
+apps.discord_bot.keeper.keeper_views.AdjustModal,stored=keeper.adjust	调整 Erin	pulp-zh
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	Change Ada's sheet	pulp-en
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	Change Bob's sheet	7e-en
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	Change Dora's sheet	7e-en
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	Change Erin's sheet	pulp-en
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	修改 Ada 的角色卡	pulp-zh
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	修改 Bob 的角色卡	7e-zh
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	修改 Dora 的角色卡	7e-zh
+apps.discord_bot.keeper.keeper_views.ChangeModal,stored=keeper.change	修改 Erin 的角色卡	pulp-zh
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	Add condition (Keeper) — Ada	pulp-en
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	Add condition (Keeper) — Bob	7e-en
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	Add condition (Keeper) — Dora	7e-en
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	Add condition (Keeper) — Erin	pulp-en
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	添加状态（守秘人） — Ada	pulp-zh
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	添加状态（守秘人） — Bob	7e-zh
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	添加状态（守秘人） — Dora	7e-zh
+apps.discord_bot.keeper.keeper_views.ConditionModal,stored=keeper.condition	添加状态（守秘人） — Erin	pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._add_condition	Add condition (Keeper)	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._add_condition	添加状态（守秘人）	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._adjust	Adjust HP·MP·SAN·Luck (Keeper)	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._adjust	调整 HP·MP·理智·幸运（守秘人）	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._back	Back	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._back	返回	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._change	Change sheet (Keeper)	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._change	修改角色卡（守秘人）	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._history	History	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._history	记录	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._refresh	Refresh	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._refresh	刷新	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._remove_condition	Remove condition (Keeper)…	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._remove_condition	移除状态（守秘人）…	7e-zh pulp-zh
+apps.discord_bot.keeper.keeper_views.DetailView._sheet	Sheet	7e-en pulp-en
+apps.discord_bot.keeper.keeper_views.DetailView._sheet	角色卡	7e-zh pulp-zh
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 11 HP	pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 12 HP	7e-en pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 13 HP	7e-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 24 HP	pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 25 HP	pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 3 HP	7e-en pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 5 HP	7e-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 6 HP	7e-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	Pay 7 HP	pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	支付 12 点生命值	pulp-zh
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	支付 3 点生命值	pulp-zh
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.stop_at_zero,stored=magic	Stop at 0 MP	7e-en pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.stop_at_zero,stored=magic	魔法值降至 0 即止	pulp-zh
+apps.discord_bot.keeper.party_prompts.AwardPromptView._roll,stored=party	Roll my award	7e-en pulp-en
+apps.discord_bot.keeper.party_prompts.AwardPromptView._roll,stored=party	掷我的奖励	7e-zh pulp-zh
+apps.discord_bot.keeper.party_prompts.KeeperWhichView._picked	Whose roll?	7e-en pulp-en
+apps.discord_bot.keeper.party_prompts.KeeperWhichView._picked	替谁掷？	7e-zh pulp-zh
+apps.discord_bot.keeper.party_prompts.PromptView._roll	Roll	7e-en pulp-en
+apps.discord_bot.keeper.party_prompts.PromptView._roll	掷骰	7e-zh pulp-zh
+apps.discord_bot.keeper.party_prompts.PromptView._roll,stored=party	Roll	7e-en pulp-en
+apps.discord_bot.keeper.party_prompts.PromptView._roll,stored=party	掷骰	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.AwardModal	Luck award for this prompt	7e-en pulp-en
+apps.discord_bot.keeper.party_views.AwardModal	本次提示的幸运奖励	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.LossModal	Sanity loss for this prompt	7e-en pulp-en
+apps.discord_bot.keeper.party_views.LossModal	本次提示的理智损失	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._bp	Bonus or penalty dice (none)	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._bp	奖励或惩罚骰（无）	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._diff	Difficulty (Regular)	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._diff	难度（常规）	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._group	Group Luck roll	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._group	Group Luck: lowest of those picked	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._group	团队幸运检定	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._group	团队幸运：所选者中最低	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._hidden	Roll it hidden	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._hidden	暗骰	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._picked	Pick investigators	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._picked	选择调查员	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._prompt_all	Prompt everyone	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._prompt_all	提示全员	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._prompt_picked	Prompt picked	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._prompt_picked	提示所选	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._set_award	Set an award	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._set_award	设置奖励	7e-zh pulp-zh
+apps.discord_bot.keeper.party_views.ReadoutView._set_loss	Set the loss	7e-en pulp-en
+apps.discord_bot.keeper.party_views.ReadoutView._set_loss	设置损失	7e-zh pulp-zh
+apps.discord_bot.keeper.roster_views.RosterView._history	Campaign history	7e-en pulp-en
+apps.discord_bot.keeper.roster_views.RosterView._history	团记录	7e-zh pulp-zh
+apps.discord_bot.keeper.roster_views.RosterView._pick	Inspect an investigator…	7e-en pulp-en
+apps.discord_bot.keeper.roster_views.RosterView._pick	查看调查员…	7e-zh pulp-zh
+apps.discord_bot.keeper.roster_views.RosterView._refresh	Refresh	7e-en pulp-en
+apps.discord_bot.keeper.roster_views.RosterView._refresh	刷新	7e-zh pulp-zh
+apps.discord_bot.keeper.roster_views.RosterView._request	Review a join request (Keeper)…	7e-en pulp-en
+apps.discord_bot.keeper.roster_views.RosterView._request	审核加入请求（守秘人）…	7e-zh pulp-zh
+apps.discord_bot.keeper.sheet_and_check.PostConcealedView._post	Post it	7e-en pulp-en
+apps.discord_bot.keeper.sheet_and_check.PostConcealedView._post	公开结果	7e-zh pulp-zh
+apps.discord_bot.play.luck.pulp_cog.confirm_recovery,stored=personal.luck	Resume	7e-en pulp-en
+apps.discord_bot.play.luck.pulp_cog.confirm_recovery,stored=personal.luck	继续	7e-zh pulp-zh
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	Next round (4): 8 Luck	pulp-en
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	Next round (5): 16 Luck	pulp-en
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	Next round (6): 32 Luck	pulp-en
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	下一轮（第 4 轮）：8 点幸运	pulp-zh
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	下一轮（第 5 轮）：16 点幸运	pulp-zh
+apps.discord_bot.play.luck.pulp_views.NextRoundView._next,stored=round	下一轮（第 6 轮）：32 点幸运	pulp-zh
+apps.discord_bot.play.luck.pulp_views.keeper_luck_recovery,stored=campaign.luck	Resume	7e-en pulp-en
+apps.discord_bot.play.luck.pulp_views.keeper_luck_recovery,stored=campaign.luck	继续	pulp-zh
+apps.discord_bot.play.luck.pulp_views.start_spend,stored=spend	Resume	7e-en pulp-en
+apps.discord_bot.play.luck.pulp_views.start_spend,stored=spend	继续	7e-zh pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	困难：−14 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=luck	极难：−32 幸运	pulp-zh
+apps.discord_bot.play.rolls.luck_offers.LuckMenu._press,custom=jg:p,stored=psychic.hit	Resume	pulp-en
+apps.discord_bot.play.rolls.psychic_costs.PsychicConView._con,stored=psychic.hit	Resume	pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb	无视大失败（10 点幸运）	pulp-zh
+apps.discord_bot.play.wounds.heal_views.HealAgainView._cancel,stored=heal.again	取消	7e-zh
+apps.discord_bot.play.wounds.heal_views.HealAgainView._go,stored=heal.again	仍要治疗	7e-zh
+apps.discord_bot.play.wounds.wound_followups.SanityRollView._san,stored=san.roll	进行理智检定	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,handler=apps.discord_bot.keeper.adjust_commands.player_command.<locals>.accept	Cancel	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,handler=apps.discord_bot.keeper.adjust_commands.player_command.<locals>.accept	取消	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.end	Cancel	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.end	取消	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.leave	Cancel	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.leave	取消	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.remove	Cancel	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=campaign.remove	取消	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=console	Cancel	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=console	取消	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=party.repeat	Cancel	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=party.repeat	取消	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,handler=apps.discord_bot.keeper.adjust_commands.player_command.<locals>.accept	Set	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,handler=apps.discord_bot.keeper.adjust_commands.player_command.<locals>.accept	设为	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.end	Confirm	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.end	确认	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.leave	Confirm	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.leave	确认	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.remove	Confirm	pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.remove	确认	pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=console	Confirm (Keeper)	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=console	确认（守秘人）	7e-zh pulp-zh
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=party.repeat	Send another prompt	7e-en pulp-en
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=party.repeat	再发一次提示	7e-zh pulp-zh
+apps.discord_bot.recovery.console_recovery.restore_console.<locals>.<lambda>,stored=console	Resume	7e-en pulp-en
+apps.discord_bot.recovery.console_recovery.restore_console.<locals>.write,stored=console	Resume	7e-en pulp-en
+apps.discord_bot.recovery.console_recovery.restore_console.<locals>.write,stored=console	继续	7e-zh pulp-zh
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=campaign.end	Resume	pulp-en
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=campaign.end	继续	pulp-zh
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=campaign.leave	Resume	pulp-en
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=campaign.leave	继续	pulp-zh
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=campaign.remove	Resume	pulp-en
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=campaign.remove	继续	pulp-zh
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=console	Resume	pulp-en
+apps.discord_bot.recovery.dead_buttons.legacy_resume,stored=console	继续	pulp-zh
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.show	Resume (11/12)	7e-en
+apps.discord_bot.recovery.question_recovery.Pages.__init__.<locals>.show	Resume (3/12)	7e-en
+apps.discord_bot.recovery.question_recovery.rebuild.<locals>.<lambda>,stored=reduce	Resume	pulp-en
+apps.discord_bot.recovery.question_recovery.rebuild.<locals>.<lambda>,stored=reduce	继续	pulp-zh
+apps.discord_bot.recovery.question_recovery.rebuild.<locals>.pay,stored=spend	Resume	pulp-en
+apps.discord_bot.recovery.roll_controls.resume_push.<locals>.resume,stored=psychic.hit	Resume	pulp-en
+discord.ui.item.Item.callback	Add as condition (Keeper)	pulp-en
+discord.ui.item.Item.callback	Spend Luck on a roll…	7e-en pulp-en
+discord.ui.item.Item.callback	Tick Handgun (yours)	7e-en pulp-en
+discord.ui.item.Item.callback	Tick Submachine Gun (yours)	7e-en pulp-en
+discord.ui.item.Item.callback	View result	pulp-en
+discord.ui.item.Item.callback	对某次掷骰花费幸运…	pulp-zh
+discord.ui.item.Item.callback	标记冲锋枪成长（本人）	pulp-zh
+discord.ui.item.Item.callback,stored=amnesia	View result	pulp-en
+discord.ui.item.Item.callback,stored=amnesia	查看结果	pulp-zh
+discord.ui.item.Item.callback,stored=damage.post	Apply to… (Keeper)	7e-en pulp-en
+discord.ui.item.Item.callback,stored=damage.post	Armour (Keeper)	7e-en pulp-en
+discord.ui.item.Item.callback,stored=damage.post	护甲（守秘人）	pulp-zh
+discord.ui.item.Item.callback,stored=damage.post	结算给……（守秘人）	pulp-zh
+discord.ui.item.Item.callback,stored=table	Add Alert to Ada	pulp-en
+discord.ui.item.Item.callback,stored=table	Add Beady Eye to Morgan	pulp-en
+discord.ui.item.Item.callback,stored=table	Add Lore to Ada	pulp-en
+discord.ui.item.Item.callback,stored=table	Add Quick Healer to Ada	pulp-en
+discord.ui.item.Item.callback,stored=table	Add Strong Willed to Ada	pulp-en
+discord.ui.item.Item.callback,stored=table	Add Strong Willed to Morgan	pulp-en
+discord.ui.item.Item.callback,stored=table	Roll a phobia (Keeper)	pulp-en
+discord.ui.item.Item.callback,stored=table	View result	7e-en pulp-en
+discord.ui.item.Item.callback,stored=table	查看结果	pulp-zh
+discord.ui.item.Item.callback,stored=table.mark	Add as condition (Keeper)	7e-en pulp-en
+discord.ui.item.Item.callback,stored=table.mark	添加为状态（守秘人）	pulp-zh
+engine.discord.campaign_requests.Denial._cancel,stored=console	Cancel	7e-en pulp-en
+engine.discord.campaign_requests.Denial._cancel,stored=console	取消	7e-zh pulp-zh
+engine.discord.campaign_requests.Denial._confirm,stored=console	Confirm (Keeper)	7e-en pulp-en
+engine.discord.campaign_requests.Denial._confirm,stored=console	确认（守秘人）	7e-zh pulp-zh
+engine.discord.campaign_requests.Denial.present,stored=console	Resume	7e-en pulp-en
+engine.discord.campaign_requests.Denial.present,stored=console	继续	7e-zh pulp-zh
+engine.discord.campaign_requests.RequestView._approve,stored=join	Approve (Keeper)	7e-en pulp-en
+engine.discord.campaign_requests.RequestView._approve,stored=join	批准（守秘人）	7e-zh pulp-zh
+engine.discord.campaign_requests.RequestView._back,stored=join	Back	7e-en pulp-en
+engine.discord.campaign_requests.RequestView._back,stored=join	返回	7e-zh pulp-zh
+engine.discord.campaign_requests.RequestView._deny,stored=join	Deny (Keeper)	7e-en pulp-en
+engine.discord.campaign_requests.RequestView._deny,stored=join	拒绝（守秘人）	7e-zh pulp-zh
+engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//archive/False/archive	Cancel	7e-en pulp-en
+engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//archive/False/archive	取消	7e-zh pulp-zh
+engine.discord.confirm.cancel,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	Cancel	7e-en pulp-en
+engine.discord.confirm.cancel,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	取消	7e-zh pulp-zh
+engine.discord.decisions._Form,stored=table.mark	Which mania?	7e-en
+engine.discord.decisions._Form,stored=table.mark	哪种躁狂症？	pulp-zh
+engine.discord.decisions._live,custom=jd:campaign.end	Cancel	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:campaign.end	Confirm	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:campaign.end	取消	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:campaign.end	确认	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:campaign.leave	Cancel	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:campaign.leave	Confirm	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:campaign.leave	取消	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:campaign.leave	确认	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:campaign.remove	Cancel	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:campaign.remove	Confirm	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:campaign.remove	取消	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:campaign.remove	确认	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:console	Cancel	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:console	Confirm (Keeper)	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:console	取消	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:console	确认（守秘人）	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:sheet.give	Accept	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:sheet.give	Confirm transfer	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:sheet.give	Decline	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:sheet.give	Withdraw	7e-en pulp-en
+engine.discord.decisions._live,custom=jd:sheet.give	拒绝	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:sheet.give	接受	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:sheet.give	撤回	7e-zh pulp-zh
+engine.discord.decisions._live,custom=jd:sheet.give	确认转让	7e-zh pulp-zh
+engine.discord.history.View._pick	Revert a change (Keeper)…	7e-en pulp-en
+engine.discord.history.View._pick	撤销某项更改（守秘人）…	7e-zh pulp-zh
+engine.discord.history._press	Back	7e-en pulp-en
+engine.discord.history._press	Newer	7e-en pulp-en
+engine.discord.history._press	Older	7e-en pulp-en
+engine.discord.history._press	Refresh	7e-en pulp-en
+engine.discord.history._press	刷新	7e-zh pulp-zh
+engine.discord.history._press	更新	7e-zh pulp-zh
+engine.discord.history._press	更早	7e-zh pulp-zh
+engine.discord.history._press	返回	7e-zh pulp-zh
+engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//archive/False/archive	Confirm	7e-en pulp-en
+engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//archive/False/archive	确认	7e-zh pulp-zh
+engine.discord.interactions.perform,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	Confirm	7e-en pulp-en
+engine.discord.interactions.perform,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	确认	7e-zh pulp-zh
+engine.discord.open_build.escape.<locals>.stop	Stop sharing	7e-en
+engine.discord.open_build.escape.<locals>.stop	停止共享	7e-zh
+engine.discord.sheet_editor.EditorView.press	Archive	7e-en pulp-en
+engine.discord.sheet_editor.EditorView.press	归档	7e-zh pulp-zh
+engine.discord.sheet_editor.write,key=archive	Archive	7e-en pulp-en
+engine.discord.sheet_editor.write,key=archive	归档	7e-zh pulp-zh
+engine.discord.sheet_editor.write,key=restore	Restore	7e-en pulp-en
+engine.discord.sheet_editor.write,key=restore	恢复	7e-zh pulp-zh
+engine.discord.sheet_list._move	Back to the list	7e-en pulp-en
+engine.discord.sheet_list._move	Every category	7e-en pulp-en
+engine.discord.sheet_list._move	Next	pulp-en
+engine.discord.sheet_list._move	Previous	pulp-en
+engine.discord.sheet_list._move	Your investigators	7e-en pulp-en
+engine.discord.sheet_list._move	上一页	pulp-zh
+engine.discord.sheet_list._move	下一页	pulp-zh
+engine.discord.sheet_list._move	你的调查员	7e-zh pulp-zh
+engine.discord.sheet_list._move	全部类别	7e-zh pulp-zh
+engine.discord.sheet_list._move	返回列表	7e-zh pulp-zh
+engine.discord.sheets.delete	Delete	7e-en pulp-en
+engine.discord.sheets.delete	删除	7e-zh pulp-zh
+engine.discord.sheets.show	View sheet	7e-en pulp-en
+engine.discord.sheets.show	查看角色卡	7e-zh pulp-zh
+engine.discord.sheets.show,key=edit	Edit	7e-en pulp-en
+engine.discord.sheets.show,key=edit	编辑	7e-zh pulp-zh
+engine.discord.transfer.inbox	Offers sent (1)	7e-en pulp-en
+engine.discord.transfer.inbox	Offers waiting (1)	7e-en pulp-en
+engine.discord.transfer.inbox	发出的转让 (1)	7e-zh pulp-zh
+engine.discord.transfer.inbox	待处理的转让（1）	7e-zh pulp-zh
+engine.discord.transfer.last	Last offer · #⟨⟩	7e-en pulp-en
+engine.discord.transfer.last	最近的转让 · #⟨⟩	7e-zh pulp-zh
+engine.discord.transfer.picker	Give	7e-en pulp-en
+engine.discord.transfer.picker	转让	7e-zh pulp-zh
+engine.discord.transfer.picker.<locals>.choose	Choose a server member	7e-en pulp-en
+engine.discord.transfer.picker.<locals>.choose	选择服务器成员	7e-zh pulp-zh
+engine.discord.waiting.press,custom=screen:jwait	Show items 1–6	pulp-en
+engine.discord.waiting.press,custom=screen:jwait	Show items 7–7	pulp-en
+engine.discord.waiting.press,custom=screen:jwait	Show items 7–8	pulp-en
+engine.discord.waiting.press,custom=screen:jwait	查看第 1–6 项	pulp-zh
+engine.discord.waiting.press,custom=screen:jwait	查看第 7–7 项	pulp-zh
+engine.discord.waiting.press,custom=screen:jwait	查看第 7–8 项	pulp-zh

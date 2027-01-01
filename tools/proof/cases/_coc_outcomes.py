@@ -35,7 +35,7 @@ def bind(g, caption, action, effect):
     hp, = g.db.execute("SELECT hp_current FROM investigators WHERE investigator_id=?", (iid,)).fetchone()
     handle = g.reader.ids.get
     campaign = None
-    if "event:wound_recovery_post" in effect:
+    if "event:wound_recovery_post" in effect or effect.startswith(("round:", "fall:")):
         campaign = handle("campaign", g.r.CampaignService(g.db).campaign_for_channel(g.ch).id)
     return Subject(handle("hero", iid), hp, g.name[seat],
                    frozenset(handle("hero", i) for i in g.iid.values()), choice, campaign)
@@ -54,6 +54,7 @@ def delta(events, field, subject, expected):
 
 
 def applied(damage, subject, divisor=None):
+    assert len(damage) == 1, ("expected one damage post", subject, damage)
     post, = damage
     recipients = list(post["detail"]["applied_hits"].values())
     assert recipients and all(pair[:2] == [subject.hero, subject.name] for pair in recipients), recipients

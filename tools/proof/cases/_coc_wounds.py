@@ -99,8 +99,8 @@ def register(show):
     show('wounds.roll_recovery_bob.std', 'R.hurt.week-luck.old.7e', 3, action,
          'Roll recovery: Bob', 'hero', 'menu', std=True, alternate="keeper")
     action = 'apps.discord_bot.play.wounds.rest_recovery_views.RestDayView._rest,stored=rest'
-    show('wounds.a_day_s_rest_keeper.std', 'B.month.answer-1', 1, action,
-         "A day's rest (Keeper)", 'keeper', 'event:rest_day unchanged:hp', std=True, alternate="assistant")
+    show('wounds.a_day_s_rest_keeper.std', 'C.heal.7e.First-Aid.later.30', 2, action,
+         "A day's rest (Keeper)", 'keeper', 'event:rest_day hp:1', std=True, alternate="assistant")
     show('wounds.a_day_s_rest_keeper.pulp', 'C.heal.pulp.First-Aid.later.30', 2, action,
          "A day's rest (Keeper)", 'keeper', 'event:rest_day hp:2', alternate="assistant")
     show('wounds.休息一天_守秘人.pulp_zh', 'B.day.zh', 3, action, '休息一天（守秘人）', 'keeper', 'event:rest_day unchanged:hp', zh=True,

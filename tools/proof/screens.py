@@ -283,7 +283,12 @@ def install(r, sites, ui):
                 # A stopped wire-only edit has no constructors or callbacks of its own.
                 # Carry the site only for a button actually copied from this very post.
                 if view and view.is_finished() and self.view:
-                    for new, old in zip(view.children, self.view.children):
+                    # Discord serializes by row, which need not be insertion order.
+                    originals = {item.custom_id: item for item in self.view.children if item.custom_id}
+                    for index, new in enumerate(view.children):
+                        old = originals.get(new.custom_id)
+                        if old is None and index < len(self.view.children):
+                            old = self.view.children[index]
                         if (type(new) is type(old) and (new.custom_id == old.custom_id or
                                 getattr(new, "label", None) == getattr(old, "label", None) or
                                 "question:" in (new.custom_id or "") and "jd:" in (old.custom_id or ""))
@@ -324,7 +329,8 @@ class Screens:
                 if original is not None:
                     site = self.sites.get((original.__module__, original.__code__.co_firstlineno))
             if not site:
-                raise ValueError(f"unclassified {type(item)} {item!r} {getattr(item, 'callback', None)}")
+                self.invalid_post = ValueError(f"unclassified {type(item)} {item!r} {getattr(item, 'callback', None)}")
+                raise self.invalid_post
         if site:
             self.hits.add((mode, site))
         return site

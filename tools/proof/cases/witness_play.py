@@ -33,6 +33,8 @@ def sets():
 
     from cases._coc_followups import register
     register(after)
+    from cases import _coc_campaign
+    _coc_campaign.reopened(show, after)
     return groups
 
 
@@ -50,3 +52,11 @@ def register(add, include_findings=False):
             if way == "alternate" and not checks[0][-1]:
                 continue
             add(name + "." + way, run, source, step, checks, way, std=std, zh=zh)
+    from cases import _coc_table
+    from cases._coc_again import COPIES
+    for name in sorted(COPIES & groups.keys()):
+        (source, step, std, zh), checks = groups[name]
+        add(name + ".copies", run, source, step, checks, "copies", std=std, zh=zh)
+    _coc_table.register(add, include_findings)
+    from cases import _coc_children
+    _coc_children.register(add)

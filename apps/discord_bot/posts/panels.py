@@ -118,12 +118,13 @@ class ConfirmView(Question, OwnedView):
     for good."""
 
     def __init__(self, ctx: Ctx, on_confirm: Callable[[discord.Interaction], Awaitable[None]],
-                 on_cancel: Callable[[discord.Interaction], Awaitable[None]], *, confirm_key: str = ""):
+                 on_cancel: Callable[[discord.Interaction], Awaitable[None]], *, confirm_key: str = "",
+                 commit: bool = False):
         super().__init__(ctx)
         self._on_confirm, self._on_cancel = on_confirm, on_cancel
         self.confirm_button, self.cancel_button = confirm.buttons(
             label(confirm_key or "kp_btn_confirm", ctx.lang, 80), label("kp_btn_cancel", ctx.lang, 80),
-            danger=True, emoji=None if confirm_key else "✔️", row=0)
+            danger=not commit, kind="commit" if commit else None, emoji=None if confirm_key else "✔️", row=0)
         self.confirm_button.callback = self._confirm  # type: ignore[assignment]
         self.cancel_button.callback = self._cancel    # type: ignore[assignment]
         self.add_item(self.confirm_button)

@@ -102,7 +102,8 @@ def _posted_card(message, roll, lang: str) -> dict:
 
 
 async def check_command(db_path: str, interaction: discord.Interaction, investigator: str, subject: str,
-                        difficulty: str, bonus: int, penalty: int, campaign: Optional[str]) -> None:
+                        difficulty: str, bonus: int, penalty: int, campaign: Optional[str], *, party_prompt=None,
+                        party_player=None) -> None:
     ctx = campaign_command_context(db_path, interaction)
     if max(abs(bonus or 0), abs(penalty or 0)) > MAX_BONUS_PENALTY_DICE:
         await replies.private(interaction, render("fx18w_dice", ctx.lang))
@@ -117,7 +118,8 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
                                    dice_requested=bool(bonus or penalty),
                                    bonus_penalty=int(bonus or 0) - int(penalty or 0), difficulty=difficulty,
                                    guild_id=interaction.guild_id, channel_id=getattr(interaction, "channel_id", None),
-                                   title=lambda plan: specialization_title(conn, plan, ctx.lang))
+                                   title=lambda plan: specialization_title(conn, plan, ctx.lang),
+                                   party_prompt=party_prompt, party_player=party_player)
     except CheckTargetError as e:
         await replies.private(interaction, f"❌ {localize(e.args[0] if e.args else e, ctx.lang)}")
         return
