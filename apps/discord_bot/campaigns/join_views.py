@@ -50,6 +50,14 @@ def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Invest
             yield camp, None
 
 
+def restore_offer(conn, ctx, iid, destination):
+    """The saved invitation is for this campaign only, even on a card with two offers."""
+    campaign = CampaignService(conn).campaign(destination)
+    if not campaign or campaign.status != "active":
+        raise InvalidState(Msg("fxcc_ended"))
+    return JoinOfferView(ctx, iid, [campaign])
+
+
 class JoinOfferView(Question, OwnedView):
     """One "Join <campaign>" button per offered campaign: what ``/campaign join`` does with this investigator."""
 
@@ -108,7 +116,7 @@ class JoinOfferView(Question, OwnedView):
             else:
                 button.style = discord.ButtonStyle.secondary
 
-    async def reopen(self, interaction, offers):
+    async def reopen(self, interaction, offers, *, notice=None):
         """Keep the original questions on the same sheet after a restart."""
         try:
             embed, view = self.redraw()
@@ -119,7 +127,7 @@ class JoinOfferView(Question, OwnedView):
         view.select_button.style = discord.ButtonStyle.secondary
         for offer in offers:
             offer.move_to(view)
-        await replies.edit_private(interaction, render("con1c_recovered", self.ctx.lang), view,
+        await replies.edit_private(interaction, notice or render("con1c_recovered", self.ctx.lang), view,
                                    embed=embed, fallback=True)
 
 

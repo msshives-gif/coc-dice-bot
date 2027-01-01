@@ -29,16 +29,34 @@ maximum. The runner prints each of these even on a successful comparison.
 For CoC the runner passes `--require-groups coc` to coverage. Pass it
 also when checking a complete recording by hand. It checks rolls, Luck,
 combat, wounds, Pulp, tables, campaigns, Keeper screens, waiting, lists
-and transfers, and restored copies. Whole-game enforcement remains off.
+and transfers, restored copies, sheet editing, creation and help. The
+group check rejects any unclassified live control and any missing attempt
+without a matching finding or a retired address in `cases/coc_other.tsv`.
+It reports command routes from the recorded inputs and counts a replacement
+command separately. The paths in `cases/coc_prior_directions.txt` exercise
+the actual return command or receipt. A manual or expired offer and a
+synthetic page require an exact reviewed reason in `cases/coc_other.tsv`.
+They receive no automatic recovery credit. Legacy-only addresses need
+a dead press. The group gate is distinct from whole-game strict mode.
 Each declared case needs
 its own used and fresh branches, plus the alternate branch where another
 actor may act. The recorder checks outcomes, and coverage checks the
 attempts at the published addresses. New live captions need cases.
 Keep the required rules and language fixtures in `cases/play_variants.tsv`
-and `cases/table_variants.tsv`. Changes to those lists change the gate.
-The two case registries in `cases/witness_play.py` and `cases/_coc_table.py`
-list excluded findings. To retry one, remove its entry locally and record
-with `--only witness_play.<case>.`. The Keeper Rules screen and visibility checks live in
+and `cases/table_variants.tsv`. Sheet and creation cases use
+`cases/editor_variants.tsv`, `cases/creation_std.tsv` and
+`cases/creation_pulp.tsv`. Each row names the expected effect, publication
+story and step, starting rules and language, editor subject where needed,
+handler and caption. The story may switch the draft's rules. A `via.` story
+starts at another creation case and follows its owner presses. Help cases
+in `cases/_coc_help.py` leave each fresh address enabled on its own post.
+The named `superseded` probes deliberately target an earlier edition.
+The `still_displayed` probes check the current enabled component ID.
+The gate runs `cases/coc_findings.tsv` separately and requires the stated
+failure and step. A passing case or a different failure stops the check.
+Its fourth column separates PLAYER-FACING failures from SYNTHETIC
+callback probes. A finding in either class withholds full credit.
+The Keeper Rules screen and visibility checks live in
 `cases/_coc_keeper_rules.py`. A wire-only edit has no live callback.
 An `unbound` press delivers its stamped ID through the router before
 the next client replacement. A dead press delivers it after replacement.

@@ -254,6 +254,14 @@ async def random_posts(g, kind):
         if name == "add" and re.fullmatch(r"jd:[1-9]\d*:talent", bare) and bare != item.custom_id:
             g.targets[name] = message.id, item.custom_id, who
             return
+        if (name in ("talents", "choice") and bare != item.custom_id
+                and re.fullmatch(r"screen:award:0:[1-9]\d*:" + ("" if name == "talents" else "fast_load")
+                                 + r":[a-f0-9]{32}", bare)):
+            g.targets[name] = message.id, item.custom_id, who
+            return
+        if name == "stray" and bare != item.custom_id and re.fullmatch(r"roll:[1-9]\d*:[a-f0-9]{32}", bare):
+            g.targets[name] = message.id, item.custom_id, who
+            return
         if key == "luck_button" and bare.startswith("jg:"):
             return  # exercised by the opener and price sequences
         if bare == item.custom_id or not re.fullmatch("[0-9a-f]{32}", bare):
@@ -383,12 +391,92 @@ def weapon_results(log):
         yield row
 
 
+def changed_restart(kind, saved, name, prior, current):
+    """Compare a known restart transition. Keep every other transcript field exact."""
+    from apps.discord_bot.recovery import roll_controls
+    modern = hasattr(roll_controls, "expired_action")
+    old, new = (prior, current) if modern else (current, prior)
+    mid, cid, _ = saved["targets"][name]
+    original = saved["messages"][str(mid)]
+    if old != dict(new, messages=old["messages"], post=old["post"]) or new["dice"]:
+        return False
+    # Both versions must leave shared posts alone and clear the same single-action posts.
+    if not new["messages"] or len(new["messages"]) != len(old["messages"]):
+        return False
+    if new["post"] != old["post"] or new["messages"][:-1] != old["messages"][:-1]:
+        return False
+    reply = new["messages"][-1]
+    if reply["kind"] != old["messages"][-1]["kind"] or not reply["private"] or reply["embeds"]:
+        return False
+    restarted = "The bot restarted, so this button no longer works."
+    generic = ("⚠️ If this came from one of your recent checks, look in `/rolls`. "
+               "Otherwise ask the Keeper to settle it.\n" + restarted)
+    old_text = generic
+    old_controls = []
+    old_card = False
+    buttons = reply["controls"]
+    if name in ("stray", "damage"):
+        number = 2 if name == "stray" else 3
+        if name == "damage" or D.bare_id(cid).startswith("roll:"):
+            old_text = (f"⚠️ Reopen your roll here with `/rolls roll:{number}`.\n"
+                        "The bot restarted. Keep the original result, don’t reroll.")
+        want = f"This press saved nothing. Continue here for roll #{number}."
+        if buttons != [dict(type="button", disabled=False, label=new["action"][4:],
+                            emoji="🎯" if name == "stray" else "💥")]:
+            return False
+    elif name in ("choice", "talents") and D.bare_id(cid).startswith("screen:award:"):
+        old_text = ("Recovered the saved sheet. Use `/character edit investigator:1` to reopen it. "
+                    "Repeat any unsaved changes.")
+        old_controls = ["Characteristics", "Bio", "Skill", "Use /adjust here", "Make active",
+                        "Pulp options", "Archive", "Backstory"]
+        old_card = True
+        want = "This press saved nothing.\n" + ("Choose or change a talent's choice…" if name == "talents"
+                                              else "**Fast Load** needs a choice: pick the skill it is for.")
+        if (len(buttons) != 1 or buttons[0]["disabled"] or buttons[0]["placeholder"] != new["action"][4:]
+                or buttons[0]["options"][0]["value"] != ("fast_load" if name == "talents" else "bow")):
+            return False
+    else:
+        if buttons:
+            return False
+        if name == "confirm":
+            old_text = ("⚠️ " + restarted + "\nSee **Waiting on you** in `/keeper panel` for open questions and roll numbers.")
+            want = ("This warning expired. Run `/keeper party` with the same check, "
+                    "select the same people and prompt them again.")
+        elif name == "understanding":
+            want = "This button expired. The player can reopen the question with `/pulp talents` for this investigator."
+        else:
+            want = "⚠️ Use `/pulp talents` and pick the talent to make or change its choice."
+    messages = old["messages"]
+    if kind == "choices":
+        if len(messages) != 2 or old["post"] != dict(original, components=[]):
+            return False
+        edit, earlier = messages
+        if (edit["kind"] != "edit_message" or edit["message"] != mid or edit["content"] != original["content"]
+                or edit["private"] != original["private"] or edit["controls"] or earlier["kind"] != "followup"):
+            return False
+    else:
+        if len(messages) != 1 or old["post"] != original or messages[0]["kind"] != "send_message":
+            return False
+        earlier, = messages
+    return (earlier["private"] and earlier["content"] == old_text and reply["content"] == want
+            and [b["label"] for b in earlier["controls"]] == old_controls
+            and (len(earlier["embeds"]) == 1 and "Ada" in str(earlier["embeds"]) if old_card else not earlier["embeds"]))
+
+
+RESTART_CHANGES = {"choices": ("choice", "talents", "understanding", "confirm"),
+                   "ammunition": ("stray",), "roll buttons": ("damage",)}
+
+
 async def check_random_posts(g, kind, recovery):
     for name, (mid, cid, who) in recovery.saved["targets"].items():
         live_only = D.bare_id(cid).startswith("weapon:")
         before = effects(g.state()) if live_only or D.bare_id(cid).startswith("ja:") else None
+        check_read = name in RESTART_CHANGES.get(kind, ())
+        prior = effects(g.state()) if check_read else None
         page = await recovery.press(mid, cid, who)
         g.line["post"] = g.messages[mid].save()
+        if check_read and (g.line["dice"] or effects(g.state()) != prior):
+            recovery.problems.append(f"{name} restart changed state or rolled dice")
         if kind == "roll buttons" and name in ("pick", "list") and has_options() and D.bare_id(cid).startswith("ja:"):
             number = 7 if name == "pick" else 8
             if not picked_result(g.line, mid, number):
@@ -397,13 +485,16 @@ async def check_random_posts(g, kind, recovery):
             messages = g.line["messages"]
             from engine.text.i18n import render
             if live_only:
-                # The old game's dead-button handler strips the dead buttons, then gives its restart hint.
+                from apps.discord_bot.recovery import roll_controls
                 original = recovery.saved["messages"][str(mid)]
-                expected = "⚠️ " + render("b16b_dead_by_hand", g.lang) + "\n" + render("dead_button_restarted", g.lang)
+                hint = render("b16b_dead_by_hand", g.lang)
+                ended = render("dead_button_restarted", g.lang)
+                lines = (ended, hint) if hasattr(roll_controls, "expired_action") else (hint, ended)
                 answered = (len(messages) == 2 and [m["kind"] for m in messages] == ["edit_message", "followup"]
                             and all(m["private"] and not m["controls"] and not m["embeds"] for m in messages)
                             and messages[0]["message"] == mid and messages[0]["content"] == original["content"]
-                            and messages[1]["content"] == expected and g.line["post"] == dict(original, components=[]))
+                            and messages[1]["content"] == "⚠️ " + "\n".join(lines)
+                            and g.line["post"] == dict(original, components=[]))
             else:
                 answered = (len(messages) == 1 and messages[0].get("private")
                             and messages[0].get("content") == render("control_newer", g.lang))
@@ -1787,6 +1878,12 @@ async def worker(mode, folder):
                                     if D.bare_id(target[1]).startswith(("ja:", "weapon:"))}
                             before, after = ([row for i, row in enumerate(log) if i not in skip]
                                              for log in (before, after))
+                        if kind in RESTART_CHANGES and len(before) == len(after):
+                            before = list(before)
+                            for i, name in enumerate(result["saved"]["targets"], 1):
+                                if (name in RESTART_CHANGES[kind] and before[i] != after[i]
+                                        and changed_restart(kind, result["saved"], name, before[i], after[i])):
+                                    before[i] = after[i]  # local comparison only, keep both original logs
                         if before != after:
                             result["failures"].append("reply or post differs from restarting the old bot")
             except Exception as exc:

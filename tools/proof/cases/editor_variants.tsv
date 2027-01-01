@@ -1,0 +1,475 @@
+create	new	1	std	new	apps.discord_bot.sheet.editor.CreateModal	New investigator
+create	new	1	pulp	new	apps.discord_bot.sheet.editor.CreateModal	New investigator
+create	new	1	std_zh	new	apps.discord_bot.sheet.editor.CreateModal	新调查员
+create	new	1	pulp_zh	new	apps.discord_bot.sheet.editor.CreateModal	新调查员
+shareCancel	offer	1	std	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	Cancel
+shareCancel	offer	1	pulp	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	Cancel
+publish	offer	1	std	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	Open build here
+publish	offer	1	pulp	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	Open build here
+reload	reload.Weapons	1	std	seat	apps.discord_bot.sheet.weapon_list_views._reload,section=weapons	Reload
+reload	reload.Weapons	1	pulp	seat	apps.discord_bot.sheet.weapon_list_views._reload,section=weapons	Reload
+reload	reload.Weapons	1	std_zh	seat	apps.discord_bot.sheet.weapon_list_views._reload,section=weapons	装填
+reload	reload.Weapons	1	pulp_zh	seat	apps.discord_bot.sheet.weapon_list_views._reload,section=weapons	装填
+review	review_fixes.std.optional-weapons	23	std	Morgan	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	Back
+cancel	finish	1	std	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//finish/False/finish	Cancel
+cancel	finish	1	pulp	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//finish/False/finish	Cancel
+cancel	finish	1	std_zh	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//finish/False/finish	取消
+cancel	finish	1	pulp_zh	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//finish/False/finish	取消
+cancel	D.7e.extra.reroll.en	10	std	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//roll/False/roll	Cancel
+cancel	D.pulp.extra.reroll.en	17	pulp	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//roll/False/roll	Cancel
+cancel	D.7e.extra.reroll.zh	10	std_zh	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//roll/False/roll	取消
+cancel	D.pulp.extra.reroll.zh	17	pulp_zh	Morgan	engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//roll/False/roll	取消
+cancel	ask.Gear	1	pulp	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Cancel
+cancel	ask.Talents	1	pulp	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:talents,section=talents	Cancel
+cancel	ask.Weapons	1	std	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	Cancel
+cancel	ask.Weapons	1	pulp	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	Cancel
+cancel	ask.Weapons	1	std_zh	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	取消
+cancel	ask.Weapons	1	pulp_zh	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	取消
+finish	finish	1	std	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//finish/False/finish	Confirm
+finish	finish	1	pulp	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//finish/False/finish	Confirm
+finish	finish	1	std_zh	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//finish/False/finish	确认
+finish	finish	1	pulp_zh	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//finish/False/finish	确认
+reroll	D.7e.extra.reroll.en	10	std	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//roll/False/roll	Confirm
+reroll	D.pulp.extra.reroll.en	17	pulp	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//roll/False/roll	Confirm
+reroll	D.7e.extra.reroll.zh	10	std_zh	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//roll/False/roll	确认
+reroll	D.pulp.extra.reroll.zh	17	pulp_zh	Morgan	engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//roll/False/roll	确认
+removeGear	ask.Gear	1	pulp	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Confirm
+removeTalent	ask.Talents	1	pulp	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:talents,section=talents	Confirm
+removeWeapon	ask.Weapons	1	std	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	Confirm
+removeWeapon	ask.Weapons	1	pulp	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	Confirm
+removeWeapon	ask.Weapons	1	std_zh	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	确认
+removeWeapon	ask.Weapons	1	pulp_zh	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	确认
+search	E.7e.table.list.en	6	std	seat	engine.discord.picker.SearchForm	Search the list
+search	E.pulp.table.list.en	6	pulp	seat	engine.discord.picker.SearchForm	Search the list
+bilingual	weapon_lists.bilingual.pages	8	pulp_zh	seat	engine.discord.picker.SearchForm	Search the list / 搜索列表
+search	E.7e.table.list.zh	6	std_zh	seat	engine.discord.picker.SearchForm	搜索列表
+search	E.pulp.table.list.zh	6	pulp_zh	seat	engine.discord.picker.SearchForm	搜索列表
+weapons	weapon_lists.catalogue.legacy.button	7	pulp	seat	engine.discord.picker._back,key=weapons	Back to the weapons page
+weapons	E.7e.away.list.en	5	std	seat	engine.discord.picker._back,key=weapons_editor	Back to the weapons page
+weapons	E.pulp.away.list.en	5	pulp	seat	engine.discord.picker._back,key=weapons_editor	Back to the weapons page
+weapons	E.7e.away.list.zh	5	std_zh	seat	engine.discord.picker._back,key=weapons_editor	返回武器页
+weapons	E.pulp.away.list.zh	5	pulp_zh	seat	engine.discord.picker._back,key=weapons_editor	返回武器页
+clear	E.7e.away.list.en	7	std	seat	engine.discord.picker._moved	Clear search
+clear	E.pulp.away.list.en	7	pulp	seat	engine.discord.picker._moved	Clear search
+filter	E.7e.away.list.en	5	std	seat	engine.discord.picker._moved	Every category
+filter	E.pulp.away.list.en	5	pulp	seat	engine.discord.picker._moved	Every category
+forward	E.7e.away.list.en	5	std	seat	engine.discord.picker._moved	Next
+forward	E.pulp.away.list.en	5	pulp	seat	engine.discord.picker._moved	Next
+reverse	weapon_lists.catalogue.browse	6	pulp	seat	engine.discord.picker._moved	Previous
+pick	E.pulp.away.list.en	5	pulp	seat	engine.discord.picker._moved	Weapons list · Ada
+pick	E.7e.away.list.en	5	std	seat	engine.discord.picker._moved	Weapons list · Bob
+pick	morgan	1	std	Morgan	engine.discord.picker._moved	Weapons list · Morgan
+forward	E.7e.away.list.zh	5	std_zh	seat	engine.discord.picker._moved	下一页
+forward	E.pulp.away.list.zh	5	pulp_zh	seat	engine.discord.picker._moved	下一页
+filter	E.7e.away.list.zh	5	std_zh	seat	engine.discord.picker._moved	全部类别
+filter	E.pulp.away.list.zh	5	pulp_zh	seat	engine.discord.picker._moved	全部类别
+pick	E.pulp.away.list.zh	5	pulp_zh	seat	engine.discord.picker._moved	武器列表 · Ada
+pick	E.7e.away.list.zh	5	std_zh	seat	engine.discord.picker._moved	武器列表 · Bob
+clear	E.7e.away.list.zh	7	std_zh	seat	engine.discord.picker._moved	清除搜索
+clear	E.pulp.away.list.zh	7	pulp_zh	seat	engine.discord.picker._moved	清除搜索
+find	E.7e.away.list.en	5	std	seat	engine.discord.picker._search	Search
+find	E.pulp.away.list.en	5	pulp	seat	engine.discord.picker._search	Search
+find	E.7e.away.list.zh	5	std_zh	seat	engine.discord.picker._search	搜索
+find	E.pulp.away.list.zh	5	pulp_zh	seat	engine.discord.picker._search	搜索
+take	card	1	std	seat	engine.discord.picker._take	Add to sheet
+take	card	1	pulp	seat	engine.discord.picker._take	Add to sheet
+take	card	1	std_zh	seat	engine.discord.picker._take	加入角色卡
+take	card	1	pulp_zh	seat	engine.discord.picker._take	加入角色卡
+type	weapon_lists.catalogue.legacy.button	7	pulp	seat	engine.discord.picker._type_it,key=weapons	Type it
+type	E.7e.away.list.en	5	std	seat	engine.discord.picker._type_it,key=weapons_editor	Type it
+type	E.pulp.away.list.en	5	pulp	seat	engine.discord.picker._type_it,key=weapons_editor	Type it
+type	E.7e.away.list.zh	5	std_zh	seat	engine.discord.picker._type_it,key=weapons_editor	手动输入
+type	E.pulp.away.list.zh	5	pulp_zh	seat	engine.discord.picker._type_it,key=weapons_editor	手动输入
+catalogue	card	1	std	seat	engine.discord.picker.show	Back to the list
+catalogue	card	1	pulp	seat	engine.discord.picker.show	Back to the list
+catalogue	E.7e.away.armour.en	4	std	seat	engine.discord.picker.show	Pick from list
+catalogue	weapon_lists.sections.Weapons.Add	3	pulp	seat	engine.discord.picker.show	Pick from list
+catalogue	E.7e.away.armour.zh	4	std_zh	seat	engine.discord.picker.show	从列表选择
+catalogue	E.pulp.away.armour.zh	4	pulp_zh	seat	engine.discord.picker.show	从列表选择
+catalogue	card	1	std_zh	seat	engine.discord.picker.show	返回列表
+catalogue	card	1	pulp_zh	seat	engine.discord.picker.show	返回列表
+people	people	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+people	people	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+people	draft.people	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Backstory — Morgan
+people	draft.people	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Backstory — Morgan
+bio	E.pulp.away.bio.save.en	2	pulp	seat	engine.discord.sheet_editor.EditorForm	Biography — Ada
+bio	E.7e.away.bio.save.en	2	std	seat	engine.discord.sheet_editor.EditorForm	Biography — Bob
+bio	draft.bio	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Biography — Morgan
+bio	draft.bio	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Biography — Morgan
+bio	rehearsal.pushed_name	9	pulp	R2 Hero	engine.discord.sheet_editor.EditorForm	Biography — R2 Hero
+mind	mind	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Ada
+body	body	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Ada
+mind	mind	1	std	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Bob
+body	body	1	std	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Bob
+mind	draft.chars2	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Characteristics — Morgan
+body	draft.chars1	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Characteristics — Morgan
+mind	draft.chars2	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Characteristics — Morgan
+body	draft.chars1	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Characteristics — Morgan
+resources	E.pulp.edge.resources.hp24.en	4	pulp	seat	engine.discord.sheet_editor.EditorForm	Current values — Ada
+resources	E.7e.edge.resources.hp12.en	4	std	seat	engine.discord.sheet_editor.EditorForm	Current values — Bob
+resources	draft.resources	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Current values — Morgan
+gear	D.7e.draft.review.en	23	std	Morgan	engine.discord.sheet_editor.EditorForm	Gear — Morgan
+gear	D.pulp.draft.review.en	28	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Gear — Morgan
+money	box.money	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Money — Ada
+money	box.money	1	std	seat	engine.discord.sheet_editor.EditorForm	Money — Bob
+money	draft.money	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Money — Morgan
+money	draft.money	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Money — Morgan
+story	box.story	1	pulp	seat	engine.discord.sheet_editor.EditorForm	My story — Ada
+story	box.story	1	std	seat	engine.discord.sheet_editor.EditorForm	My story — Bob
+story	draft.story	1	std	Morgan	engine.discord.sheet_editor.EditorForm	My story — Morgan
+story	draft.story	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	My story — Morgan
+look	box.look	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Portrait & pronouns — Ada
+look	box.look	1	std	seat	engine.discord.sheet_editor.EditorForm	Portrait & pronouns — Bob
+look	draft.look	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Portrait & pronouns — Morgan
+look	draft.look	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Portrait & pronouns — Morgan
+skill	E.pulp.away.skill.save.en	2	pulp	seat	engine.discord.sheet_editor.EditorForm	Skill — Ada
+skill	E.7e.away.skill.save.en	2	std	seat	engine.discord.sheet_editor.EditorForm	Skill — Bob
+skill	draft.skill	1	std	Morgan	engine.discord.sheet_editor.EditorForm	Skill — Morgan
+skill	draft.skill	1	pulp	Morgan	engine.discord.sheet_editor.EditorForm	Skill — Morgan
+mind	mind	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	属性 — Ada
+body	body	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	属性 — Ada
+mind	mind	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	属性 — Bob
+body	body	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	属性 — Bob
+mind	draft.chars2	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	属性 — Morgan
+body	draft.chars1	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	属性 — Morgan
+mind	draft.chars2	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	属性 — Morgan
+body	draft.chars1	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	属性 — Morgan
+resources	E.pulp.free.resources.save.zh	4	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	当前数值 — Ada
+resources	E.7e.free.resources.save.zh	4	std_zh	seat	engine.discord.sheet_editor.EditorForm	当前数值 — Bob
+story	box.story	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	我的故事 — Ada
+story	box.story	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	我的故事 — Bob
+story	draft.story	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	我的故事 — Morgan
+story	draft.story	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	我的故事 — Morgan
+skill	E.pulp.away.skill.save.zh	2	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	技能 — Ada
+skill	E.7e.away.skill.save.zh	2	std_zh	seat	engine.discord.sheet_editor.EditorForm	技能 — Bob
+skill	draft.skill	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	技能 — Morgan
+skill	draft.skill	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	技能 — Morgan
+look	box.look	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	肖像与代词 — Ada
+look	box.look	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	肖像与代词 — Bob
+look	draft.look	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	肖像与代词 — Morgan
+look	draft.look	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	肖像与代词 — Morgan
+bio	E.pulp.away.bio.save.zh	2	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景 — Ada
+bio	E.7e.away.bio.save.zh	2	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景 — Bob
+bio	draft.bio	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	背景 — Morgan
+bio	draft.bio	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	背景 — Morgan
+people	people	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+people	people	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+people	draft.people	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	背景故事 — Morgan
+people	draft.people	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	背景故事 — Morgan
+gear	D.7e.draft.review.zh	23	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	装备 — Morgan
+gear	D.pulp.draft.review.zh	28	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	装备 — Morgan
+money	box.money	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	资金 — Ada
+money	box.money	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	资金 — Bob
+money	draft.money	1	std_zh	Morgan	engine.discord.sheet_editor.EditorForm	资金 — Morgan
+money	draft.money	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorForm	资金 — Morgan
+description	E.7e.away.armour.en	2	std	seat	engine.discord.sheet_editor.EditorView.__init__.<locals>.choose_action	Edit…
+description	E.pulp.away.armour.en	2	pulp	seat	engine.discord.sheet_editor.EditorView.__init__.<locals>.choose_action	Edit…
+description	E.7e.away.armour.zh	2	std_zh	seat	engine.discord.sheet_editor.EditorView.__init__.<locals>.choose_action	编辑…
+description	E.pulp.away.armour.zh	2	pulp_zh	seat	engine.discord.sheet_editor.EditorView.__init__.<locals>.choose_action	编辑…
+connection	connection	1	std	seat	engine.discord.sheet_editor.EditorView.choose_one,key=key	Key connection: the entry that matters most
+connection	connection	1	pulp	seat	engine.discord.sheet_editor.EditorView.choose_one,key=key	Key connection: the entry that matters most
+connection	connection	1	std_zh	seat	engine.discord.sheet_editor.EditorView.choose_one,key=key	关键联系：最重要的一项
+connection	connection	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.choose_one,key=key	关键联系：最重要的一项
+archetype	D.7e.draft.rules.en	5	std	Morgan	engine.discord.sheet_editor.EditorView.press	Archetype
+archetype	spare	1	pulp	spare	engine.discord.sheet_editor.EditorView.press	Archetype
+backstory	E.7e.away.armour.en	1	std	seat	engine.discord.sheet_editor.EditorView.press	Backstory
+backstory	E.pulp.away.armour.en	1	pulp	seat	engine.discord.sheet_editor.EditorView.press	Backstory
+belief	E.7e.belief.en	3	std	seat	engine.discord.sheet_editor.EditorView.press	Become a believer
+belief	E.pulp.belief.en	3	pulp	seat	engine.discord.sheet_editor.EditorView.press	Become a believer
+biography	E.7e.away.armour.en	1	std	seat	engine.discord.sheet_editor.EditorView.press	Bio
+biography	E.pulp.away.armour.en	1	pulp	seat	engine.discord.sheet_editor.EditorView.press	Bio
+campaign	spare	1	std	spare	engine.discord.sheet_editor.EditorView.press	Campaign
+campaign	spare	1	pulp	spare	engine.discord.sheet_editor.EditorView.press	Campaign
+characteristics	E.7e.away.armour.en	1	std	seat	engine.discord.sheet_editor.EditorView.press	Characteristics
+characteristics	E.pulp.away.armour.en	1	pulp	seat	engine.discord.sheet_editor.EditorView.press	Characteristics
+unchecked	unchecked	1	std	Morgan	engine.discord.sheet_editor.EditorView.press	Finish unchecked
+unchecked	unchecked	1	pulp	Morgan	engine.discord.sheet_editor.EditorView.press	Finish unchecked
+equipment	E.7e.away.armour.en	2	std	seat	engine.discord.sheet_editor.EditorView.press	Gear and weapons
+equipment	E.pulp.away.armour.en	2	pulp	seat	engine.discord.sheet_editor.EditorView.press	Gear and weapons
+values	spare	1	std	spare	engine.discord.sheet_editor.EditorView.press	HP·MP·SAN
+values	spare	1	pulp	spare	engine.discord.sheet_editor.EditorView.press	HP·MP·SAN
+active	active	1	std	seat	engine.discord.sheet_editor.EditorView.press	Make active
+active	active	1	pulp	seat	engine.discord.sheet_editor.EditorView.press	Make active
+occupation	G.7e.basic.en	3	std	Rita	engine.discord.sheet_editor.EditorView.press	Occupation & skills
+occupation	spare	1	pulp	spare	engine.discord.sheet_editor.EditorView.press	Occupation & skills
+warning	spare	1	std	spare	engine.discord.sheet_editor.EditorView.press	Open build here
+warning	spare	1	pulp	spare	engine.discord.sheet_editor.EditorView.press	Open build here
+options	D.7e.draft.rules.en	5	std	Morgan	engine.discord.sheet_editor.EditorView.press	Pulp options
+options	E.pulp.away.armour.en	1	pulp	seat	engine.discord.sheet_editor.EditorView.press	Pulp options
+review	review_fixes.std.import-occupation	3	std	Rita	engine.discord.sheet_editor.EditorView.press	Review & finish
+review	review_fixes.pulp.import-archetype	3	pulp	Rita	engine.discord.sheet_editor.EditorView.press	Review & finish
+rules	spare	1	std	spare	engine.discord.sheet_editor.EditorView.press	Rules
+rules	D.pulp.draft.rules.en	6	pulp	Morgan	engine.discord.sheet_editor.EditorView.press	Rules
+main	E.7e.away.armour.en	2	std	seat	engine.discord.sheet_editor.EditorView.press	Sheet
+main	E.pulp.away.armour.en	2	pulp	seat	engine.discord.sheet_editor.EditorView.press	Sheet
+skillForm	E.7e.away.armour.en	1	std	seat	engine.discord.sheet_editor.EditorView.press	Skill
+skillForm	E.pulp.away.armour.en	1	pulp	seat	engine.discord.sheet_editor.EditorView.press	Skill
+stop	public	1	std	Morgan	engine.discord.sheet_editor.EditorView.press	Stop sharing
+stop	public	1	pulp	Morgan	engine.discord.sheet_editor.EditorView.press	Stop sharing
+talents	D.7e.draft.rules.en	5	std	Morgan	engine.discord.sheet_editor.EditorView.press	Talents
+talents	spare	1	pulp	spare	engine.discord.sheet_editor.EditorView.press	Talents
+unchecked	unchecked	1	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	不检查直接完成
+unchecked	unchecked	1	pulp_zh	Morgan	engine.discord.sheet_editor.EditorView.press	不检查直接完成
+options	D.7e.draft.rules.zh	5	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	低俗选项
+options	E.pulp.away.armour.zh	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	低俗选项
+stop	public	1	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	停止共享
+archetype	D.7e.draft.rules.zh	5	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	原型
+archetype	spare	1	pulp_zh	spare	engine.discord.sheet_editor.EditorView.press	原型
+campaign	spare	1	std_zh	spare	engine.discord.sheet_editor.EditorView.press	团
+campaign	spare	1	pulp_zh	spare	engine.discord.sheet_editor.EditorView.press	团
+warning	spare	1	std_zh	spare	engine.discord.sheet_editor.EditorView.press	在这里公开创建
+warning	spare	1	pulp_zh	spare	engine.discord.sheet_editor.EditorView.press	在这里公开创建
+biography	E.7e.away.armour.zh	1	std_zh	seat	engine.discord.sheet_editor.EditorView.press	基本信息
+biography	E.pulp.away.armour.zh	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	基本信息
+talents	D.7e.draft.rules.zh	5	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	天赋
+talents	spare	1	pulp_zh	spare	engine.discord.sheet_editor.EditorView.press	天赋
+characteristics	E.7e.away.armour.zh	1	std_zh	seat	engine.discord.sheet_editor.EditorView.press	属性
+characteristics	E.pulp.away.armour.zh	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	属性
+belief	E.7e.belief.zh	3	std_zh	seat	engine.discord.sheet_editor.EditorView.press	成为信徒
+belief	E.pulp.belief.zh	3	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	成为信徒
+skillForm	E.7e.away.armour.zh	1	std_zh	seat	engine.discord.sheet_editor.EditorView.press	技能
+skillForm	E.pulp.away.armour.zh	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	技能
+review	G.7e.review.zh	6	std_zh	Rita	engine.discord.sheet_editor.EditorView.press	检查并完成
+review	G.pulp.review.zh	6	pulp_zh	Rita	engine.discord.sheet_editor.EditorView.press	检查并完成
+occupation	G.7e.basic.zh	3	std_zh	Rita	engine.discord.sheet_editor.EditorView.press	职业与技能
+occupation	spare	1	pulp_zh	spare	engine.discord.sheet_editor.EditorView.press	职业与技能
+backstory	E.7e.away.armour.zh	1	std_zh	seat	engine.discord.sheet_editor.EditorView.press	背景故事
+backstory	E.pulp.away.armour.zh	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	背景故事
+equipment	E.7e.away.armour.zh	2	std_zh	seat	engine.discord.sheet_editor.EditorView.press	装备与武器
+equipment	E.pulp.away.armour.zh	2	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	装备与武器
+rules	spare	1	std_zh	spare	engine.discord.sheet_editor.EditorView.press	规则
+rules	D.pulp.draft.rules.zh	6	pulp_zh	Morgan	engine.discord.sheet_editor.EditorView.press	规则
+main	E.7e.away.armour.zh	2	std_zh	seat	engine.discord.sheet_editor.EditorView.press	角色卡
+main	E.pulp.away.armour.zh	2	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	角色卡
+active	active	1	std_zh	seat	engine.discord.sheet_editor.EditorView.press	设为当前
+active	active	1	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	设为当前
+backstory	sheet_tabs.own.private	1	std	seat	engine.discord.sheet_open.turn	Backstory
+backstory	sheet_tabs.own.private	1	pulp	seat	engine.discord.sheet_open.turn	Backstory
+backstory	both	1	pulp	seat	engine.discord.sheet_open.turn	Backstory / 背景故事
+equipment	sheet_tabs.own.private	1	std	seat	engine.discord.sheet_open.turn	Gear and weapons
+equipment	sheet_tabs.own.private	1	pulp	seat	engine.discord.sheet_open.turn	Gear and weapons
+main	weapon_lists.sections.Gear.Add	2	std	seat	engine.discord.sheet_open.turn	Sheet
+main	weapon_lists.sections.Gear.Add	2	pulp	seat	engine.discord.sheet_open.turn	Sheet
+backstory	sheet_tabs.own.private	1	std_zh	seat	engine.discord.sheet_open.turn	背景故事
+backstory	sheet_tabs.own.private	1	pulp_zh	seat	engine.discord.sheet_open.turn	背景故事
+equipment	sheet_tabs.own.private	1	std_zh	seat	engine.discord.sheet_open.turn	装备与武器
+equipment	sheet_tabs.own.private	1	pulp_zh	seat	engine.discord.sheet_open.turn	装备与武器
+main	weapon_lists.sections.Gear.Add	2	std_zh	seat	engine.discord.sheet_open.turn	角色卡
+main	weapon_lists.sections.Gear.Add	2	pulp_zh	seat	engine.discord.sheet_open.turn	角色卡
+armour	E.pulp.away.armour.en	5	pulp	seat	engine.discord.sheets.SheetForm,form_key=armour,section=weapons	Armour — Ada
+armour	E.7e.away.armour.en	5	std	seat	engine.discord.sheets.SheetForm,form_key=armour,section=weapons	Armour — Bob
+armour	E.pulp.away.armour.zh	5	pulp_zh	seat	engine.discord.sheets.SheetForm,form_key=armour,section=weapons	护甲 — Ada
+armour	E.7e.away.armour.zh	5	std_zh	seat	engine.discord.sheets.SheetForm,form_key=armour,section=weapons	护甲 — Bob
+choice	add.Talents	1	pulp	seat	engine.discord.sheets.SheetForm,form_key=choice,section=talents	Talent choice
+gear	add.Gear	0	pulp	seat	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Ada
+gear	add.Gear	0	std	seat	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Bob
+gear	draft.gear	1	std	Morgan	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Morgan
+gear	draft.gear	1	pulp	Morgan	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Morgan
+gear	add.Gear	0	pulp_zh	seat	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Ada
+gear	add.Gear	0	std_zh	seat	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Bob
+gear	draft.gear	1	std_zh	Morgan	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Morgan
+gear	draft.gear	1	pulp_zh	Morgan	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Morgan
+talent	add.Talents	0	pulp	seat	engine.discord.sheets.SheetForm,form_key=talent,section=talents	Awarded Pulp talent
+weapon	add.Weapons	0	pulp	seat	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Ada
+weapon	add.Weapons	0	std	seat	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Bob
+weapon	draft.weapons	1	std	Morgan	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Morgan
+weapon	draft.weapons	1	pulp	Morgan	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Morgan
+weapon	add.Weapons	0	pulp_zh	seat	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	武器 — Ada
+weapon	add.Weapons	0	std_zh	seat	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	武器 — Bob
+weapon	draft.weapons	1	std_zh	Morgan	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	武器 — Morgan
+weapon	draft.weapons	1	pulp_zh	Morgan	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	武器 — Morgan
+askGear	select.Gear	1	std	seat	engine.discord.sheets.change,section=gear	Remove
+askGear	select.Gear	1	pulp	seat	engine.discord.sheets.change,section=gear	Remove
+askGear	select.Gear	1	std_zh	seat	engine.discord.sheets.change,section=gear	移除
+askGear	select.Gear	1	pulp_zh	seat	engine.discord.sheets.change,section=gear	移除
+askTalents	select.Talents	1	pulp	seat	engine.discord.sheets.change,section=talents	Remove
+askWeapons	select.Weapons	1	std	seat	engine.discord.sheets.change,section=weapons	Remove
+askWeapons	select.Weapons	1	pulp	seat	engine.discord.sheets.change,section=weapons	Remove
+askWeapons	select.Weapons	1	std_zh	seat	engine.discord.sheets.change,section=weapons	移除
+askWeapons	select.Weapons	1	pulp_zh	seat	engine.discord.sheets.change,section=weapons	移除
+armourForm	E.7e.away.armour.en	4	std	seat	engine.discord.sheets.edit,form_key=armour,section=weapons	Armour
+armourForm	weapon_lists.sections.Weapons.Add	3	pulp	seat	engine.discord.sheets.edit,form_key=armour,section=weapons	Armour
+armourForm	E.7e.away.armour.zh	4	std_zh	seat	engine.discord.sheets.edit,form_key=armour,section=weapons	护甲
+armourForm	E.pulp.away.armour.zh	4	pulp_zh	seat	engine.discord.sheets.edit,form_key=armour,section=weapons	护甲
+choiceForm	select.Talents	1	pulp	seat	engine.discord.sheets.edit,form_key=choice,section=talents	Edit
+gearForm	E.7e.away.story.en	27	std	seat	engine.discord.sheets.edit,form_key=gear,section=gear	Add
+gearForm	weapon_lists.sections.Gear.Add	3	pulp	seat	engine.discord.sheets.edit,form_key=gear,section=gear	Add
+gearForm	select.Gear	1	std	seat	engine.discord.sheets.edit,form_key=gear,section=gear	Edit
+gearForm	select.Gear	1	pulp	seat	engine.discord.sheets.edit,form_key=gear,section=gear	Edit
+gearForm	E.7e.away.story.zh	27	std_zh	seat	engine.discord.sheets.edit,form_key=gear,section=gear	添加
+gearForm	E.pulp.away.story.zh	27	pulp_zh	seat	engine.discord.sheets.edit,form_key=gear,section=gear	添加
+gearForm	select.Gear	1	std_zh	seat	engine.discord.sheets.edit,form_key=gear,section=gear	编辑
+gearForm	select.Gear	1	pulp_zh	seat	engine.discord.sheets.edit,form_key=gear,section=gear	编辑
+talentForm	weapon_lists.sections.Talents.Add	3	pulp	seat	engine.discord.sheets.edit,form_key=talent,section=talents	Add
+weaponForm	E.7e.away.armour.en	4	std	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	Add
+weaponForm	weapon_lists.sections.Weapons.Add	3	pulp	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	Add
+weaponForm	select.Weapons	1	std	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	Edit
+weaponForm	select.Weapons	1	pulp	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	Edit
+weaponForm	E.7e.away.armour.zh	4	std_zh	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	添加
+weaponForm	E.pulp.away.armour.zh	4	pulp_zh	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	添加
+weaponForm	select.Weapons	1	std_zh	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	编辑
+weaponForm	select.Weapons	1	pulp_zh	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	编辑
+equipment	E.7e.away.armour.en	4	std	seat	engine.discord.sheets.show,key=edit	Back
+equipment	E.pulp.away.armour.en	4	pulp	seat	engine.discord.sheets.show,key=edit	Back
+equipment	E.7e.away.armour.zh	4	std_zh	seat	engine.discord.sheets.show,key=edit	返回
+equipment	E.pulp.away.armour.zh	4	pulp_zh	seat	engine.discord.sheets.show,key=edit	返回
+gearRow	select.Gear	0	std	seat	engine.discord.sheets.show,key=rows,section=gear	Gear
+gearRow	select.Gear	0	pulp	seat	engine.discord.sheets.show,key=rows,section=gear	Gear
+later	weapon_lists.sections.gear.pages	8	pulp	seat	engine.discord.sheets.show,key=rows,section=gear	Next
+earlier	weapon_lists.sections.gear.pages	5	pulp	seat	engine.discord.sheets.show,key=rows,section=gear	Previous
+gearRow	select.Gear	0	std_zh	seat	engine.discord.sheets.show,key=rows,section=gear	装备
+gearRow	select.Gear	0	pulp_zh	seat	engine.discord.sheets.show,key=rows,section=gear	装备
+talentRow	select.Talents	0	pulp	seat	engine.discord.sheets.show,key=rows,section=talents	Talents
+talentRow	select.Talents	0	pulp_zh	seat	engine.discord.sheets.show,key=rows,section=talents	天赋
+weaponRow	select.Weapons	0	std	seat	engine.discord.sheets.show,key=rows,section=weapons	Weapons
+weaponRow	select.Weapons	0	pulp	seat	engine.discord.sheets.show,key=rows,section=weapons	Weapons
+weaponRow	select.Weapons	0	std_zh	seat	engine.discord.sheets.show,key=rows,section=weapons	武器
+weaponRow	select.Weapons	0	pulp_zh	seat	engine.discord.sheets.show,key=rows,section=weapons	武器
+equipment	rows.Gear	0	pulp	seat	engine.discord.sheets.show,section=gear	Back
+equipment	rows.Gear	0	std	seat	engine.discord.sheets.show,section=gear	View sheet
+equipment	rows.Gear	0	pulp	seat	engine.discord.sheets.show,section=gear	View sheet
+equipment	rows.Gear	0	std_zh	seat	engine.discord.sheets.show,section=gear	查看角色卡
+equipment	rows.Gear	0	pulp_zh	seat	engine.discord.sheets.show,section=gear	查看角色卡
+equipment	rows.Talents	0	pulp	seat	engine.discord.sheets.show,section=talents	Back
+equipment	rows.Talents	0	pulp	seat	engine.discord.sheets.show,section=talents	View sheet
+equipment	rows.Weapons	0	std	seat	engine.discord.sheets.show,section=weapons	Back
+equipment	rows.Weapons	0	pulp	seat	engine.discord.sheets.show,section=weapons	Back
+equipment	rows.Weapons	0	std	seat	engine.discord.sheets.show,section=weapons	View sheet
+equipment	rows.Weapons	0	pulp	seat	engine.discord.sheets.show,section=weapons	View sheet
+equipment	rows.Weapons	0	std_zh	seat	engine.discord.sheets.show,section=weapons	查看角色卡
+equipment	rows.Weapons	0	pulp_zh	seat	engine.discord.sheets.show,section=weapons	查看角色卡
+equipment	rows.Weapons	0	std_zh	seat	engine.discord.sheets.show,section=weapons	返回
+equipment	rows.Weapons	0	pulp_zh	seat	engine.discord.sheets.show,section=weapons	返回
+box-description	boxfield.description	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-description	boxfield.description	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-description	boxfield.description	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-description	boxfield.description	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-ideology	boxfield.ideology	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-ideology	boxfield.ideology	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-ideology	boxfield.ideology	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-ideology	boxfield.ideology	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-locations	boxfield.locations	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-locations	boxfield.locations	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-locations	boxfield.locations	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-locations	boxfield.locations	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-possessions	boxfield.possessions	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-possessions	boxfield.possessions	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-possessions	boxfield.possessions	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-possessions	boxfield.possessions	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-traits	boxfield.traits	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-traits	boxfield.traits	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-traits	boxfield.traits	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-traits	boxfield.traits	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-injuries	boxfield.injuries	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-injuries	boxfield.injuries	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-injuries	boxfield.injuries	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-injuries	boxfield.injuries	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-phobias	boxfield.phobias	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-phobias	boxfield.phobias	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-phobias	boxfield.phobias	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-phobias	boxfield.phobias	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-tomes	boxfield.tomes	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-tomes	boxfield.tomes	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-tomes	boxfield.tomes	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-tomes	boxfield.tomes	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+box-encounters	boxfield.encounters	1	pulp	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada
+box-encounters	boxfield.encounters	1	std	seat	engine.discord.sheet_editor.EditorForm	Backstory — Bob
+box-encounters	boxfield.encounters	1	pulp_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Ada
+box-encounters	boxfield.encounters	1	std_zh	seat	engine.discord.sheet_editor.EditorForm	背景故事 — Bob
+shareCancel	offer	1	std_zh	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	取消
+shareCancel	offer	1	pulp_zh	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	取消
+publish	offer	1	std_zh	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	在这里公开创建
+publish	offer	1	pulp_zh	Morgan	apps.discord_bot.sheet.editor.sharing.<locals>.draw	在这里公开创建
+cancel	ask.Gear	1	std_zh	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	取消
+cancel	ask.Gear	1	pulp_zh	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	取消
+removeGear	ask.Gear	1	std_zh	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	确认
+removeGear	ask.Gear	1	pulp_zh	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	确认
+reverse	witness_play.editor.forward.std_zh.used	7	std_zh	seat	engine.discord.picker._moved	上一页
+reverse	witness_play.editor.forward.pulp_zh.used	7	pulp_zh	seat	engine.discord.picker._moved	上一页
+resources	spareResources	1	pulp	spare	engine.discord.sheet_editor.EditorForm	Current values — Spare Ada
+resources	spareResources	1	std	spare	engine.discord.sheet_editor.EditorForm	Current values — Spare Bob
+main	witness_play.editor.backstory.pulp.3.used	4	pulp	seat	engine.discord.sheet_open.turn	Sheet / 角色卡
+askTalents	witness_play.editor.talentRow.pulp_zh.used	5	pulp_zh	seat	engine.discord.sheets.change,section=talents	移除
+choiceForm	witness_play.editor.talentRow.pulp_zh.used	5	pulp_zh	seat	engine.discord.sheets.edit,form_key=choice,section=talents	编辑
+talentForm	witness_play.editor.talentRow.pulp_zh.used	3	pulp_zh	seat	engine.discord.sheets.edit,form_key=talent,section=talents	添加
+equipment	witness_play.editor.gear.std_zh.2.used	3	std_zh	seat	engine.discord.sheets.show,section=gear	返回
+equipment	witness_play.editor.gear.pulp_zh.2.used	3	pulp_zh	seat	engine.discord.sheets.show,section=gear	返回
+equipment	witness_play.editor.talentRow.pulp_zh.used	3	pulp_zh	seat	engine.discord.sheets.show,section=talents	返回
+equipment	witness_play.editor.talentRow.pulp_zh.used	3	pulp_zh	seat	engine.discord.sheets.show,section=talents	查看角色卡
+cancel	ask.Talents	1	pulp_zh	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:talents,section=talents	取消
+removeTalent	ask.Talents	1	pulp_zh	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:talents,section=talents	确认
+choice	add.Talents	1	pulp_zh	seat	engine.discord.sheets.SheetForm,form_key=choice,section=talents	天赋选项
+talent	add.Talents	0	pulp_zh	seat	engine.discord.sheets.SheetForm,form_key=talent,section=talents	获授的低俗天赋
+gear	witness_play.creation.gearForm.pulp.used	7	pulp	Rita	engine.discord.sheet_editor.EditorForm	Gear — Rita
+gear	witness_play.creation.gearForm.std.used	7	std	Rita	engine.discord.sheet_editor.EditorForm	Gear — Rita
+gear	witness_play.creation.gearForm.pulp_zh.used	9	pulp_zh	Rita	engine.discord.sheet_editor.EditorForm	装备 — Rita
+gear	witness_play.creation.gearForm.std_zh.used	9	std_zh	Rita	engine.discord.sheet_editor.EditorForm	装备 — Rita
+review	witness_play.creation.weapons.pulp_zh.used	9	pulp_zh	Rita	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	返回
+review	witness_play.creation.weapons.std_zh.used	9	std_zh	Rita	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	返回
+gear	witness_play.editor.gear.std.4.fresh	11	std	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Rita
+gear	witness_play.editor.gear.std_zh.4.fresh	13	std_zh	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Rita
+gear	witness_play.editor.gear.pulp.4.fresh	11	pulp	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Rita
+gear	witness_play.editor.gear.pulp_zh.4.fresh	13	pulp_zh	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Rita
+review	witness_play.creation.weapons.pulp.used	29	pulp	Morgan	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	Back
+cancel	ask.Gear	1	std	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Cancel
+removeGear	ask.Gear	1	std	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Confirm
+reverse	witness_play.editor.forward.std.used	7	std	seat	engine.discord.picker._moved	Previous
+stop	public	18	pulp_zh	Morgan	engine.discord.sheet_editor.EditorView.press	停止共享
+equipment	rows.Gear	0	std	seat	engine.discord.sheets.show,section=gear	Back
+characteristics	return.main	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.press	Characteristics / 属性
+biography	return.main	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.press	Bio / 基本信息
+skillForm	return.main	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.press	Skill / 技能
+active	return.main	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.press	Make active / 设为当前
+backstory	return.main	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.press	Backstory / 背景故事
+main	return.story	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.press	Sheet / 角色卡
+description	return.story	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.__init__.<locals>.choose_action	Edit… / 编辑…
+weaponForm	return.weapons	0	pulp_both	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	Add / 添加
+armourForm	return.weapons	0	pulp_both	seat	engine.discord.sheets.edit,form_key=armour,section=weapons	Armour / 护甲
+equipment	return.weapons	0	pulp_both	seat	engine.discord.sheets.show,key=edit	Back / 返回
+equipment	return.weapons	0	pulp_both	seat	engine.discord.sheets.show,section=weapons	View sheet / 查看角色卡
+weaponRow	return.weapons	0	pulp_both	seat	engine.discord.sheets.show,key=rows,section=weapons	Weapons / 武器
+catalogue	return.weapons	0	pulp_both	seat	engine.discord.picker.show	Pick from list / 从列表选择
+weapon	return.add	0	pulp_both	seat	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Ada / 武器 — Ada
+weapon	return.peer	0	std_peer	peer	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Fin
+weapon	return.peer	0	pulp_peer	peer	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	Weapon — Erin
+weapon	return.peer	0	pulp_peer_zh	peer	engine.discord.sheets.SheetForm,form_key=weapons,section=weapons	武器 — Erin
+bio	return.bio	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Biography — Ada / 背景 — Ada
+skill	return.skill	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Skill — Ada / 技能 — Ada
+people	return.people	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Backstory — Ada / 背景故事 — Ada
+armour	return.armour	0	pulp_both	seat	engine.discord.sheets.SheetForm,form_key=armour,section=weapons	Armour — Ada / 护甲 — Ada
+gearRow	return.Gear	0	pulp_both	seat	engine.discord.sheets.show,key=rows,section=gear	Gear / 装备
+talentRow	return.Talents	0	pulp_both	seat	engine.discord.sheets.show,key=rows,section=talents	Talents / 天赋
+weaponForm	return.Weapons	1	pulp_both	seat	engine.discord.sheets.edit,form_key=weapons,section=weapons	Edit / 编辑
+askWeapons	return.Weapons	1	pulp_both	seat	engine.discord.sheets.change,section=weapons	Remove / 移除
+pick	return.picker	0	pulp_both	seat	engine.discord.picker._moved	Weapons list · Ada / 武器列表 · Ada
+filter	return.picker	0	pulp_both	seat	engine.discord.picker._moved	Every category / 全部类别
+find	return.picker	0	pulp_both	seat	engine.discord.picker._search	Search / 搜索
+forward	return.picker	0	pulp_both	seat	engine.discord.picker._moved	Next / 下一页
+type	return.picker	0	pulp_both	seat	engine.discord.picker._type_it,key=weapons_editor	Type it / 手动输入
+weapons	return.picker	0	pulp_both	seat	engine.discord.picker._back,key=weapons_editor	Back to the weapons page / 返回武器页
+connection	return.connection	0	pulp_both	seat	engine.discord.sheet_editor.EditorView.choose_one,key=key	Key connection: the entry that matters most / 关键联系：最重要的一项
+equipment	return.Gear	0	pulp_both	seat	engine.discord.sheets.show,section=gear	Back / 返回
+equipment	return.Gear	0	pulp_both	seat	engine.discord.sheets.show,section=gear	View sheet / 查看角色卡
+gearForm	return.Gear	0	pulp_both	seat	engine.discord.sheets.edit,form_key=gear,section=gear	Add / 添加
+gearForm	return.Gear	1	pulp_both	seat	engine.discord.sheets.edit,form_key=gear,section=gear	Edit / 编辑
+askGear	return.Gear	1	pulp_both	seat	engine.discord.sheets.change,section=gear	Remove / 移除
+removeGear	return.Gear.ask	1	pulp_both	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Confirm / 确认
+cancel	return.Gear.ask	1	pulp_both	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Cancel / 取消
+equipment	return.Talents	0	pulp_both	seat	engine.discord.sheets.show,section=talents	Back / 返回
+equipment	return.Talents	0	pulp_both	seat	engine.discord.sheets.show,section=talents	View sheet / 查看角色卡
+talentForm	return.Talents	0	pulp_both	seat	engine.discord.sheets.edit,form_key=talent,section=talents	Add / 添加
+choiceForm	return.Talents	1	pulp_both	seat	engine.discord.sheets.edit,form_key=choice,section=talents	Edit / 编辑
+askTalents	return.Talents	1	pulp_both	seat	engine.discord.sheets.change,section=talents	Remove / 移除
+removeTalent	return.Talents.ask	1	pulp_both	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:talents,section=talents	Confirm / 确认
+cancel	return.Talents.ask	1	pulp_both	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:talents,section=talents	Cancel / 取消
+equipment	return.Weapons	0	pulp_both	seat	engine.discord.sheets.show,section=weapons	Back / 返回
+removeWeapon	return.Weapons.ask	1	pulp_both	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	Confirm / 确认
+cancel	return.Weapons.ask	1	pulp_both	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:weapons,section=weapons	Cancel / 取消
+gear	return.Gear.add	0	pulp_both	seat	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Ada / 装备 — Ada
+talent	return.Talents.add	0	pulp_both	seat	engine.discord.sheets.SheetForm,form_key=talent,section=talents	Awarded Pulp talent / 获授的低俗天赋
+choice	return.Talents.add	1	pulp_both	seat	engine.discord.sheets.SheetForm,form_key=choice,section=talents	Talent choice / 天赋选项
+take	return.card	0	pulp_both	seat	engine.discord.picker._take	Add to sheet / 加入角色卡
+catalogue	return.card	0	pulp_both	seat	engine.discord.picker.show	Back to the list / 返回列表
+reverse	return.next	0	pulp_both	seat	engine.discord.picker._moved	Previous / 上一页
+body	return.chars1	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Ada / 属性 — Ada
+mind	return.chars2	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Ada / 属性 — Ada

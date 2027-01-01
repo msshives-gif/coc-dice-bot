@@ -127,9 +127,9 @@ async def exchange(g):
     assert sheet(g, name) == g.reader.ids.get("hero", g.iid["hero"])
 
 
-def sheet(g, name):
+def sheet(g, name, owner="hero"):
     record = g.db.execute("SELECT character_id FROM characters WHERE name=? AND owner=?",
-                          (name, str(g.uid("hero")))).fetchall()
+                          (name, str(g.uid(owner)))).fetchall()
     assert len(record) == 1, (name, record)
     return g.reader.ids.get("hero", record[0][0])
 
@@ -188,6 +188,11 @@ def check(g, row, outcome, data):
         else:
             assert q["status"] == "open" and ("Spare " + name if spare else "Hazel") in body
             assert labels[:2] in (["Confirm", "Cancel"], ["确认", "取消"])
+            if key == "delete":
+                assert any(s in body for s in ("can’t get this sheet back", "无法找回", "cannot be undone", "无法撤销"))
+            else:
+                assert "/character restore" in body
+                assert "clears it as active" in body or "取消其当前选择" in body
     else:
         recipient = str(transfer.receiver(g))
         assert recipient in body and owner in body and name in body and "⟨" + hero + "⟩" in body

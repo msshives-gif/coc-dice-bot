@@ -1,0 +1,484 @@
+ageChange	D.7e.draft.age.en	17	std	apps.discord_bot.creation.age_views.AgeChangeView._change,stored=sheet.undo_age	Undo and change the age
+ageChange	D.7e.draft.age.zh	17	std_zh	apps.discord_bot.creation.age_views.AgeChangeView._change,stored=sheet.undo_age	撤销并修改年龄
+sheet	D.7e.draft.age.en	17	std	apps.discord_bot.creation.age_views.AgeChangeView._keep,stored=sheet.undo_age	Keep the age
+sheet	D.7e.draft.age.zh	17	std_zh	apps.discord_bot.creation.age_views.AgeChangeView._keep,stored=sheet.undo_age	保留原年龄
+age45	D.7e.draft.age.en	10	std	apps.discord_bot.creation.age_views.AgeModal	Age
+age45	D.7e.draft.age.zh	10	std_zh	apps.discord_bot.creation.age_views.AgeModal	年龄
+split	D.7e.draft.age.en	12	std	apps.discord_bot.creation.age_views.AgeSplitModal	Age: 5 points off
+split	D.7e.draft.age.zh	12	std_zh	apps.discord_bot.creation.age_views.AgeSplitModal	年龄：扣除 5 点
+age	D.7e.extra.skip.en	11	std	apps.discord_bot.creation.age_views.AgeStepView._cancel_undo,stored=sheet.age	Cancel
+age	D.7e.extra.skip.zh	11	std_zh	apps.discord_bot.creation.age_views.AgeStepView._cancel_undo,stored=sheet.age	取消
+occupation	wizard_colours.standard	8	std	apps.discord_bot.creation.age_views.AgeStepView._next	Later: to Occupation
+occupation	wizard_colours.editor.standard	7	std	apps.discord_bot.creation.age_views.AgeStepView._next	Next: Occupation
+review	wizard_colours.standard	27	std	apps.discord_bot.creation.age_views.AgeStepView._next	➡️ Next: Review
+choices	draft_controls.editor.age	15	std	apps.discord_bot.creation.age_views.AgeStepView._next	➡️ Next: Skill choices
+points	review_fixes.std.note-age	23	std	apps.discord_bot.creation.age_views.AgeStepView._next	➡️ Next: Skill points
+occupation	D.7e.draft.choices.zh	10	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next	下一步：职业
+occupation	D.7e.draft.age.zh	9	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next	稍后：前往职业
+occupation	D.7e.draft.age.en	13	std	apps.discord_bot.creation.age_views.AgeStepView._next,stored=sheet.age	Later: to Occupation
+occupation	D.7e.extra.skip.en	11	std	apps.discord_bot.creation.age_views.AgeStepView._next,stored=sheet.age	Next: Occupation
+occupation	D.7e.extra.skip.zh	11	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next,stored=sheet.age	下一步：职业
+occupation	D.7e.draft.age.zh	13	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next,stored=sheet.age	稍后：前往职业
+ageForm	wizard_colours.editor.standard	7	std	apps.discord_bot.creation.age_views.AgeStepView._open_age	Change age
+ageForm	D.7e.draft.age.zh	9	std_zh	apps.discord_bot.creation.age_views.AgeStepView._open_age	修改年龄
+ageForm	D.7e.extra.skip.en	11	std	apps.discord_bot.creation.age_views.AgeStepView._open_age,stored=sheet.age	Change age
+ageForm	D.7e.extra.skip.zh	11	std_zh	apps.discord_bot.creation.age_views.AgeStepView._open_age,stored=sheet.age	修改年龄
+splitForm	D.7e.draft.age.en	11	std	apps.discord_bot.creation.age_views.AgeStepView._open_split	Split the points
+splitForm	D.7e.draft.age.zh	11	std_zh	apps.discord_bot.creation.age_views.AgeStepView._open_split	分配扣除点数
+splitForm	D.7e.draft.age.en	13	std	apps.discord_bot.creation.age_views.AgeStepView._open_split,stored=sheet.age	Change the split
+splitForm	D.7e.draft.age.zh	13	std_zh	apps.discord_bot.creation.age_views.AgeStepView._open_split,stored=sheet.age	修改分配
+apply	wizard_colours.standard	8	std	apps.discord_bot.creation.age_views.AgeStepView._save	Apply
+apply	D.7e.draft.age.zh	9	std_zh	apps.discord_bot.creation.age_views.AgeStepView._save	应用
+ageSave	D.7e.draft.age.en	13	std	apps.discord_bot.creation.age_views.AgeStepView._save,stored=sheet.age	Save these
+ageSave	D.7e.draft.age.zh	13	std_zh	apps.discord_bot.creation.age_views.AgeStepView._save,stored=sheet.age	保存
+ageSkip	wizard_colours.standard	8	std	apps.discord_bot.creation.age_views.AgeStepView._skip	Numbers include age: skip
+ageSkip	D.7e.draft.age.zh	9	std_zh	apps.discord_bot.creation.age_views.AgeStepView._skip	已含年龄调整：跳过
+ageSkip	D.7e.draft.age.en	13	std	apps.discord_bot.creation.age_views.AgeStepView._skip,stored=sheet.age	Numbers include age: skip
+ageSkip	D.7e.draft.age.zh	13	std_zh	apps.discord_bot.creation.age_views.AgeStepView._skip,stored=sheet.age	已含年龄调整：跳过
+age	wizard_colours.standard	9	std	apps.discord_bot.creation.age_views.AgeStepView._undo	Undo
+age	D.7e.draft.choices.zh	10	std_zh	apps.discord_bot.creation.age_views.AgeStepView._undo	撤销
+undo	D.7e.extra.skip.en	11	std	apps.discord_bot.creation.age_views.AgeStepView._undo,stored=sheet.age	Undo: confirm
+undo	D.7e.extra.skip.zh	11	std_zh	apps.discord_bot.creation.age_views.AgeStepView._undo,stored=sheet.age	确认撤销
+points	D.7e.draft.specialization.en	21	std	apps.discord_bot.creation.allocation_views.FinderSpecView._back	Back
+points	D.7e.draft.specialization.zh	21	std_zh	apps.discord_bot.creation.allocation_views.FinderSpecView._back	返回
+points	gateway_menus.interest_specialization	24	std	apps.discord_bot.creation.allocation_views.FinderSpecView._back,stored=sheet.package	Back
+points	D.7e.draft.interest.en	18	std	apps.discord_bot.creation.allocation_views.SkillFinderView._back	Back
+points	D.7e.draft.interest.zh	18	std_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._back	返回
+points	gateway_menus.interest_specialization	22	std	apps.discord_bot.creation.allocation_views.SkillFinderView._back,stored=sheet.package	Back
+points	D.7e.draft.specialization.zh	23	std_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._back,stored=sheet.package	返回
+pointsForm	D.7e.draft.interest.en	18	std	apps.discord_bot.creation.allocation_views.SkillFinderView._open	Type interest points
+pointsForm	D.7e.draft.interest.zh	18	std_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._open	输入兴趣点数
+pointsForm	gateway_menus.interest_specialization	22	std	apps.discord_bot.creation.allocation_views.SkillFinderView._open,stored=sheet.package	Type interest points
+pointsForm	D.7e.draft.specialization.zh	23	std_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._open,stored=sheet.package	输入兴趣点数
+pointsForm	D.7e.draft.interest.en	20	std	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	Pick a skill
+pointsForm	gateway_menus.interest_skill	20	std	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	Pick a skill (page 1/3)
+pointsForm	D.7e.draft.interest.zh	20	std_zh	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	选择技能
+points	gateway_menus.interest_specialization	22	std	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many,stored=sheet.package	Pick a skill
+pointsForm	D.7e.draft.specialization.zh	23	std_zh	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many,stored=sheet.package	选择技能
+arrange	keeperview.self	6	std	apps.discord_bot.creation.arrange_views.ArrangeView._approval	Approve it myself
+arrange	keeperview.approve	11	std	apps.discord_bot.creation.arrange_views.ArrangeView._approval	Ask the Keeper to approve
+arrange	keeperview.self	7	std	apps.discord_bot.creation.arrange_views.ArrangeView._cancel_pick	Cancel
+arrange	phone_creation.press.cancel.0	8	std	apps.discord_bot.creation.arrange_views.ArrangeView._cancel_pick	Cancel pick
+characteristics	phone_creation.press.leave.0	9	std	apps.discord_bot.creation.arrange_views.ArrangeView._discard	Discard changes
+arrange	phone_creation.press.cancel.0	8	std	apps.discord_bot.creation.arrange_views.ArrangeView._on_pick	Pick a characteristic to swap with DEX
+arrange	keeperview.revert	11	std	apps.discord_bot.creation.arrange_views.ArrangeView._on_pick	Pick a characteristic to swap with STR
+swap	D.7e.free.roll.basic.en	5	std	apps.discord_bot.creation.arrange_views.ArrangeView._on_pick	Pick two characteristics to trade places
+swap	D.7e.free.roll.basic.zh	5	std_zh	apps.discord_bot.creation.arrange_views.ArrangeView._on_pick	选择两个属性互换数值
+arrange	D.7e.free.roll.basic.en	6	std	apps.discord_bot.creation.arrange_views.ArrangeView._reset	As rolled
+arrange	D.7e.free.roll.basic.zh	6	std_zh	apps.discord_bot.creation.arrange_views.ArrangeView._reset	恢复掷出时的分配
+arrangeSave	D.7e.free.roll.basic.en	6	std	apps.discord_bot.creation.arrange_views.ArrangeView._save	Save
+arrangeSave	D.7e.free.roll.basic.zh	6	std_zh	apps.discord_bot.creation.arrange_views.ArrangeView._save	保存
+selfApprove	keeperview.self	7	std	apps.discord_bot.creation.arrange_views.ArrangeView._self_approve	Approve
+characteristics	D.7e.free.roll.basic.en	5	std	apps.discord_bot.creation.arrange_views.ArrangeView._turn	Back to Characteristics
+arrange	phone_creation.press.leave.0	9	std	apps.discord_bot.creation.arrange_views.ArrangeView._turn	Keep editing
+characteristics	D.7e.free.roll.basic.zh	5	std_zh	apps.discord_bot.creation.arrange_views.ArrangeView._turn	返回属性
+arrange	keeperview.approve	12	std	apps.discord_bot.creation.arrange_views.ArrangeView._withdraw	Withdraw request
+sheet	D.7e.draft.campaign.en	4	std	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._back	Back
+sheet	D.7e.draft.campaign.zh	4	std_zh	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._back	返回
+campaign	D.7e.draft.campaign.en	4	std	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	Make this investigator for…
+campaign	D.7e.draft.campaign.zh	4	std_zh	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	此调查员为哪个团创建…
+pointBuy	D.7e.edge.point_buy.14.en	4	std	apps.discord_bot.creation.characteristic_methods.MethodModal	Point buy: 460 points
+quick	D.7e.edge.quick_fire.off-by-one.en	4	std	apps.discord_bot.creation.characteristic_methods.MethodModal	Quick fire
+quick	D.7e.free.quick_fire.basic.zh	4	std_zh	apps.discord_bot.creation.characteristic_methods.MethodModal	快速创建
+pointBuy	D.7e.free.point_buy.basic.zh	4	std_zh	apps.discord_bot.creation.characteristic_methods.MethodModal	点数购买：460 点
+characteristics	point	0	std	apps.discord_bot.creation.characteristic_methods.MethodPreview._discard,stored=sheet.method	Discard changes
+methodForm	D.7e.edge.point_buy.14.en	5	std	apps.discord_bot.creation.characteristic_methods.MethodPreview._edit,stored=sheet.method	Change them
+methodForm	D.7e.free.point_buy.basic.zh	5	std_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._edit,stored=sheet.method	修改
+quickSave	D.7e.free.quick_fire.basic.en	5	std	apps.discord_bot.creation.characteristic_methods.MethodPreview._save,stored=sheet.method	Save these
+quickSave	D.7e.free.quick_fire.basic.zh	5	std_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._save,stored=sheet.method	保存
+method	D.7e.edge.point_buy.14.en	5	std	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	Back to Characteristics
+method	point	0	std	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	Keep editing
+method	D.7e.free.point_buy.basic.zh	5	std_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	返回属性
+arrange	D.7e.free.roll.basic.en	4	std	apps.discord_bot.creation.characteristic_views.CharacteristicsView._arrange	Rearrange
+arrange	D.7e.free.roll.basic.zh	4	std_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._arrange	调整掷骰分配
+charForm	E.7e.away.body.save.en	2	std	apps.discord_bot.creation.characteristic_views.CharacteristicsView._edit	Edit…
+charForm	E.7e.away.body.save.zh	2	std_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._edit	编辑…
+methodForm	D.7e.draft.age.en	3	std	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	Point buy
+methodForm	D.7e.draft.age.en	3	std	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	Quick fire
+methodForm	D.7e.draft.age.zh	3	std_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	快速创建
+methodForm	D.7e.draft.age.zh	3	std_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	点数购买
+roll	D.7e.draft.age.en	3	std	apps.discord_bot.creation.characteristic_views.RollingStep._roll,stored=sheet.step	Roll
+roll	D.7e.draft.age.zh	3	std_zh	apps.discord_bot.creation.characteristic_views.RollingStep._roll,stored=sheet.step	掷骰
+choices	group	22	std	apps.discord_bot.creation.choices_form.ChoicesFormView._cancel	Cancel
+refund	group	22	std	apps.discord_bot.creation.choices_form.ChoicesFormView._confirm	Confirm
+choices	D.7e.draft.choices.en	14	std	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	Choose: any 1 other skill
+choices	G.7e.review.en	5	std	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	Choose: any 2 other skills
+choices	D.7e.draft.homebrew.en	13	std	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	Choose: any 8 other skills (note for the Keeper: custom occupation: any 8…
+choices	D.7e.draft.choices.en	14	std	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	One group at a time
+choices	D.7e.draft.choices.zh	14	std_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	选择：任意 1 项其他技能
+choices	G.7e.review.zh	5	std_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	选择：任意 2 项其他技能
+choices	D.7e.draft.homebrew.zh	13	std_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	选择：任意 8 项其他技能（给守秘人的备注：custom occupation: any 8 skills agreed with your Keeper）
+choices	D.7e.draft.choices.zh	14	std_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	逐组选择
+choicesForm	D.7e.draft.choices.en	14	std	apps.discord_bot.creation.choices_form.ChoicesFormView._open_form.<locals>.cb	Fill in choices
+choicesForm	D.7e.draft.choices.zh	14	std_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._open_form.<locals>.cb	填写选择
+social	D.7e.draft.choices.en	15	std	apps.discord_bot.creation.choices_form.ChoicesModal	Occupation choices
+social	D.7e.draft.choices.zh	15	std_zh	apps.discord_bot.creation.choices_form.ChoicesModal	本职技能选择
+choices	wizard_colours.standard	14	std	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	All groups
+points	keeperview.refund	28	std	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	Next
+review	review_fixes.std.import-occupation	9	std	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	Review
+choices	D.7e.draft.double-points.zh	15	std_zh	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	全部选择组
+choices	D.7e.special.choice-spec.en	18	std	apps.discord_bot.creation.choices_views.ChoiceSpecView._back	Back
+choices	D.7e.special.choice-spec.zh	18	std_zh	apps.discord_bot.creation.choices_views.ChoiceSpecView._back	返回
+choices	D.7e.special.choice-spec.en	20	std	apps.discord_bot.creation.choices_views.ChoicesStepView._clear	Clear
+choices	D.7e.special.choice-spec.zh	20	std_zh	apps.discord_bot.creation.choices_views.ChoicesStepView._clear	清空
+dutch	D.7e.special.choice-spec.en	20	std	apps.discord_bot.creation.choices_views.ChoicesStepView._save	Save choices
+dutch	D.7e.special.choice-spec.zh	20	std_zh	apps.discord_bot.creation.choices_views.ChoicesStepView._save	保存选择
+pair	wizard_colours.standard	15	std	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 1/1 — tick up to 2
+pair	D.7e.draft.double-points.zh	16	std_zh	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	第 1/1 组 — 最多勾选 2 项
+age	D.7e.draft.age.en	3	std	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	Next
+review	review_fixes.std.import-occupation	6	std	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	Review
+age	D.7e.draft.age.zh	3	std_zh	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	下一步
+review	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	检查
+sheet	E.7e.away.body.save.en	2	std	apps.discord_bot.creation.creation_views.StepView._to_sheet	Sheet
+sheet	E.7e.away.body.save.zh	2	std_zh	apps.discord_bot.creation.creation_views.StepView._to_sheet	角色卡
+share	D.7e.free.quick_fire.review.en	63	std	apps.discord_bot.creation.creation_views._drawn.<locals>.share	Open build here
+share	D.7e.free.quick_fire.review.zh	63	std_zh	apps.discord_bot.creation.creation_views._drawn.<locals>.share	在这里公开创建
+drop	D.7e.special.package-spec.en	27	std	apps.discord_bot.creation.experience_views.DiscardConfirmView._go,stored=sheet.package	Discard them and go on
+drop	D.7e.special.package-spec.zh	27	std_zh	apps.discord_bot.creation.experience_views.DiscardConfirmView._go,stored=sheet.package	丢弃并继续
+points	D.7e.special.package-spec.en	27	std	apps.discord_bot.creation.experience_views.DiscardConfirmView._keep,stored=sheet.package	Keep the package
+points	D.7e.special.package-spec.zh	27	std_zh	apps.discord_bot.creation.experience_views.DiscardConfirmView._keep,stored=sheet.package	保留经历背景
+mythos	D.7e.draft.mythos.en	19	std	apps.discord_bot.creation.experience_views.MythosModal	Mythos experience
+mythos	D.7e.draft.mythos.zh	19	std_zh	apps.discord_bot.creation.experience_views.MythosModal	神话经历
+coastalName	D.7e.special.package-spec.en	21	std	apps.discord_bot.creation.experience_views.PackageNameModal	Name a specialization
+coastalName	D.7e.special.package-spec.zh	21	std_zh	apps.discord_bot.creation.experience_views.PackageNameModal	命名专精
+points	D.7e.special.package-spec.en	20	std	apps.discord_bot.creation.experience_views.PackageSpecView._back	Back
+points	D.7e.special.package-spec.zh	20	std_zh	apps.discord_bot.creation.experience_views.PackageSpecView._back	返回
+points	D.7e.special.package-spec.en	20	std	apps.discord_bot.creation.experience_views.PackageSpecView._on_select	Survival or a specialization
+points	D.7e.special.package-spec.zh	20	std_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_select	生存或专精
+specialForm	D.7e.special.package-spec.en	20	std	apps.discord_bot.creation.experience_views.PackageSpecView._on_type	Type another…
+specialForm	D.7e.special.package-spec.zh	20	std_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_type	填写其他……
+points	D.7e.draft.package.en	19	std	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb	Add a specialization…
+points	D.7e.draft.package.zh	19	std_zh	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb	添加专精……
+points	D.7e.special.package-spec.en	22	std	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb,stored=sheet.package	Add a specialization…
+points	D.7e.special.package-spec.zh	22	std_zh	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb,stored=sheet.package	添加专精……
+points	D.7e.draft.mythos.en	18	std	apps.discord_bot.creation.experience_views.PackageView._back	Back
+points	D.7e.draft.mythos.zh	18	std_zh	apps.discord_bot.creation.experience_views.PackageView._back	返回
+points	D.7e.special.package-spec.en	22	std	apps.discord_bot.creation.experience_views.PackageView._back,stored=sheet.package	Back
+points	D.7e.special.package-spec.zh	22	std_zh	apps.discord_bot.creation.experience_views.PackageView._back,stored=sheet.package	返回
+mythosForm	D.7e.draft.mythos.en	20	std	apps.discord_bot.creation.experience_views.PackageView._edit_mythos	Edit Mythos answer
+mythosForm	D.7e.draft.mythos.zh	20	std_zh	apps.discord_bot.creation.experience_views.PackageView._edit_mythos	修改神话经历回答
+points	D.7e.draft.package.en	19	std	apps.discord_bot.creation.experience_views.PackageView._on_pick	Change or drop the package…
+war	D.7e.draft.mythos.en	18	std	apps.discord_bot.creation.experience_views.PackageView._on_pick	Take an experience package…
+points	D.7e.draft.package.zh	19	std_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick	更换或放弃经历背景……
+war	D.7e.draft.mythos.zh	18	std_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick	选择经历背景……
+points	D.7e.special.package-spec.en	22	std	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	Change or drop the package…
+war	R.panels.draft.extra.mythos.pick.form.7e	20	std	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	Take an experience package…
+points	D.7e.special.package-spec.zh	22	std_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	更换或放弃经历背景……
+pointsForm	D.7e.draft.package.en	19	std	apps.discord_bot.creation.experience_views.PackageView._open_box	Type package points
+pointsForm	D.7e.draft.package.zh	19	std_zh	apps.discord_bot.creation.experience_views.PackageView._open_box	输入经历点数
+pointsForm	D.7e.special.package-spec.en	22	std	apps.discord_bot.creation.experience_views.PackageView._open_box,stored=sheet.package	Type package points
+pointsForm	D.7e.special.package-spec.zh	22	std_zh	apps.discord_bot.creation.experience_views.PackageView._open_box,stored=sheet.package	输入经历点数
+custom	D.7e.draft.homebrew.en	11	std	apps.discord_bot.creation.occupation_views.HomebrewModal	Custom occupation (agree with Keeper)
+custom	D.7e.draft.homebrew.zh	11	std_zh	apps.discord_bot.creation.occupation_views.HomebrewModal	自定义职业（需守密人同意）
+occupation	G.7e.review.en	4	std	apps.discord_bot.creation.occupation_views.OccupationCardView._back	Back to the list
+occupation	G.7e.review.zh	4	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView._back	返回列表
+job	G.7e.review.en	4	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Accountant
+job	group	13	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Antiquarian
+jobRefund	phone_steps.7e.change	23	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Antiquarian and return 40 points
+job	D.7e.special.multi.en	13	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Asylum Attendant
+job	D.7e.draft.choices.en	13	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Athlete
+job	D.7e.special.radio.en	13	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Police-Detective
+job	D.7e.draft.homebrew.en	12	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Signal reader
+job	D.7e.draft.homebrew.zh	12	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取Signal reader
+job	G.7e.review.zh	4	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取会计师
+job	D.7e.special.multi.zh	13	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取精神病院护工
+job	D.7e.special.radio.zh	13	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取警方(原作向)-警探
+job	D.7e.draft.choices.zh	13	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取运动员
+jobQuery	D.7e.free.manual.review.en	12	std	apps.discord_bot.creation.occupation_views.OccupationSearchModal	Search occupations
+jobQuery	D.7e.free.manual.review.zh	12	std_zh	apps.discord_bot.creation.occupation_views.OccupationSearchModal	搜索职业
+customForm	review_fixes.std.import-no-occupation	5	std	apps.discord_bot.creation.occupation_views.OccupationStepView._custom	Custom occupation
+customForm	D.7e.draft.homebrew.zh	10	std_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._custom	自定义职业
+points	phone_steps.7e.change	21	std	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	Keep Accountant
+choices	review_fixes.std.import-occupation	6	std	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	Keep Photographer
+occupation	review_fixes.std.import-no-occupation	5	std	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Browse by letter…
+occupation	D.7e.draft.homebrew.zh	10	std_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	按字母浏览…
+jobForm	review_fixes.std.import-no-occupation	5	std	apps.discord_bot.creation.occupation_views.OccupationStepView._search	Search
+jobForm	D.7e.draft.homebrew.zh	10	std_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._search	搜索
+review	review_fixes.std.optional-package	23	std	apps.discord_bot.creation.package_decisions.PackageDecision._goto.<locals>.jump	Review
+accounting	gateway_menus.edit_skill	20	std	apps.discord_bot.creation.point_forms.SkillEditModal,key=accounting	Accounting 5 (base 5)
+credit	D.7e.free.manual.review.en	18	std	apps.discord_bot.creation.point_forms.SkillEditModal,key=credit_rating	Credit Rating 0 (base 0)
+credit	D.7e.free.manual.review.zh	18	std_zh	apps.discord_bot.creation.point_forms.SkillEditModal,key=credit_rating	信誉 0 (基础 0)
+skillForm	review_fixes.std.import-alloc	8	std	apps.discord_bot.creation.points_views.AllocationStepView._edit_page	Edit one skill…
+skillForm	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._edit_page	编辑单项技能…
+points	review_fixes.std.import-alloc	8	std	apps.discord_bot.creation.points_views.AllocationStepView._find.<locals>.find	Interest skills
+points	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._find.<locals>.find	兴趣技能
+stat	D.7e.special.multi.en	16	std	apps.discord_bot.creation.points_views.AllocationStepView._on_stat	Characteristic for skill points
+stat	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._on_stat	用于职业点数的属性
+pointsForm	D.7e.free.quick_fire.review.en	18	std	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Quick-fire values
+pointsForm	review_fixes.std.import-alloc	8	std	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type interest points
+pointsForm	review_fixes.std.import-alloc	8	std	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type occupation points
+pointsForm	D.7e.draft.package.en	22	std	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type package points
+pointsForm	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入兴趣点数
+pointsForm	D.7e.draft.package.zh	22	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入经历点数
+pointsForm	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入职业点数
+pointsForm	D.7e.free.quick_fire.review.zh	18	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	速攻数值
+points	review_fixes.std.import-alloc	8	std	apps.discord_bot.creation.points_views.AllocationStepView._package	Experience package
+points	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._package	经历背景
+points	review_fixes.std.import-alloc	8	std	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	Show all skills
+points	D.7e.special.multi.zh	16	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	显示全部技能
+interestBox	D.7e.draft.interest.en	24	std	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 130 left
+interestBox	D.7e.draft.interest.en	27	std	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 135 left
+interestBox	D.7e.free.roll.review.en	23	std	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 140 left
+interestBox	D.7e.draft.interest.en	21	std	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 160 left
+interestBox	D.7e.free.quick_fire.review.en	22	std	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 80 left
+jobBox	D.7e.free.roll.review.en	20	std	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 240 left
+jobBox	D.7e.free.manual.review.en	20	std	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 260 left
+jobBox	review_fixes.std.import-credit	9	std	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 285 left
+jobBox	review_fixes.std.import-alloc	9	std	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 300 left
+packageBox	D.7e.draft.package.en	20	std	apps.discord_bot.creation.points_views.PointsBoxModal	Package points · 70 left
+quickBox	D.7e.free.quick_fire.review.en	19	std	apps.discord_bot.creation.points_views.PointsBoxModal	Quick-fire values
+interestBox	D.7e.draft.interest.zh	24	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 130
+interestBox	D.7e.draft.interest.zh	27	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 135
+interestBox	D.7e.free.roll.review.zh	23	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 140
+interestBox	D.7e.draft.interest.zh	21	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 160
+interestBox	D.7e.free.quick_fire.review.zh	22	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 80
+packageBox	D.7e.draft.package.zh	20	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	经历点数 · 剩余 70
+jobBox	D.7e.free.roll.review.zh	20	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 240
+jobBox	D.7e.free.manual.review.zh	20	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 260
+jobBox	D.7e.draft.double-points.zh	18	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 300
+quickBox	D.7e.free.quick_fire.review.zh	19	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	速攻数值
+points	review_fixes.std.import-alloc	10	std	apps.discord_bot.creation.points_views.PointsPreviewView._cancel	Cancel
+points	D.7e.draft.double-points.zh	19	std_zh	apps.discord_bot.creation.points_views.PointsPreviewView._cancel	取消
+points	D.7e.special.package-spec.en	24	std	apps.discord_bot.creation.points_views.PointsPreviewView._cancel,stored=sheet.package	Cancel
+points	D.7e.special.package-spec.zh	24	std_zh	apps.discord_bot.creation.points_views.PointsPreviewView._cancel,stored=sheet.package	取消
+pointsForm	review_fixes.std.import-alloc	10	std	apps.discord_bot.creation.points_views.PointsPreviewView._edit	Edit again
+pointsForm	D.7e.draft.double-points.zh	19	std_zh	apps.discord_bot.creation.points_views.PointsPreviewView._edit	再次编辑
+pointsForm	D.7e.special.package-spec.en	24	std	apps.discord_bot.creation.points_views.PointsPreviewView._edit,stored=sheet.package	Edit again
+pointsForm	D.7e.special.package-spec.zh	24	std_zh	apps.discord_bot.creation.points_views.PointsPreviewView._edit,stored=sheet.package	再次编辑
+saveAccount	review_fixes.std.import-alloc	10	std	apps.discord_bot.creation.points_views.PointsPreviewView._save	Save
+saveCredit	D.7e.draft.double-points.zh	19	std_zh	apps.discord_bot.creation.points_views.PointsPreviewView._save	保存
+coastal	D.7e.special.package-spec.en	24	std	apps.discord_bot.creation.points_views.PointsPreviewView._save,stored=sheet.package	Save
+coastal	D.7e.special.package-spec.zh	24	std_zh	apps.discord_bot.creation.points_views.PointsPreviewView._save,stored=sheet.package	保存
+archetype	phone_steps.regression.switched	11	std	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._on_pick	Choose an archetype…
+review	review_fixes.std.story-edit	23	std	apps.discord_bot.creation.review_views.ReviewReturn.back	Review
+review	G.7e.review.en	8	std	apps.discord_bot.creation.review_views.ReviewStepView._cancel,stored=sheet.finish	Cancel
+review	G.7e.review.zh	8	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._cancel,stored=sheet.finish	取消
+warning	D.7e.free.roll.review.en	64	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (145 points unspent)…
+warning	R.panels.draft.manual.interest-save.7e	32	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (160 points unspent)…
+warning	R.panels.draft.roll.interest-save.7e	32	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (225 points unspent)…
+warning	review_fixes.std.points-occ_unspent	27	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (380 points unspent)…
+warning	keeperview.refund	27	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (390 points unspent)…
+warning	keeperview.quick_exit	32	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (404 points unspent)…
+warning	D.7e.draft.old-points.en	24	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (415 points unspent)…
+warning	D.7e.draft.review.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (420 points unspent)…
+warning	D.7e.draft.resume.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (425 points unspent)…
+warning	review_fixes.std.optional-package	25	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (480 points unspent)…
+warning	G.7e.review.en	7	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (5 warnings)
+warning	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (6 warnings)
+warning	review_fixes.std.import-credit	7	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (7 warnings)
+warning	R.panels.draft.quick_fire.interest-save.7e	31	std	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (80 points unspent)…
+warning	D.7e.free.roll.review.zh	64	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（145 点未分配）…
+warning	D.7e.draft.old-points.zh	24	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（415 点未分配）…
+warning	D.7e.draft.review.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（420 点未分配）…
+warning	D.7e.draft.resume.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（425 点未分配）…
+warning	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（5 条警告）
+finish	D.7e.free.roll.review.en	65	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 145 points
+finish	keeperview.quick_exit	33	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 404 points
+finish	phone_creation.stale.finished	25	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 420 points
+finish	G.7e.review.en	8	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish anyway (5 warnings)
+finish	wizard_colours.standard	36	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish creation
+finish	G.7e.review.zh	8	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	仍然完成（5 条警告）
+finish	D.7e.free.quick_fire.review.zh	63	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	完成创建
+finish	D.7e.free.roll.review.zh	65	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 145 点
+weapons	D.7e.draft.resume.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Add a weapon
+age	review_fixes.std.pick-missing	16	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Age step
+backstory	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Backstory
+occupation	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Choose occupation
+points	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Credit Rating
+age	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Enter an age
+bioForm	review_fixes.std.package-age	29	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Enter an age of 25 or more (Police experience)
+bioForm	D.7e.extra.review-bio.en	24	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Enter an age of 30 or more (Medical experience)
+characteristics	review_fixes.std.con-zero	26	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Fix CON
+points	R.panels.draft.quick_fire.interest-save.7e	31	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Fix the skill points
+gearForm	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	List your gear
+choices	review_fixes.std.pick-missing	16	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Pick 2 more skills of your choice
+points	review_fixes.std.pick-missing	16	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Set Credit Rating to 30–70
+points	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Skill points
+points	D.7e.draft.reconcile.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 125 interest points
+points	R.panels.draft.roll.occupation-save.7e	29	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 140 interest points
+points	review_fixes.std.pick-missing	16	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 160 interest points
+points	review_fixes.std.points-occ_unspent	27	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 220 occupation points
+points	keeperview.refund	27	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 230 occupation points
+points	R.panels.draft.roll.occupation-save.7e	29	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 240 occupation points
+points	keeperview.quick_exit	32	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 244 occupation points
+points	D.7e.draft.old-points.en	24	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 255 occupation points
+points	D.7e.draft.review.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 260 occupation points
+points	D.7e.draft.resume.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 265 occupation points
+points	review_fixes.std.pick-missing	16	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 300 occupation points
+points	D.7e.draft.package.en	24	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 55 package points
+points	D.7e.free.roll.review.en	64	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 60 interest points
+points	D.7e.extra.review-bio.en	24	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 60 package points
+points	R.panels.draft.roll.interest-save.7e	32	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 85 occupation points
+points	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Take an experience package
+weapons	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Weapons
+storyForm	D.7e.draft.mythos.en	22	std	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Write the package's backstory entry
+points	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	信誉
+points	D.7e.draft.reconcile.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 125 点兴趣点数
+points	D.7e.draft.discard.zh	21	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 160 点兴趣点数
+points	D.7e.draft.old-points.zh	24	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 255 点职业点数
+points	D.7e.draft.review.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 260 点职业点数
+points	D.7e.draft.resume.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 265 点职业点数
+points	D.7e.draft.discard.zh	21	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 300 点职业点数
+points	D.7e.draft.package.zh	24	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 55 点经历点数
+points	D.7e.free.roll.review.zh	64	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 60 点兴趣点数
+points	D.7e.extra.review-bio.zh	24	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 60 点经历点数
+points	D.7e.free.roll.review.zh	64	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 85 点职业点数
+gearForm	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	列出装备
+bioForm	D.7e.extra.review-bio.zh	24	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	填写 30 岁或以上的年龄（医疗经历）
+age	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	填写年龄
+storyForm	D.7e.draft.mythos.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	填写经历背景要求的背景条目
+points	D.7e.draft.discard.zh	21	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	将信誉设为 30–70
+age	D.7e.draft.discard.zh	21	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	年龄步骤
+points	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	技能点数
+weapons	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	武器
+weapons	D.7e.draft.resume.zh	22	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	添加武器
+backstory	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	背景故事
+points	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	选择经历背景
+reconcile	review_fixes.std.import-occupation	5	std	apps.discord_bot.creation.review_views.ReviewStepView._manual_page	Reconcile a hand-entered value…
+reconcile	G.7e.review.zh	7	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._manual_page	处理手动输入的值…
+skillQuery	D.7e.special.choice-spec.en	16	std	apps.discord_bot.creation.skill_picker_views.SkillSearchModal	Search skills
+skillQuery	D.7e.special.choice-spec.zh	16	std_zh	apps.discord_bot.creation.skill_picker_views.SkillSearchModal	搜索技能
+filter	wizard_colours.standard	15	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	All categories
+filter	wizard_colours.standard	14	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 81)
+filter	D.7e.special.choice-spec.en	20	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 82)
+filter	D.7e.draft.interest.en	18	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 88)
+filter	gateway_menus.interest_skill	20	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Page ▶
+filter	D.7e.draft.double-points.zh	16	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	全部类别
+filter	D.7e.draft.double-points.zh	15	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 81 项可选）
+filter	D.7e.special.choice-spec.zh	20	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 82 项可选）
+filter	D.7e.draft.interest.zh	18	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 88 项可选）
+points	gateway_menus.interest_specialization	22	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	All categories
+points	gateway_menus.interest_specialization	22	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	Choose a category… (available skills: 88)
+points	D.7e.draft.specialization.zh	23	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	全部类别
+points	D.7e.draft.specialization.zh	23	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	选择类别…（共 88 项可选）
+skillLookup	wizard_colours.standard	14	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search	Search
+skillLookup	D.7e.draft.double-points.zh	15	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search	搜索
+skillLookup	gateway_menus.interest_specialization	22	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search,stored=sheet.package	Search
+skillLookup	D.7e.draft.specialization.zh	23	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search,stored=sheet.package	搜索
+specialize	D.7e.special.choice-spec.en	19	std	apps.discord_bot.creation.specialization_views.SpecNameModal	Name a specialization
+specialize	D.7e.special.choice-spec.zh	19	std_zh	apps.discord_bot.creation.specialization_views.SpecNameModal	命名专精
+points	gateway_menus.interest_specialization	21	std	apps.discord_bot.creation.specialization_views.SpecNameView._on_select	Survival or a specialization
+pointsForm	gateway_menus.interest_specialization	24	std	apps.discord_bot.creation.specialization_views.SpecNameView._on_select,stored=sheet.package	Survival or a specialization
+specialForm	D.7e.special.choice-spec.en	18	std	apps.discord_bot.creation.specialization_views.SpecNameView._on_type	Type another…
+specialForm	D.7e.special.choice-spec.zh	18	std_zh	apps.discord_bot.creation.specialization_views.SpecNameView._on_type	填写其他……
+specialForm	gateway_menus.interest_specialization	24	std	apps.discord_bot.creation.specialization_views.SpecNameView._on_type,stored=sheet.package	Type another…
+viewDraft	phone_steps.regression.audiences	8	std	apps.discord_bot.play.draft_pick.DraftPick.choose,stored=draft.pick	Choose a draft…
+viewDraft	phone_steps.regression.audiences.zh	8	std_zh	apps.discord_bot.play.draft_pick.DraftPick.choose,stored=draft.pick	选择草稿…
+sheet	pending_answers.live.sheet.ruleset	3	std	apps.discord_bot.posts.panels.ConfirmView._cancel,stored=sheet.ruleset	Cancel
+sheet	D.7e.draft.rules.zh	4	std_zh	apps.discord_bot.posts.panels.ConfirmView._cancel,stored=sheet.ruleset	取消
+toPulp	pending_answers.live.sheet.ruleset	3	std	apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.ruleset	Switch to Pulp Cthulhu
+toPulp	D.7e.draft.rules.zh	4	std_zh	apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.ruleset	切换为低俗克苏鲁
+approve	keeperview.approve	12	std	engine.discord.decisions._live,custom=jd:creation.arrange	Approve
+deny	keeperview.approve	12	std	engine.discord.decisions._live,custom=jd:creation.arrange	Refuse
+jump	D.7e.draft.age.en	3	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump	D.7e.draft.age.zh	3	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump	D.7e.extra.skip.en	11	std	engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.age	Go to another step…
+jump	D.7e.extra.skip.zh	11	std_zh	engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.age	跳转到其他步骤…
+jump	D.7e.special.package-spec.en	22	std	engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.package	Go to another step…
+jump	D.7e.special.package-spec.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.package	跳转到其他步骤…
+choices	via.creation.age.std_zh.4	1	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next	➡️ 下一步：技能选择
+review	via.creation.age.std_zh.5	1	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next	➡️ 下一步：检查
+characteristics	via.creation.method.std_zh	1	std_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._discard,stored=sheet.method	放弃修改
+method	via.creation.method.std_zh	1	std_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	继续编辑
+points	via.creation.pair.std_zh	3	std_zh	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	下一步
+groupTick	via.creation.choices.std.6	1	std	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 1/2 — tick up to 1
+groupTick	via.creation.choices.std_zh.4	1	std_zh	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	第 1/2 组 — 最多勾选 1 项
+choices	via.creation.choices.std_zh	1	std_zh	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	◀ 上一组
+choices	via.creation.choices.std_zh.4	1	std_zh	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	下一组 ▶
+points	via.creation.points.std.12	1	std	apps.discord_bot.creation.experience_views.PackageSpecView._back,stored=sheet.package	Back
+points	via.creation.points.std_zh.8	1	std_zh	apps.discord_bot.creation.experience_views.PackageSpecView._back,stored=sheet.package	返回
+points	via.creation.points.std.12	1	std	apps.discord_bot.creation.experience_views.PackageSpecView._on_select,stored=sheet.package	Survival or a specialization
+points	via.creation.points.std_zh.8	1	std_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_select,stored=sheet.package	生存或专精
+specialForm	via.creation.points.std.12	1	std	apps.discord_bot.creation.experience_views.PackageSpecView._on_type,stored=sheet.package	Type another…
+specialForm	via.creation.points.std_zh.8	1	std_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_type,stored=sheet.package	填写其他……
+mythosForm	via.creation.mythosForm.std_zh	3	std_zh	apps.discord_bot.creation.experience_views.PackageView._edit_mythos,stored=sheet.package	修改神话经历回答
+keepJob	via.creation.job.std	2	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Accountant
+keepJob	via.creation.job.std.2	2	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Antiquarian
+keepJob	via.creation.job.std.3	2	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Asylum Attendant
+keepJob	via.creation.job.std.4	2	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Athlete
+keepJob	via.creation.job.std.5	2	std	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Police-Detective
+keepJob	via.creation.job.std_zh.2	2	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留会计师
+keepJob	via.creation.job.std_zh.3	2	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留精神病院护工
+keepJob	via.creation.job.std_zh.4	2	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留警方(原作向)-警探
+keepJob	via.creation.job.std_zh.5	2	std_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留运动员
+keepJob	via.creation.job.std.6	2	std	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	Keep Signal reader
+keepJob	via.creation.job.std_zh	2	std_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	保留Signal reader
+occupation	via.creation.occupation.std.6	1	std	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick an occupation, A–B…
+occupation	via.creation.occupation.std_zh.6	1	std_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	选择职业 A–B…
+review	via.creation.points.std_zh.31	1	std_zh	apps.discord_bot.creation.package_decisions.PackageDecision._goto.<locals>.jump	检查
+dodge	via.creation.skillForm.std_zh	1	std_zh	apps.discord_bot.creation.point_forms.SkillEditModal,key=dodge	闪避 35 (基础 35)
+points	via.creation.points.std_zh.15	1	std_zh	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	显示较少技能
+packageBox	via.creation.pointsForm.std.10	1	std	apps.discord_bot.creation.points_views.PointsBoxModal	Package points · 55 left
+packageBox	via.creation.pointsForm.std_zh.8	1	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	经历点数 · 剩余 55
+jobBox	via.creation.pointsForm.std_zh.9	1	std_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 290
+review	via.creation.backstory.std_zh	1	std_zh	apps.discord_bot.creation.review_views.ReviewReturn.back	检查
+finish	via.creation.warning.std.2	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 160 points
+finish	via.creation.warning.std.3	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 225 points
+finish	via.creation.warning.std.4	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 380 points
+finish	via.creation.warning.std.5	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 390 points
+finish	via.creation.warning.std.7	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 415 points
+finish	via.creation.warning.std.9	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 425 points
+finish	via.creation.warning.std.10	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 480 points
+finish	via.creation.warning.std.14	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 80 points
+finish	via.creation.warning.std.13	1	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish anyway (7 warnings)
+finish	via.creation.warning.std_zh.2	1	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 415 点
+finish	via.creation.warning.std_zh.3	1	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 420 点
+finish	via.creation.warning.std_zh.4	1	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 425 点
+points	via.creation.review.std_zh	1	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 290 点职业点数
+points	via.creation.review.std_zh	1	std_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	将信誉设为 8–20
+war	witness_play.creation.mythos.std_zh.fresh	21	std_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	选择经历背景……
+review	witness_play.creation.choices.std_zh.8.used	10	std_zh	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	检查
+jump1	D.7e.draft.review.en	22	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump2	D.7e.draft.review.en	22	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump3	D.7e.draft.review.en	22	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump4	D.7e.draft.review.en	22	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump5	D.7e.draft.review.en	22	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump6	D.7e.draft.review.en	22	std	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump1	D.7e.draft.review.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump2	D.7e.draft.review.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump3	D.7e.draft.review.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump4	D.7e.draft.review.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump5	D.7e.draft.review.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump6	D.7e.draft.review.zh	22	std_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+join	G.7e.review.en	9	std	apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Lamp
+join	G.7e.review.zh	9	std_zh	apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	加入 Lamp
+points	witness_play.creation.jump1.std_zh.used	24	std_zh	apps.discord_bot.creation.age_views.AgeStepView._next	➡️ 下一步：技能点数
+points	witness_play.creation.jump2.std_zh.used	24	std_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	保留会计师
+pointsForm	witness_play.creation.filter.std.5.used	22	std	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	Pick a skill (page 2/3)
+choices	witness_play.creation.choices.std.6.used	16	std	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	Group ▶
+choices	witness_play.creation.choices.std.3.used	16	std	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	◀ Group
+mythosForm	witness_play.creation.mythosForm.std.used	25	std	apps.discord_bot.creation.experience_views.PackageView._edit_mythos,stored=sheet.package	Edit Mythos answer
+points	witness_play.creation.points.std.20.used	10	std	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	Show fewer skills
+archetype	witness_play.editor.archetype.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._on_pick	选择原型…
+core	witness_play.creation.archetype.std.used	13	std	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Adventurer with core APP
+core	witness_play.creation.archetype.std.used	13	std	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Adventurer with core DEX
+sheet	witness_play.editor.options.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._back	Sheet
+sheet	witness_play.editor.options.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._back	角色卡
+campaign	witness_play.editor.options.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._campaign	Campaign
+campaign	witness_play.editor.options.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._campaign	团
+count	witness_play.editor.options.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	Talents at creation: 2
+count	witness_play.editor.options.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	创建时天赋数量：2
+rules	witness_play.editor.options.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._switch	Switch to Call of Cthulhu 7e
+rules	witness_play.editor.options.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._switch	切换为第七版
+low	witness_play.editor.options.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	Use low-pulp hit points
+low	witness_play.editor.options.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	使用低 Pulp 等级的生命值
+occupation	witness_play.editor.talents.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	Next: occupation
+occupation	witness_play.editor.talents.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	下一步：职业
+random	witness_play.editor.talents.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	Roll randomly (2 left)
+random	witness_play.editor.talents.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	随机掷骰（剩余 2 项）
+talents	witness_play.editor.talents.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	Miscellaneous talents ›
+talents	witness_play.editor.talents.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	杂项天赋 ›
+talents	witness_play.editor.talents.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Combat talents…
+talents	witness_play.editor.talents.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Mental talents…
+talents	witness_play.editor.talents.std.used	7	std	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Physical talents…
+talents	witness_play.editor.talents.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	心智天赋…
+talents	witness_play.editor.talents.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	战斗天赋…
+talents	witness_play.editor.talents.std_zh.used	7	std_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	身体天赋…
+finish	witness_play.creation.warning.std.12.used	7	std	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish anyway (6 warnings)
+filter	witness_play.creation.choices.std.5.used	15	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 87)
+filter	witness_play.creation.filter.std.5.used	22	std	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	◀ Page
+filter	witness_play.creation.choices.std_zh.3.used	15	std_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 87 项可选）
+eight	witness_play.creation.filter.std.6.used	17	std	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 1/1 — tick up to 8
+eight	witness_play.creation.filter.std_zh.5.used	17	std_zh	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	第 1/1 组 — 最多勾选 8 项
+clearCampaign	via.creation.campaign.std	1	std	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	Make this investigator for…
+clearCampaign	via.creation.campaign.std_zh	1	std_zh	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	此调查员为哪个团创建…

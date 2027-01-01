@@ -36,7 +36,7 @@ from cocbot.pulp import talents as talent_rules
 from cocbot.pulp.talents import CHOICE_TEXT_MAX, text_choice_example
 from cocbot.specializations import name_options, LABEL_MAX
 from cocbot.ui.talent_text import talent_display
-from engine.discord.screen_tags import tag_form
+from engine.discord.screen_tags import tag, tag_form
 from engine.table import audience
 
 log = logging.getLogger(__name__)
@@ -106,7 +106,10 @@ class _Owned(announcer.View):
         self.rev = self.revision
         if self.rev is None:
             with get_conn(self.db_path) as tx:
-                self.rev = InvestigatorService(tx).get(self.owner_id, self.investigator_id).rev
+                inv = InvestigatorService(tx).get(self.owner_id, self.investigator_id)
+                if inv.status == STATUS_READY:
+                    return tag(self, "award", inv.id, getattr(self, "talent_key", ""))
+                self.rev = inv.rev
         tag_step(self, self.investigator_id, "talents", {})
 
     async def _back(self, it):
@@ -144,6 +147,8 @@ class TalentChoiceView(_Owned):
             self.add_item(b)
         if not public:
             self.tag()
+        elif not isinstance(self, CreationChoice):
+            tag(self, "award", investigator_id, self.talent_key)
 
     def _picked(self, sel: discord.ui.Select):
         async def cb(interaction: discord.Interaction) -> None:
@@ -161,7 +166,7 @@ class TalentChoiceView(_Owned):
             if origin and (origin.edition.claimed or origin.parent.is_finished()):
                 return await replies.private(interaction, render("pc_choice_changed", self.lang))
             await set_choice(interaction, self.db_path, self.lang, self.investigator_id, self.talent_key, value,
-                             origin, revision=self.revision)
+                             origin, revision=self.revision, expect_note=getattr(self, "expect_note", ...))
 
 
 class CreationChoice(TalentChoiceView):
@@ -227,7 +232,8 @@ class TalentChoiceModal(announcer.Modal):
         self.parent = parent
         lore = talent_rules.choice_kind(parent.talent_key) == "lore"
         ph = text_choice_example(parent.talent_key, parent.lang)
-        self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45), required=True,
+        self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45),
+                                         getattr(parent, "unsaved", None), required=True,
                                          max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX, placeholder=ph[:100])
 
     async def interaction_check(self, interaction):
@@ -238,15 +244,19 @@ class TalentChoiceModal(announcer.Modal):
 
 
 async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, investigator_id: int,
-                     talent_key: str, value: str, redraw: Redraw = None, *, revision=None) -> None:
+                     talent_key: str, value: str, redraw: Redraw = None, *, revision=None, expect_note=...) -> None:
     """Save the choice and reply privately. ``redraw``:
     the screen that asked for it (the creation Talents step) is drawn again, with the choice and the revision it now
     has, so it stays usable."""
     try:
         with get_conn(db_path) as conn:
             owner = builds.owner(interaction.user.id, investigator_id)
-            inv, key, before, _ = PulpService(conn).set_talent_choice(owner, investigator_id, talent_key, value,
-                                                                      expect_rev=revision)
+            inv, key, _, _, changed = PulpService(conn).set_talent_choice(
+                owner, investigator_id, talent_key, value, expect_rev=revision, expect_note=expect_note)
+    except talent_rules.ChoiceChanged:
+        ctx = Ctx(db_path, owner, interaction.guild_id, lang, interaction.channel_id)
+        text, controls = restore_award(ctx, investigator_id, talent_key, None, pending=value)
+        return await replies.private(interaction, text, **controls)
     except StaleScreen:
         if redraw:
             return await replies.private(interaction, render("pc_choice_changed", lang))
@@ -257,7 +267,7 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     if redraw:
         redraw.edition.claim()
     if inv.status == STATUS_READY:
-        await replies.private(interaction, render("kp_applied", lang))
+        await replies.private(interaction, render("kp_applied" if changed else "hc_already_saved", lang))
     else:
         now = next(k for k in inv.talents if k == key)
         text = render("hc_set", _dl(lang), name=inv.name, talent=talent_display(now))
@@ -297,9 +307,15 @@ class ChooseTalentView(_Owned):
         self.add_item(self.pick)
         if not public:
             self.tag()
+        else:
+            tag(self, "award", investigator_id)
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         key = self.pick.values[0]
+        if getattr(self, "recovered", False):
+            ctx = Ctx(self.db_path, self.owner_id, interaction.guild_id, self.lang, interaction.channel_id)
+            text, controls = restore_award(ctx, self.investigator_id, key, None)
+            return await replies.private(interaction, text, **controls)
         view = TalentChoiceView(self.db_path, self.lang, self.owner_id, self.investigator_id, key, self.public,
                                 self.redraw)
         if talent_rules.choice_kind(key) == "text":
@@ -319,6 +335,47 @@ class ChooseTalentView(_Owned):
             except (discord.HTTPException, discord.InteractionResponded, OSError):
                 log.warning("Interaction %s: the talent menu could not be drawn again", interaction.id, exc_info=True)
         await replies.private(interaction, prompt_text(key, self.lang), view=view)
+
+
+def restore_award(ctx, iid, key, submission, *, pending=None):
+    """Show the current answer and retain unsaved text on an authorized retry."""
+    from engine.discord.form_drafts import incoming
+    from engine.text.post_text import escape_lines
+    with get_conn(ctx.db_path) as tx:
+        inv = InvestigatorService(tx).get(ctx.owner_id, iid, include_archived=False)
+    keys = choosable(inv.talents)
+    lang = ctx.lang
+    lines = [render("creation_press_no_save", lang)]
+    if inv.status != STATUS_READY:
+        return "\n".join(lines + [render("action_gone", lang)]), {}
+    if not key:
+        if not keys:
+            return "\n".join(lines + [render("hc_none_left", lang)]), {}
+        view = ChooseTalentView(ctx.db_path, lang, ctx.owner_id, iid, keys, public=True)
+        view.recovered = True
+        return "\n".join(lines + [render("hc_choose_ph", lang)]), {"view": view}
+    talent = data.talent(key)
+    if key not in keys or not talent:
+        gone = render("talent_not_held", lang, key=talent.name) if talent else render("action_gone", lang)
+        return "\n".join(lines + [gone]), {}
+    held = next(k for k in keys if k == key)
+    view = TalentChoiceView(ctx.db_path, lang, ctx.owner_id, iid, key, public=True)
+    view.expect_note = held.note
+    if held.note:
+        lines.append(render("hc_saved_choice", lang, talent=talent.name, value=escape_lines(held.shown)))
+    if submission and (values := incoming(submission)):
+        pending = values[0]
+    if pending is not None:
+        if talent_rules.choice_kind(key) == "skill":
+            pending = next((o.label for item in view.children for o in getattr(item, "options", ())
+                            if o.value == pending), None)
+        else:
+            view.unsaved = pending
+    if pending:
+        lines.append(render("hc_pending", lang, value=escape_lines(pending)))
+    elif held.note:
+        lines.append(render("hc_replace", lang))
+    return "\n".join(lines + [prompt_text(key, lang)]), {"view": view}
 
 
 def choose_view(db_path: str, lang: str, owner_id: int, investigator_id: int, talents: Sequence[str],

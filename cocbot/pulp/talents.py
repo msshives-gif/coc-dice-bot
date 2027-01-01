@@ -25,6 +25,10 @@ def text_choice_example(key: str, lang: str) -> str:
     return render(code, "zh" if lang == "zh" else "en")
 
 
+class ChoiceChanged(Exception):
+    """An award changed after this copy showed its saved choice."""
+
+
 def choice_kind(key: str) -> Optional[str]:
     """The kind of choice a talent asks for (data.CHOICE_KINDS), None when it asks for none."""
     t = data.talent(str(key))
@@ -209,13 +213,17 @@ class HeroTalents(HeroCreation):
         return text
 
     def set_talent_choice(self, actor_id: object, investigator_id: int, talent_key: str, value: object,
-                          expect_rev: Optional[int] = None) -> Tuple[Investigator, str, Optional[str], str]:
+                          expect_rev: Optional[int] = None, *, expect_note=...) -> Tuple[Investigator, str, Optional[str], str, bool]:
         """Make or change the choice of a held talent, a draft's or a finished hero's: (hero, talent key, the choice
-        shown before or None, the choice shown now). A "skill" choice is one of ``choice_options``; a "lore" choice
+        shown before or None, the choice shown now, whether saved). A "skill" choice is one of ``choice_options``; a "lore" choice
         a Lore specialization's name (checked as the naming screen checks it, nothing defined); a "text" choice up to
         CHOICE_TEXT_MAX characters on one line. A finished hero's change is logged in each active campaign it plays
         in, as talent changes are."""
-        self.investigators.check_current(actor_id, investigator_id, expect_rev)    # first: out of date before anything
+        with one_tx(self.conn):
+            return self._save_choice(actor_id, investigator_id, talent_key, value, expect_rev, expect_note)
+
+    def _save_choice(self, actor_id, investigator_id, talent_key, value, expect_rev, expect_note):
+        self.investigators.check_current(actor_id, investigator_id, expect_rev)
         inv = self._pulp(actor_id, investigator_id, draft=False)
         held = {str(k): k for k in inv.talents}
         key = R.talent_key_for(str(talent_key or ""), held) or str(talent_key or "").strip().lower()
@@ -226,23 +234,28 @@ class HeroTalents(HeroCreation):
             raise ValidationError(Msg("hc_no_choice", talent=t.name if t else key))
         text = self.validate_choice(inv, t, value)
         before = getattr(held[key], "shown", None)
-        with one_tx(self.conn):
-            touch(self.conn, inv.id, expect_rev)
-            if key == R.PSYCHIC_TALENT:
-                from cocbot.pulp.psychic_points import leaving_power
-                why = leaving_power(self.investigators.get(actor_id, inv.id), text)
-                if why:
-                    raise InvalidState(why)
-            repo.set_talent_note(self.conn, inv.id, key, text)
-            fresh = self.investigators.get(actor_id, inv.id)
-            now = next(k for k in fresh.talents if k == key)
-            from cocbot.ui.talent_text import talent_display
-            if inv.status != STATUS_DRAFT:
-                for camp in self.campaigns.participations(inv.id):
-                    if camp is not None and camp.status == "active":
-                        self.campaigns.log_event(camp.id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
-                                            talent_display(held[key]) if before else t.name, talent_display(now))
-        return fresh, key, before, now.shown or text
+        if inv.status != STATUS_DRAFT:
+            saved = getattr(held[key], "note", None)
+            if saved == text:
+                return inv, key, before, before, False
+            if expect_note is not ... and expect_note != saved:
+                raise ChoiceChanged
+        touch(self.conn, inv.id, expect_rev)
+        if key == R.PSYCHIC_TALENT:
+            from cocbot.pulp.psychic_points import leaving_power
+            why = leaving_power(self.investigators.get(actor_id, inv.id), text)
+            if why:
+                raise InvalidState(why)
+        repo.set_talent_note(self.conn, inv.id, key, text)
+        fresh = self.investigators.get(actor_id, inv.id)
+        now = next(k for k in fresh.talents if k == key)
+        from cocbot.ui.talent_text import talent_display
+        if inv.status != STATUS_DRAFT:
+            for camp in self.campaigns.participations(inv.id):
+                if camp is not None and camp.status == "active":
+                    self.campaigns.log_event(camp.id, actor_id, ek.PULP_TALENT_CHOICE, inv.id, "talent",
+                                        talent_display(held[key]) if before else t.name, talent_display(now))
+        return fresh, key, before, now.shown or text, True
 
     def _apply_start(self, actor_id: object, inv: Investigator, key: str) -> Tuple[Tuple[str, int, int], ...]:
         t = data.talent(key)

@@ -520,3 +520,7 @@ engine.discord.decisions._live,custom=jd:table	应用到 Ada（守秘人）	pulp
 engine.discord.decisions._live,custom=jd:table.hit	承受原伤害	pulp-zh
 engine.discord.decisions._live,custom=jd:table.hit	掷体质 · 疯狂体质	pulp-zh
 engine.discord.action_groups.press,custom=jg:c	标记医学成长（本人）	7e-zh
+engine.discord.action_groups.press,custom=jg:p	标记斗殴成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	标记投掷成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	Tick Handgun · 手枪 (yours) / 标记Handgun · 手枪成长（本人）	pulp-zh
+engine.discord.action_groups.press,custom=jg:p	标记急救成长（本人）	7e-zh

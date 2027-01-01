@@ -2,6 +2,16 @@
 
 
 def register(show):
+    # Ticks exposed only by following the numbered link from another action.
+    for story, number, owner, skill, label in (
+        ("combat.掷伤害_徒手.pulp_zh", 3, "hero", "brawl", "标记斗殴成长（本人）"),
+        ("combat.掷伤害_手榴弹_爆炸半径3码.pulp_zh", 1, "peer", "throw", "标记投掷成长（本人）"),
+        ("combat.more.revolver.pulp_zh", 1, "hero", "handgun", "Tick Handgun · 手枪 (yours) / 标记Handgun · 手枪成长（本人）"),
+        ("wounds.more.heal.std_zh", 2, "peer", "first_aid", "标记急救成长（本人）"),
+    ):
+        show("rolls.return." + skill, "return." + story, number, "engine.discord.action_groups.press,custom=jg:p",
+             label, owner, "tick:" + skill, std=story.endswith("std_zh"), zh=True)
+
     action = 'engine.discord.action_groups.ReopenForm.__init__.<locals>.reopen'
     for form, title in (('adjust', 'Adjust_Ada'), ('change', 'Change_Ada'), ('condition', 'Add_condition')):
         show('rolls.extra.' + form, 'console_reopen.' + form, 4, action, 'Reopen form', 'keeper', 'form:' + title)

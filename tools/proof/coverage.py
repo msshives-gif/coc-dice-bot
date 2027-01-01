@@ -43,6 +43,7 @@ class Attempts:
 
     def scenario(self):
         self.controls, self.pressed = {}, set()
+        self.trail = []
 
     def row(self, scenario, row):
         for how, label in row.get("coverage", ()):
@@ -54,6 +55,8 @@ class Attempts:
                 (self.greyed if greyed else self.shown).setdefault(key, (scenario, row["step"]))
                 self.offers += 1
         action = row["input"]
+        if "command" in action:
+            self.trail.append((row["step"], "command", action["command"], None))
         # The original CoC adjustment presses its confirmation inside the command step.
         mode = next((k for k in ("press", "submit", "dead", "confirm") if k in action), None)
         names = [label[7:] for how, label in row.get("coverage", ()) if how == "attempted"]
@@ -87,6 +90,7 @@ class Attempts:
         if own:
             self.pressed.add(where)
         for way in ways:
+            self.trail.append((step, way, key, where))
             self.ways[key].setdefault(way, (scenario, step))
 
     def questions(self, declared, require):

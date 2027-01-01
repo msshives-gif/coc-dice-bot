@@ -413,15 +413,15 @@ async def update_public(self, interaction, r, rec):
                 changes = sheet_receipts.Receipt(message=message)
                 changes.attach(embed)
                 try:
-                    await message.edit(content=content, embed=embed, view=view,
-                                       allowed_mentions=discord.AllowedMentions.none())
+                    sent = await message.edit(content=content, embed=embed, view=view,
+                                              allowed_mentions=discord.AllowedMentions.none())
                 except (OSError, discord.HTTPException) as error:
                     if isinstance(error, OSError) or error.status >= 500:
                         stage = "luck_update"
                     raise
                 delivery.shown(interaction)
                 changes.claim()
-                hold(view, message)
+                hold(view, sent)
                 return
     except Exception:
         log.exception("Could not update public roll message for roll %s", r.id)

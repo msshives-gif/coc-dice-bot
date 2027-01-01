@@ -105,7 +105,12 @@ async def answer(client, interaction, custom) -> bool:
         await replies.refuse(interaction, "wrong_channel", client.db_path)
         return True
     if screen == "create":
-        await _say(interaction, client.db_path, "screen_create")
+        if interaction.type is discord.InteractionType.modal_submit:
+            from apps.discord_bot.recovery.screen_recovery import return_entries
+            lang = replies.presser_language(client.db_path, interaction)
+            await return_entries(interaction, render("screen_create", lang), {})
+        else:
+            await _say(interaction, client.db_path, "screen_create")
         return True
     if screen in EDIT:
         await _editor(interaction, iid, EDIT.index(screen), values=screen == "edit")

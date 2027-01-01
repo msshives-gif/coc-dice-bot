@@ -10,8 +10,7 @@ from cases._coc_outcomes import bind
 from cases import _coc_effects as effects
 
 
-# Batch one's older restart receipts must not inflate either completion
-# count. Keep the exact set visible until its command paths are exercised.
+# Explicit command and receipt paths exercised by _coc_routes.
 PRIOR_DIRECTIONS = set(Path(__file__).with_name("coc_prior_directions.txt").read_text("utf8").splitlines())
 
 
@@ -64,6 +63,31 @@ def answer(g, target, fields=None, *, option=0, member=None):
         elif hasattr(item, "options"):
             data["choose"] = screens.choices(item, item.options[option].value)
     return g.reader.ids.text(data)
+
+
+def displayed(g, target):
+    """Check the wire ID on the current message, not the old View's children."""
+    p, e, i, _ = target
+    _, message, _ = g.views[p, e]
+    if i is None:
+        return False  # a submitted modal isn't a persistent button
+    custom_id = g.posted_ids[p, e, i]
+    assert custom_id
+    if message.view is None:
+        return False
+    current = max(version for post, version in g.views if post == p)
+    return any(getattr(item, "custom_id", None) == custom_id and not item.disabled
+               and g.posted_ids.get((p, current, index)) == custom_id
+               and not g.editions[p, current, index]["disabled"]
+               for index, item in enumerate(message.view.children))
+
+
+def reenter(g, target, saved):
+    fresh = answer(g, target, {})
+    for part in ("fields", "choose"):
+        if part in saved:
+            fresh[part] = saved[part]
+    return fresh
 
 
 async def send(g, data, player, feed, *, old=False):
@@ -173,6 +197,11 @@ def story(g, name):
 async def prepare(g, source, step):
     from cases import rejoin_day
 
+    if isinstance(source, str) and source.startswith("return."):
+        from cases import witness_play
+        (original, at, _, _), (control,) = witness_play.sets()[source[7:]]
+        await prepare(g, original, at)
+        return await g.detail(control[2], g.reader.ids.raw[f"r{step}"])
     if isinstance(source, tuple):
         # Continue just the successful path to a second screen.
         before, at, control, recovered = source
@@ -196,10 +225,10 @@ async def run(g, source, step, checks, way):
         g.setup.append(["reserves"])
         g.game.prepare(g, g.setup[-1:])
     bilingual_damage = any(label.startswith("Roll damage:") and " / 掷伤害" in label for _, label, *_ in checks)
-    if bilingual_damage or (source == "luck_offers.price.both" and step == 3):
+    if bilingual_damage or source == "return.combat.more.revolver.pulp_zh" or (source == "luck_offers.price.both" and step == 3):
         g.setup.append(["long_roll_numbers"])
         g.game.prepare(g, g.setup[-1:])
-    if any("open:heal" in c[3] or "pulp_heal" in c[3] or "heal.again" in c[0] for c in checks):
+    if source == "return.wounds.more.heal.std_zh" or any("open:heal" in c[3] or "pulp_heal" in c[3] or "heal.again" in c[0] for c in checks):
         g.setup.append(["second_patient"])
         g.game.prepare(g, g.setup[-1:])
     await prepare(g, source, step)
@@ -267,10 +296,28 @@ async def run(g, source, step, checks, way):
     assert g.bot is not previous
     for data, owner, feed, _, _, expected in saved:
         result = await send(g, data, owner, feed, old=True)
+        public_cleanup(g.scenario, data, result)
         if way == "used":
             effects.inert(result)
         else:
             await finish(g, result, data, owner, feed, expected)
+
+
+def public_cleanup(scenario, data, result):
+    """Check the original public delivery as well as the private answer."""
+    story = scenario.removeprefix("witness_play.").rsplit(".", 1)[0]
+    if story in {"combat.revolver.std", "combat.revolver.pulp", "combat.ignore_the_fumble_10_luck.pulp",
+                 "combat.ignore_the_fumble_of_shot_1_10_luck.pulp"}:
+        reply, = result["messages"]
+        assert reply["kind"] == "send_message" and reply["private"]
+    elif story in {"combat.roll_damage_blackjack_cosh.pulp", "combat.apply_the_fumble.pulp",
+                   "combat.apply_the_fumble.std", "combat.ignore_the_fumble_10_luck.pulp.C.fumble.ignore",
+                   "combat.follow.jam.pulp_zh", "wounds.choose_dying_patient.pulp",
+                   "pulp.answer_received_use_insane_understandi.pulp", "pulp.已获回答_消耗疯狂理解.pulp_zh"}:
+        clear, reply = result["messages"]
+        assert clear["kind"] == "edit_message" and clear["post"] == data["press"]["post"]
+        assert not clear["private"] and not clear["controls"]
+        assert reply["kind"] == "followup" and reply["private"]
 
 
 def recovered(row, wanted):
@@ -286,7 +333,7 @@ async def finish(g, row, original, owner, feed, expected):
     effect, label, *_ = expected
     if row["dice"] or any(k.split("/")[0] not in {"decision", "waiting", "campaign"} for k in row["facts"]):
         return effects.check(row, *expected)
-    if not effects.controls(row) and re.search(r"/rolls|/check|restart|重启", effects.text(row), re.I):
+    if not effects.controls(row) and re.search(r"/rolls|/check|/keeper party|/keeper recovery|/pulp talents|restart|重启", effects.text(row), re.I):
         effects.inert(row)
         if g.scenario.startswith("witness_play.combat.follow.jam."):
             assert "/rolls roll:⟨r1⟩" in effects.text(row)
@@ -326,7 +373,8 @@ async def finish(g, row, original, owner, feed, expected):
             return effects.check(await send(g, answer(g, target), owner, feed), *expected)
         name = g.scenario.removeprefix("witness_play.").removesuffix(".fresh")
         assert name in PRIOR_DIRECTIONS, ("follow the directions before claiming recovery", name)
-        return
+        from cases._coc_routes import follow
+        return await follow(g, name, row, original, owner, feed, expected)
 
     async def press(target, result, *, retry=False):
         assert target, (label, effects.text(result))
@@ -374,12 +422,29 @@ async def finish(g, row, original, owner, feed, expected):
     # transition before operating the page again.
     target = recovered(row, names)
     if target and not effect.startswith("stage:"):
+        paid_copy = g.scenario.startswith(("witness_play.combat.ignore_the_fumble_", "witness_play.combat.follow.jam."))
+        if paid_copy:
+            prompt = next(m for m in row["messages"] if m["post"] == target[0])
+            assert prompt["private"] and ("saved nothing" in prompt["content"] or "未保存" in prompt["content"])
         row = await press(target, row, retry=True)
         if "choose" in original and "choose" not in row["input"]:
             target = next((json.loads(v[8:]) for k, v in row["coverage"] if k == "offered"), None)
             assert target
             row = await press((*target[:3], target[-1]), row, retry=True)
-        return effects.check(row, *expected)
+        effects.check(row, *expected)
+        if g.scenario.startswith("witness_play.combat.follow.jam."):
+            from cases._coc_waiting import check
+            check(g, row, "waiting.jam", {})
+        if paid_copy:
+            confirm = recovered(row, {"Confirm", "确认"})
+            result = await press(confirm, row)
+            receipt, = [m for m in result["messages"] if m.get("post") == prompt["post"]]
+            assert receipt["private"] and not receipt["controls"]
+            assert receipt["content"] in ("✅ Luck spent on roll #⟨r1⟩.", "✅ 已为检定 #⟨r1⟩ 花费幸运。")
+            event, = effects.facts(result, "history")
+            assert (event["kind"], event["oldValue"], event["newValue"]) == ("pulp_ignore_fumble", "50", "40")
+            assert "saved nothing" not in receipt["content"] and "未保存" not in receipt["content"]
+        return
     effects.check(row, *expected)
     if not resumed and effects.controls(row):
         await follow_screen(g, row, owner, feed, expected)

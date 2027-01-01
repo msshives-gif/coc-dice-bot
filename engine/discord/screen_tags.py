@@ -52,6 +52,8 @@ def tag_item(item, screen, character_id=0, detail="", *, ctx=None, marker=""):
 
 
 def tag_form(form, parent, *, marker=""):
+    if (recipient := getattr(parent, "private_recipient", None)) is not None:
+        form.private_recipient = recipient
     if guard := getattr(parent, "private_control", None):
         form.private_control = guard  # capture the edition that opened the form
     prefix = getattr(parent, "recovery_prefix", None)

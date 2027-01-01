@@ -7,6 +7,8 @@ from engine.table.steps import Subpage
 LEGACY_STEPS = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
 STEPS = (*LEGACY_STEPS, "characteristics")
 PANELS = ("", "interest", "archetype", "package")
+# Append-only indices in the archetype step's otherwise unused window.
+CORES = ("", "STR", "CON", "SIZ", "DEX", "APP", "INT", "POW", "EDU")
 GROUPS = ("", "social", "perception", "knowledge", "physical", "technical", "craft", "science", "psychic",
           "fighting", "firearms", "other")
 
@@ -26,6 +28,8 @@ def location(iid, revision, step, state):
         return at._replace(detail=Subpage(1, state["group"], GROUPS.index(state.get("category") or "")))
     if step == "archetype" and state.get("preview"):
         return at._replace(detail=Subpage(pulp_data.archetypes()[state["preview"]].code))
+    if step == "archetype" and (old := state.get("previous_core")) and old in state.get("reroll", ()):
+        return at._replace(window=CORES.index(old))
     if step == "allocation" and state.get("screen"):
         return at._replace(detail=Subpage(PANELS.index(state["screen"])))
     if step == "talents":
@@ -87,6 +91,9 @@ def destination(at):
             state["preview"] = pulp_data.archetype_key(part.key)
         elif step == "allocation":
             state["screen"] = PANELS[part.key]
+    if step == "archetype" and at.window:
+        old = CORES[at.window]
+        state.update(previous_core=old, reroll=(old,))
     if step == "talents" and at.window:
         state["window"] = at.window
     if step == "review":

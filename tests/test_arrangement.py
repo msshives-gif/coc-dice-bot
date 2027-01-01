@@ -474,7 +474,12 @@ class DiscordTests(unittest.TestCase):
         it.channel_id = 900
         it.client = SimpleNamespace(db_path=self.db, started_at=datetime.now(timezone.utc))
         self.arun(dead_buttons.reply(it.client, it))
-        self.assertIn("saved nothing", it.followup.calls[0][0][0])
+        (kind, args, kwargs), = it.response.calls
+        self.assertEqual(kind, "edit_message")
+        self.assertIsNone(kwargs["view"])
+        (args, kwargs), = it.followup.calls
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertIn("saved nothing", args[0])
         self.assertEqual(self.chars(), ROLLS)
         other = self.pick(self.open()["view"], "STR", "CON")["view"]
         self.click(other.save_button.callback)

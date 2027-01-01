@@ -198,9 +198,13 @@ async def recovered(g, page):
     assert not row["facts"] and not row["dice"]
     assert all(m["private"] for m in row["messages"])
     # Handles in the tape expand the six-character codes. Measure the actual sends.
-    raw = [m["content"] for m in g.line["messages"] if m["kind"] == "followup"]
+    clear, *answers = row["messages"]
+    assert clear["kind"] == "edit_message" and not clear["controls"]
+    assert answers and all(m["kind"] == "followup" for m in answers)
+    assert all(m["to"] == "keeper" for m in row["messages"])
+    raw = [m["content"] for m in g.line["messages"]]
     assert raw and all(len(part) <= 2000 for part in raw)
-    return [m["content"] for m in row["messages"] if m["to"] == "keeper" and m["kind"] == "followup"]
+    return [m["content"] for m in answers]
 
 
 async def reverse(g):

@@ -194,3 +194,18 @@ engine.discord.sheets.show,section=weapons	editor
 engine.discord.step_layout.jumps.<locals>.pick	creation
 engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.age	creation
 engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.package	creation
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=sheet.finish	Cancel	legacy-only: Only legacy_prompt publishes this synthetic Finish warning without callbacks.
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.finish	Confirm	legacy-only: Only legacy_prompt publishes this synthetic Finish warning without callbacks.
+apps.discord_bot.posts.panels.ConfirmView._cancel,stored=sheet.roll	Cancel	legacy-only: Only legacy_prompt publishes this synthetic Roll warning without callbacks.
+apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.roll	Confirm	legacy-only: Only legacy_prompt publishes this synthetic Roll warning without callbacks.
+apps.discord_bot.posts.questions.QuestionModal,stored=sheet.characteristics	sheet.characteristics	legacy-only: The retired characteristics address is built by legacy_prompt with a placeholder text field and no live handler.
+apps.discord_bot.posts.questions.QuestionModal,stored=sheet.resources	sheet.resources	legacy-only: The retired resources address is built by legacy_prompt with a placeholder text field and no live handler.
+apps.discord_bot.posts.questions.QuestionModal,stored=sheet.skill	sheet.skill	legacy-only: The retired skill address is built by legacy_prompt with a placeholder text field and no live handler.
+apps.discord_bot.play.combat.weapon_pick_views.AddView._yes	Add to the sheet	manual: the one-shot offer expires. Reopen the saved roll and use Add on the owner's Weapons page.
+apps.discord_bot.play.combat.weapon_pick_views.AddView._yes	Add to the sheet / 添加到角色卡	manual: the one-shot offer expires. Reopen the saved roll and use Add on the owner's Weapons page.
+apps.discord_bot.play.combat.weapon_pick_views.AddView._no	Not now / 暂不	expired: declining writes nothing. Reopen the saved roll without adding a weapon.
+apps.discord_bot.play.combat.weapon_pick_views.AddView._no	Not now	expired: declining writes nothing. Reopen the saved roll without adding a weapon.
+apps.discord_bot.play.combat.weapon_pick_views.AddView._no	暂不	expired: declining writes nothing. Reopen the saved roll without adding a weapon.
+apps.discord_bot.play.combat.weapon_pick_views.AddView._yes	添加到角色卡	manual: the one-shot offer expires. Reopen the saved roll and use Add on the owner's Weapons page.
+engine.discord.post_views.JoinedView._draw.<locals>.change	▶	synthetic: joined offers have no live history page. Open the numbered Spot Hidden roll from /rolls.
+engine.discord.post_views.JoinedView._draw.<locals>.change	◀	synthetic: joined offers have no live history page. Open the numbered Spot Hidden roll from /rolls.

@@ -888,7 +888,16 @@ async def check(g, kind, recovery):
                         assert "Arabic" not in text
                     button = action(page, caption)
                     if modal:
-                        assert "expired form saved nothing" in body
+                        from apps.discord_bot.recovery import screen_recovery
+                        if hasattr(screen_recovery, "return_entries"):
+                            from engine.text.post_text import escape_lines
+                            assert body.startswith("Nothing was saved. Copy your changes into the current form.")
+                            for row in recovery.saved["forms"][cid]["components"]:
+                                part = row.get("component") or row["components"][0]
+                                if part.get("type") == 4 and part.get("value"):
+                                    assert escape_lines(part["value"]).replace("\n", "\n> ") in body
+                        else:
+                            assert "expired form saved nothing" in body
                     if kind in ("points", "points command"):
                         from engine.discord.screen_tags import marked
                         loss = marked(raw, "d") and Path("engine/discord/step_preview.py").is_file()

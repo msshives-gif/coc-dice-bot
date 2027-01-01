@@ -85,6 +85,14 @@ async def exercise(g, what, mode, std):
         result = await press(actor)
         if mode == "live":
             await g.again(actor, feed=feed)
+    if what == "talent" and mode == "old":
+        reply, = g.line["messages"]
+        assert reply["kind"] == "send_message"
+        assert reply["private"] and reply["to"] == "hero" and reply["content"]
+    if what == "form" and mode == "old":
+        reply, = g.line["messages"]
+        assert reply["private"] and reply["to"] == "keeper" and "> Station clocks" in reply["content"]
+        assert "/keeper panel" in reply["content"] and "Add condition (Keeper)" in reply["content"]
     if what == "named" and mode != "expired" and any(isinstance(v, r.discord.ui.Modal) for v, _ in result.views):
         await g.submit(result, actor, line="Station clocks")
     if what == "retry" and mode != "expired":

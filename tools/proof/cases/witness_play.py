@@ -60,3 +60,17 @@ def register(add, include_findings=False):
     _coc_table.register(add, include_findings)
     from cases import _coc_children
     _coc_children.register(add)
+    from cases import _coc_panels
+    _coc_panels.register(add, include_findings)
+    from cases import _coc_help
+    _coc_help.register(add)
+    from cases import _coc_creation
+    _coc_creation.register(add, include_findings)
+    for role in ("hero", "keeper"):
+        add("help.superseded." + role, _coc_help.superseded, role)
+    from cases import _coc_receipts
+    _coc_receipts.register(add)
+    from cases import _coc_draft_findings
+    for std in (True, False):
+        add("creation.open.peer." + ("std" if std else "pulp"), _coc_draft_findings.shared, std=std)
+    _coc_draft_findings.register(add)

@@ -5,6 +5,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 from cocbot.mechanics.derived import CHARACTERISTICS, DerivedStats, compute_derived
 from cocbot.rulesets import COC7E, PULP
+from cocbot.pulp import data as pulp_data
 
 STATUS_DRAFT = "draft"
 STATUS_READY = "ready"
@@ -26,7 +27,10 @@ class HeldTalent(str):
     def __new__(cls, key: str, note: Optional[str] = None, shown: Optional[str] = None) -> "HeldTalent":
         obj = super().__new__(cls, key)
         obj.note = note or None
-        obj.shown = (shown or note) or None
+        # A free-text answer may happen to be a catalogue skill key.
+        talent = pulp_data.talent(key) if shown else None
+        skill = talent and talent.choice and talent.choice.get("kind") == "skill"
+        obj.shown = shown if skill else obj.note
         return obj
 
 

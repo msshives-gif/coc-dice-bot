@@ -65,6 +65,10 @@ class People:
         # only legacy question IDs, with no jd: sibling left to identify it.
         from engine.discord.controls import bare
 
+        if not modal and msg is not None and msg.flags.ephemeral and edition == 1:
+            # Discord records the recipient on the original private delivery.
+            from types import SimpleNamespace
+            msg.interaction_metadata = SimpleNamespace(user=SimpleNamespace(id=self.uid(self.game.actor(self.r, msg.to))))
         if modal:
             if not hasattr(self, "form_addresses"):
                 self.form_addresses = {}
@@ -166,13 +170,20 @@ class People:
 
 PREFIX = "witness_play."
 GROUPS = ("rolls", "luck", "combat", "wounds", "pulp", "tables", "campaign", "keeper", "waiting",
-          "lists", "restored")
+          "lists", "restored", "editor", "help", "creation")
 
 
 # These shared modules mix play with editor, creation and help. Classify
 # known callbacks individually so a new neighbour cannot escape discovery.
-OTHER = dict(line.split("\t") for line in Path(__file__).with_name("cases").joinpath(
-    "coc_other.tsv").read_text("utf8").splitlines())
+OTHER, RETIRED, EXCEPTIONS = {}, {}, {}
+for line in Path(__file__).with_name("cases").joinpath("coc_other.tsv").read_text("utf8").splitlines():
+    action, label, *reason = line.split("\t")
+    if reason:
+        assert len(reason) == 1 and reason[0].strip()
+        destination = RETIRED if reason[0].startswith("legacy-only:") else EXCEPTIONS
+        destination[action, label] = reason[0]
+    else:
+        OTHER[action] = label
 
 
 def group(key):
@@ -197,6 +208,8 @@ def group(key):
             or (a == "sheet_editor.EditorView.press" and label in ("Archive", "归档"))
             or ",question=editor/editor//archive/" in a or ",question=sheet/delete/" in a):
         return "lists"
+    if a.startswith("creation.") and action not in OTHER:
+        return "creation"
     if "jd:creation." in a or (a.startswith("posts.") and ",stored=sheet." in a):
         return "creation"
     if a == "play.draft_pick.DraftPick.choose,stored=draft.pick":
@@ -238,6 +251,35 @@ def group(key):
     return OTHER.get(action)
 
 
+def route(witness, key, dead):
+    """Read the actual command and later press, stopping before another recovery."""
+    commands = []
+    for step, kind, value, _ in witness.trail:
+        if step <= dead:
+            continue
+        if kind == "fresh after a restart":
+            break
+        if kind == "command":
+            commands.append(value)
+        if kind == "its person" and value == key:
+            return commands, True
+    return commands, False
+
+
+def same_copy(witness, key, sequence):
+    """Panel stories end by challenging the same published address in order."""
+    trail = witness.trail
+    if trail and trail[-1][1:3] == ("command", "rolls") and "DraftPick.choose" in key[0]:
+        trail = trail[:-1]
+    if "DraftPick.choose" in key[0] and len(trail) >= 2 and trail[-1][1:3] == ("its person", key):
+        # The last selection acts on the picker restored by the preceding press.
+        if trail[-2][1:3] == ("after a restart", key) and trail[-1][-1] != trail[-2][-1]:
+            trail = trail[:-1]
+    last = trail[-len(sequence):]
+    return ([way for _, way, control, _ in last if control == key] == sequence
+            and len({address for *_, address in last}) == 1)
+
+
 def check(all_controls, witnesses, kinds):
     """Require dedicated scenarios as well as the five addresses on the tape.
     A previous story's refusal cannot fill a missing case. Quarantine only exact keys.
@@ -246,6 +288,7 @@ def check(all_controls, witnesses, kinds):
     from cases import witness_play, _coc_table, _coc_findings
     from cases._coc_again import COPIES
     from cases._coc_ways import PRIOR_DIRECTIONS
+    from cases import _coc_routes as routes
     from cases import _coc_children
     groups = {**witness_play.sets(), **_coc_table.sets(), **_coc_children.sets()}
     findings = {**witness_play.FINDINGS, **_coc_table.FINDINGS}
@@ -262,7 +305,9 @@ def check(all_controls, witnesses, kinds):
     declared = set()
     expected, defects, directions = set(), set(), set()
     by_way = {}
-    earlier = {tuple(check[:2]) for name in PRIOR_DIRECTIONS for check in groups[name][1]}
+    replacements = set()
+    reviewed = set()
+    assert routes.BROKEN.keys() | routes.REPLACE.keys() <= PRIOR_DIRECTIONS
     if COPIES - groups.keys():
         raise ValueError(f"unknown copy checks: {COPIES - groups.keys()}")
     missing = []
@@ -300,19 +345,56 @@ def check(all_controls, witnesses, kinds):
                     # The other respondent to an open invitation is also "its person".
                     if attempts:
                         continue
-                if way == "fresh" and name.startswith("combat.follow.jam."):
-                    directions.add(key)
-                    if not any(k[1] == "确认" for k in witnesses[case].shown):
-                        missing.append(case + " missing replacement confirmation")
-                        incomplete.add(key)
-                if way == "fresh" and (_coc_table.by_command(name) or name.startswith("keeper.rules.")):
-                    # A dead press alone never earns the way back.
-                    if _coc_table.by_command(name):
+                if way == "fresh" and kinds[-1] in attempts:
+                    at = attempts[kinds[-1]][1]
+                    commands, pressed = route(witnesses[case], key, at)
+                    if name in PRIOR_DIRECTIONS:
+                        witness = witnesses[case]
+                        after = [(k, v) for step, k, v, _ in witness.trail if step > at]
+                        if name in routes.BROKEN:
+                            defects.add(key)
+                            by_way[name] = key, kinds[-1]
+                            valid = commands == ["keeper panel" if checks[0][2] == "keeper" else "rolls"]
+                        elif name in routes.RETURN:
+                            directions.add(key)
+                            valid = commands == [routes.RETURN[name]] and pressed
+                        elif (name in routes.RESTORED or name == routes.STRAY
+                              or (key[0] == "apps.discord_bot.play.combat.damage_views._press.<locals>.cb"
+                                  and key[1].startswith(("Roll damage:", "掷伤害：")))):
+                            # Directly rebuilt roll actions must publish the same
+                            # callback and caption and be pressed by their actor.
+                            valid = not commands and pressed
+                        elif key in EXCEPTIONS:
+                            reviewed.add(key)
+                            manual = EXCEPTIONS[key].startswith("manual:")
+                            valid = commands == (["rolls", "character edit"] if manual else
+                                                  ["rolls", "rolls"] if checks[0][3] == "page" else ["rolls"])
+                            if manual:
+                                valid &= any(k == kinds[1] and v[1].startswith(("Add", "添加")) for k, v in after)
+                        elif name in routes.REPLACE:
+                            replacements.add(key)
+                            valid = commands == [routes.REPLACE[name]]
+                        elif name in (routes.SOAK, routes.COST):
+                            directions.add(key)
+                            valid = any(k == kinds[1] and v[1] == (
+                                "Enter the damage" if name == routes.SOAK else key[1]) for k, v in after)
+                        else:
+                            directions.add(key)
+                            valid = commands == ["rolls"] and pressed
+                        if not valid:
+                            missing.append(case + " incomplete recovery " + str(after))
+                            incomplete.add(key)
+                    elif name.startswith("combat.follow.jam."):
+                        if commands or not pressed or not any(
+                                k[1] == "确认" and pos[1] > at for k, pos in witnesses[case].shown.items()):
+                            missing.append(case + " missing replacement confirmation")
+                            incomplete.add(key)
+                    elif commands and pressed:
                         directions.add(key)
-                    required.add("its person")
-                    if attempts.get("its person", ("", -1))[1] <= attempts.get(kinds[-1], ("", 0))[1]:
-                        missing.append(case + " missing later owner press")
-                        incomplete.add(key)
+                    elif name.startswith("keeper.rules.") or (commands and ".legacy_resume" not in key[0]):
+                        if not pressed:
+                            missing.append(case + " missing later owner press")
+                            incomplete.add(key)
                 if ".dead_buttons.legacy_resume" in key[0] and way in ("used", "fresh"):
                     from cases._coc_waiting import live_action
                     companion = live_action(checks[0][2]), key[1]
@@ -325,6 +407,51 @@ def check(all_controls, witnesses, kinds):
                 if not required.issubset(attempts):
                     incomplete.add(key)
                     missing.append(case)
+    from cases import _coc_panels, _coc_help, _coc_creation, _coc_draft_findings
+    for case, (name, code) in _coc_panels.EXTRA.items():
+        key = dict(_coc_panels.cases())[name].key
+        by_way[case] = key, _coc_findings.WAYS[code]
+        defects.add(key)
+    for name, panel in (*_coc_panels.cases(), *_coc_creation.cases()):
+        key = panel.key
+        assert group(key) == ("campaign" if panel.effect == "join" else name.split(".")[0]), key
+        expected.add(key)
+        standard, zh = panel.fixture
+        for way in ("used", "fresh"):
+            case = PREFIX + name + "." + way
+            witness = witnesses.get(case)
+            needed = list(kinds[:-1] if way == "used" else kinds[-1:])
+            if (not witness or witness.fixture != (standard, "zh" if zh else "en")
+                    or not set(needed).issubset(witness.ways.get(key, {}))
+                    or way == "used" and not same_copy(witness, key, needed)):
+                missing.append(case)
+                incomplete.add(key)
+            elif way == "fresh":
+                dead = max(step for step, kind, control, _ in witness.trail if kind == kinds[-1] and control == key)
+                commands, pressed = route(witness, key, dead)
+                if commands:
+                    directions.add(key)
+                    if not pressed:
+                        missing.append(case + " missing later owner press")
+                        incomplete.add(key)
+    # Awarded talents share the creation callbacks. A successful draft choice
+    # cannot clear a failure on a Keeper's award to an existing investigator.
+    for action in ("choose", "type"):
+        key = _coc_draft_findings.award_key(action)
+        if key not in expected:
+            raise ValueError(f"missing creation counterpart for {action}")
+        for way in ("used", "fresh"):
+            case = PREFIX + "creation.award." + action + "." + way
+            witness = witnesses.get(case)
+            needed = kinds[:-1] if way == "used" else kinds[-1:]
+            if (not witness or witness.fixture != (False, "en")
+                    or not set(needed).issubset(witness.ways.get(key, {}))):
+                missing.append(case)
+    for extra in ("creation.award.bow", "creation.open.age", "creation.open.age.pulp"):
+        if PREFIX + extra not in witnesses:
+            missing.append(PREFIX + extra)
+    private_help = _coc_help.check_gate(witnesses, kinds, missing)
+    expected.update(private_help)
     for direction in ("next", "previous"):
         case = PREFIX + "luck.offers." + direction
         if case not in witnesses:
@@ -352,14 +479,42 @@ def check(all_controls, witnesses, kinds):
     if unmapped:
         raise ValueError(f"unclassified play handlers: {unmapped}")
     live = {key for key in all_controls.shown if group(key) in GROUPS}
-    complete = expected - incomplete - defects - earlier
+    if reviewed != EXCEPTIONS.keys():
+        raise ValueError(f"unverified manual or synthetic route: {reviewed ^ EXCEPTIONS.keys()}")
+    complete = expected - incomplete - defects - reviewed
+    if RETIRED.keys() - live or RETIRED.keys() & expected:
+        raise ValueError("retired control inventory changed")
+    for key in RETIRED:
+        if kinds[-1] not in all_controls.ways.get(key, {}):
+            missing.append(f"missing legacy-only restart {key}")
+    print(f"{len(RETIRED)} legacy-only addresses with restart probes")
+    from cases._coc_receipts import ADDRESSES
+    missing.extend(PREFIX + name for name in ADDRESSES if PREFIX + name not in witnesses)
+    for fixture in ("std", "pulp"):
+        case = PREFIX + "creation.open.peer." + fixture
+        if case not in witnesses:
+            missing.append(case)
+    allowed = set(by_way.values())
+    # H1. Discord admits the private reader. Every publication, including
+    # each replacement, is checked in _coc_help.page.
+    allowed.update((key, kinds[0]) for key in private_help)
+    print(f"{len(private_help)} private Help controls checked at delivery")
+    for key in live - RETIRED.keys():
+        for way in kinds:
+            if way not in all_controls.ways.get(key, {}) and (key, way) not in allowed:
+                missing.append(f"{key} lacks {way}")
     for name in GROUPS:
         keys = {k for k in live if group(k) == name}
-        count = sum(key in keys for key, _ in by_way.values())
-        print(f"{name}: {len(keys)} live, {len(keys & complete - directions)} all five at restored address, "
+        counts = [sum(key in keys and _coc_findings.CLASSES[n] == category
+                      for n, (key, _) in by_way.items()) for category in ("PLAYER-FACING", "SYNTHETIC")]
+        print(f"{name}: {len(keys)} live, {len(keys & complete - directions - replacements)} all five at restored address, "
+              f"{len(keys & complete & replacements)} by replacement command, "
               f"{len(keys & complete & directions)} by the way back, {len(keys & defects)} controls "
-              f"with {count} quarantined ways, {len(keys & earlier)} prior directions only")
-    gaps = incomplete | (live ^ (expected | defects))
+              f"with {counts[0]} PLAYER-FACING and {counts[1]} SYNTHETIC failures, "
+              f"{len(keys & reviewed)} manual, expired or synthetic routes, "
+              f"{len(keys & RETIRED.keys())} retired")
+    gaps = incomplete | (live ^ (expected | defects | RETIRED.keys()))
     if gaps or missing:
         raise ValueError(f"incomplete play controls {sorted(gaps)}, missing cases {missing}")
+    assert by_way.keys() == _coc_findings.EXPECTED.keys(), by_way.keys() ^ _coc_findings.EXPECTED.keys()
     asyncio.run(_coc_findings.verify())

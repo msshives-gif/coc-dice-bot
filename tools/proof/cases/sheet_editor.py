@@ -34,6 +34,17 @@ async def legacy(g, kind, modal=False):
         post, key, value = await g.press(post, key, value=value), "form", None
     await g.restart()
     await g.dead(post, key, "hero", True, value=value, legacy="editor" if kind in ("edit", "backstory", "story") else None)
+    if kind in ("sheet.finish", "sheet.roll"):
+        # Both obsolete exits should point the owner to today's editor without authorizing a write.
+        from cases._coc_ways import send
+        view, msg, item = post.get(1)
+        assert item.label == "Cancel"
+        row = await send(g, dict(press=g.address(view, msg, item)), "hero", (), old=True)
+        assert not row["facts"] and not row["dice"]
+        reply, = row["messages"]
+        assert reply["private"] and reply["to"] == "hero" and "no longer available" in reply["content"]
+        assert any(c.get("label") == "Bio" for c in reply["controls"])
+        assert ("Characteristics" in reply["content"]) == (kind == "sheet.roll")
 
 
 FORMS = {

@@ -42,7 +42,7 @@ def sets():
     return groups
 
 
-FINDINGS = {name: defects.REASONS[code] for name, (code, _) in defects.EXPECTED.items() if code == "R1"}
+FINDINGS = {name: defects.REASONS[code] for name, (code, _) in defects.EXPECTED.items() if code == "R1" and not name.startswith("creation.")}
 
 
 def register(add, include_findings=False):
@@ -72,11 +72,6 @@ def register(add, include_findings=False):
                 skip = None if include_findings else quarantine(name)
                 if not (way == "fresh" and skip == "fresh after a restart"):
                     add(name + "." + way, run, source, step, checks, way, skip, std=std, zh=zh)
-
-
-def by_command(name):
-    return (name.startswith(("keeper.f5.", "keeper.player.", "lists.stop.", "rolls.follow.page", "rolls.extra.pages.", "rolls.extra.resume")) or
-            name.startswith("keeper.party.") and not name.startswith(("keeper.party.roll.loss.", "keeper.party.roll.award.")))
 
 
 def quarantine(name):
@@ -222,7 +217,7 @@ async def run(g, source, step, checks, way, skip=None):
             assert alt and alt != owner
             if alt in g.players:
                 g.require_player(alt)
-            with changes(g, outcome):
+            with changes(g, outcome, label=label, target=alt):
                 check(g, await send(g, data, alt, feed), outcome, data)
         if way in ("used", "copies"):
             # Another account cannot press an ephemeral screen or submit
@@ -245,7 +240,7 @@ async def run(g, source, step, checks, way, skip=None):
                 if outcome.startswith("waiting."):
                     defects.used_instead(refusal, "W1")
                 effects.refusal(refusal)
-            with changes(g, outcome):
+            with changes(g, outcome, label=label, target=owner):
                 row = await send(g, data, owner, feed)
                 if outcome == "party.which" and refusal:
                     defects.used_instead(row, "K2")
@@ -253,6 +248,12 @@ async def run(g, source, step, checks, way, skip=None):
                     await finish(g, row, data, owner, feed, label, outcome, action, step)
                 else:
                     check(g, row, outcome, data)
+            if outcome == "request":
+                # A consumed Join is no longer on the receipt. The next
+                # two presses are synthetic challenges of its old address.
+                from cases._coc_ways import displayed
+                at = data["press"]
+                assert not displayed(g, (at["post"], at["edition"], at["index"], owner))
             if outcome == "party.hidden":
                 roll, = effects.facts(row, "roll")
                 event, = effects.facts(row, "history")
@@ -270,11 +271,10 @@ async def run(g, source, step, checks, way, skip=None):
             elif outcome in ("party.bp", "party.diff", "party.picked"):
                 check(g, repeat, outcome, data)
             else:
-                from cases._coc_again import require
-
                 inert(repeat, hidden)
-                if hidden is None:
-                    await require(g, row, repeat, way)
+            if hidden is None:
+                from cases._coc_again import require
+                await require(g, row, repeat, way)
     if way in ("alternate", "copies"):
         return
     previous = g.bot
@@ -283,11 +283,22 @@ async def run(g, source, step, checks, way, skip=None):
     if way == "used" and skip == "after a restart":
         return
     for data, owner, feed, label, outcome, action, *_ in saved:
-        with changes(g, outcome if way == "fresh" else "old"):
+        with changes(g, outcome if way == "fresh" else "old", label=label, target=owner):
             row = await send(g, data, owner, feed, old=True)
             if way == "used":
-                inert(row, hidden)
-                defects.old_reply(row, outcome)
+                if outcome in ("request", "invited", "keeper.pay", "keeper.zero"):
+                    body = effects.text(row)
+                    assert not row["facts"] and not row["dice"] and "/rolls" not in body
+                    assert all(m.get("private") and m["to"] == owner for m in effects.messages(row))
+                    if outcome == "invited":
+                        assert "Morgan" in body and "joined" in body and label.removeprefix("Join ") in body
+                    elif outcome == "request":
+                        assert ("Lamp" if g.standard else "Masks") in body
+                        assert ("已发送申请" if g.lang == "zh" else "Request sent") in body
+                    else:
+                        assert label in body and ("已选择" if g.lang == "zh" else "already chose") in body
+                else:
+                    inert(row, hidden)
             elif outcome == "lists.picker" and effects.text(row) in ("This is no longer available.", "此项已不可用。"):
                 assert not row["dice"] and not row["facts"] and not effects.controls(row)
                 defects.fail("L1", row)

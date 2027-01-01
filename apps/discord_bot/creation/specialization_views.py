@@ -183,7 +183,7 @@ class SpecNameModal(announcer.Modal):
     async def _scheduled_task(self, interaction, *args, **kwargs):
         # Reserve the issuing list before announcer can wait for the modal acknowledgement.
         # Shared forms already have the card's own dispatcher and overlap guard.
-        if not self.defer_update or getattr(self, "build_card", None):
+        if announcer.wrong_recipient(self, interaction) or not self.defer_update or getattr(self, "build_card", None):
             return await super()._scheduled_task(interaction, *args, **kwargs)
         if not self.edition.claim():
             return await self.edition.old(interaction, self.parent.ctx.db_path)

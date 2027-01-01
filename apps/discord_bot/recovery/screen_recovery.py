@@ -14,11 +14,11 @@ from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.table import audience
 from engine.text import refusals
-from engine.text.i18n import localize, render
+from engine.text.i18n import label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, post=None):
+def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, post=None, captions=()):
     """Old hints and shared places use one current draw. Never replay a choice or a form."""
     from apps.discord_bot.creation.creation_views import attach, draw_step
     from cocbot.occupations.creation_steps import draft_direction, recoverable
@@ -42,6 +42,18 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
     try:
         at = at or places.legacy(iid, screen, detail)
         step, state = places.destination(at)
+        if step == "archetype" and not state.get("preview"):
+            old = state.pop("previous_core", None)
+            state.pop("reroll", None)
+            core = inv.core_characteristic
+            if at.revision == inv.rev and inv.core_pending and core:
+                # Older addresses omitted this detail. Only a matching button on the
+                # original edition can describe its offer. Never execute it here.
+                if not old and captions:
+                    old = next((k for k in CHARACTERISTICS for loc in ("en", "zh", "both")
+                                if label("pc_btn_reroll_core_old", loc, 80, core=core, old=k) in captions), None)
+                if old and old != core and inv.characteristics.get(old) is not None:
+                    state.update(previous_core=old, reroll=(core, old))
         # A preview opened from a Review Fix is still a preview: only its way back (fix) is set; it stays for the draw.
         if preview and step == "talents":
             notices = [render("pc_tal_expired", lang)]
@@ -153,10 +165,19 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
             if not at and not re.fullmatch(r"[a-f0-9]+", parts[5]):
                 return render("screen_gone", lang), {}
             naming = form and screen == "jstep" and screen_tags.marked(":".join(parts), "f")
-            return _step(ctx, iid, at, screen, detail, form, naming=naming,
+            captions = ()
+            if at and at.code == STEPS.index("archetype") and not at.window and not form:
+                from engine.discord.controls import on_message
+                if on_message(interaction):
+                    captions = [getattr(item, "label", None) for row in interaction.message.components
+                                for item in row.children]
+            return _step(ctx, iid, at, screen, detail, form, naming=naming, captions=captions,
                          post=getattr(getattr(interaction, "message", None), "id", None) if not form and at else None,
                          preview=bool(at and (not form or screen == "jstep" and at.code == places.STEPS.index("talents"))
                                       and places.lost_preview(":".join(parts))))
+        if screen == "award":
+            from apps.discord_bot.creation.pulp_talent_choice import restore_award
+            return restore_award(ctx, iid, detail, interaction if form else None)
         if screen in ("console", "history"):
             cid = int(detail)
             if screen == "history":
@@ -203,3 +224,22 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
             except CharacterError:
                 pass
         return render("screen_gone", lang), {}
+
+
+async def return_entries(it, line, controls):
+    """Return only the submitter's own text and still offered choices. Never apply it."""
+    from engine.discord import form_drafts
+    view = controls.get("view")
+    offered = {value: name for part in getattr(view, "texts", {}).values()
+               for name, value in part.get("options", ())}
+    values = []
+    for row in it.data.get("components", ()):
+        for item in row.get("components", ()) or (row.get("component", {}),):
+            if item.get("type") == 4 and isinstance(item.get("value"), str):
+                values.append(item["value"])
+            else:
+                selected = item.get("values") or (item.get("value"),)
+                if isinstance(selected, str):
+                    selected = (selected,)
+                values.extend(offered[key] for key in selected if key in offered)
+    return await form_drafts.give_back(it, values, screen=line, reopen=False, **controls)

@@ -387,3 +387,117 @@ async def _press(path, it, number, key, lang, *, line=None, question=None, encod
     shown = encoded or OfferButton.shown(About("test", number), offer).encode()
     custom = action_groups.PREFIX + ("p:" if roll.private else "c:") + shown
     return await action_groups.press(it, custom, parent=parent, line=line, request_id=request_id)
+
+
+def expired_action(path, it, pressed, items, lang):
+    """Recognise an expired confirmation or re-offer one action from its current roll.
+
+    Older public shot and comparison posts had no roll in the button ID. Their
+    printed numbers identify candidates only. Require one matching live offer,
+    the right actor, channel and current terms. Never run an action on this press.
+    """
+    from engine.discord.controls import bare
+    caption = getattr(pressed, "label", None)
+    if not caption:
+        return
+    body = getattr(it.message, "content", "") or ""
+    languages = ("en", "zh", "both")
+    for loc in languages:
+        if caption == label("fx18w_use", loc, 80):
+            return render("restart_understanding", lang), None
+        if replies.on_private_control(it):
+            if any(getattr(b, "label", None) == label("s3_btn_rec_again", loc, 80) for b in items):
+                return render("s3_rec_expired", lang), None
+            warning = render("b15r_confirm_down", loc, people="{}").split("{}")[-1]
+            if body.endswith(warning):
+                return render("restart_party_prompt", lang), None
+    raw = bare(pressed.custom_id)
+    footer = _roll_number(it.message)
+    if not footer and not raw.startswith("roll:") and str(getattr(pressed, "emoji", "")) not in ("🍀", "🎯"):
+        return
+    with get_conn(path) as tx:
+        if raw.startswith("roll:"):
+            candidates = [int(raw.split(":")[1])]
+        else:
+            ids = [footer] if footer else set(re.findall(r"#([0-9a-fA-F]{1,18})\b", body))
+            candidates = [shown_ids.resolve(tx, token) for token in ids]
+        matches = []
+        for number in candidates:
+            roll = RollService(tx)._get(number) if number else None
+            if (not roll or roll.replaced_by or str(roll.channel_id) != str(it.channel_id)
+                    or concealed_campaign(tx, roll.id) is not None):
+                continue
+            result = _action(tx, path, it, roll, caption, lang, languages)
+            if result:
+                matches.append(result)
+        if len(matches) == 1:
+            return matches[0]
+
+
+def _action(tx, path, it, roll, caption, lang, languages):
+    from functools import partial
+    from apps.discord_bot.play.combat import combat_luck_views as combat
+    from apps.discord_bot.play.combat.fumbles import fumble_cost, offer_fumble
+    from apps.discord_bot.play.rolls.roll_actions import remove_spent
+    from apps.discord_bot.play.rolls.roll_views import RollActionsView, roll_view
+    from cocbot.combat_luck import set_of, special_refusal
+    from cocbot.pulp.runs import set_stray
+    user = it.user.id
+    def matches(code, **params):
+        return any(caption == label(code, loc, 80, **params) for loc in languages)
+
+    live = render("restart_roll_action", lang, id=roll.shown)
+    if any(matches(key) for key in ("am_btn_psy_fumble", "fx17w_month", "sw_w_btn_fatal", "fx17c2_name_patient")):
+        if (history.campaign_post(tx, roll, it.channel_id) and audience.is_gm(tx, roll.campaign_id, user)):
+            view = roll_view(path, roll, roll.investigator_name, lang, recovery=True)
+            if view:
+                return live, view
+            return render("action_gone", lang), None
+        return
+    if str(roll.user_id) != str(user):
+        return
+    if any(caption.startswith(label("cb_btn_damage", loc, 80, weapon="{}").split("{}")[0]) for loc in languages):
+        if not may_roll_damage(tx, roll, user):
+            return
+        try:
+            damage, _, _ = history.pending_damage(tx, roll, it.channel_id, lang)
+        except CharacterError as exc:
+            return replies.error_text(exc, lang, path), None
+        if damage:
+            view = RollActionsView(path, roll, it.user.display_name, lang, luck=False, damage=damage)
+            return live, view
+        return render("action_gone", lang), None
+    grouped = set_of(tx, roll.id)
+    if grouped and set_stray(tx, grouped[0]) == roll.id:
+        from apps.discord_bot.play.combat.damage_views import add_stray_button, weapon_label
+        if any(caption == label("b16t_btn_stray", loc, 80, weapon=weapon_label(grouped[0].weapon_name, loc)[:60])
+               for loc in languages):
+            from cocbot.combat import damage_rolled
+            if damage_rolled(tx, roll.id):
+                return render("action_gone", lang), None
+            view = announcer.View()
+            add_stray_button(view, path, roll.id, grouped[0].weapon_name, lang)
+            return live, view
+    if not offer_fumble(tx, roll):
+        return
+    if grouped or roll.opposed_of or roll.opposed_by:
+        args = (grouped[1]["n"], bool(grouped[0].detail.get("auto"))) if grouped else ()
+        if not any(caption == combat._fumble_text(roll, loc, *args) for loc in languages):
+            return
+        if reason := special_refusal(tx, roll):
+            return render(reason, lang), None
+        if grouped:
+            view = combat.recover_set_luck(tx, path, user, it.channel_id, lang, roll.id, it.message, fumble=True)
+            if not view:
+                return render("action_gone", lang), None
+        else:
+            view = announcer.View()
+            combat.fumble_button(view, path, roll, combat._fumble_text(roll, lang, *args), lang,
+                                 partial(remove_spent, view, path, roll.id), source=it.message)
+    elif matches("nb_btn_fumble", cost=fumble_cost(roll)):
+        view = RollActionsView(path, roll, it.user.display_name, lang, luck=False, fumble=fumble_cost(roll))
+        view.recovery = True
+    else:
+        return
+    view.spent_fumble = render("restart_roll_paid", lang, id=roll.shown)
+    return live, view

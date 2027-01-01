@@ -72,7 +72,7 @@ def _eligible(conn, roll) -> bool:
     return roll is not None and roll.investigator_id is not None and RollService(conn)._status(roll).eligible
 
 
-def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, lang: str, then) -> None:
+def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, lang: str, then, *, source=None) -> None:
     """The Pulp 10 Luck on a fumble or a jam (Pulp Cthulhu p. 61) for this roll, its roller's only: the usual private
     confirmation of /pulp shrug_fumble, keyed to the roll (charged once); ``then(interaction, button, message)``
     redraws the post once paid."""
@@ -81,6 +81,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, lang: st
         state = fumble_state(conn, roll, text, lang)
     b = discord.ui.Button(**state, emoji="🍀", style=discord.ButtonStyle.primary)
     roll_id = roll.id
+    b.custom_id = f"roll:{roll_id}:{b.custom_id}"
 
     async def cb(interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.roll_actions import hero_refusal
@@ -106,7 +107,7 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, lang: st
             r = RollService(conn)._get(roll_id)
             if r and r.opposed_of:
                 from apps.discord_bot.play.rolls.comparisons import current_control
-                if not current_control(conn, RollService(conn)._get(r.opposed_of), message):
+                if not current_control(conn, RollService(conn)._get(r.opposed_of), source or message):
                     return Msg("opposed_closed")
             code = special_refusal(conn, r) if r is not None else "po_not_found"
             return Msg(code) if code is not None else None
@@ -127,7 +128,7 @@ def _fumble_text(roll, lang: str, n: Optional[int] = None, auto: bool = False) -
 
 # --- several shots and automatic fire --------------------------------------------------------------------------------
 
-def set_buttons(db_path: str, d, lang: str):
+def set_buttons(db_path: str, d, lang: str, *, only_fumble=None):
     """For a post of several shots or of automatic fire: a callable adding its buttons to the post's view (Spend Luck on
     a shot or a volley; the Pulp fumble or jam offer per roll), or None when there is nothing to add."""
     from apps.discord_bot.play.combat.fumbles import offer_fumble
@@ -143,11 +144,15 @@ def set_buttons(db_path: str, d, lang: str):
         return None
 
     def add(view) -> None:
-        if luck:
+        if luck and only_fumble is None:
             _add_set_luck(view, d.roll_id, lang)
         for roll, text in fumbles:
+            if only_fumble is not None and roll.id != only_fumble:
+                continue
             fumble_button(view, db_path, roll, text, lang,
-                          lambda it, _b, message: redraw_fresh(view, message, it.followup.send, it))
+                          lambda it, button, message: redraw_fresh(
+                              view, view.public_message(it) if only_fumble is not None else message,
+                              it.followup.send, it, recovered=(button, message) if only_fumble is not None else None))
     return add
 
 
@@ -159,7 +164,7 @@ def _add_set_luck(view, roll, lang):
     view.set_luck_button = b
 
 
-def recover_set_luck(conn, db_path, user, channel, lang, roll_id, message=None):
+def recover_set_luck(conn, db_path, user, channel, lang, roll_id, message=None, *, fumble=False):
     """Any numbered shot leads to the same set. Never rebuild Keeper controls in the shooter's reply."""
     from apps.discord_bot.play.combat.combat_views import DamageView, damage_message_id
     found = set_of(conn, roll_id)
@@ -172,7 +177,7 @@ def recover_set_luck(conn, db_path, user, channel, lang, roll_id, message=None):
             or refusal(conn, roll_campaign(first), first.investigator_id)
             or concealed_campaign(conn, first.id) is not None):
         return None
-    if not any(_eligible(conn, svc._get(v["roll_id"])) for v in d.detail["volleys"] if v.get("roll_id")):
+    if not fumble and not any(_eligible(conn, svc._get(v["roll_id"])) for v in d.detail["volleys"] if v.get("roll_id")):
         return None
     view = DamageView(db_path, d.id, lang, keeper=False)
     view.drawn_version = int(d.detail.get("luck_version") or 0)
@@ -181,6 +186,10 @@ def recover_set_luck(conn, db_path, user, channel, lang, roll_id, message=None):
         if not view.original_id or str(message.id) == str(view.original_id):
             view.original_post = message
             view.original_id = message.id
+    if fumble:
+        if add := set_buttons(db_path, d, lang, only_fumble=roll_id):
+            add(view)
+        return view if view.children else None
     _add_set_luck(view, d.roll_id, lang)
     return view
 
@@ -259,7 +268,10 @@ class _SetPick(announcer.View):
         await open_luck(interaction, self.db_path, int(self.select.values[0]), self.after, edit=True)
 
 
-async def redraw_fresh(view, message, send, interaction=None) -> None:
+async def redraw_fresh(view, message, send, interaction=None, *, recovered=None) -> None:
+    if recovered:
+        button, private = recovered
+        await remove_spent(view, view.db_path, view.damage_id, interaction, button, private)
     async with delivery.edit_lock(view.db_path, view.post_channel_id, getattr(message, "id", None)):
         await redraw_locked(view, message, send, interaction)
 

@@ -460,9 +460,8 @@ def rebuild(conn, db_path, q, lang):
         from apps.discord_bot.keeper.party_status import restore
         return restore(conn, db_path, q, lang)
     if kind == "join.offer":
-        from apps.discord_bot.campaigns.join_views import JoinOfferView
-        camp = CampaignService(conn).campaign(data["campaign"])
-        return JoinOfferView(ctx, iid, [camp]) if camp else None
+        from apps.discord_bot.campaigns.join_views import restore_offer
+        return restore_offer(conn, ctx, iid, data["campaign"])
     if kind in ("typed.zero", "typed.resist") or kind == "bout" and data and "typed" in data:
         from apps.discord_bot.keeper.adjust_commands import restore_adjustment
         return restore_adjustment(conn, db_path, q, lang)

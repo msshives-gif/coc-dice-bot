@@ -76,7 +76,7 @@ def saved(tx, it, custom):
     return prior is not None and prior.status in ("done", "replayed")
 
 
-async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False, reopen=True):
+async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False, reopen=True, embed=None):
     """Keep the retry and the first reasons together. Never clip the player's input."""
     lang = replies.presser_language(None, it)
     title = "box_previous" if previous else "box_blocked" if errors else "box_return"
@@ -108,7 +108,8 @@ async def give_back(it, values, *, header="", view=None, errors=(), screen="", p
     room = limits.MESSAGE - len(body) - 1
     if screen and room > 80:
         body += "\n" + limits.fit(screen, room)
-    return await replies.private(it, body, view, quote=upload)
+    card = {"embed": embed} if embed is not None else {}
+    return await replies.private(it, body, view, quote=upload, **card)
 
 
 async def expired(it, screen="", view=None, *, saved_before=False):

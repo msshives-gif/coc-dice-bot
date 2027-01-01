@@ -219,6 +219,7 @@ def test_sheet_press_after_restart(sheet_press, route):
     if route == "gear":
         assert kw["ephemeral"] and "Nothing was saved" in args[0] and kw["view"]
     elif route == "set":
+        assert kind == "edit_message" and len(press.response.calls) == 1 and kw["view"] is None
         (args, kw), = press.followup.calls
         assert kw["ephemeral"] and "confirmation expired" in args[0]
     elif route == "history":

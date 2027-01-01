@@ -1,0 +1,555 @@
+points	D.pulp.draft.specialization.en	26	pulp	apps.discord_bot.creation.allocation_views.FinderSpecView._back	Back
+points	D.pulp.draft.specialization.zh	26	pulp_zh	apps.discord_bot.creation.allocation_views.FinderSpecView._back	返回
+points	D.pulp.draft.interest.en	23	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView._back	Back
+points	D.pulp.draft.interest.zh	23	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._back	返回
+points	D.pulp.draft.specialization.en	28	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView._back,stored=sheet.package	Back
+points	D.pulp.draft.specialization.zh	28	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._back,stored=sheet.package	返回
+pointsForm	D.pulp.special.arch-spec.en	23	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView._open	Type archetype points
+pointsForm	D.pulp.draft.interest.en	23	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView._open	Type interest points
+pointsForm	D.pulp.draft.interest.zh	23	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._open	输入兴趣点数
+pointsForm	D.pulp.special.arch-spec.zh	23	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._open	输入原型点数
+pointsForm	D.pulp.special.arch-spec.en	28	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView._open,stored=sheet.package	Type archetype points
+pointsForm	D.pulp.draft.specialization.en	28	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView._open,stored=sheet.package	Type interest points
+pointsForm	D.pulp.draft.specialization.zh	28	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._open,stored=sheet.package	输入兴趣点数
+pointsForm	D.pulp.special.arch-spec.zh	28	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView._open,stored=sheet.package	输入原型点数
+pointsForm	draft_controls.points.arch	23	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	Pick a skill
+pointsForm	draft_controls.points.interest	25	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	Pick a skill (page 1/3)
+pointsForm	draft_controls.points.interest	26	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	Pick a skill (page 2/3)
+pointsForm	D.pulp.draft.interest.zh	25	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many	选择技能
+pointsForm	D.pulp.draft.specialization.en	28	pulp	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many,stored=sheet.package	Pick a skill
+pointsForm	D.pulp.draft.specialization.zh	28	pulp_zh	apps.discord_bot.creation.allocation_views.SkillFinderView.picker_selected_many,stored=sheet.package	选择技能
+swap	D.pulp.free.roll.basic.en	8	pulp	apps.discord_bot.creation.arrange_views.ArrangeView._on_pick	Pick two characteristics to trade places
+swap	D.pulp.free.roll.basic.zh	8	pulp_zh	apps.discord_bot.creation.arrange_views.ArrangeView._on_pick	选择两个属性互换数值
+arrange	D.pulp.free.roll.basic.en	9	pulp	apps.discord_bot.creation.arrange_views.ArrangeView._reset	As rolled
+arrange	D.pulp.free.roll.basic.zh	9	pulp_zh	apps.discord_bot.creation.arrange_views.ArrangeView._reset	恢复掷出时的分配
+arrangeSave	D.pulp.free.roll.basic.en	9	pulp	apps.discord_bot.creation.arrange_views.ArrangeView._save	Save
+arrangeSave	D.pulp.free.roll.basic.zh	9	pulp_zh	apps.discord_bot.creation.arrange_views.ArrangeView._save	保存
+characteristics	D.pulp.free.roll.basic.en	8	pulp	apps.discord_bot.creation.arrange_views.ArrangeView._turn	Back to Characteristics
+characteristics	D.pulp.free.roll.basic.zh	8	pulp_zh	apps.discord_bot.creation.arrange_views.ArrangeView._turn	返回属性
+sheet	D.pulp.draft.campaign.en	4	pulp	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._back	Back
+sheet	D.pulp.draft.campaign.zh	4	pulp_zh	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._back	返回
+campaign	D.pulp.draft.campaign.en	4	pulp	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	Make this investigator for…
+campaign	D.pulp.draft.campaign.zh	4	pulp_zh	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	此调查员为哪个团创建…
+quick	D.pulp.free.quick_fire.basic.en	7	pulp	apps.discord_bot.creation.characteristic_methods.MethodModal	Quick fire
+quick	D.pulp.free.quick_fire.basic.zh	7	pulp_zh	apps.discord_bot.creation.characteristic_methods.MethodModal	快速创建
+methodForm	D.pulp.free.quick_fire.basic.en	8	pulp	apps.discord_bot.creation.characteristic_methods.MethodPreview._edit,stored=sheet.method	Change them
+methodForm	D.pulp.free.quick_fire.basic.zh	8	pulp_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._edit,stored=sheet.method	修改
+quickSave	D.pulp.free.quick_fire.basic.en	8	pulp	apps.discord_bot.creation.characteristic_methods.MethodPreview._save,stored=sheet.method	Save these
+quickSave	D.pulp.free.quick_fire.basic.zh	8	pulp_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._save,stored=sheet.method	保存
+method	D.pulp.free.quick_fire.basic.en	8	pulp	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	Back to Characteristics
+method	D.pulp.free.quick_fire.basic.zh	8	pulp_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	返回属性
+arrange	D.pulp.draft.random.en	5	pulp	apps.discord_bot.creation.characteristic_views.CharacteristicsView._arrange	Rearrange
+arrange	D.pulp.draft.random.zh	5	pulp_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._arrange	调整掷骰分配
+charForm	E.pulp.away.body.save.en	2	pulp	apps.discord_bot.creation.characteristic_views.CharacteristicsView._edit	Edit…
+charForm	E.pulp.away.body.save.zh	2	pulp_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._edit	编辑…
+methodForm	phone_creation.stale.navigation	7	pulp	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	Point buy
+methodForm	D.pulp.edge.chars1.-1.en	4	pulp	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	Quick fire
+methodForm	a_pulp.incomplete.zh	4	pulp_zh	apps.discord_bot.creation.characteristic_views.CharacteristicsView._method.<locals>.open_form	快速创建
+rollWarning	D.pulp.edge.chars1.-1.en	4	pulp	apps.discord_bot.creation.characteristic_views.RollingStep._roll,stored=sheet.step	Roll
+roll	D.pulp.draft.archetype.en	4	pulp	apps.discord_bot.creation.characteristic_views.RollingStep._roll,stored=sheet.step	Roll characteristics
+roll	D.pulp.draft.archetype.zh	4	pulp_zh	apps.discord_bot.creation.characteristic_views.RollingStep._roll,stored=sheet.step	掷属性
+rollWarning	a_pulp.incomplete.zh	4	pulp_zh	apps.discord_bot.creation.characteristic_views.RollingStep._roll,stored=sheet.step	掷骰
+choices	draft_controls.groups.cancel	27	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._cancel	Cancel
+refund	draft_controls.groups.cancel	27	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._confirm	Confirm
+choices	draft_controls.groups.all	19	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	Choose: any 1 other skill
+choices	G.pulp.review.en	5	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	Choose: any 2 other skills
+choices	D.pulp.draft.homebrew.en	20	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	Choose: any 8 other skills (note for the Keeper: custom occupation: any 8…
+choices	D.pulp.special.multi.en	19	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	One group at a time
+choices	D.pulp.draft.choices.zh	20	pulp_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	选择：任意 1 项其他技能
+choices	G.pulp.review.zh	5	pulp_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	选择：任意 2 项其他技能
+choices	D.pulp.draft.homebrew.zh	20	pulp_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	选择：任意 8 项其他技能（给守秘人的备注：custom occupation: any 8 skills agreed with your Keeper）
+choices	D.pulp.special.multi.zh	19	pulp_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._goto_panel.<locals>.cb	逐组选择
+choicesForm	D.pulp.special.multi.en	19	pulp	apps.discord_bot.creation.choices_form.ChoicesFormView._open_form.<locals>.cb	Fill in choices
+choicesForm	D.pulp.special.multi.zh	19	pulp_zh	apps.discord_bot.creation.choices_form.ChoicesFormView._open_form.<locals>.cb	填写选择
+social	D.pulp.draft.choices.en	21	pulp	apps.discord_bot.creation.choices_form.ChoicesModal	Occupation choices
+social	D.pulp.draft.choices.zh	21	pulp_zh	apps.discord_bot.creation.choices_form.ChoicesModal	本职技能选择
+choices	r2b.lead_fix	12	pulp	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	All groups
+points	wizard_colours.pulp	39	pulp	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	Next
+choices	talent_steps.more.review.0.1	12	pulp_zh	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	全部选择组
+choices	draft_controls.groups.all	21	pulp	apps.discord_bot.creation.choices_views.ChoiceSpecView._back	Back
+choices	D.pulp.special.choice-spec.zh	23	pulp_zh	apps.discord_bot.creation.choices_views.ChoiceSpecView._back	返回
+dutchRefund	draft_controls.groups.refund	29	pulp	apps.discord_bot.creation.choices_views.ChoiceSpecView._save	Save choices
+choices	draft_controls.groups.clear	22	pulp	apps.discord_bot.creation.choices_views.ChoicesStepView._clear	Clear
+choices	D.pulp.special.choice-spec.zh	25	pulp_zh	apps.discord_bot.creation.choices_views.ChoicesStepView._clear	清空
+talk	draft_controls.groups.clear	22	pulp	apps.discord_bot.creation.choices_views.ChoicesStepView._save	Save choices
+dutch	D.pulp.special.choice-spec.zh	25	pulp_zh	apps.discord_bot.creation.choices_views.ChoicesStepView._save	保存选择
+pair	r2b.lead_fix	13	pulp	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 1/1 — tick up to 2
+acting	draft_controls.groups.all	20	pulp	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 1/4 — tick up to 1
+pair	talent_steps.more.review.0.1	13	pulp_zh	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	第 1/1 组 — 最多勾选 2 项
+choices	draft_controls.groups.all	20	pulp	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	Group ▶
+choices	draft_controls.groups.next	21	pulp	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	◀ Group
+talents	D.pulp.edge.chars1.-1.en	4	pulp	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	Next
+talents	phone_steps.regression.core	10	pulp	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	Next: talents
+review	review_fixes.pulp.import-archetype	6	pulp	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	Review
+talents	a_pulp.incomplete.zh	4	pulp_zh	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	下一步
+talents	D.pulp.extra.new-core.zh	16	pulp_zh	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	下一步：天赋
+review	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.creation_views.StepView._goto.<locals>.cb	检查
+sheet	E.pulp.away.body.save.en	2	pulp	apps.discord_bot.creation.creation_views.StepView._to_sheet	Sheet
+sheet	E.pulp.away.body.save.zh	2	pulp_zh	apps.discord_bot.creation.creation_views.StepView._to_sheet	角色卡
+share	D.pulp.free.quick_fire.review.en	71	pulp	apps.discord_bot.creation.creation_views._drawn.<locals>.share	Open build here
+share	D.pulp.free.quick_fire.review.zh	71	pulp_zh	apps.discord_bot.creation.creation_views._drawn.<locals>.share	在这里公开创建
+police	draft_controls.points.discard	29	pulp	apps.discord_bot.creation.experience_views.DiscardConfirmView._go,stored=sheet.package	Discard them and go on
+drop	D.pulp.special.package-spec.zh	32	pulp_zh	apps.discord_bot.creation.experience_views.DiscardConfirmView._go,stored=sheet.package	丢弃并继续
+points	draft_controls.points.discard	29	pulp	apps.discord_bot.creation.experience_views.DiscardConfirmView._keep,stored=sheet.package	Keep the package
+points	D.pulp.special.package-spec.zh	32	pulp_zh	apps.discord_bot.creation.experience_views.DiscardConfirmView._keep,stored=sheet.package	保留经历背景
+mythos	D.pulp.draft.mythos.en	24	pulp	apps.discord_bot.creation.experience_views.MythosModal	Mythos experience
+mythos	D.pulp.draft.mythos.zh	24	pulp_zh	apps.discord_bot.creation.experience_views.MythosModal	神话经历
+coastalName	D.pulp.special.package-spec.en	26	pulp	apps.discord_bot.creation.experience_views.PackageNameModal	Name a specialization
+coastalName	D.pulp.special.package-spec.zh	26	pulp_zh	apps.discord_bot.creation.experience_views.PackageNameModal	命名专精
+points	D.pulp.special.package-spec.en	25	pulp	apps.discord_bot.creation.experience_views.PackageSpecView._back	Back
+points	D.pulp.special.package-spec.zh	25	pulp_zh	apps.discord_bot.creation.experience_views.PackageSpecView._back	返回
+points	D.pulp.special.package-spec.en	25	pulp	apps.discord_bot.creation.experience_views.PackageSpecView._on_select	Survival or a specialization
+points	D.pulp.special.package-spec.zh	25	pulp_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_select	生存或专精
+specialForm	D.pulp.special.package-spec.en	25	pulp	apps.discord_bot.creation.experience_views.PackageSpecView._on_type	Type another…
+specialForm	D.pulp.special.package-spec.zh	25	pulp_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_type	填写其他……
+points	phone_creation.press.overview.5	26	pulp	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb	Add Fighting…
+points	phone_creation.press.overview.5	26	pulp	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb	Add Firearms…
+points	D.pulp.draft.package.en	24	pulp	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb	Add a specialization…
+points	D.pulp.draft.package.zh	24	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb	添加专精……
+points	D.pulp.special.package-spec.en	27	pulp	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb,stored=sheet.package	Add a specialization…
+points	D.pulp.special.package-spec.zh	27	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._add.<locals>.cb,stored=sheet.package	添加专精……
+points	D.pulp.draft.mythos.en	23	pulp	apps.discord_bot.creation.experience_views.PackageView._back	Back
+points	D.pulp.draft.mythos.zh	23	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._back	返回
+points	D.pulp.special.package-spec.en	27	pulp	apps.discord_bot.creation.experience_views.PackageView._back,stored=sheet.package	Back
+points	D.pulp.special.package-spec.zh	27	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._back,stored=sheet.package	返回
+mythosForm	D.pulp.draft.mythos.en	25	pulp	apps.discord_bot.creation.experience_views.PackageView._edit_mythos	Edit Mythos answer
+mythosForm	D.pulp.draft.mythos.zh	25	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._edit_mythos	修改神话经历回答
+mythosForm	phone_creation.press.overview.2	51	pulp	apps.discord_bot.creation.experience_views.PackageView._edit_mythos,stored=sheet.package	Edit Mythos answer
+points	D.pulp.draft.package.en	24	pulp	apps.discord_bot.creation.experience_views.PackageView._on_pick	Change or drop the package…
+war	D.pulp.draft.mythos.en	23	pulp	apps.discord_bot.creation.experience_views.PackageView._on_pick	Take an experience package…
+points	D.pulp.draft.package.zh	24	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick	更换或放弃经历背景……
+war	D.pulp.draft.mythos.zh	23	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick	选择经历背景……
+points	D.pulp.special.package-spec.en	27	pulp	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	Change or drop the package…
+war	R.panels.draft.extra.mythos.pick.form.pulp	25	pulp	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	Take an experience package…
+points	D.pulp.special.package-spec.zh	27	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	更换或放弃经历背景……
+pointsForm	D.pulp.draft.package.en	24	pulp	apps.discord_bot.creation.experience_views.PackageView._open_box	Type package points
+pointsForm	D.pulp.draft.package.zh	24	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._open_box	输入经历点数
+pointsForm	D.pulp.special.package-spec.en	27	pulp	apps.discord_bot.creation.experience_views.PackageView._open_box,stored=sheet.package	Type package points
+pointsForm	D.pulp.special.package-spec.zh	27	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._open_box,stored=sheet.package	输入经历点数
+custom	D.pulp.draft.homebrew.en	18	pulp	apps.discord_bot.creation.occupation_views.HomebrewModal	Custom occupation (agree with Keeper)
+custom	D.pulp.draft.homebrew.zh	18	pulp_zh	apps.discord_bot.creation.occupation_views.HomebrewModal	自定义职业（需守密人同意）
+occupation	G.pulp.review.en	4	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView._back	Back to the list
+occupation	G.pulp.review.zh	4	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView._back	返回列表
+job	G.pulp.review.en	4	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Accountant
+job	draft_controls.second.occupation	19	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Actor, Stage and Radio
+job	draft_controls.groups.all	18	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Antiquarian
+jobRefund	phone_steps.pulp.change	28	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Antiquarian and return 40 points
+job	D.pulp.special.multi.en	18	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Asylum Attendant
+job	D.pulp.draft.choices.en	19	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Athlete
+job	D.pulp.special.radio.en	19	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Police Detective
+job	D.pulp.draft.homebrew.en	19	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Signal reader
+job	draft_controls.groups.soldier	18	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Soldier/Marine
+job	D.pulp.draft.choices.zh	19	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取Athlete
+job	D.pulp.special.radio.zh	19	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取Police Detective
+job	D.pulp.draft.homebrew.zh	19	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取Signal reader
+job	G.pulp.review.zh	4	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取会计师
+job	D.pulp.special.multi.zh	18	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取精神病院护工
+jobQuery	D.pulp.free.manual.review.en	17	pulp	apps.discord_bot.creation.occupation_views.OccupationSearchModal	Search occupations
+jobQuery	D.pulp.free.manual.review.zh	17	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationSearchModal	搜索职业
+customForm	r2b.lead_fix	8	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._custom	Custom occupation
+customForm	talent_steps.more.review.0.1	8	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._custom	自定义职业
+points	draft_controls.points.keep	23	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	Keep Accountant
+occupation	r2b.lead_fix	8	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Browse by letter…
+occupation	D.pulp.draft.choices.en	18	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a match for “Athlete”…
+occupation	D.pulp.special.radio.en	18	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a match for “Police Detective”…
+occupation	draft_controls.second.occupation	18	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a match for “a”… (page 1/6)
+occupation	draft_controls.editor.browse	21	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a match for “a”… (page 2/6)
+occupation	D.pulp.special.arch-spec.en	16	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a suggestion for Adventurer…
+occupation	r2b.lead_fix	8	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a suggestion for Beefcake…
+occupation	draft_controls.editor.talents	28	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick a suggestion for Egghead…
+occupation	draft_controls.editor.browse	17	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick an occupation, B…
+occupation	draft_controls.second.occupation	18	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	▶
+occupation	draft_controls.editor.browse	21	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	◀
+occupation	talent_steps.more.review.0.1	8	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	按字母浏览…
+occupation	D.pulp.special.arch-spec.zh	16	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	选择 Adventurer 的推荐职业…
+occupation	talent_steps.more.review.0.1	8	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	选择 Beefcake 的推荐职业…
+occupation	D.pulp.draft.choices.zh	18	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	选择“Athlete”的结果…
+occupation	D.pulp.special.radio.zh	18	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	选择“Police Detective”的结果…
+jobForm	r2b.lead_fix	8	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._search	Search
+jobForm	talent_steps.more.review.0.1	8	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._search	搜索
+occupation	D.pulp.draft.choices.zh	18	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._suggested	Beefcake 推荐
+occupation	draft_controls.editor.browse	17	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._suggested	Suggested for Beefcake
+accounting	phone_creation.press.overview.8	28	pulp	apps.discord_bot.creation.point_forms.SkillEditModal,key=accounting	Accounting 5 (base 5)
+credit	D.pulp.free.manual.review.en	23	pulp	apps.discord_bot.creation.point_forms.SkillEditModal,key=credit_rating	Credit Rating 0 (base 0)
+credit	D.pulp.free.manual.review.zh	23	pulp_zh	apps.discord_bot.creation.point_forms.SkillEditModal,key=credit_rating	信誉 0 (基础 0)
+skillForm	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._edit_page	Edit one skill…
+skillForm	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._edit_page	编辑单项技能…
+points	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._find.<locals>.find	Archetype skills
+points	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._find.<locals>.find	Interest skills
+points	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._find.<locals>.find	兴趣技能
+points	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._find.<locals>.find	原型技能
+stat	D.pulp.special.multi.en	21	pulp	apps.discord_bot.creation.points_views.AllocationStepView._on_stat	Characteristic for skill points
+stat	D.pulp.special.multi.zh	21	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._on_stat	用于职业点数的属性
+pointsForm	D.pulp.free.quick_fire.review.en	23	pulp	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Quick-fire values
+pointsForm	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type archetype points
+pointsForm	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type interest points
+pointsForm	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type occupation points
+pointsForm	draft_controls.points.package	26	pulp	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	Type package points
+pointsForm	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入兴趣点数
+pointsForm	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入原型点数
+pointsForm	D.pulp.draft.package.zh	27	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入经历点数
+pointsForm	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	输入职业点数
+pointsForm	D.pulp.free.quick_fire.review.zh	23	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._open.<locals>.cb	速攻数值
+points	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._package	Experience package
+points	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._package	经历背景
+quickSwitch	draft_controls.points.switch	33	pulp	apps.discord_bot.creation.points_views.AllocationStepView._switch_quick	Use the quick-fire values: clears the points placed
+points	r2b.lead_fix	14	pulp	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	Show all skills
+points	draft_controls.points.preview	23	pulp	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	Show fewer skills
+points	talent_steps.more.review.0.1	14	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	显示全部技能
+archBox	D.pulp.draft.archetype.en	23	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Archetype points · 100 left
+archBox	phone_creation.save.archetype	38	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Archetype points · 65 left
+archBox	phone_creation.save.archetype	35	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Archetype points · 85 left
+interestBox	D.pulp.free.quick_fire.review.en	27	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 100 left
+interestBox	draft_controls.points.interest	41	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 110 left
+interestBox	phone_creation.save.interest	38	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 125 left
+interestBox	D.pulp.free.roll.review.en	28	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 130 left
+interestBox	D.pulp.draft.interest.en	32	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 135 left
+interestBox	phone_creation.save.interest	35	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 145 left
+interestBox	phone_creation.press.preview.0	25	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Interest points · 160 left
+jobBox	D.pulp.free.roll.review.en	25	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 240 left
+jobBox	D.pulp.free.manual.review.en	25	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 260 left
+jobBox	wizard_colours.pulp	22	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 300 left
+packageBox	phone_creation.press.overview.5	34	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Package points · 60 left
+packageBox	D.pulp.draft.package.en	25	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Package points · 70 left
+quickBox	D.pulp.free.quick_fire.review.en	24	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Quick-fire values
+interestBox	D.pulp.free.quick_fire.review.zh	27	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 100
+interestBox	D.pulp.free.roll.review.zh	28	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 130
+interestBox	D.pulp.draft.interest.zh	32	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 135
+interestBox	D.pulp.draft.interest.zh	26	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	兴趣点数 · 剩余 160
+archBox	D.pulp.draft.archetype.zh	23	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	原型点数 · 剩余 100
+packageBox	D.pulp.draft.package.zh	25	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	经历点数 · 剩余 70
+jobBox	D.pulp.free.roll.review.zh	25	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 240
+jobBox	D.pulp.free.manual.review.zh	25	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 260
+jobBox	D.pulp.draft.double-points.zh	23	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 300
+quickBox	D.pulp.free.quick_fire.review.zh	24	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	速攻数值
+points	D.pulp.free.manual.review.en	26	pulp	apps.discord_bot.creation.points_views.PointsPreviewView._cancel	Cancel
+points	D.pulp.draft.archetype.zh	24	pulp_zh	apps.discord_bot.creation.points_views.PointsPreviewView._cancel	取消
+points	D.pulp.special.package-spec.en	29	pulp	apps.discord_bot.creation.points_views.PointsPreviewView._cancel,stored=sheet.package	Cancel
+points	D.pulp.special.package-spec.zh	29	pulp_zh	apps.discord_bot.creation.points_views.PointsPreviewView._cancel,stored=sheet.package	取消
+pointsForm	wizard_colours.pulp	23	pulp	apps.discord_bot.creation.points_views.PointsPreviewView._edit	Edit again
+pointsForm	D.pulp.draft.archetype.zh	24	pulp_zh	apps.discord_bot.creation.points_views.PointsPreviewView._edit	再次编辑
+pointsForm	D.pulp.special.package-spec.en	29	pulp	apps.discord_bot.creation.points_views.PointsPreviewView._edit,stored=sheet.package	Edit again
+pointsForm	D.pulp.special.package-spec.zh	29	pulp_zh	apps.discord_bot.creation.points_views.PointsPreviewView._edit,stored=sheet.package	再次编辑
+saveCredit	D.pulp.draft.double-points.en	24	pulp	apps.discord_bot.creation.points_views.PointsPreviewView._save	Save
+saveClimb	D.pulp.draft.archetype.zh	24	pulp_zh	apps.discord_bot.creation.points_views.PointsPreviewView._save	保存
+coastal	D.pulp.special.package-spec.en	29	pulp	apps.discord_bot.creation.points_views.PointsPreviewView._save,stored=sheet.package	Save
+coastal	D.pulp.special.package-spec.zh	29	pulp_zh	apps.discord_bot.creation.points_views.PointsPreviewView._save,stored=sheet.package	保存
+retain	phone_steps.regression.core	12	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	Keep INT 65
+retain	D.pulp.extra.new-core.en	18	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	Keep INT 80
+retain	review_fixes.pulp.import-archetype	8	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	Keep STR 60
+retain	phone_steps.regression.core	16	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	Keep STR 85
+retain	D.pulp.extra.new-core.zh	18	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	保留 INT 80
+archetype	D.pulp.draft.archetype.en	2	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._on_pick	Choose an archetype…
+archetype	D.pulp.draft.archetype.zh	2	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._on_pick	选择原型…
+rerollINTSTR	phone_steps.regression.core	12	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll INT and STR
+rerollINTSTR	R.panels.draft.extra.new-core.reroll_button.pulp	19	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll INT and STR
+rerollSTRINT	phone_steps.regression.core	16	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll STR and INT
+rerollSTR	review_fixes.pulp.import-archetype	8	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll STR only
+rerollINTSTR	D.pulp.extra.new-core.zh	18	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	重掷 INT 和 STR
+core	D.pulp.special.arch-spec.en	3	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Adventurer with core APP
+core	D.pulp.special.arch-spec.en	3	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Adventurer with core DEX
+core	D.pulp.special.arch-spec.zh	3	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Adventurer，核心 APP
+core	D.pulp.special.arch-spec.zh	3	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Adventurer，核心 DEX
+core	D.pulp.extra.new-core.en	17	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Egghead with core EDU
+core	D.pulp.extra.new-core.en	17	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Egghead with core INT
+core	D.pulp.extra.new-core.zh	17	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Egghead，核心 EDU
+core	D.pulp.extra.new-core.zh	17	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Egghead，核心 INT
+core	phone_steps.regression.core	11	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Hunter with core CON
+core	phone_steps.regression.core	11	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Hunter with core INT
+core	D.pulp.draft.archetype.en	3	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	Take Beefcake (core STR)
+core	D.pulp.draft.archetype.zh	3	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._take.<locals>.cb	选择Beefcake（核心 STR）
+sheet	D.pulp.draft.rules.en	4	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._back	Sheet
+sheet	D.pulp.draft.rules.zh	4	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._back	角色卡
+campaign	D.pulp.draft.rules.en	4	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._campaign	Campaign
+campaign	D.pulp.draft.rules.zh	4	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._campaign	团
+count	D.pulp.extra.options.en	6	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	Talents at creation: 0
+count	D.pulp.draft.rules.en	4	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	Talents at creation: 2
+count	review_fixes.pulp.talents-count	28	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	Talents at creation: 3
+count	D.pulp.extra.options.en	7	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	Talents at creation: 4
+count	D.pulp.extra.options.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	创建时天赋数量：0
+count	D.pulp.draft.rules.zh	4	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	创建时天赋数量：2
+count	D.pulp.extra.options.zh	7	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	创建时天赋数量：4
+rules	D.pulp.draft.rules.en	4	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._switch	Switch to Call of Cthulhu 7e
+rules	D.pulp.draft.rules.zh	4	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._switch	切换为第七版
+double	D.pulp.extra.options.en	5	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	Use double hit points
+low	D.pulp.draft.rules.en	4	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	Use low-pulp hit points
+low	D.pulp.draft.rules.zh	4	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	使用低 Pulp 等级的生命值
+double	D.pulp.extra.options.zh	5	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	使用双倍生命值
+talentMenu	talent_steps.choices.fresh.0	9	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._choices	Talent choices…
+talentMenu	talent_steps.choices.fresh.1	9	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._choices	天赋选项…
+occupation	r2b.lead	6	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	Next: occupation
+review	r2b.lead_fix	17	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	Review
+occupation	r2b.leave.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	下一步：职业
+review	talent_steps.more.review.0.1	17	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	检查
+random	r2b.lead	7	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	Roll randomly (1 left)
+random	r2b.lead	6	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	Roll randomly (2 left)
+random	r2b.leave.zh	7	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	随机掷骰（剩余 1 项）
+random	r2b.leave.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	随机掷骰（剩余 2 项）
+talents	r2b.lead	6	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	Miscellaneous talents ›
+talents	talent_safety.form	7	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	‹ Physical, Mental and Combat
+talents	talent_steps.earlier_button.fresh.1	7	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	‹ 身体、心智与战斗
+talents	r2b.leave.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	杂项天赋 ›
+talents	r2b.lead	6	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Combat talents…
+talents	r2b.lead	6	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Mental talents…
+talents	talent_safety.form	7	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Miscellaneous talents…
+talents	r2b.lead	6	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	Physical talents…
+talents	r2b.leave.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	心智天赋…
+talents	r2b.leave.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	战斗天赋…
+talents	talent_steps.earlier_button.fresh.1	7	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	杂项天赋…
+talents	r2b.leave.zh	6	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	身体天赋…
+take	r2b.lead	7	pulp	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.take	Take
+take	r2b.leave.zh	7	pulp_zh	apps.discord_bot.creation.pulp_creation_views.TalentsStepView.take	选取
+gadgetForm	talent_steps.more.picker.0.0	12	pulp	apps.discord_bot.creation.pulp_talent_choice.ChooseTalentView._picked	Choose or change a talent's choice…
+gadgetForm	talent_steps.more.picker.0.1	12	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.ChooseTalentView._picked	选择或更改天赋的选项…
+talents	talent_steps.cancel.fresh.0	8	pulp	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.cancel	Cancel
+talents	talent_steps.cancel.fresh.1	8	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.cancel	取消
+talents	talent_steps.cancel.fresh.0	8	pulp	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	Skip Fast Load
+talents	talent_safety.form	9	pulp	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	Skip Gadget
+talents	talent_steps.lore.fresh.0	8	pulp	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	Skip Lore
+talents	talent_steps.cancel.fresh.1	8	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	跳过Fast Load
+talents	talent_steps.form.fresh.1	9	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	跳过Gadget
+talents	talent_steps.lore.fresh.1	8	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	跳过Lore
+gadget	talent_safety.form	10	pulp	apps.discord_bot.creation.pulp_talent_choice.TalentChoiceModal	Gadget
+lore	talent_steps.more.lore_form.0.0	9	pulp	apps.discord_bot.creation.pulp_talent_choice.TalentChoiceModal	Lore
+bow	talent_steps.skill.used.0	8	pulp	apps.discord_bot.creation.pulp_talent_choice.TalentChoiceView._picked.<locals>.cb	Choose…
+bow	talent_steps.skill.used.1	8	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.TalentChoiceView._picked.<locals>.cb	选择…
+gadgetForm	talent_steps.type.used.0	9	pulp	apps.discord_bot.creation.pulp_talent_choice.TalentChoiceView._type	Type it…
+gadgetForm	talent_steps.type.used.1	9	pulp_zh	apps.discord_bot.creation.pulp_talent_choice.TalentChoiceView._type	输入…
+review	G.pulp.review.en	8	pulp	apps.discord_bot.creation.review_views.ReviewStepView._cancel,stored=sheet.finish	Cancel
+review	G.pulp.review.zh	8	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._cancel,stored=sheet.finish	取消
+warning	R.panels.draft.quick_fire.archetype-save.pulp	39	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (100 points unspent)…
+warning	D.pulp.free.roll.review.en	72	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (135 points unspent)…
+warning	R.panels.draft.quick_fire.interest-save.pulp	36	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (200 points unspent)…
+warning	R.panels.draft.roll.archetype-save.pulp	40	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (235 points unspent)…
+warning	R.panels.draft.manual.interest-save.pulp	37	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (260 points unspent)…
+warning	R.panels.draft.roll.interest-save.pulp	37	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (315 points unspent)…
+warning	R.panels.draft.roll.occupation-save.pulp	34	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (470 points unspent)…
+warning	review_fixes.pulp.arch_points-unspent	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (480 points unspent)…
+warning	rehearsal.player	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (490 points unspent)…
+warning	draft_controls.points.switch	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (505 points unspent)…
+warning	D.pulp.draft.old-points.en	29	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (515 points unspent)…
+warning	D.pulp.draft.review.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (520 points unspent)…
+warning	D.pulp.draft.resume.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (525 points unspent)…
+warning	G.pulp.review.en	7	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (6 warnings)
+warning	review_fixes.pulp.import-archetype	10	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (7 warnings)
+warning	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish	Finish (9 warnings)
+warning	D.pulp.free.roll.review.zh	72	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（135 点未分配）…
+warning	D.pulp.draft.old-points.zh	29	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（515 点未分配）…
+warning	D.pulp.draft.review.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（520 点未分配）…
+warning	D.pulp.draft.resume.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（525 点未分配）…
+warning	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish	完成（6 条警告）
+finish	D.pulp.free.roll.review.en	73	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 135 points
+finish	rehearsal.player	33	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 490 points
+finish	sheet_editor.review.restart	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 520 points
+finish	G.pulp.review.en	8	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish anyway (6 warnings)
+finish	phone_creation.walk	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish creation
+finish	G.pulp.review.zh	8	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	仍然完成（6 条警告）
+finish	D.pulp.free.quick_fire.review.zh	71	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	完成创建
+finish	D.pulp.free.roll.review.zh	73	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 135 点
+weapons	D.pulp.draft.resume.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Add a weapon
+archetype	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Archetype
+backstory	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Backstory
+talents	review_fixes.pulp.talents-count	30	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Choose 1 more talent
+talents	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Choose 2 more talents
+fastQuestion	review_fixes.pulp.choice	25	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Choose Fast Load's weapon
+gadgetQuestion	review_fixes.pulp.choice-text	25	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Choose Gadget's details
+archetype	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Choose an archetype
+points	G.pulp.review.en	7	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Credit Rating
+bioForm	D.pulp.extra.review-bio.en	29	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Enter an age of 30 or more (Medical experience)
+characteristics	review_fixes.pulp.con-zero	31	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Fix CON
+points	R.panels.draft.quick_fire.interest-save.pulp	36	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Fix the skill points
+gearForm	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	List your gear
+points	r2b.lead_fix	16	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Set Credit Rating to 30–70
+points	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Skill points
+points	r2b.lead_fix	16	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 100 archetype points
+points	D.pulp.draft.reconcile.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 125 interest points
+points	r2b.lead_fix	16	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 130 interest points
+points	wizard_colours.pulp	20	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 160 interest points
+points	rehearsal.player	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 230 occupation points
+points	R.panels.draft.roll.occupation-save.pulp	34	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 240 occupation points
+points	draft_controls.points.switch	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 245 occupation points
+points	D.pulp.draft.old-points.en	29	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 255 occupation points
+points	D.pulp.draft.review.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 260 occupation points
+points	D.pulp.draft.resume.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 265 occupation points
+points	r2b.lead_fix	16	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 280 occupation points
+points	wizard_colours.pulp	20	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 300 occupation points
+points	R.panels.draft.roll.archetype-save.pulp	40	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 50 interest points
+points	D.pulp.draft.package.en	29	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 55 package points
+points	review_fixes.pulp.arch_points-unspent	32	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 60 archetype points
+points	D.pulp.extra.review-bio.en	29	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 60 package points
+points	R.panels.draft.roll.interest-save.pulp	37	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Spend 85 occupation points
+points	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Take an experience package
+weapons	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Weapons
+storyForm	D.pulp.draft.mythos.en	27	pulp	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	Write the package's backstory entry
+points	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	信誉
+talents	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	再选 2 项天赋
+points	talent_steps.more.review.0.1	16	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 100 点原型点数
+points	D.pulp.draft.reconcile.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 125 点兴趣点数
+points	talent_steps.more.review.0.1	16	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 130 点兴趣点数
+points	D.pulp.draft.discard.zh	26	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 160 点兴趣点数
+points	D.pulp.draft.old-points.zh	29	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 255 点职业点数
+points	D.pulp.draft.review.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 260 点职业点数
+points	D.pulp.draft.resume.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 265 点职业点数
+points	talent_steps.more.review.0.1	16	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 280 点职业点数
+points	D.pulp.draft.discard.zh	26	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 300 点职业点数
+points	D.pulp.free.roll.review.zh	72	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 50 点兴趣点数
+points	D.pulp.draft.package.zh	29	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 55 点经历点数
+points	D.pulp.extra.review-bio.zh	29	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 60 点经历点数
+points	D.pulp.free.roll.review.zh	72	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	分配 85 点职业点数
+gearForm	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	列出装备
+bioForm	D.pulp.extra.review-bio.zh	29	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	填写 30 岁或以上的年龄（医疗经历）
+storyForm	D.pulp.draft.mythos.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	填写经历背景要求的背景条目
+points	talent_steps.more.review.0.1	16	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	将信誉设为 30–70
+points	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	技能点数
+weapons	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	武器
+weapons	D.pulp.draft.resume.zh	27	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	添加武器
+backstory	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	背景故事
+points	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._fix.<locals>.cb	选择经历背景
+reconcile	review_fixes.pulp.import-archetype	5	pulp	apps.discord_bot.creation.review_views.ReviewStepView._manual_page	Reconcile a hand-entered value…
+reconcile	G.pulp.review.zh	7	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._manual_page	处理手动输入的值…
+skillQuery	D.pulp.special.choice-spec.en	21	pulp	apps.discord_bot.creation.skill_picker_views.SkillSearchModal	Search skills
+skillQuery	D.pulp.special.choice-spec.zh	21	pulp_zh	apps.discord_bot.creation.skill_picker_views.SkillSearchModal	搜索技能
+filter	r2b.lead_fix	13	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	All categories
+filter	D.pulp.special.arch-spec.en	23	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 29)
+filter	r2b.lead_fix	12	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 87)
+filter	D.pulp.special.choice-spec.en	25	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 88)
+filter	D.pulp.draft.interest.en	23	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 94)
+filter	draft_controls.points.interest	25	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Page ▶
+filter	draft_controls.points.interest	26	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	◀ Page
+filter	talent_steps.more.review.0.1	13	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	全部类别
+filter	D.pulp.special.arch-spec.zh	23	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 29 项可选）
+filter	talent_steps.more.review.0.1	12	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 87 项可选）
+filter	D.pulp.special.choice-spec.zh	25	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 88 项可选）
+filter	D.pulp.draft.interest.zh	23	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 94 项可选）
+points	D.pulp.draft.specialization.en	28	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	All categories
+points	D.pulp.special.arch-spec.en	28	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	Choose a category… (available skills: 29)
+points	D.pulp.draft.specialization.en	28	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	Choose a category… (available skills: 94)
+points	D.pulp.draft.specialization.zh	28	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	全部类别
+points	D.pulp.special.arch-spec.zh	28	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	选择类别…（共 29 项可选）
+points	D.pulp.draft.specialization.zh	28	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move,stored=sheet.package	选择类别…（共 94 项可选）
+skillLookup	r2b.lead_fix	12	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search	Search
+skillLookup	talent_steps.more.review.0.1	12	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search	搜索
+skillLookup	D.pulp.draft.specialization.en	28	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search,stored=sheet.package	Search
+skillLookup	D.pulp.draft.specialization.zh	28	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.search,stored=sheet.package	搜索
+specialize	D.pulp.special.choice-spec.en	24	pulp	apps.discord_bot.creation.specialization_views.SpecNameModal	Name a specialization
+specialize	D.pulp.special.choice-spec.zh	24	pulp_zh	apps.discord_bot.creation.specialization_views.SpecNameModal	命名专精
+choices	draft_controls.groups.name	26	pulp	apps.discord_bot.creation.specialization_views.SpecNameView._on_select	Choose a specialization
+points	phone_creation.press.name.0	28	pulp	apps.discord_bot.creation.specialization_views.SpecNameView._on_select	Survival or a specialization
+specialForm	draft_controls.groups.all	21	pulp	apps.discord_bot.creation.specialization_views.SpecNameView._on_type	Type another…
+specialForm	D.pulp.special.choice-spec.zh	23	pulp_zh	apps.discord_bot.creation.specialization_views.SpecNameView._on_type	填写其他……
+draftRoll	phone_steps.regression.playpulp	14	pulp	apps.discord_bot.play.draft_pick.DraftPick.choose,stored=draft.pick	Choose a draft…
+sheet	D.pulp.draft.rules.en	5	pulp	apps.discord_bot.posts.panels.ConfirmView._cancel,stored=sheet.ruleset	Cancel
+sheet	D.pulp.draft.rules.zh	5	pulp_zh	apps.discord_bot.posts.panels.ConfirmView._cancel,stored=sheet.ruleset	取消
+toStd	D.pulp.draft.rules.en	5	pulp	apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.ruleset	Switch to Call of Cthulhu 7e
+toStd	D.pulp.draft.rules.zh	5	pulp_zh	apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.ruleset	切换为第七版
+jump	D.pulp.draft.archetype.en	2	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump	D.pulp.draft.archetype.zh	2	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump	D.pulp.special.package-spec.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.package	Go to another step…
+jump	D.pulp.special.package-spec.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick,stored=sheet.package	跳转到其他步骤…
+characteristics	via.creation.method.pulp_zh	1	pulp_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._discard,stored=sheet.method	放弃修改
+method	via.creation.method.pulp_zh	1	pulp_zh	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	继续编辑
+points	via.creation.pair.pulp_zh	3	pulp_zh	apps.discord_bot.creation.choices_views.ChoiceExits._goto.<locals>.move	下一步
+choices	via.creation.choices.pulp_zh	1	pulp_zh	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	◀ 上一组
+points	via.creation.points.pulp.11	1	pulp	apps.discord_bot.creation.experience_views.PackageSpecView._back,stored=sheet.package	Back
+points	via.creation.points.pulp_zh.8	1	pulp_zh	apps.discord_bot.creation.experience_views.PackageSpecView._back,stored=sheet.package	返回
+points	via.creation.points.pulp.11	1	pulp	apps.discord_bot.creation.experience_views.PackageSpecView._on_select,stored=sheet.package	Survival or a specialization
+points	via.creation.points.pulp_zh.8	1	pulp_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_select,stored=sheet.package	生存或专精
+specialForm	via.creation.points.pulp.11	1	pulp	apps.discord_bot.creation.experience_views.PackageSpecView._on_type,stored=sheet.package	Type another…
+specialForm	via.creation.points.pulp_zh.8	1	pulp_zh	apps.discord_bot.creation.experience_views.PackageSpecView._on_type,stored=sheet.package	填写其他……
+mythosForm	via.creation.mythosForm.pulp_zh	3	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._edit_mythos,stored=sheet.package	修改神话经历回答
+keepJob	via.creation.job.pulp	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Accountant
+keepJob	via.creation.job.pulp.2	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Actor, Stage and Radio
+keepJob	via.creation.job.pulp.3	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Antiquarian
+keepJob	via.creation.job.pulp.4	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Asylum Attendant
+keepJob	via.creation.job.pulp.5	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Athlete
+keepJob	via.creation.job.pulp.6	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Police Detective
+keepJob	via.creation.job.pulp.8	2	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Soldier/Marine
+job	via.creation.occupation.pulp.7	1	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Actor, Film
+job	via.creation.occupation.pulp.10	1	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Bank Robber
+job	via.creation.occupation.pulp.9	1	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Butler
+job	via.creation.occupation.pulp.6	1	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Take Hit Man/Woman
+keepJob	via.creation.job.pulp_zh	2	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留Athlete
+keepJob	via.creation.job.pulp_zh.2	2	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留Police Detective
+keepJob	via.creation.job.pulp_zh.4	2	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留会计师
+keepJob	via.creation.job.pulp_zh.5	2	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留精神病院护工
+job	via.creation.occupation.pulp_zh.3	1	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	选取Actor, Film
+keepJob	via.creation.job.pulp.7	2	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	Keep Signal reader
+keepJob	via.creation.job.pulp_zh.3	2	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	保留Signal reader
+occupation	via.creation.occupation.pulp.2	1	pulp	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	Pick an occupation, A…
+occupation	via.creation.occupation.pulp_zh.2	1	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._moved	选择职业 A…
+review	via.creation.points.pulp_zh.35	1	pulp_zh	apps.discord_bot.creation.package_decisions.PackageDecision._goto.<locals>.jump	检查
+accounting	via.creation.skillForm.pulp_zh	1	pulp_zh	apps.discord_bot.creation.point_forms.SkillEditModal,key=accounting	会计 5 (基础 5)
+points	via.creation.points.pulp_zh.16	1	pulp_zh	apps.discord_bot.creation.points_views.AllocationStepView._toggle_all	显示较少技能
+jobBox	via.creation.pointsForm.pulp.14	1	pulp	apps.discord_bot.creation.points_views.PointsBoxModal	Occupation points · 280 left
+packageBox	via.creation.pointsForm.pulp_zh.11	1	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	经历点数 · 剩余 55
+jobBox	via.creation.pointsForm.pulp_zh.12	1	pulp_zh	apps.discord_bot.creation.points_views.PointsBoxModal	职业点数 · 剩余 280
+retain	via.creation.core.pulp.5	1	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	Keep CON 55
+retain	via.creation.core.pulp.3	1	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	Keep EDU 75
+retain	via.creation.core.pulp_zh.3	1	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._keep	保留 EDU 75
+rerollCONSTR	via.creation.core.pulp.5	1	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll CON and STR
+rerollEDUSTR	via.creation.core.pulp.3	1	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll EDU and STR
+rerollEDUSTR	via.creation.core.pulp_zh.3	1	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	重掷 EDU 和 STR
+changeCount	via.creation.count.pulp.2	1	pulp	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	Talents at creation: 1
+changeCount	via.creation.count.pulp_zh.2	1	pulp_zh	apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	创建时天赋数量：1
+review	via.creation.backstory.pulp_zh	1	pulp_zh	apps.discord_bot.creation.review_views.ReviewReturn.back	检查
+finish	via.creation.warning.pulp	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 100 points
+finish	via.creation.warning.pulp.3	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 200 points
+finish	via.creation.warning.pulp.4	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 235 points
+finish	via.creation.warning.pulp.5	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 260 points
+finish	via.creation.warning.pulp.6	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 315 points
+finish	via.creation.warning.pulp.7	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 470 points
+finish	via.creation.warning.pulp.8	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 480 points
+finish	via.creation.warning.pulp.10	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 505 points
+finish	via.creation.warning.pulp.11	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 515 points
+finish	via.creation.warning.pulp.13	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Confirm: finish and lose 525 points
+finish	via.creation.warning.pulp.15	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish anyway (7 warnings)
+finish	via.creation.warning.pulp.16	1	pulp	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	Finish anyway (9 warnings)
+finish	via.creation.warning.pulp_zh.2	1	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 515 点
+finish	via.creation.warning.pulp_zh.3	1	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 520 点
+finish	via.creation.warning.pulp_zh.4	1	pulp_zh	apps.discord_bot.creation.review_views.ReviewStepView._finish,stored=sheet.finish	确认：完成并放弃 525 点
+filter	via.creation.choices.pulp.2	1	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 89)
+filter	via.creation.choices.pulp.4	1	pulp	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	Choose a category… (available skills: 93)
+filter	via.creation.choices.pulp_zh.3	1	pulp_zh	apps.discord_bot.creation.skill_picker_views.add_picker.<locals>.move	选择类别…（共 93 项可选）
+rerollINTSTR	witness_play.creation.retain.pulp_zh.fresh	20	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	重掷 INT 和 STR
+keepJob	witness_play.creation.job.pulp.9.used	20	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Actor, Film
+keepJob	witness_play.creation.job.pulp.10.used	21	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Bank Robber
+keepJob	witness_play.creation.job.pulp.11.used	32	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Butler
+keepJob	witness_play.creation.job.pulp.12.used	25	pulp	apps.discord_bot.creation.occupation_views.OccupationCardView.take	Keep Hit Man/Woman
+keepJob	witness_play.creation.job.pulp_zh.6.used	20	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationCardView.take	保留Actor, Film
+rerollCONSTR	witness_play.creation.retain.pulp.5.fresh	14	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll CON and STR
+rerollEDUSTR	witness_play.creation.retain.pulp.6.fresh	20	pulp	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	Re-roll EDU and STR
+rerollEDUSTR	witness_play.creation.retain.pulp_zh.2.fresh	20	pulp_zh	apps.discord_bot.creation.pulp_creation_views.ArchetypeStepView._reroll	重掷 EDU 和 STR
+lastPick	witness_play.creation.filter.pulp.8.used	22	pulp	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 4/4 — tick up to 1
+eight	witness_play.creation.filter.pulp.9.used	23	pulp	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	Group 1/1 — tick up to 8
+eight	witness_play.creation.filter.pulp_zh.6.used	23	pulp_zh	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	第 1/1 组 — 最多勾选 8 项
+war	witness_play.creation.mythos.pulp_zh.fresh	26	pulp_zh	apps.discord_bot.creation.experience_views.PackageView._on_pick,stored=sheet.package	选择经历背景……
+jump1	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump2	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump3	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump4	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump5	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump6	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump7	D.pulp.draft.review.en	27	pulp	engine.discord.step_layout.jumps.<locals>.pick	Go to another step…
+jump1	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump2	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump3	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump4	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump5	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump6	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+jump7	D.pulp.draft.review.zh	27	pulp_zh	engine.discord.step_layout.jumps.<locals>.pick	跳转到其他步骤…
+join	G.pulp.review.en	9	pulp	apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Masks
+join	G.pulp.review.zh	9	pulp_zh	apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	加入 Masks
+points	witness_play.creation.jump3.pulp_zh.used	29	pulp_zh	apps.discord_bot.creation.occupation_views.OccupationStepView._keep	保留会计师
+pointBuy	witness_play.creation.methodForm.pulp.2.used	9	pulp	apps.discord_bot.creation.characteristic_methods.MethodModal	Point buy: 460 points
+characteristics	witness_play.creation.method.pulp.used	10	pulp	apps.discord_bot.creation.characteristic_methods.MethodPreview._discard,stored=sheet.method	Discard changes
+method	witness_play.creation.method.pulp.used	10	pulp	apps.discord_bot.creation.characteristic_methods.MethodPreview._turn,stored=sheet.method	Keep editing
+groupTick	witness_play.creation.choices.pulp_zh.8.used	23	pulp_zh	apps.discord_bot.creation.choices_views.ChoicesStepView.picker_selected_many	第 1/2 组 — 最多勾选 1 项
+choices	witness_play.creation.choices.pulp_zh.8.used	23	pulp_zh	apps.discord_bot.creation.choices_views.GroupExits._goto_group.<locals>.move	下一组 ▶
+review	witness_play.creation.points.pulp.41.used	31	pulp	apps.discord_bot.creation.package_decisions.PackageDecision._goto.<locals>.jump	Review
+review	witness_play.creation.backstory.pulp.used	7	pulp	apps.discord_bot.creation.review_views.ReviewReturn.back	Review
+toPulp	witness_play.editor.rules.pulp.used	8	pulp	apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.ruleset	Switch to Pulp Cthulhu
+toPulp	witness_play.editor.rules.pulp_zh.used	8	pulp_zh	apps.discord_bot.posts.panels.ConfirmView._confirm,stored=sheet.ruleset	切换为低俗克苏鲁
+clearCampaign	via.creation.campaign.pulp	1	pulp	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	Make this investigator for…
+clearCampaign	via.creation.campaign.pulp_zh	1	pulp_zh	apps.discord_bot.creation.campaign_choice_views.CampaignChoiceView._on_pick	此调查员为哪个团创建…
+charForm	witness_play.editor.characteristics.pulp_both.used	4	pulp_both	apps.discord_bot.creation.characteristic_views.CharacteristicsView._edit	Edit… / 编辑…
+sheet	witness_play.editor.characteristics.pulp_both.used	4	pulp_both	apps.discord_bot.creation.creation_views.StepView._to_sheet	Sheet / 角色卡

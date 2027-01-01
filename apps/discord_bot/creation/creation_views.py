@@ -358,6 +358,7 @@ class StepView(OwnedView):
     def __init__(self, ctx: Ctx, investigator_id: int, step: str):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id
+        self.private_recipient = ctx.owner_id
         self.kinds = {}
         self.unfinished = True  # Subscreens have no implied completion.
 

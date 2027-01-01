@@ -81,6 +81,11 @@ async def require(g, first, repeat, way):
     # Keep the old-address check independent. A child can itself close the parent.
     # A pointer to some unspecified roll cannot serve as a receipt. If
     # the subject is a roll, the reference must belong to this very action.
+    if [m["kind"] for m in repeat["messages"]] == ["defer"]:
+        # Party settings acknowledge a selection without redrawing the page.
+        assert [m["kind"] for m in first["messages"]] == ["defer"]
+        assert not repeat["facts"] and not repeat["dice"] and not any(offers(repeat))
+        return
     body = effects.text(repeat)
     if "/rolls" in body and not effects.controls(repeat):
         refs = set(re.findall(r"/rolls roll:⟨([^⟩]+)⟩", body))
@@ -128,18 +133,25 @@ async def follow(g, first, repeat):
     """A new menu may allow the first application, including by replacing
     the older menu. It must never allow both answers to take effect.
     """
-    original = dict(offers(first))
-    for key, target in offers(repeat):
+    await follow_offers(g, [first, repeat], set())
+
+
+async def follow_offers(g, rows, path):
+    for key, target in offers(rows[-1]):
         fields, feed, member = inputs().get(key, (None, (), None))
         if target[2] is None and fields is None:
             assert key[0].endswith("SearchForm"), key
             fields = {"#0": "knife"}
-        before = original.get(key)
+        addresses = [address for r in rows for k, address in offers(r) if k == key]
+        if len(addresses) == 1:
+            addresses *= 2
+        children = []
         applied = False
-        for address in ([before, target] if before else [target, target]):
+        for address in addresses:
             actor = address[3]
             data = answer(g, address, fields, member=member)
-            row = await send(g, data, actor, feed)
+            from cases._coc_copy_effects import press
+            row = await press(g, key, actor, data, feed)
             assert not row.get("exception") and "Something went wrong" not in str(row["messages"]), (key, row)
             if changed(row):
                 if applied and ".party_prompts." in key[0]:
@@ -149,4 +161,19 @@ async def follow(g, first, repeat):
                     fail("P1", row)
                 assert not applied, ("duplicate effect", key, row)
                 applied = True
+            elif any(offers(row)):
+                children.append(row)
+        if path and "ConfirmView._confirm,stored=console" in key[0]:
+            assert applied, ("no confirmation took effect", key)
+        resume = key[1] in ("Resume", "继续")
+        if resume and g.scenario.startswith(("witness_play.keeper.form.adjust.", "witness_play.keeper.follow.adjust.",
+                                             "witness_play.waiting.adjust.")):
+            for child in children:
+                assert any("ConfirmView._confirm,stored=console" in action for (action, _), _ in offers(child))
+            assert children, ("Resume lost the adjustment confirmation", key)
+        if children and resume:
+            # Resume may point back to the first confirmation. Exercise the
+            # original and both replacements, sharing one application budget.
+            assert key not in path
+            await follow_offers(g, [rows[0], *children], path | {key})
 

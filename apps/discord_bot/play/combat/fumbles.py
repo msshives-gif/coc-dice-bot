@@ -4,7 +4,7 @@ from __future__ import annotations
 import discord
 
 from engine.discord import replies
-from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
+from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal, remove_spent
 from apps.discord_bot.posts.panels import ctx_for
 
 from cocbot.campaigns.standing import pulp_changed
@@ -84,6 +84,8 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
     message = getattr(interaction, "message", None)
 
     async def then(_result) -> None:
+        if getattr(parent, "spent_fumble", None):
+            return await remove_spent(parent, parent.db_path, roll.id, interaction, parent.fumble_button, message)
         await redraw_roll(parent, message, interaction)
     with get_conn(parent.db_path) as conn:
         key = fumble_chain_key(conn, roll.id)

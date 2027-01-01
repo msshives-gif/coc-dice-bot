@@ -21,12 +21,19 @@ def snapshot(g):
 
 
 @contextmanager
-def changes(g, outcome, *, channel=None):
+def changes(g, outcome, *, channel=None, label="", target=None, applies=None):
     before = snapshot(g)
     cid, iid, uid = g.cid, g.iid["hero"], str(g.uid("hero"))
     if outcome == "invited":
         iid, outcome = g.invited_sheet, "join"
+    if outcome == "peer.join":
+        iid, uid, outcome = g.iid["peer"], str(g.uid("peer")), "join"
+    if outcome.startswith("restored.morgan_"):
+        from cases._coc_lists import sheet
+        iid = g.reader.ids.raw[sheet(g, "Morgan")]
     yield
+    if applies and not applies():
+        outcome = "old"
     after = snapshot(g)
     expected = {k: set() for k in before}
     if outcome in ("create", "link", "unlink"):
@@ -56,6 +63,21 @@ def changes(g, outcome, *, channel=None):
             assert before["hero"][iid,][0] == uid and after["hero"][iid,][0] == recipient
     elif outcome in ("lists.delete.yes", "lists.archive.yes", "lists.restore"):
         expected["hero"].add((g.reader.ids.raw[g.hazel],))
+    elif outcome in ("sheet", "archive"):
+        expected["hero"] = {(i,) for i in target}
+    elif outcome in ("keeper.peer.form.change", "restored.handgun", "restored.tick"):
+        key = "third" if outcome == "keeper.peer.form.change" and g.standard else "peer"
+        expected["hero"].add((g.iid[key],))
+    elif outcome in ("keeper.form.change", "keeper.revert.confirm", "keeper.set.confirm", "keeper.player.confirm",
+                     "keeper.visibility", "keeper.zero") or outcome.startswith(("restored.ada_", "restored.morgan_")):
+        expected["hero"].add((iid,))
+    elif outcome == "party.roll.award":
+        expected["hero"].add((g.iid[target],))
+    elif outcome == "keeper.pay":
+        import re
+        price = int(re.search(r"\d+", label)[0])
+        if price != 7 and not (price == 3 and g.standard):
+            expected["hero"].add((iid,))
     elif outcome == "import":
         from cases._coc_lists import sheet
 
@@ -68,11 +90,10 @@ def changes(g, outcome, *, channel=None):
 
     for table, keys in expected.items():
         old, new = before[table], after[table]
-        if table == "hero" and outcome.startswith(("keeper.", "party.", "restored.", "waiting.")):
-            # Ordinary sheet edits can advance a revision, never change ownership or status.
-            old, new = ({k: v[:2] for k, v in rows.items()} for rows in (old, new))
         changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
         assert keys == changed, (outcome, table, keys, changed, [(k, old.get(k), new.get(k)) for k in changed])
         if table == "hero" and outcome != "lists.confirm":
             assert all(old[k][0] == new[k][0] for k in changed & old.keys() & new.keys())
+            if outcome not in ("lists.archive.yes", "lists.restore", "lists.delete.yes", "archive"):
+                assert all(old[k][1] == new[k][1] for k in changed & old.keys() & new.keys())
 

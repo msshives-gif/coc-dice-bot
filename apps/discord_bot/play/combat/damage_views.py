@@ -223,6 +223,7 @@ def add_stray_button(view, db_path: str, roll_id: int, weapon: str, lang: str) -
         await press_damage(holder, interaction, STRAY_KEY)
     b.callback = cb  # type: ignore[assignment]
     view.add_item(b)
+    b.custom_id = f"roll:{roll_id}:{b.custom_id}"
     view.stray_button = b
 
 

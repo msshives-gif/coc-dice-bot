@@ -96,12 +96,14 @@ async def remove_spent(view: discord.ui.View, path, number, interaction, button,
             async with delivery.edit_lock(path, interaction.channel_id, getattr(message, "id", None)):
                 if not current_view(view, message):
                     return
+                paid = getattr(view, "spent_fumble", None)
+                changes = {"content": paid} if paid else {}
                 if isinstance(view, JoinedView):
                     with view.without(button):
-                        await message.edit(view=view if view.children else None)
+                        await message.edit(view=view if view.children else None, **changes)
                 else:
                     view.remove_item(button)
-                    await message.edit(view=view if view.children else None)
+                    await message.edit(view=view if view.children else None, **changes)
                 delivery.shown(interaction)
                 hold(view if view.children else None, message)
         except Exception:

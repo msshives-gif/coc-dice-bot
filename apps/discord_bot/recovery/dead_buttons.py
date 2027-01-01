@@ -85,6 +85,50 @@ def _marked(text):
     return "⚠️ " + text
 
 
+def _form_route(message, items, lang):
+    """A modal submit has no title. Use the source only for directions, never to load a sheet."""
+    captions = {getattr(item, "label", None) for item in items}
+    for loc in ("en", "zh", "both"):
+        if label("hc_btn_type", loc, 80) in captions:
+            return render("hc_reopen", lang)
+        if label("nt_btn_condition", loc, 80) in captions:
+            return render("nt_manual_mark", lang) + " → " + label("kp_btn_add_condition", lang, 80)
+        if label("kp_btn_add_condition", loc, 80) in captions:
+            return render("screen_console", lang)
+        empty = render("b15a_empty_ask", loc, weapon="{}").split("{}")[-1]
+        if empty and (getattr(message, "content", "") or "").endswith(empty):
+            return " → ".join(("`/character edit`", label("b1_btn_weapons", lang, 80),
+                               label("b15a_btn_sheet_reload", lang, 80)))
+    return render("restart_legacy_form", lang)
+
+
+def _other_reader(interaction):
+    """Only a known different reader prevents cleanup of a private card."""
+    message = interaction.message
+    channel = getattr(message, "channel", None)
+    direct = getattr(channel, "type", None) in (discord.ChannelType.private, discord.ChannelType.group)
+    if not direct and not replies.on_private_control(interaction):
+        return False
+    meta = getattr(message, "interaction_metadata", None) or getattr(message, "interaction", None)
+    reader = getattr(getattr(meta, "user", None), "id", None)
+    if reader is None and direct:
+        reader = getattr(getattr(channel, "recipient", None), "id", None)
+    return reader is not None and str(reader) != str(interaction.user.id)
+
+
+async def _clear_dead(interaction, private, items, raw):
+    # Leave shared public posts untouched. Re-sending their components as a plain View
+    # would register callback-less buttons and prevent the next press reaching catch().
+    shared = not private and any(bare(getattr(item, "custom_id", None) or "") != raw and not getattr(item, "disabled", False)
+                                 for item in items)
+    if not shared and not _other_reader(interaction):
+        try:
+            await interaction.response.edit_message(view=None)      # the dead buttons go from the post
+            delivery.not_an_answer(interaction)                     # the reply below is the answer
+        except discord.HTTPException:
+            log.warning("Could not take dead buttons off a post")
+
+
 async def restore_step(it, channel, place):
     await reply(it.client, it, at=place)
 
@@ -124,6 +168,30 @@ async def reply(client, interaction, *, at=None) -> None:
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
     pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
     custom = raw.split(":")
+    if component and private and len(custom) == 6 and custom[:2] == ["screen", "share"]:
+        from apps.discord_bot.posts.panels import ctx_for, service
+        from apps.discord_bot.sheet.editor import sharing
+        from cocbot.characters.models import STATUS_DRAFT
+        from engine.errors import CharacterError
+        ctx = ctx_for(client.db_path, interaction, lang)
+        page, _, viewer = custom[4].partition(".")
+        if not viewer or viewer == str(interaction.user.id):
+            await _clear_dead(interaction, private, items, raw)
+        if custom[2] != str(ctx.channel_id):
+            return await replies.refuse(interaction, "wrong_channel")
+        if not viewer:
+            return await replies.private(interaction, render("share_reopen", lang))
+        if viewer != str(interaction.user.id):
+            return await replies.refuse(interaction, "not_yours", hidden=True)
+        if custom[3].isdecimal() and len(custom[3]) <= 18 and page in ("editor", "review"):
+            try:
+                with service(ctx) as svc:
+                    inv = svc.get(ctx.owner_id, int(custom[3]), include_archived=False)
+            except CharacterError:
+                return await replies.refuse(interaction, "not_yours", hidden=True)
+            if inv.status == STATUS_DRAFT:
+                return await sharing(interaction, ctx, inv.id, inv.rev, review=page == "review", recovered=True)
+        return await replies.refuse(interaction, "gone")
     if component and len(custom) == 3 and custom[0] == "week":
         from cocbot.campaigns import wounds
         if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=custom[1], private=True)):
@@ -139,6 +207,11 @@ async def reply(client, interaction, *, at=None) -> None:
         for code, hint in (("s3_btn_rec_again", "s3_rec_expired"), ("fx18z_cast_btn", "cast_expired")):
             if any(getattr(pressed, "label", None) == label(code, loc, 80) for loc in ("en", "zh", "both")):
                 return await replies.private(interaction, render(hint, lang))
+        from apps.discord_bot.recovery.roll_controls import expired_action
+        if recovered := expired_action(client.db_path, interaction, pressed, items, lang):
+            line, view = recovered
+            await _clear_dead(interaction, private, items, raw)
+            return await replies.private(interaction, line, view=view)
     if component and not private and custom[0] in ("screen", "question"):
         if receipt := party_status.finished_receipt(client.db_path, interaction, raw, lang):
             return await replies.private(interaction, receipt, allowed_mentions=discord.AllowedMentions.none())
@@ -197,18 +270,22 @@ async def reply(client, interaction, *, at=None) -> None:
         return
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=raw)
-    if private and pressed and view and question and question["kind"] == "join.offer":
+    if (private and pressed and question and question["kind"] == "join.offer"
+            and (view or line == render("fxcc_ended", lang))):
         # Restore both destinations when the creation and channel campaigns differ.
+        from apps.discord_bot.campaigns.join_views import JoinOfferView
         offers = []
         for item in items:
             other = bare(getattr(item, "custom_id", None) or "")
             if other == raw:
-                offers.append(view)
+                if view:
+                    offers.append(view)
             elif other.startswith("question:"):
                 sibling, _ = recover(client.db_path, interaction.user.id, interaction.channel_id, lang, custom=other)
-                if isinstance(sibling, type(view)) and sibling.investigator_id == view.investigator_id:
+                if isinstance(sibling, JoinOfferView) and sibling.investigator_id == question["investigator_id"]:
                     offers.append(sibling)
-        return await view.reopen(interaction, offers)
+        if offers:
+            return await offers[0].reopen(interaction, offers, notice=line if not view else None)
     if question and question["kind"] == "sheet.package" and interaction.type is discord.InteractionType.modal_submit:
         fields = decisions.form_values(interaction.data)
         typed = "\n".join(v or "" for v in fields.values())
@@ -222,6 +299,10 @@ async def reply(client, interaction, *, at=None) -> None:
             why_not = store.refusal(conn, question, interaction.user.id, getattr(interaction, "channel_id", None))
         if why_not:
             line = refusals.text(why_not, lang, store.rule_of(question))
+        elif question["status"] != "open":
+            from apps.discord_bot.recovery.closed_controls import closed
+            if outcome := closed(client.db_path, interaction, question, lang):
+                view, line = outcome
     keep_loss = False
     loss_answer = False
     if not view and line and len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal():
@@ -304,11 +385,21 @@ async def reply(client, interaction, *, at=None) -> None:
                                         at=at, form=why == "b16b_dead_form")
         if closed:
             line = closed + "\n" + line
-            if private and component:
+            if private and component and not _other_reader(interaction):
                 return await replies.edit_private(interaction, line, clear_embed="embed" not in controls,
                                                   fallback=True, **controls)
         if why == "b16b_dead_form":
-            line = render("screen_unsaved", lang) + "\n" + line
+            from apps.discord_bot.recovery.screen_recovery import return_entries
+            if raw.startswith("screen:award:"):
+                if getattr(controls.get("view"), "unsaved", None) is None:
+                    return await return_entries(interaction, line, controls)
+            elif raw.startswith(("screen:jstep:", "screen:create:")) or custom[1:2] and custom[1] in LEGACY_STEPS:
+                return await return_entries(interaction, line, controls)
+            else:
+                line = render("screen_unsaved", lang) + "\n" + line
+    elif why == "b16b_dead_form" and len(custom) == 1 and interaction.data.get("components"):
+        from apps.discord_bot.recovery.screen_recovery import return_entries
+        return await return_entries(interaction, _form_route(message, items, lang), {})
 
     def specific(keeper) -> str:
         if opposed and isinstance(line, Receipt):
@@ -320,12 +411,28 @@ async def reply(client, interaction, *, at=None) -> None:
             return line or render("con1c_recovered", lang)
         if custom[0] == ADJUST_CONFIRM_PREFIX:
             return render("tr3_adjust_expired", lang)
+        if private and pressed and len(custom) == 1:
+            # Untagged copies from before sharing and award screens had addresses.
+            captions = {getattr(item, "label", None) for item in items}
+            for loc in ("en", "zh", "both"):
+                if label("build_open", loc, 80) in captions and label("action_cancel", loc, 80) in captions:
+                    return render("share_reopen", lang)
+                if (getattr(pressed, "label", None) == label("hc_btn_type", loc, 80)
+                        or getattr(pressed, "placeholder", None) in
+                        (label("hc_ph_pick", loc, 150), label("hc_choose_ph", loc, 150))):
+                    return render("hc_reopen", lang)
         number, rolled = roll_hint(client.db_path, interaction, custom, question)
         # "Keep the original result, don't reroll" only where a roll is behind the control.
         ended = render(why if rolled else PLAIN[why], lang)
         if keeper:
             return ended
-        hint = render("tr3_dead_roll", lang, id=number) if number else render("b16b_dead_by_hand", lang)
+        if not number:
+            if rolled:
+                return ended
+            if question and question["status"] != "open":
+                return render("nb_used" if question["status"] == "answered" else "action_gone", lang)
+            return ended + "\n" + render("b16b_dead_by_hand", lang)
+        hint = render("tr3_dead_roll", lang, id=number)
         return hint + "\n" + ended
 
     def text() -> str:
@@ -344,16 +451,8 @@ async def reply(client, interaction, *, at=None) -> None:
         return (body if view else _marked(body)) + pointer
     if interaction.response.is_done():
         return
-    # Leave shared public posts untouched. Re-sending their components as a plain View
-    # would register callback-less buttons and prevent the next press reaching catch().
-    shared = not private and any(bare(getattr(item, "custom_id", None) or "") != raw and not getattr(item, "disabled", False)
-                                 for item in items)
-    if component and not keep_loss and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
-        try:
-            await interaction.response.edit_message(view=None)      # the dead buttons go from the post
-            delivery.not_an_answer(interaction)                     # the reply below is the answer
-        except discord.HTTPException:
-            log.warning("Could not take dead buttons off a post")
+    if component and not keep_loss and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
+        await _clear_dead(interaction, private, items, raw)
     await replies.private(interaction, text(), **controls)
 
 

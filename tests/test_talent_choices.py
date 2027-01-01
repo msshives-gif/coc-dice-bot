@@ -35,6 +35,33 @@ class TalentChoiceTests(_Base):
         self.pulp_cmd("talents", listing)
         self.assertIn("**Psychic Power: Telekinesis**", listing.response.calls[0][1][0])
 
+        # A typed choice can look like a skill. A second copy changes
+        # it between recovery and submit, requiring review before replacing it.
+        from apps.discord_bot.creation.pulp_talent_choice import restore_award
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.pulp.service import PulpService
+        self.give("gadget")
+        ctx = Ctx(self.db, ALICE, i.guild_id, "en", i.channel_id)
+        with self.conn() as conn:
+            svc = PulpService(conn)
+            svc.set_talent_choice(ALICE, self.ada_id, "gadget", "bow")
+            line, controls = restore_award(ctx, self.ada_id, "gadget", None)
+            self.assertIn("**Gadget**: bow", line)
+            svc.set_talent_choice(ALICE, self.ada_id, "gadget", "Bow")
+        changed = it(ALICE)
+        self.arun(controls["view"].choose(changed, "Cable"))
+        (_, args, options), = changed.response.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("**Gadget**: Bow", args[0])
+        self.assertIn("Unsaved replacement: Cable", args[0])
+        self.assertEqual("Bow", next(k.note for k in self.inv().talents if k == "gadget"))
+        self.arun(options["view"].choose(it(ALICE), "Cable"))
+        self.assertEqual("Cable", next(k.note for k in self.inv().talents if k == "gadget"))
+        self.pulp_cmd("talent_remove", it(ALICE), "gadget")
+        line, controls = restore_award(ctx, self.ada_id, "gadget", None)
+        self.assertEqual("This press saved nothing.\nThe hero does not have Gadget.", line)
+        self.assertEqual({}, controls)
+
     def test_funded_power_cannot_be_renamed(self):
         from cocbot.pulp.service import PulpService
         from engine.errors import InvalidState

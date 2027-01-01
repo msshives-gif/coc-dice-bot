@@ -8,6 +8,7 @@ def messages(row):
     visible = [m for m in row["messages"] if m["kind"] != "defer"]
     assert visible and any(m.get("content") or m.get("embeds") or m.get("controls") for m in visible), row
     assert not row.get("exception") and "Something went wrong" not in str(visible), row
+    assert "Discord refused" not in str(visible) and "Discord 不允许" not in str(visible), visible
     return visible
 
 

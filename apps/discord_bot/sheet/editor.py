@@ -24,7 +24,7 @@ from cocbot.sheet.sections import TOKEN, edit_notice
 from engine.storage import builds
 from engine.discord import sheet_receipts, delivery, open_build
 from apps.discord_bot.posts.panels import OwnedView
-from engine.discord import replies, sheet_editor
+from engine.discord import replies, screen_tags, sheet_editor
 from engine.discord.channels import at_channel
 from engine.discord.sheet_fields import add_field
 from engine.errors import CharacterError
@@ -363,7 +363,7 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
     return await open_creation(it, ctx, iid, "review" if key == "finish" else key)
 
 
-async def sharing(it, ctx, iid, revision, *, review=False):
+async def sharing(it, ctx, iid, revision, *, review=False, recovered=False):
     """Only the owner can change the audience. Warn before publishing an existing draft."""
     if str(it.user.id) != str(ctx.owner_id):
         return await replies.refuse(it, "not_yours", audience="owner")
@@ -424,4 +424,8 @@ async def sharing(it, ctx, iid, revision, *, review=False):
         button = discord.ui.Button(label=label(key, ctx.lang, 80), style=discord.ButtonStyle.secondary)
         button.callback = callback
         prompt.add_item(button)
+    page = "review" if review else "editor"
+    screen_tags.tag(prompt, "share", iid, f"{page}.{ctx.owner_id}")
+    if recovered:
+        return await replies.private(it, render("build_warning", ctx.lang), prompt)
     await replies.edit_private(it, render("build_warning", ctx.lang), prompt, clear_embed=True, fallback=True)

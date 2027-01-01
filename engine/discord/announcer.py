@@ -289,6 +289,11 @@ def _entry_name(it, *args, **kwargs):
     return it.extras.get("entry", "command")
 
 
+def wrong_recipient(view, it):
+    recipient = getattr(view, "private_recipient", None)
+    return recipient is not None and not getattr(view, "build_card", None) and str(it.user.id) != str(recipient)
+
+
 @measured(_entry_name)
 async def run(it, callback, *args, announce=True, source_view=None, control=False, defer_private=False, **kwargs):
     """Run one command, button, menu or form with its sheet delivery. For a control or form (`control`), what the
@@ -306,6 +311,10 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             return await game_free.reply(it)
     watch_response(it)
     rec = delivery.watch(it, control=control)
+    # A private screen's recipient also owns its forms. Check before draft capture,
+    # deferral or claiming the panel. Shared cards authorize through open_build.
+    if wrong_recipient(source_view, it):
+        return await replies.refuse(it, "not_yours", hidden=True)
     if (retry := getattr(source_view, "draft", None)) and isinstance(retry, form_drafts.Draft) and retry.user == it.user.id:
         rec.draft = retry
     if getattr(source_view, "keep_draft", False) and rec.draft is None:
@@ -543,6 +552,8 @@ class View(discord.ui.View):
 
 class Modal(discord.ui.Modal):
     async def _scheduled_task(self, interaction, *args, **kwargs):
+        if wrong_recipient(self, interaction):
+            return await replies.refuse(interaction, "not_yours", hidden=True)
         # discord.py refreshes the same TextInputs before interaction_check. Never let
         # a second delivery replace a shared form's fields during its acknowledgement.
         if not (getattr(self, "build_card", None) or getattr(self, "sharing", False)):
