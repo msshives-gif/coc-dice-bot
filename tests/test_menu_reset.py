@@ -85,6 +85,25 @@ class Pressing(unittest.TestCase):
 
 
 class Menu(Pressing):
+    def test_failed_host_refresh_still_resets_the_delivered_forms_menu(self):
+        import sqlite3
+
+        async def locked(view, it):
+            it.message.embeds = [object()]
+            await form(view, it)
+
+        def refresh(message):
+            raise sqlite3.OperationalError("database is locked")
+
+        view = self.view(locked)
+        view.form_fields = refresh
+        old = view.pick.custom_id
+        with self.assertLogs("engine.discord.menu_reset", "ERROR"):
+            it = self.press(view, private=True)
+        self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])
+        self.assertEqual(it.followup.edits, [(MESSAGE, {"view": view})])
+        self.assertNotEqual(view.pick.custom_id, old)
+
     def test_a_form_closed_unsent_leaves_the_menu_drawn_again_with_the_stored_choice(self):
         for private in (True, False):
             with self.subTest(private=private):

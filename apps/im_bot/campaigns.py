@@ -112,12 +112,7 @@ class _GMBase(CampaignCogBase):
                 if owner == player and finished and variant == "im" and current.casefold() in f"{n} {name}".casefold()][:25]
 
 
-class GM(_GMBase, group_name="gm", group_description="Manage a campaign and its players."):
-    @announcer.command(name="panel", description=campaign_commands.PANEL_DESCRIPTION)
-    @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
-    async def panel(self, interaction, player: discord.User = None, campaign: str = None):
-        return await campaign_commands.panel(self, interaction, player, campaign)
-
+class GM(campaign_commands.PanelCommand, _GMBase, group_name="gm", group_description="Manage a campaign and its players."):
     @announcer.command(name="invite", description="Invite a player. If they’ve already applied, approve their request.")
     @app_commands.describe(player="Who to invite.", campaign=CAMPAIGN)
     async def invite(self, interaction, player: discord.User, campaign: str = None):
@@ -260,7 +255,7 @@ class GM(_GMBase, group_name="gm", group_description="Manage a campaign and its 
     targeted = (view_sheet, export, award, take_back)
     for cmd in targeted:
         cmd.autocomplete("sheet")(_GMBase.cast_choices)
-    for cmd in (panel, talents, invite, remove, session, mission, set_superiority, *targeted):
+    for cmd in (talents, invite, remove, session, mission, set_superiority, *targeted):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

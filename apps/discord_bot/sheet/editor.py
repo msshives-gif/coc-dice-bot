@@ -205,6 +205,7 @@ def page(tx, who, index):
 
     if not 0 <= index <= len(PAGES):
         raise CharacterError(Msg("action_gone"))
+    refresh = inv.status == STATUS_DRAFT and inv.creation_campaign_id is not None
     if index and not inv.is_archived:
         shown = story_page(tx, inv, (*PAGES, CONTINUATION)[index], lang)
         if index >= len(shown.tabs):  # the story was shortened since this tab was posted
@@ -226,7 +227,8 @@ def page(tx, who, index):
                 choices.append(("none", label("sw_p_key_none", lang, limits.OPTION_TEXT), "", rest.key_connection is None))
             return C.Editor(shown, inv.rev, TOKEN, tabs_only, "key", tuple(choices),
                             label("sw_p_key_ph", lang, limits.PLACEHOLDER), tuple(buttons),
-                            label("edit_owed" if owed else "edit_field", lang, limits.PLACEHOLDER))
+                            label("edit_owed" if owed else "edit_field", lang, limits.PLACEHOLDER),
+                            refresh_on_form=refresh)
         add("gear", "section_gear", 1, "section", "🎒")
         add(weapon_list_views.HOST, "b1_btn_weapons", 1, "section", "🔫")
         if inv.is_pulp:
@@ -234,7 +236,7 @@ def page(tx, who, index):
         add("look", "b1_btn_look", 1, "form", "🖼️")
         add("money", "b1_btn_money", 1, "form", "💰")
         return C.Editor(shown, inv.rev, TOKEN, tabs_only, actions=tuple(buttons),
-                        actions_title=label("edit_field", lang, limits.PLACEHOLDER))
+                        actions_title=label("edit_field", lang, limits.PLACEHOLDER), refresh_on_form=refresh)
 
     notice = localize(edit_notice(inv), lang)
     enabled = editor.controls(tx, inv, who)
@@ -283,7 +285,7 @@ def page(tx, who, index):
             add(key, code, row, route, icon, style, text=text, tab=int(key == "story"), disabled=not enabled[key])
     if inv.status == STATUS_DRAFT:
         add("build_open", "build_open", 3, disabled=not who.guild)
-    return C.Editor(shown, inv.rev, TOKEN, tuple(buttons), forward=forward)
+    return C.Editor(shown, inv.rev, TOKEN, tuple(buttons), forward=forward, refresh_on_form=refresh)
 
 
 def form(tx, who, key, preview=False):

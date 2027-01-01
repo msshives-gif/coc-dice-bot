@@ -13,7 +13,7 @@ import dataclasses
 from typing import Dict, List, Optional, Tuple
 
 from cocbot.campaigns.carried import sheet_line
-from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
+from cocbot.campaigns.creation import creation_rules, hp_in_force, join_warning, low_hp_in_force
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
 from cocbot.campaigns.service import CampaignService
@@ -148,6 +148,9 @@ def _first(inv: Investigator, names: Dict[str, str], active_here: bool, lang: st
 
 
 def _page(conn, inv: Investigator, title, lines, fields, footer, lang, *, tone, more) -> contracts.Page:
+    if inv.status == STATUS_DRAFT and inv.creation_campaign_id:
+        if warning := join_warning(inv, creation_rules(conn, inv).campaign):
+            lines = [localize(warning, lang) + "\n" + lines[0], *lines[1:]]
     rest = sheet_values.load(conn, inv.id)
     headings = tabs(lang, _long(rest))
     return contracts.Page(title, tuple((name, value or EMPTY) for name, value in fields), tuple(lines), footer,

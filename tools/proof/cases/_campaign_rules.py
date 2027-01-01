@@ -8,7 +8,7 @@ def counts(g):
 
 
 async def exercise(g, page, key, owner, fresh, *, value=None, fields=None, saved=False,
-                   verify=None, recovered="Back", entry="Rules"):
+                   verify=None, recovered="Back", entry="Rules", leave=()):
     def unchanged(before):
         assert counts(g) == before and not g.line["dice"], g.line
 
@@ -29,6 +29,12 @@ async def exercise(g, page, key, owner, fresh, *, value=None, fields=None, saved
             assert counts(g)[1] == before[1] + 1, g.line
             assert any("→" in str(m) for m in g.line["messages"] if not m["private"]), g.line
         else:
+            unchanged(before)
+        if leave:
+            panel = await g.press(result, recovered, who=owner)
+            assert panel.has(entry)
+            text = str(g.line["messages"])
+            assert all(line in text for line in leave), text
             unchanged(before)
         before = counts(g)
         await press(owner)

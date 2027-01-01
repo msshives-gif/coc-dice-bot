@@ -93,7 +93,7 @@ async def roll(g, retry):
     page = await tick(g, page, "combat", "Fast Load")
     page = await firearm(g, await g.press(page, "take_button"), "Handgun")
     page = await tick(g, page, "combat")
-    assert "remove Fast Load" in text(g) and "Roll randomly saves" in text(g)
+    assert "remove Fast Load" in text(g) and "Tick 1 more. Take or Roll randomly saves these changes." in text(g)
     page = await g.press(page, "random_button", feed=(4, 2) if retry else (1, 1))
     if retry:
         assert "remove Fast Load" in text(g) and "last answer" in text(g)

@@ -29,7 +29,7 @@ async def colours(g, restart):
         focus(page, "next_button", "next_button")
     if not g.standard:
         page = await g.press(page, "next_button")
-        focus(page, "later_button", "next_button")
+        focus(page, None, "next_button")
         page = await tick(g, page, "physical", "Keen Vision", "Quick Healer")
         focus(page, None, "next_button")
         assert page.get("take_button")[2].style.name == "success"
@@ -196,18 +196,24 @@ async def attempt(g, action, fresh):
         effect(g, action, await press(restored, "hero"))
 
 
+def no_partial_hint(g):
+    assert "more, or press Take" not in text(g) and "Take or Roll randomly" not in text(g), text(g)
+
+
 async def replace(g):
     page = await g.press(await start(g), "step_menu", value="talents")
     page = await tick(g, page, "physical", "Keen Vision", "Quick Healer")
-    assert "until you press Take" in text(g) and "Take or Roll" not in text(g)
+    assert "until you press Take" in text(g)
+    no_partial_hint(g)
     page = await tick(g, page, "combat", "Fast Load")
     assert page.get("take_button")[2].disabled and page.get("random_button")[2].disabled
-    assert text(g).count("Untick 1") == 1 and "Unsaved." not in text(g) and "until you press Take" not in text(g)
+    assert text(g).count("Untick 1") == 1 and "press Take" not in text(g)
+    no_partial_hint(g)
     assert not held(g)
     page = await tick(g, page, "physical", "Keen Vision")
     page = await g.press(await g.press(page, "take_button"), "=Skip Fast Load")
     assert "Fast Load" in text(g) and held(g) == {"keen_vision": None}
-    focus(page, "later_button", "next_button")
+    focus(page, None, "next_button")
     page = await g.press(page, "step_menu", value="talents")
     assert [o.label for o in page.get(0)[2].options if o.default] == ["Keen Vision"]
     page = await tick(g, page, "physical")

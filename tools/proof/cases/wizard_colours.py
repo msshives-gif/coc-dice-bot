@@ -4,6 +4,9 @@
 def check(page, step, blue=None, *, green=()):
     view, _, menu = page.get("step_menu")
     assert view.drawn[0] == step, (step, view.drawn)
+    if step == "talents":
+        turn = page.get("later_button")[2]
+        assert not turn.disabled and turn.style.value == 2
     if blue == "onward":
         onward = [b for b in view.children if view.kinds.get(b) == "next"]
         assert len(onward) == 1 and not onward[0].disabled, (step, view.kinds, view.children)
@@ -48,7 +51,7 @@ async def walk(g):
         check(page, "age", "onward")
         page = await g.press(page, "age_buttons.ag_btn_next")
     else:
-        check(page, "talents", "later_button")
+        check(page, "talents")
         page = await g.press(page, 0, value=r.ticked(page, 0, "Keen Vision", "Quick Healer"))
         if page.has("take_button"):
             check(page, "talents", green=("take_button",))

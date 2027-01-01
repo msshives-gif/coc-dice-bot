@@ -143,7 +143,7 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
                     return render("party_seat_changed", lang), {}
                 rolls = None
         if rolls:
-            return localize(rolls, lang), {}
+            return "⚠️ " + localize(rolls, lang), {}
     if screen in ("create", "party", "prompt"):
         return render("screen_" + screen, lang), {}
     try:

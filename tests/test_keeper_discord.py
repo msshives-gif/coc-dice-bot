@@ -335,7 +335,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠", self.text_of(refused))
         options(self, it(KEEPER), critical_max=3)
         refreshed = press_rule(self, it(KEEPER), draft, "Save")
-        self.assertIn(str(KEEPER), self.text_of(refreshed))
+        self.assertIn("You changed critical range on another copy of this screen", self.text_of(refreshed))
         self.assertIn("critical range: 3", self.text_of(refreshed))
         self.assertIn("creation log: Off", self.text_of(refreshed))
         from cocbot.campaigns.service import CampaignService

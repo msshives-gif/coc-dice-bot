@@ -129,11 +129,16 @@ def talents_step(r: StepContext, window=0, ticks=()) -> Tuple[discord.Embed, "Ta
     n = talents_number(inv, r.svc.conn)
     chosen = hero_creation.creation_talents(r.svc.conn, inv.id)
     # The campaign's talent count binds the draft.
-    errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
+    bound = talents_bound(r.svc.conn, inv)
+    errors, warnings = pulp_rules.talent_problems(chosen, arch, n, bound)
     view = TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents, window=window, revision=inv.rev, ticks=ticks)
     view.step_title = e.title
     view.unfinished = bool(errors or view.selection.dirty or len(chosen) > n)
     lines = list(view.selection.lines)
+    if not bound and view.selection.over and not view.selection.dirty:
+        # This count is allowed at Finish. Only a new selection would need correcting.
+        correction = r.t("ticks_over", count=len(chosen) - n, most=n)
+        lines = [line for line in lines if line != correction]
     if not n:
         lines.insert(0, r.t("ha_tal_intro_0"))
     elif view.open and not view.selection.dirty:
@@ -156,10 +161,11 @@ def talents_step(r: StepContext, window=0, ticks=()) -> Tuple[discord.Embed, "Ta
             lines.append("• " + render("pc_tal_line", line_lang, name=talent_display(held.get(k, k)) if t else k,
                                        summary=t.summary if t else ""))
 
-    if view.selection.dirty or view.selection.over:
+    if view.selection.dirty:
         e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
         return e, view
-    errors = [m for m in errors if m.code not in ("talents_too_few", "u1_talents_too_few_1")]
+    # The tick summary already explains the count. Keep independent findings on the saved set.
+    errors = [m for m in errors if m.code not in ("talents_too_few", "u1_talents_too_few_1", "sw_o_talents_over")]
     if errors or warnings:
         lines += ["", r.t("pc_tal_problems")]
         for m in errors:

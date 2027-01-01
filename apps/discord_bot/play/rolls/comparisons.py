@@ -370,7 +370,7 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
             text = render("opposed_saved", p.lang, first=out.first.shown, second=out.second.shown)
             # A pressed card we cleared ourselves is no longer held by its old view.
             await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
-                                  embed=discord.Embed(description=text))
+                                  embed=discord.Embed(description=text), cleanup=notices.retired_comparison)
         elif editing:
             if prior.view:
                 prior.view.stop()
@@ -381,7 +381,7 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
             note = render(key, p.lang, first=out.first.shown, second=out.second.shown)
             missing |= not await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
                                                  embed=discord.Embed(description=note),
-                                                 **notices.retired_comparison(prior.message))
+                                                 cleanup=notices.retired_comparison)
         elif not cleared:
             missing |= not await prior.close(it, p.db_path)
     if missing:
@@ -425,13 +425,15 @@ async def _starter(p, it, roll, target):
     if target is None:
         return await replies.delivery_problem(it, roll.id, path=p.db_path)
     async with delivery.edit_lock(p.db_path, roll.channel_id, target.id):
+        post = await roll_address.read_for_edit(target, roll.channel_id)
         with get_conn(p.db_path) as tx:
             first = RollService(tx)._get(p.roll_id)
         fresh = type(p)(p.db_path, first, p.names[first.id], p.lang)
         shown = None if first.opposed_by else fresh
         contests.check_destination(p.db_path, roll.channel_id)
-        cleared = notices.finished_roll(target, "notice_opposed") if first.opposed_by else {}
-        await target.edit(embed=fresh.embed(first, started=bool(shown)), view=shown, **cleared)
+        cleared = notices.finished_roll(post, "notice_opposed") if first.opposed_by else {}
+        await target.edit(embed=fresh.embed(first, started=bool(shown)), view=shown,
+                          allowed_mentions=discord.AllowedMentions.none(), **cleared)
         delivery.shown(it)
         hold(shown, target)
         contests.watch(it, shown)

@@ -64,6 +64,7 @@ async def request(g, kind):
         await g.check("SAN", 90 if kind == "involuntary" else 21)
     elif kind == "opposed":
         await g.check("Spot Hidden", 41, opposed=True)
+        starter = g.line["messages"][0]["post"]
     elif kind == "roll.bout":
         await pending.rolls(g, kind)
     elif kind == "talent":
@@ -148,6 +149,39 @@ async def request(g, kind):
     else:
         await pending.wounds(g, kind)
     await expect(g, kind)
+    if kind == "opposed":
+        g.partial_messages = True
+        await g.restart()
+        history = await g.detail("peer", 1)
+        form = await g.press(history, "against_button", "peer")
+        await g.submit(form, "peer", r.dice(21), subject="DEX", dice="0")
+        assert not edited(g, starter)
+        assert all(not m["controls"] for m in g.line["messages"] if m.get("post") == starter)
+    if kind == "round":
+        paired_tasks()
+
+
+def paired_tasks():
+    """A round receipt can share its heading with a ruling, in either order."""
+    from types import SimpleNamespace
+    from apps.discord_bot.posts.waiting import finished_roll
+    from engine.discord.notifications import GMNotice
+    from engine.text.i18n import render
+
+    body = "Ada · a note · hit or miss?\n<@123> · fall unconscious?\n"
+    for lang in ("en", "zh", "both"):
+        ruling = render("wl_run_verdict", lang)
+        for code in ("wl_round", "notice_opposed", "notice_opposed_long", "notice_opposed_action"):
+            question = render(code, lang)
+            handled = "wl_round" if code == "wl_round" else "notice_opposed"
+            for pair in ((question, ruling), (ruling, question)):
+                _, content = GMNotice("123", pair, ()).address(body)
+                post = SimpleNamespace(content=content)
+                assert finished_roll(post, handled) == {"content": ruling + "\n" + body}
+                assert finished_roll(post, "wl_run_verdict") == {"content": question + "\n" + body}
+                assert finished_roll(post, handled, "wl_run_verdict") == {"content": body}
+                near = SimpleNamespace(content=content.replace("\n", " · player's note\n", 1))
+                assert not finished_roll(near, handled)
 
 
 async def quiet_actions(g):

@@ -139,6 +139,9 @@ including its header. Review registration changes as in section 6.
 - Register the `campaign_rules` operation and return `Rules` with one `Switch` per setting and a read-only check. The Console and `/campaign info` share the list. The primary GM saves through `CampaignRoster.set_rules`, which checks the version and consequences again under lock.
 
 - For named numbers declare one `Form(key, when, (), box=keys)` per group. The editor reads labels, defaults and bounds from the sheet and saves changed lines together only when all lines read. A step with more than five prose fields offers a menu to choose up to five per form.
+- The campaign Rules screen keeps refused Numbers entries in memory for correction.
+  After a restart or 15 minutes of inactivity, that text is lost. Reopening the
+  screen shows the saved rules and tells the GM that unsaved edits were lost.
 
 - For guided creation, give `engine/discord/steps.py` the game's ordered `Step` values and a `Panel` per step from `engine/table/steps.py`. The frame supplies the heading, step menu, Review links, missing work and overflow controls through `engine/discord/step_layout.py`.
 - Only a game drawing its own creation screens needs the layout options. In `step_layout.draw_step_menu` it can set the menu row, placeholder, neighbour icons, descriptions and exits. In `step_layout.StepItems.place_items`, `first=` prepends controls, `turn_names=` labels page turns and `prepare=` receives the visible controls and window before placement.

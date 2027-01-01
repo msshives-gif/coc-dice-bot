@@ -23,7 +23,12 @@ async def play(g, route):
     elif route == "unknown":
         await g.check("Signal tracing", 35)
     elif route == "range":
-        await g.r.campaign_options(g, skill_cap=20)
+        page = await r.campaign_options(g)
+        form = await g.press(page, "=Numbers…", k)
+        await g.submit(form, who=k, raw="skill_cap: 20")
+        notice, = g.line["messages"]
+        assert notice["private"] and "0, 30–200" in notice["content"] and not notice["controls"]
+        assert page.get("=Save")[2].disabled
     elif route == "recovery":
         first = await g.keep("luck_recovery")
         await g.press(await g.keep("luck_recovery"), "confirm_button", k, feed=(3, 3, 3, 3, 3, 3))

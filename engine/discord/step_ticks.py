@@ -11,7 +11,7 @@ from engine.text.i18n import localize, render
 
 class Selection(tick_menu.Edition):
     def __init__(self, tx, at, panel, lang, title, previous=None, key=None, change=None, *,
-                 judge=steps.verdict, show_names=True, pending_if_open=None):
+                 judge=steps.verdict, show_names=True, pending_removal=None):
         super().__init__()
         self.drafts = {}
         self.lines = []
@@ -19,7 +19,8 @@ class Selection(tick_menu.Edition):
         self.changes = []
         self.entries = {}
         self.over = False
-        room = False
+        missing = 0
+        removing = False
         for name, group in panel.groups().items():
             # A categorized list lets the player correct excess ticks across menus before Take.
             many = replace(group.many, most=len(group.choices)) if group.categories and group.many.most else group.many
@@ -28,9 +29,11 @@ class Selection(tick_menu.Edition):
             notes = []
             draft, _ = tick_menu.read(picks, at.revision, old, change if name == key else None, lang, notes)
             self.drafts[name] = draft
+            removing |= any(k not in draft.keys for k in group.many.ticked)
             self.lines.extend(notes)
             self.over |= bool(steps.excess(group, draft.keys))
-            room |= len(draft.keys) < group.many.most
+            if group.many.exact:
+                missing += max(0, group.many.most - len(draft.keys))
             label = localize(group.label, lang)
             prefix = "" if label == localize(title, lang) else label + " · "
             self.changes.extend(tick_menu.change_lines(lang, group.many.ticked, draft.keys,
@@ -50,8 +53,11 @@ class Selection(tick_menu.Edition):
             elif keys and show_names:
                 self.lines.append(tick_menu.names(keys, picks))
         if not self.over:
-            if self.dirty:
-                self.lines.append(render(pending_if_open, lang) if room and pending_if_open else self.pending(lang))
+            if self.dirty and not verdict.blocked:
+                count = verdict.remaining or missing
+                hint = pending_removal if removing and pending_removal else "ticks_more"
+                self.lines.append(render(hint, lang, count=count)
+                                  if count else self.pending(lang))
             self.lines.extend(verdict.lines)
             if verdict.blocked:
                 self.lines.append(verdict.blocked)

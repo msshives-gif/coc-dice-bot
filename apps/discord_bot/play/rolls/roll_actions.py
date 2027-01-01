@@ -110,7 +110,7 @@ async def remove_spent(view: discord.ui.View, path, number, interaction, button,
                                            stage="private" if replies.on_private_control(interaction) else "update")
 
 
-async def redraw_roll(parent, message, interaction, *, check=None) -> None:
+async def redraw_roll(parent, message, interaction, *, check=None, ruled_push=None) -> None:
     """The roll's message drawn again (its line and buttons as they now stand)."""
     if message is None:
         return
@@ -124,8 +124,10 @@ async def redraw_roll(parent, message, interaction, *, check=None) -> None:
                 return
             embed, view = current_card(parent.db_path, parent.roll_id, parent.display_name,
                                        parent.lang, parent.extra_lines)
-            from apps.discord_bot.posts.waiting import redrawn_roll
-            await message.edit(embed=embed, view=view, **redrawn_roll(message, parent, view))
+            from apps.discord_bot.posts.waiting import redrawn_roll, treatment_ruling
+            changes = (treatment_ruling(message, embed, parent, ruled_push) if ruled_push
+                       else redrawn_roll(message, parent, view))
+            await message.edit(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none(), **changes)
             delivery.shown(interaction)
             hold(view, message)
     except sheet_receipts.DestinationChanged:

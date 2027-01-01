@@ -690,6 +690,6 @@ else:
     from tests import early
     from tests.test_universal_merge import _start
 
-    @early.ahead(partial(_start, __file__))
+    @early.ahead(partial(_start, __file__, timeout=90))
     def test_routes():
-        _start(__file__).result()
+        _start(__file__, timeout=90).result()

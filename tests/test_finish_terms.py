@@ -153,6 +153,33 @@ class FinishTermsTests(unittest.TestCase):
             self.press(post, post.view.children[0])
         self.assertEqual(reads, [quote])
 
+    def test_unchecked_finish_warns_before_losing_the_switch_even_on_recheck(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+
+        for recheck in (False, True):
+            with self.subTest(recheck=recheck):
+                with self.svc() as conn:
+                    cid = CampaignService(conn).create(base.BOB, f"Night {recheck}", channel_id=910 + recheck,
+                                                       guild_id=base.GUILD).id
+                    svc = InvestigatorService(conn)
+                    iid = svc.create(ALICE, f"Ada {recheck}", "coc7e", creation_campaign_id=cid).id
+                    svc.set_characteristics(ALICE, iid, base.FULL)
+                _, editor = self.build(lambda: render_panel(self.ctx(), iid))
+                post = Message(False)
+                if recheck:
+                    self.press(post, editor.finish_button)
+                    self.assertNotIn("Join requires", post.content)
+                with self.svc() as conn:
+                    CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
+                self.press(post, post.view.children[0] if recheck else editor.finish_button)
+                self.assertEqual(self.inv(iid).status, "draft")
+                self.assertIn("Join requires Pulp. Only drafts can switch rulesets.", post.content)
+                self.assertLess(post.content.index("Join requires"), post.content.index(f"Ada {recheck}"))
+                self.accept_unchanged(post)
+                self.assertEqual(self.inv(iid).status, "ready")
+
     def test_plain_draft_routes(self):
         from apps.discord_bot.sheet.editor import render_panel
         from cocbot.characters.service import InvestigatorService

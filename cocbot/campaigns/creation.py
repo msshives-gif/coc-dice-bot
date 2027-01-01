@@ -147,6 +147,14 @@ def creation_rules(conn: sqlite3.Connection, inv) -> CreationRules:
     return _creation_rules(inv, camp)
 
 
+def join_warning(inv, camp, *, finishing=False):
+    """Joining checks the profile. Finishing ends the opportunity to switch it."""
+    if inv.status == STATUS_DRAFT and camp is not None and not camp.accepts(inv.ruleset):
+        return Msg("ha_join_finish" if finishing else "ha_join_ruleset",
+                   rules=Msg("cr_pulp" if camp.ruleset == PULP else "cr_7e"))
+    return None
+
+
 def _creation_rules(inv, camp):
     if camp is None:
         return NO_CAMPAIGN
@@ -272,23 +280,36 @@ def _with_hp(inv, low):
     return dataclasses.replace(forced, hp_current=min(int(inv.hp_current), int(forced.derived().hp_max or 0)))
 
 
-def draft_limits(tx, cid, proposed):
+def draft_limits(tx, cid, before, proposed):
     """Preview Finish against the proposed profile without saving it or changing the sheets."""
+    previous = _campaign(cid, "", CampaignRules(**before))
     camp = _campaign(cid, "", CampaignRules(**proposed))
+
+    def impact(inv, profile):
+        limits = _creation_rules(inv, profile)
+        return _with_hp(inv, _low_hp(limits)).derived().hp_max or "—", _talents(inv, limits)
+
+    def change(old, new):
+        return str(new) if old == new else f"{old} → {new}"
+
     rows = tx.execute("SELECT investigator_id FROM investigators WHERE creation_campaign_id=? AND status=? "
                       "ORDER BY investigator_id", (cid, STATUS_DRAFT))
     for (iid,) in rows:
         inv = repo.get(tx, iid)
-        if not camp.accepts(inv.ruleset):
-            yield iid, inv.name, "cr_draft_mismatch", {}
         if inv.is_pulp:
-            limits = _creation_rules(inv, camp)
-            effective = _with_hp(inv, _low_hp(limits))
-            source = "cr_draft_own" if limits.talents is None else "cr_draft_campaign"
-            yield iid, inv.name, source, dict(hp=effective.derived().hp_max or "—",
-                                              low=bool(effective.low_pulp_hp), talents=_talents(inv, limits))
+            old_hp, old_count = impact(inv, previous)
+            hp, count = impact(inv, camp)
+            details = dict(hp=change(old_hp, hp), talents=change(old_count, count))
+            if not camp.accepts(inv.ruleset):
+                yield iid, inv.name, "cr_draft_limits_mismatch", details
+            elif _creation_rules(inv, camp).talents is None:
+                yield iid, inv.name, "cr_draft_personal", details
+            else:
+                yield iid, inv.name, "cr_draft_required", dict(details, n=count)
         elif camp.accepts(inv.ruleset):
             yield iid, inv.name, "cr_draft_standard", {}
+        else:
+            yield iid, inv.name, "cr_draft_mismatch", {}
 
 
 def read_values(tx, character, keys, viewer, place, purpose):

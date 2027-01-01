@@ -158,9 +158,19 @@ def reset(it, view, *, nonce=None):
     discord.py stores the same view after a successful edit. Its snapshot diff removes
     the old dispatch key. On failure the store still knows the previous ID.
     """
+    # A form can leave its host open for a long time. Let a step refresh live
+    # notices on that same card, including when a button opened the form.
+    refresh = getattr(view, "form_fields", None)
+    fields = {}
+    if refresh and getattr(it.message, "embeds", None):
+        try:
+            fields = refresh(it.message)
+        except Exception:
+            # The form already reached the user. Still reset the menu and credit the press.
+            log.exception("Interaction %s: could not refresh the form's host", getattr(it, "id", None))
     item = _picked(it, view)
     if item is None:
-        yield {}
+        yield fields
         return
     old = item.custom_id
     new = fresh(old, nonce)
@@ -172,7 +182,7 @@ def reset(it, view, *, nonce=None):
     bare = controls.bare(old)
     item.custom_id = new
     try:
-        yield {"view": view}
+        yield {"view": view, **fields}
     except BaseException as error:
         item.custom_id = old
         if getattr(view, "build_card", None):
@@ -188,7 +198,9 @@ def reset(it, view, *, nonce=None):
 
 async def redraw(it, owner):
     """A form has already answered the pick. Never use a second interaction response."""
-    if getattr(owner, "build_card", None) or not is_menu(it):
+    if getattr(owner, "build_card", None) or not (is_menu(it) or getattr(owner, "form_fields", None)):
+        return
+    if getattr(getattr(it, "message", None), "id", None) is None:
         return
     try:
         async with replies.host_lock(it):

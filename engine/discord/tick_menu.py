@@ -39,9 +39,9 @@ def addition(keys):
     return Replacement(keys, keys)
 
 
-def change_lines(lang, saved, ticked, describe, prefix=""):
+def change_lines(lang, saved, ticked, describe, prefix="", *, added="ticks_added"):
     """Name the net changes once per direction, in menu order."""
-    for code, left, right in (("ticks_added", ticked, saved), ("ticks_removed", saved, ticked)):
+    for code, left, right in ((added, ticked, saved), ("ticks_removed", saved, ticked)):
         if changed := [key for key in left if key not in right]:
             yield prefix + render(code, lang, entries=describe(changed))
 

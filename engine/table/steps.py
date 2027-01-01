@@ -263,6 +263,7 @@ class Verdict:
     lines: tuple[str, ...] = ()
     blocked: str = ""
     omitted: tuple[tuple[str, str], ...] = ()  # (group, choice) hidden by the current combination
+    remaining: str = ""  # alternative ways to finish, when the menu maxima aren't additive
 
 
 def verdict(tx, character, step, selections):

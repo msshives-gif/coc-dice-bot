@@ -69,6 +69,8 @@ class EditorView(sheets.Controls):
         self.channel_id = viewer.channel
         self.rev = model.revision
         self.card = sheet_page.card(model.page, model.page.lines)
+        if model.refresh_on_form:
+            self.form_fields = self._refresh_card
         kinds = {}
         for item in model.buttons:
             press = partial(self.press, item=item, model=model)
@@ -101,6 +103,14 @@ class EditorView(sheets.Controls):
         self.back = back
         if back is not None:
             back.attach(self)
+
+    def _refresh_card(self, message):
+        with get_conn(self.path) as tx:
+            current = C.sheet_editor(tx, self.viewer, self.index)
+        if current.revision != self.rev:
+            return {}  # Never put newer sheet values over older controls.
+        card = sheet_page.card(current.page, current.page.lines)
+        return {"embed": card} if card != message.embeds[0] else {}
 
     def redraw(self):
         return panel(self.path, self.viewer, self.index, back=self.back)

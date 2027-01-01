@@ -12,11 +12,11 @@ from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.posts.questions import restoring
 from engine.discord.screen_tags import tag
 
-from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
+from cocbot.campaigns.creation import creation_rules, hp_in_force, join_warning, low_hp_in_force
 from cocbot.campaigns.questions import refresh_switch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from engine.errors import CharacterError, InvalidState
-from engine.text.i18n import Msg, both, label, render
+from engine.text.i18n import Msg, both, label, localize, render
 from cocbot.mechanics import generation
 from cocbot.rulesets import COC7E, PULP
 from cocbot.sheet.editor import switch_terms
@@ -44,13 +44,15 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
         if in_campaign is None:
             in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None
         decided = creation_rules(svc.conn, inv)       # a campaign that decides the number of talents
-        from apps.discord_bot.creation.campaign_choice_views import campaign_control_shown
+        from apps.discord_bot.creation.campaign_choice_views import campaign_control_shown, join_notice
         campaign_button = campaign_control_shown(svc.conn, inv, ctx.owner_id, ctx.guild_id)
     if not inv.is_pulp:
         raise InvalidState(Msg("pulp_only"))
     lang = ctx.lang
     e = discord.Embed(title=f"{inv.name} — {render('pc_btn_options', lang)}"[:256], color=discord.Color.dark_gold())
     body = render("pc_options_body", lang, hp=hp_rule_text(inv, lang))
+    if notice := join_notice(inv, decided.campaign, lang):
+        body = notice + "\n" + body
     if inv.status == STATUS_DRAFT:
         if decided.talents is None:
             body += "\n\n" + render("pc_options_talents", lang, n=inv.creation_talents)
@@ -119,6 +121,9 @@ def render_ruleset(ctx: Ctx, investigator_id: int, *, refresh=None) -> Tuple[dis
             svc.check_current(ctx.owner_id, investigator_id, refresh.rev)
             existing = refresh_switch(svc.conn, refresh.question_id, inv.id, ctx.owner_id, ctx.channel_id, data)
         e, view, warning = _warning(ctx, inv, target, switch_terms(svc, inv, target))
+        if notice := join_warning(inv, creation_rules(svc.conn, inv).campaign):
+            prefix = localize(notice, ctx.lang) + "\n"
+            e.description = prefix + limits.fit(e.description, limits.DESCRIPTION - len(prefix))
         view.declare(ctx.db_path, "sheet.ruleset", "opener", user=ctx.owner_id, investigator=inv.id,
                      channel=ctx.channel_id, data=data, prompt=warning, tx=svc.conn, existing=existing)
         return e, view.attach()

@@ -183,18 +183,21 @@ async def rule_control(g, step, fresh):
 
     def verify(result, text):
         if step == "ticks":
-            assert str(g.uid(GM)) in text and "Kept the saved value" in text, text
+            assert "You changed" in text and "on another copy of this screen. Kept the saved value" in text, text
             assert all(o.default for o in result.get(g.r.MENU)[2].options)
             assert not result.get("Save")[2].disabled and "unsaved until" in text
         if step == "Back":
-            assert ("Ticked but not taken — Only the targeted player can answer an NPC, "
+            assert ("Ticked but not saved — Only the targeted player can answer an NPC, "
                     "Each eligible player can answer once") in text, text
-            assert text.count("Rules · Your saved choices are unchanged.") == 1, text
+            assert text.count("Rules · You left without pressing Save. Your saved choices are unchanged.") == 1, text
         if step == "return":
             assert not result.get("Save")[2].disabled and "Your saved choices are unchanged." not in text
 
     key = g.r.MENU if selected else "Back" if step == "return" else step
-    await exercise(g, page, key, GM, fresh, value=selected, verify=verify, saved=step in ("Save", "Confirm"))
+    await exercise(g, page, key, GM, fresh, value=selected, verify=verify, saved=step in ("Save", "Confirm"),
+                   leave=("Rules · Save did not complete. Your saved choices are unchanged.",
+                          "Ticked but not saved — Only the targeted player can answer an NPC, "
+                          "Each eligible player can answer once") if step == "return" else ())
     if step in ("Confirm", "return"):
         held = scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1")
         assert (held == "[]") == (step == "Confirm" and not fresh)

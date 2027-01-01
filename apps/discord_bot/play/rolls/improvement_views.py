@@ -12,6 +12,7 @@ from engine.rolling.dice import current_rng
 from engine.discord import announcer, delivery, replies
 
 from apps.discord_bot.posts.questions import Decision, QuestionView, fresh_recipients
+from apps.discord_bot.posts.waiting import finished_roll
 
 from cocbot import skill_names
 from cocbot.rolls.outcome import outcome
@@ -447,7 +448,8 @@ class SelfHelpView(QuestionView):
                         await interaction.edit_original_response(view=None)
                         delivery.not_an_answer(interaction)
                     else:
-                        await message.edit(view=None)
+                        await message.edit(view=None, allowed_mentions=discord.AllowedMentions.none(),
+                                           **finished_roll(message, "notice_self_help"))
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not remove the self-help buttons")
             from apps.discord_bot.play.luck.pulp_cog import send_result

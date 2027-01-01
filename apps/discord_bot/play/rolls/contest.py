@@ -246,10 +246,12 @@ class Response:
             if target is None:
                 return
             async with delivery.edit_lock(p.db_path, out.first.channel_id, getattr(target, "id", None)):
+                post = await roll_address.read_for_edit(target, out.first.channel_id)
                 with get_conn(p.db_path) as conn:
                     first = RollService(conn)._get(out.first.id)
                 contests.check_destination(p.db_path, out.first.channel_id)
-                await target.edit(embed=p.embed(first), view=None, **notices.finished_roll(target, "notice_opposed"))
+                await target.edit(embed=p.embed(first), view=None, allowed_mentions=discord.AllowedMentions.none(),
+                                  **notices.finished_roll(post, "notice_opposed"))
                 delivery.shown(interaction)
                 hold(None, target)
                 p.stop()

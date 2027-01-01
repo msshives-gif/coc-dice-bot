@@ -27,6 +27,7 @@ from engine.text import limits
 from apps.discord_bot.posts.panels import ConfirmView, Ctx, OwnedView, service
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
+from cocbot.campaigns.creation import creation_rules, join_warning
 from cocbot.characters.collection import check_current
 from engine.errors import CharacterError, InvalidState, StaleScreen
 from engine.storage.connection import get_conn
@@ -224,7 +225,7 @@ class TalentsStepView(step_layout.StepItems, StepView):
         at = Place(investigator_id, revision, "talents", window=window)
         self.place = at
         self.selection = step_ticks.Selection(None, at, panel, lang, group.label, *ticks,
-                                              judge=steps.count_only, show_names=False, pending_if_open="pc_tal_pending")
+                                              judge=steps.count_only, show_names=False, pending_removal="pc_tal_pending")
         menus = self.selection.menus(self, group, str(group.label), self.retick)
         self.table_selects = dict(zip((k for k, _ in group.categories), menus, strict=True))
         self.take_button = self.selection.button(self, panel, lang, self.take, row=3)
@@ -258,7 +259,6 @@ class TalentsStepView(step_layout.StepItems, StepView):
             button = discord.ui.Button(label=title, disabled=disabled, row=row, style=discord.ButtonStyle.secondary)
             button.callback = move
             setattr(self, key + "_button", button)
-            self.forward(button, self.open > 0 and not self.selection.dirty)
             self.selection.handled.add(button)
             self.add_item(button)
 
@@ -341,7 +341,8 @@ class TalentsStepView(step_layout.StepItems, StepView):
         try:
             if proposal.waiting:
                 with get_conn(self.ctx.db_path) as conn:
-                    self.checked(conn, proposal.keys)
+                    _, inv, _ = self.checked(conn, proposal.keys)
+                    warning = join_warning(inv, creation_rules(conn, inv).campaign)
                 prompt = CreationChoice(self, proposal, receipt)
                 key = proposal.waiting[0]
                 keep = [k for k in proposal.keys if k != key]
@@ -349,7 +350,11 @@ class TalentsStepView(step_layout.StepItems, StepView):
                 pending = self.t("pc_tal_batch", list=_talent_names(proposal.keys))
                 text = self.notice(proposal, pending, self.removal(proposal.keys), skip, self.t("pc_tal_cancel"),
                                    prompt_text(key, lang), validation, receipt)
-                return await replies.edit_private(it, f"**{self.step_title}**\n{text}", prompt, embed=None, fallback=True)
+                heading = f"**{self.step_title}**\n"
+                if warning:
+                    heading = localize(warning, lang) + "\n" + heading
+                body = heading + limits.fit(text, limits.MESSAGE - len(heading))
+                return await replies.edit_private(it, body, prompt, embed=None, fallback=True)
             if set(proposal.keys) == set(self.chosen):
                 return await self.show(it, "talents", window=self.window, content=self.notice(proposal, receipt))
             with get_conn(self.ctx.db_path) as conn, one_tx(conn) as tx:

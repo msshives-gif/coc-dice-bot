@@ -154,7 +154,7 @@ class Draft:
         check = spec.checked(tx, cid, self.before, self.values) if self.dirty else Check()
         return replace(self, check=check)
 
-    def refresh(self, spec, tx, cid, current, lang, notes):
+    def refresh(self, spec, tx, cid, current, lang, notes, *, viewer=None):
         """Replay intervening versions, including a switch changed and changed back."""
         touched = {}
         previous = self.before
@@ -174,7 +174,8 @@ class Draft:
             k = s.key
             if k in touched or self.before[k] != current.before[k]:
                 touched.setdefault(k, actor)
-                notes.append(render("cr_newer", lang, user=mention(touched[k]),
+                code = "cr_newer_self" if str(touched[k]) == str(viewer) else "cr_newer"
+                notes.append(render(code, lang, user=mention(touched[k]),
                                     switch=s.label(lang), value=s.value(current.before[k], lang)))
         # Treat the intervening saves as deliberate edits, even if a value changed back.
         kept = {k: self.values[k] for k in self.explicit if k not in touched}

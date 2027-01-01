@@ -98,14 +98,9 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     leave.autocomplete("campaign")(CampaignCogBase.member_campaigns)
 
 
-class Warden(CampaignCogBase, group_name="warden", group_description="Manage a campaign and its players."):
+class Warden(campaign_commands.PanelCommand, CampaignCogBase, group_name="warden", group_description="Manage a campaign and its players."):
     linked_refusal = "camp_linked_role"
     parse_campaign = staticmethod(campaign_reference)
-
-    @announcer.command(name="panel", description=campaign_commands.PANEL_DESCRIPTION)
-    @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
-    async def panel(self, interaction, player: discord.User = None, campaign: str = None):
-        return await campaign_commands.panel(self, interaction, player, campaign)
 
     @announcer.command(name="invite", description="Invite a player. If they’ve already applied, approve their request.")
     @app_commands.describe(player="Who to invite.", campaign=CAMPAIGN)
@@ -359,7 +354,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
 
     for cmd in (view_sheet, export, adjust, condition, damage, gear_change, pay, close, complete):
         cmd.autocomplete("sheet")(cast)
-    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, export, adjust, condition, damage, gear_change, pay, close, complete):
+    for cmd in (invite, remove, session, waiting, withdraw, view_sheet, export, adjust, condition, damage, gear_change, pay, close, complete):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

@@ -24,12 +24,15 @@ from engine.discord import replies
 from engine.storage import builds
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from apps.discord_bot.creation.places import tag_step
+from apps.discord_bot.creation.campaign_choice_views import join_notice
+from cocbot.campaigns.creation import creation_rules
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.text import limits
 from engine.text.i18n import Msg, label, localized_names, render
 from cocbot.occupations import creation_steps as steps
 from cocbot.db.repo_skill_defs import skill_names
@@ -198,11 +201,41 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
     embed, view = builder[step](r, **state)
     if switch:
         embed.description = r.t(switch) + "\n" + (embed.description or "")
+    show_join_notice(embed, view, svc.conn, inv, ctx)
     if isinstance(view, StepView) and inv.status == STATUS_DRAFT:
         view.navigation(r, step, steps.heading(svc.conn, inv))
     if isinstance(view, StepView):
         step_layout.colours(view.children, view.kinds, inv.status == STATUS_DRAFT and view.unfinished)
     return embed, _drawn(view, inv, step, state, origin)
+
+
+def show_join_notice(embed, view, conn, inv, ctx):
+    if inv.status != STATUS_DRAFT or not inv.creation_campaign_id:
+        return
+    original = embed.copy()
+
+    def refresh(message):
+        # A form opens without drawing another step. Preserve the displayed choices
+        # and the revision behind them, updating only the live join requirement.
+        with creation(ctx) as (svc, _):
+            current = svc.get(ctx.owner_id, inv.id, include_archived=False)
+            fresh = original.copy()
+            apply(fresh, svc.conn, current)
+        return {"embed": fresh} if fresh != message.embeds[0] else {}
+
+    def apply(embed, conn, inv):
+        warning = join_notice(inv, creation_rules(conn, inv).campaign, ctx.lang)
+        if not warning:
+            return
+        body = embed.description or ""
+        if len(body) + len(warning) + 1 > limits.DESCRIPTION:
+            # Preserve the whole preview or Finish quote even on a full card.
+            embed.set_author(name=warning)
+        else:
+            embed.description = warning + "\n" + body
+
+    view.form_fields = refresh
+    apply(embed, conn, inv)
 
 
 def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,

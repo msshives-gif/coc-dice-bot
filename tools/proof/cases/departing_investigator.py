@@ -189,6 +189,10 @@ async def patient(g):
     assert "patient’s fate" in visible(g, True), visible(g)
     await old.send(g, g.r.K)
     assert "**Bob** died" in visible(g, False), visible(g)
+    roll, = [m for m in g.line["messages"] if m["kind"] == "edit" and m.get("embeds")]
+    assert "Try surgery" in roll["content"] and "<@" not in roll["content"]
+    assert "a pushed roll has failed" not in roll["embeds"][0]["description"]
+    assert roll["mentions"] == {"parse": []}
     await g.keep("panel")
     assert "patient’s fate" not in visible(g), visible(g)
 

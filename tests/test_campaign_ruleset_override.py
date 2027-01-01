@@ -46,6 +46,73 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
     def hero(self, name):
         return next(i for i in self.heroes() if i.name == name)
 
+    def test_join_warning_on_the_first_form_press_and_each_step_until_resolved(self):
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
+        from apps.discord_bot.creation.pulp_options import render_ruleset
+        from apps.discord_bot.sheet.editor import render_panel, render_story
+        from tests.fakes import on_private_button
+        from tests.test_menu_reset import EditingFollowup
+
+        warning = "⚠️ Join requires Standard 7e.\nSwitch rulesets or pick another campaign."
+        cid = self.campaign("Night", 7001, ruleset="pulp")
+        other = self.campaign("Day", 7002, ruleset="pulp")
+        ctx = self.ctx()
+        one, two = [ha.DiscordTests.draft(self, cid, "pulp", name, "pulp_archaeologist", "adventurer")
+                    for name in ("Ada", "Bea")]
+        embed, view = self.build(lambda: render_step(ctx, one, "choices"))
+        sheet, editor = self.build(lambda: render_panel(ctx, two))
+        story, backstory = self.build(lambda: render_story(ctx, two))
+        gear, equipment = self.build(lambda: render_story(ctx, two, "story"))
+        _, talents = self.build(lambda: render_step(ctx, one, "talents"))
+        self.assertNotIn(warning, embed.description)
+        with self.conn() as db:
+            ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, ruleset="coc7e", allow_other_ruleset=False)
+
+        for post, card, button in ((707, embed, view.form_buttons[0]), (708, sheet, editor.bio_button),
+                                   (709, story, backstory.edit_select), (710, gear, equipment.edit_select)):
+            it = on_private_button(ha.interaction(ha.D_ALICE), button)
+            if post in (709, 710):
+                button._values = [button.options[0].value if post == 709 else "look"]
+                it.data.update(component_type=3, values=button.values)
+            it.message.id, it.message.embeds = post, [card]
+            it.client, it.followup = self.bot, EditingFollowup()
+            self.build(lambda: self.bot._connection._view_store.add_view(button.view, post))
+            self.addCleanup(button.view.stop)
+            self.arun(button.callback(it))
+            self.assertEqual(it.response.calls[0][0], "send_modal")
+            (message, edit), = it.followup.edits
+            self.assertEqual(message, post)
+            self.assertTrue(edit["embed"].description.startswith(warning))
+        for tab in ("backstory", "story"):
+            card, _ = self.build(lambda: render_story(ctx, one, tab))
+            self.assertTrue(card.description.startswith(warning))
+        pending, _ = self.build(lambda: render_ruleset(ctx, two))
+        self.assertTrue(pending.description.startswith(warning))
+        _, _, prompt = ha.DiscordTests.click(self, talents.propose, ("lore",))
+        self.assertTrue(prompt["content"].startswith(warning))
+        self.assertIsNone(prompt["embed"])
+        for step in ("allocation", "review", "occupation", "characteristics", "archetype", "talents", "choices"):
+            _, _, fields = ha.DiscordTests.click(self, view._goto(step))
+            self.assertTrue(fields["embed"].description.startswith(warning), step)
+            view = fields["view"]
+        _, choose = self.build(lambda: render_campaign_choice(ctx, one))
+        _, _, fields = ha.DiscordTests.click(self, choose.choose, str(other))
+        self.assertNotIn(warning, fields["embed"].description)
+        self.assertNotIn(warning, self.build(lambda: render_step(ctx, one, "choices"))[0].description)
+        self.assertTrue(self.build(lambda: render_step(ctx, two, "choices"))[0].description.startswith(warning))
+        with self.conn() as db:
+            ha.InvestigatorService(db).switch_ruleset(ha.D_ALICE, two, "coc7e")
+        self.assertNotIn(warning, self.build(lambda: render_step(ctx, two, "characteristics"))[0].description)
+        with self.conn() as db:
+            ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, ruleset="pulp")
+        age, _ = self.build(lambda: render_step(self.ctx("both"), two, "age"))
+        self.assertTrue(age.description.startswith("⚠️ Join requires Pulp."))
+        self.assertIn("请切换规则集或另选战役。", age.description)
+        with self.conn() as db:
+            ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, allow_other_ruleset=True)
+        self.assertNotIn("Join requires", self.build(lambda: render_step(ctx, two, "age"))[0].description)
+
     def test_campaign_ruleset_through_the_command_and_the_form(self):
         # Each way of finding a campaign, including overriding the option in either direction.
         cases = (

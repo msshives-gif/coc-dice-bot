@@ -15,13 +15,13 @@ import discord
 from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
-                                       low_hp_in_force)
+                                       join_warning, low_hp_in_force)
 from cocbot.campaigns.service import CampaignService
 from cocbot.sheet.editor import campaign_control_shown
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
-from engine.text.i18n import Msg, label, render
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import skill_cap_msg
 from engine.discord.screen_tags import tag
@@ -33,6 +33,11 @@ OPTIONS_MAX = 25               # Discord select-menu limit: "No campaign" and 24
 def _rules_msg(ruleset: str) -> Msg:
     """A ruleset's name as a message: a parameter of another message is rendered in each language with it."""
     return Msg("pc_rules_pulp" if ruleset == PULP else "pc_rules_coc7e")
+
+
+def join_notice(inv, camp, lang):
+    warning = join_warning(inv, camp)
+    return localize(warning, lang) if warning else ""
 
 
 def created_campaign_line(ctx: Ctx, inv: Investigator, choices: int) -> Optional[str]:
@@ -91,6 +96,8 @@ def render_campaign_choice(ctx: Ctx, investigator_id: int, origin: str = "editor
     lang = ctx.lang
     lines = [render("ha_campaign_intro", lang), ""]
     camp = cr.campaign
+    if notice := join_notice(inv, camp, lang):
+        lines.insert(0, notice)
     if camp is None:
         lines.append(render("ha_campaign_current_none", lang))
     else:

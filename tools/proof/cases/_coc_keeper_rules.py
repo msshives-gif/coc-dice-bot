@@ -144,9 +144,9 @@ async def five(g, check, way):
             assert messages(row)[-1]["kind"] == "send_modal"
         elif step == "back":
             assert g.posts.has(button("open"))
-            expected = ("已勾选但未选取 — 现代游戏\n已取消勾选但未保存 — 创建日志\n规则 · 已保存的选择未变。"
-                        if g.lang == "zh" else "Ticked but not taken — modern game\nUnticked but not saved — creation log\n"
-                        "Rules · Your saved choices are unchanged.")
+            expected = ("已勾选但未保存 — 现代游戏\n已取消勾选但未保存 — 创建日志\n规则 · 未按「保存」，已保存的选择未变。"
+                        if g.lang == "zh" else "Ticked but not saved — modern game\nUnticked but not saved — creation log\n"
+                        "Rules · You left without pressing Save. Your saved choices are unchanged.")
             assert text(row) == expected, row
         else:
             draft = g.posts.get(0)[0].draft

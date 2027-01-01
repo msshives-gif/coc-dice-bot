@@ -173,6 +173,131 @@ async def in_play(g):
     assert "Pulp → Standard 7e" in str(g.line["messages"])
 
 
+async def retry(g):
+    """Correct one line without retyping the rest or following a second panel."""
+    from cases._campaign_rules import counts
+    zh, k = g.lang == "zh", g.r.K
+    number = "=数值…" if zh else "=Numbers…"
+    panel = await g.keep("panel")
+    page = await g.press(panel, "=规则" if zh else "=Rules", k)
+    before = counts(g)
+    box = await g.press(page, number, k)
+    for value in ("-5", "23", "201"):
+        text = f"critical_max: 3\n# note\nskill_cap: {value}"
+        await g.submit(box, who=k, raw=text)
+        notice, = g.line["messages"]
+        assert notice["private"] and not notice["controls"] and "0, 30–200" in notice["content"]
+        assert len(notice["content"]) < 150 and counts(g) == before
+        box = await g.press(page, number, k)
+        assert box.form()[0].raw.default == text
+    updated = await g.submit(box, who=k, raw="critical_max: 3\nskill_cap: 30")
+    assert counts(g) == before and updated.get(number)[0].draft.values["critical_max"] == 3
+    box = await g.press(updated, number, k)
+    assert "# note" not in box.form()[0].raw.default
+
+
+async def retry_after_change(g, other):
+    k = g.r.K
+    page = await g.press(await g.keep("panel"), "=Rules", k)
+    box = await g.press(page, "=Numbers…", k)
+    original = box.form()[0].raw.default
+    cap = "Starting skill cap (0 unlimited): "
+    before = next(line for line in original.splitlines() if line.startswith(cap))
+    text = original.replace(before, cap + "21").replace("critical range: 1", "critical range: 01")
+    await g.submit(box, who=k, raw=text)
+    assert "0, 30–200" in str(g.line["messages"])
+
+    def hand_over(enabled):
+        g.setup.append(["other_keeper", enabled])
+        g.game.prepare(g, g.setup[-1:])
+
+    if other:
+        hand_over(True)
+    writer = g.r.A if other else k
+    second = await g.cmd("keeper panel", who=writer)
+    second = await g.press(second, "=Rules", writer)
+    edit = await g.press(second, "=Numbers…", writer)
+    edit = await g.submit(edit, who=writer, raw="critical_max: 4")
+    await g.press(edit, "=Save", writer)
+    assert "Rules saved." in str(g.line["messages"])
+    if other:
+        hand_over(False)
+    page = await g.press(page, "=Numbers…", k)
+    msg = g.line["messages"][0]["content"]
+    actor = f"<@{writer}> changed critical range." if other else "You changed critical range on another copy"
+    assert actor in msg and "Kept the saved value of 4" in msg and f"<@{k}>" not in msg, msg
+    box = await g.press(page, "=Numbers…", k)
+    reopened = box.form()[0].raw.default
+    assert reopened == text.replace("critical range: 01", "critical range: 4"), reopened
+    page = await g.submit(box, who=k, raw=reopened.replace(cap + "21", cap + "50"))
+    await g.press(page, "=Save", k)
+    _, saved = g.r.CampaignService(g.db).channel_rules(g.cid)
+    assert saved.critical_max == 4 and saved.skill_cap == 50
+
+
+async def retry_edited_range(g, attempted, final):
+    """A correction may deliberately restore the value from before another copy saved."""
+    k = g.r.K
+    page = await g.r.campaign_options(g)
+    box = await g.press(page, "=Numbers…", k)
+    assert "critical range: 1" in box.form()[0].raw.default.splitlines()
+    text = f"critical range: {attempted}\nskill_cap: 21"
+    await g.submit(box, who=k, raw=text)
+    notice, = g.line["messages"]
+    assert notice["private"] and "0, 30–200" in notice["content"]
+    assert ("Line 1" in notice["content"]) == (attempted == 99)
+
+    await g.r.campaign_options(g, critical_max=4)
+    page = await g.press(page, "=Numbers…", k)
+    assert page.get(0)[0].draft.values["critical_max"] == 4
+    box = await g.press(page, "=Numbers…", k)
+    assert box.form()[0].raw.default == text
+    page = await g.submit(box, who=k, raw=f"critical range: {final}\nskill_cap: 50")
+    await g.press(page, "=Save", k)
+    assert "discarded" not in str(g.line["messages"])
+    _, saved = g.r.CampaignService(g.db).channel_rules(g.cid)
+    result = saved.critical_max, saved.skill_cap
+    assert result == (final, 50), result
+
+
+async def save_with_retry(g):
+    """Saving another change clears the rejected form and tells only the Keeper."""
+    zh, k = g.lang == "zh", g.r.K
+    numbers = "=数值…" if zh else "=Numbers…"
+    notice = "已丢弃「数值…」中未保存的输入。" if zh else "Unsaved Numbers entries were discarded."
+    page = await g.r.campaign_options(g)
+    box = await g.press(page, numbers, k)
+    original = box.form()[0].raw.default
+    await g.submit(box, who=k, raw="skill_cap: 21")
+    assert "0, 30–200" in str(g.line["messages"])
+    ticks = page.get(1)[2].options
+    selected = tuple(o.value for o in ticks if o.default or o.value == "e:modern_game")
+    page = await g.press(page, 1, k, selected)
+    assert notice not in str(g.line["messages"])
+    page = await g.press(page, "=保存" if zh else "=Save", k)
+    assert [m["private"] for m in g.line["messages"] if notice in m.get("content", "")] == [True]
+    box = await g.press(page, numbers, k)
+    assert box.form()[0].raw.default == original
+
+
+async def retry_after_switch(g):
+    k = g.r.K
+    page = await g.press(await g.keep("panel"), "=Rules", k)
+    box = await g.press(page, "=Numbers…", k)
+    text = "pulp_talents: 3\npulp_fumble_cost: 7\nskill_cap: 21\ncritical_max: 03"
+    await g.submit(box, who=k, raw=text)
+    page = await g.press(page, 0, k, "coc7e")
+    box = await g.press(page, "=Numbers…", k)
+    assert box.form()[0].raw.default == text
+    page = await g.submit(box, who=k, raw=text.replace("21", "50"))
+    msg = g.line["messages"][0]["content"]
+    assert "Not used with these rules · talents per hero, Luck to ignore a fumble" in msg, msg
+    assert "Unknown name" not in msg
+    draft = page.get(0)[0].draft
+    assert draft.values["skill_cap"] == 50 and draft.values["critical_max"] == 3
+    assert not draft.explicit.intersection({"pulp_talents", "pulp_fumble_cost"})
+
+
 async def control(g, step, fresh):
     from cases._campaign_rules import exercise
     k = g.r.K
@@ -210,7 +335,8 @@ async def control(g, step, fresh):
 
     def verify(result, text):
         if step in ("choice", "ticks", "submit"):
-            assert str(g.uid(k)) in text and "65" in text, text
+            assert ("你在另一个窗口更改了" if zh else "You changed Starting skill cap") in text and "65" in text, text
+            assert (zh or "on another copy of this screen" in text) and f"<@{k}>" not in text, text
             assert result.get(0)[0].draft.values["skill_cap"] == 65
             values = result.get(0)[0].draft.values
             if step == "choice":
@@ -223,12 +349,16 @@ async def control(g, step, fresh):
                     assert any(m["private"] and line + "\n> " + limit in m.get("content", "")
                                for m in g.line["messages"]), text
         if step == "Back":
-            assert ("已保存的选择未变。" if zh else "Your saved choices are unchanged.") in text and "1 → 3" in text, text
+            assert ("未按「保存」，已保存的选择未变。" if zh else "without pressing Save. Your saved choices are unchanged.") in text
+            assert "1 → 3" in text, text
         if step == "return":
             assert not result.get(button("Save"))[2].disabled
 
     await exercise(g, page, key, k, fresh, value=value, fields=fields, verify=verify, saved=step in ("Save", "Confirm"),
-                   recovered=button("Back"), entry=button("Rules"))
+                   recovered=button("Back"), entry=button("Rules"),
+                   leave=(("规则 · 未完成「保存」，已保存的选择未变。" if zh else
+                           "Rules · Save did not complete. Your saved choices are unchanged."), "1 → 3")
+                   if step == "return" else ())
 
 
 async def transitions(g, step, fresh):
@@ -240,7 +370,7 @@ async def transitions(g, step, fresh):
     g.setup.append(["campaign_draft", "Finch"])
     g.game.prepare(g, g.setup[-1:])
     page = await g.press(page, 0, k, "coc7e")
-    assert "Finch" in str(g.line["messages"]) and "max 24" in str(g.line["messages"])
+    assert "Draft Finch · Max HP 12 → 24" in str(g.line["messages"])
     if step == "hidden":
         other = await g.r.campaign_options(g)
         box = await g.press(other, "=Numbers…", k)
@@ -249,14 +379,15 @@ async def transitions(g, step, fresh):
         assert page.get("=Save")[2].disabled
         page = await g.press(page, 0, k, "coc7e")
     warning = await g.press(page, "=Save", k)
-    assert "talent limit of 2" in str(g.line["messages"]) and "Finish" in str(g.line["messages"])
+    assert "Talents 1 → 2" in str(g.line["messages"]) and "uses its own talent setting" in str(g.line["messages"])
 
     def verify(result, text):
         if step == "hidden":
             assert "talents per hero is now hidden" in text and "critical range: 4" in text, text
             assert result.get(0)[0].draft.values["pulp_talents"] == 1
         elif step == "round":
-            assert "Finch" in text and "max 12" in text and "talent limit of 1" in text
+            assert "Draft Finch · Max HP 24 → 12 · Talents 2 → 1" in text
+            assert "Choose exactly 1 before Finish" in text
         elif step == "undo":
             assert not result.get(0)[0].draft.values["luck_spending"] and result.get("=Save")[2].disabled
         elif step == "deliberate":
@@ -376,3 +507,11 @@ def register(add):
         for case in (create, links, end_quiet, roles, settings, explicit, boundary, names):
             add(f"{case.__name__}.{lang}", case, zh=zh)
         add(f"standard.{lang}", settings, std=True, zh=zh)
+        add(f"rules.retry.{lang}", retry, zh=zh)
+        add(f"rules.retry.discard.{lang}", save_with_retry, zh=zh)
+    add("rules.retry.self", retry_after_change, False)
+    add("rules.retry.other", retry_after_change, True)
+    add("rules.retry.restore_edited", retry_edited_range, 5, 1)
+    add("rules.retry.restore_refused", retry_edited_range, 99, 1)
+    add("rules.retry.keep_edited", retry_edited_range, 5, 5)
+    add("rules.retry.switch", retry_after_switch)

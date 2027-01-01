@@ -178,7 +178,7 @@ class FatalPickView(Question, OwnedView):
         else:
             # An edit cannot alert the patient. Leave the change for the same fresh receipt as a reopened ruling.
             await interaction.response.edit_message(content=text, view=view, allowed_mentions=discord.AllowedMentions.none())
-        await redraw_roll(self.parent, self.roll_message, interaction)
+        await redraw_roll(self.parent, self.roll_message, interaction, ruled_push=roll if roll.attempt == "pushed" else None)
         return True
 
 

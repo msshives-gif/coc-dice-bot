@@ -339,6 +339,9 @@ def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
         request = approvals.on_card(svc.conn, inv)
+        from apps.discord_bot.creation.campaign_choice_views import join_notice
+        from cocbot.campaigns.creation import creation_rules
+        notice = join_notice(inv, creation_rules(svc.conn, inv).campaign, ctx.lang)
     if inv.status != STATUS_DRAFT:
         raise InvalidState(Msg("arr_draft_only"))
     rolls = arrangement.live_rolls(inv)
@@ -349,6 +352,8 @@ def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str
     if pending is not None and set(pending) == set(CHARACTERISTICS) and arrangement.same_values(rolls, pending):
         trying, origin = {k: int(pending[k]) for k in CHARACTERISTICS}, rev
     embed = arrange_embed(inv, rolls, trying, ctx.lang, first)
+    if notice:
+        embed.description = notice + "\n" + embed.description
     if request and (request.answer != "approve" or first or trying != current):
         text = approvals.result(request, ctx.lang)
         if request.status == "open" or request.answer == "approve":

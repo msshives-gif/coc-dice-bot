@@ -208,6 +208,7 @@ async def late(g):
 
 async def direct(g):
     r = g.r
+    g.partial_messages = True
     post = await g.check("Spot Hidden", 41, opposed=True)
     await g.restart()
     form = await g.dead(post, "against_button", r.E, True, components=True)
@@ -222,6 +223,7 @@ async def direct(g):
 
 async def direct_judge(g, kind):
     r = g.r
+    g.partial_messages = True
     if kind == "tie":
         post = await r.opposed(g, "Brawl", 4, "Brawl", 5, weapon="Kitchen knife")
         button, who = "luck_button", r.E
@@ -241,13 +243,18 @@ async def augment(g):
 
 
 async def run(g, judgement):
+    from cases.zz_keeper_pings import edited
+
     g.talent("insanely_hard_to_hit")
     await g.check("Dodge", 11, extra=(1,), declare="insanely_hard_to_hit")
     g.talent("insane_skill_augmentation")
     g.skill("Cthulhu Mythos", 40)
     post = await g.check("Dodge", 33, extra=(3,), declare=g.r.AUG, opposed=True)
+    starter = g.line["messages"][0]
+    assert starter["content"] == f"<@{g.r.K}> · Press Roll against for the opponent · hit or miss?"
     form = await g.press(post, "against_button", "peer")
     compared = await g.submit(form, "peer", g.r.dice(21), subject="DEX", dice="0")
+    assert edited(g, starter["post"]) == "hit or miss?"
     for key in ("~Dodge succeeds", "~Dodge fails", "~End of fight"):
         await g.press(compared, key, OUTSIDE)
     ruled = await g.press(compared, judgement, g.r.K)

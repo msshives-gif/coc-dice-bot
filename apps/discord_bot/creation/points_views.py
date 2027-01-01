@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit, unsaved_entries
-from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, with_pending
+from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, show_join_notice, with_pending
 from apps.discord_bot.creation.point_forms import (
     carry_specializations, set_show_all_skills, show_all_skills, skill_receipt_names, submit_batch,
 )
@@ -149,6 +149,7 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
             e.add_field(name=more, value=extra, inline=False)
         origin = inv.rev if rev is None else rev
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, reason, source, origin)
+        show_join_notice(e, view, svc.conn, inv, ctx)
         tag_step(view, investigator_id, "allocation", {}, preview=True)
         return e, view
 

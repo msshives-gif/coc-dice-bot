@@ -249,7 +249,7 @@ def picks(a, key, keys, count, controls, lines):
         if capped:
             lines.append(word("replace_bonus", skills=f.names(capped)))
     entries = tuple(c.Entry(k, f.skill(k)) for k in keys)
-    controls.append(Control(key, label, choices=entries, many=Many(count, ticked=tuple(chosen))))
+    controls.append(Control(key, label, choices=entries, many=Many(count, ticked=tuple(chosen), exact=True)))
 
 
 def step_ticks(tx, character, step, selections):

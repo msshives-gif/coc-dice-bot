@@ -266,7 +266,7 @@ class Previous:
         return closed and not (self.address and self.message is None)
 
 
-async def retire(it, path, message, *, view=None, pressed=False, **fields):
+async def retire(it, path, message, *, view=None, pressed=False, cleanup=None, **fields):
     """A pressed copy is updated through its own interaction. Other targets must be public."""
     if getattr(view, "deleted", False):
         return False
@@ -284,9 +284,14 @@ async def retire(it, path, message, *, view=None, pressed=False, **fields):
                 await edit(view=None, **fields)
         else:
             async with delivery.edit_lock(path, it.channel_id, getattr(message, "id", None)):
+                if cleanup:
+                    post = await roll_address.read_for_edit(message, it.channel_id)
+                    if post is not None:
+                        fields.update(cleanup(post))
                 if view and not current_view(view, message):
                     return True
                 check_destination(path, it.channel_id)
+                fields.setdefault("allowed_mentions", discord.AllowedMentions.none())
                 await message.edit(view=None, **fields)
                 delivery.shown(it)
         hold(None, message)

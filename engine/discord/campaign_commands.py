@@ -23,7 +23,6 @@ from engine.table.roster import primary_role, roster
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, render
 
-PANEL_DESCRIPTION = "Open the GM Console for join requests and campaign Rules where available."
 CREATE_LINK = "Link this channel or thread and publicly post the campaign name and number here (default yes)."
 
 
@@ -527,14 +526,24 @@ class Campaign(CampaignCogBase, group_name="campaign", group_description="Start 
     leave.autocomplete("campaign")(CampaignCogBase.member_campaigns)
 
 
-class GMCommands(CampaignCogBase, group_name="gm", group_description="Manage a campaign and its players."):
-    linked_refusal = "camp_linked_role"
-    parse_campaign = staticmethod(campaign_reference)
+class PanelCommand:
+    """The group cog has its own command copy by the time it is initialized."""
+    def __init__(self, bot, db_path):
+        super().__init__(bot, db_path)
+        if launch.current().campaign_rules:
+            self.panel.description = "Review join requests and campaign Rules."
 
-    @announcer.command(name="panel", description=PANEL_DESCRIPTION)
+    @announcer.command(name="panel", description="Review requests to join the campaign.")
     @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
     async def panel(self, interaction, player: discord.User = None, campaign: str = None):
         return await panel(self, interaction, player, campaign)
+
+    panel.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
+
+
+class GMCommands(PanelCommand, CampaignCogBase, group_name="gm", group_description="Manage a campaign and its players."):
+    linked_refusal = "camp_linked_role"
+    parse_campaign = staticmethod(campaign_reference)
 
     @announcer.command(name="invite", description="Invite a player. If they’ve already applied, approve their request.")
     @app_commands.describe(player="Who to invite.", campaign=CAMPAIGN)
@@ -598,7 +607,7 @@ class GMCommands(CampaignCogBase, group_name="gm", group_description="Manage a c
                 if current.casefold() in f"#{n} {name}".casefold()][:25]
 
     view_sheet.autocomplete("sheet")(cast)
-    for cmd in (panel, invite, remove, view_sheet):
+    for cmd in (invite, remove, view_sheet):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

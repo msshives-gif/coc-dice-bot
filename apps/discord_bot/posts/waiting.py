@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 
 from apps.discord_bot.posts.questions import offers
+from cocbot.catalogue import CATALOG
 from cocbot.campaigns import questions, waiting
 from cocbot.pulp import tough_guy
 from cocbot.pulp.conscious import wake_refusal
@@ -165,6 +166,15 @@ def _inline(tasks, lang, text):
             yield line, line
 
 
+# The fixed questions that can share a heading. Named and inline instructions have their own matchers.
+_TASK_CODES = {kind: "wl_" + kind.replace(".", "_") for kind in waiting.PUBLIC_SOURCES |
+               {"loss", "loss.reverted", "involuntary", "involuntary_loss", "push_failed", "talent"}}
+_TASK_CODES.update({kind: "notice_" + kind.replace(".", "_")
+                    for kind in ("tough", "injury", "apply.injury", "self_help")})
+_TASK_CODES["opposed"] = "notice_opposed_action"
+_OPPOSED = ("notice_opposed", "notice_opposed_long", _TASK_CODES["opposed"])
+
+
 def _task(tx, item, keeper, campaign, lang, embed):
     if item.question_id and item.kind in decisions.kinds():
         if not decisions.waiting(tx, item.question_id, keeper, lang, campaign=campaign):
@@ -177,15 +187,11 @@ def _task(tx, item, keeper, campaign, lang, embed):
             if item.kind == "involuntary" and item.can_reopen:
                 instruction += "\n" + render("notice_loss", lang)
             return instruction
-    key = item.kind.replace(".", "_")
     if item.kind == "wake":
         data = questions.get(tx, item.question_id)["snapshot"]["data"]
         return render("notice_wake", lang, name=data["name"])
-    if item.kind in ("opposed", "tough", "injury", "apply.injury", "self_help"):
-        return render("notice_" + key, lang)
-    if item.kind == "involuntary" and item.can_reopen:
-        key = "involuntary_loss"
-    return render("wl_" + key, lang)
+    kind = "involuntary_loss" if item.kind == "involuntary" and item.can_reopen else item.kind
+    return render(_TASK_CODES.get(kind, "wl_" + kind.replace(".", "_")), lang)
 
 
 def notice(it, view, subject, embed, text):
@@ -224,15 +230,41 @@ def notice(it, view, subject, embed, text):
             return notifications.GMNotice(keeper, tuple(tasks.values()), titles, tuple(_inline(tasks, lang, text or "")))
 
 
+def _without_heading(content, heading):
+    if content == heading:
+        return {"content": None}
+    if content.startswith(heading + "\n"):
+        return {"content": content[len(heading) + 1:]}
+
+
+def _answered(content, tag, kinds, lang):
+    heading, newline, body = content[tag.end():].partition("\n")
+    done = {render(code, lang) for code in kinds}
+    if heading in done:
+        return {"content": body or None}
+    if " · " not in heading:
+        return
+    # Match the sender's whole line in either order. A task can itself contain a middle dot.
+    join = notifications.GMNotice.task_line
+    possible = {render(code, lang) for code in (*_TASK_CODES.values(), *_OPPOSED) if code in CATALOG}
+    for answered in done:
+        for other in possible:
+            if heading in (join((answered, other)), join((other, answered))):
+                return {"content": (body or None) if other in done else other + newline + body}
+
+
 def finished_roll(message, *kinds):
     """Only clear content supplied by the notification. Preserve receipts and delegated rolls."""
     content = getattr(message, "content", None)
     if not isinstance(content, str):
         return {}
+    # Old opposed posts can still be answered after the heading changed.
+    if any(code in kinds for code in _OPPOSED):
+        kinds = (*kinds, *_OPPOSED)
     tag = re.match(r"<@\d+> · ", content)
-    for lang in ("en", "zh", "both"):
-        if tag and any(content[tag.end():].split("\n", 1)[0] == render(code, lang) for code in kinds):
-            return {"content": content.partition("\n")[2] or None}
+    for lang in ("both", "en", "zh"):
+        if tag and (changes := _answered(content, tag, kinds, lang)):
+            return changes
         if "wl_loss" in kinds or "rs3_involuntary" in kinds:
             action = "\n".join(render("rs3_involuntary", code) for code in _languages(lang))
             loss = render("notice_loss", lang)
@@ -267,6 +299,25 @@ def settled_sanity(message, lang, *, bout, mythos):
             lines.append(line)
     body = "\n".join(lines)
     return {"content": body or None} if body != content else {}
+
+
+def treatment_ruling(message, embed, parent, roll):
+    """The fresh embed already has the untagged reminder. Keep it only while it is on the Console."""
+    content = getattr(message, "content", None)
+    if isinstance(content, str) and (tag := re.match(r"⚠️ (<@\d+>)", content)):
+        for language in ("both", "en", "zh"):
+            columns = _languages(language)
+            text = "\n".join(render("push_failed_keeper", code) for code in columns)
+            heading = text.replace(render("kp_role_keeper", columns[0]), tag[1], 1)
+            if changes := _without_heading(content, heading):
+                with get_conn(parent.db_path) as tx:
+                    keeper = pings.primary_gm(tx, roll.campaign_id)
+                    reminders = waiting.roll_reminders(tx, roll.campaign_id, roll.investigator_id, keeper)
+                    if not keeper or not any(item.kind == "push_failed" and item.roll_id == roll.id
+                                             for _, item in reminders):
+                        _instruction(embed, "push_failed", parent.lang)
+                return changes
+    return {}
 
 
 def redrawn_roll(message, old, new):

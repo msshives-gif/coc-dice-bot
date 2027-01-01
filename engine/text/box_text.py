@@ -1,6 +1,15 @@
 """Bilingual wording for typed values and recovery of unsaved forms."""
 
 ENGLISH = {
+    "cr_numbers": "Numbers…",
+    "cr_line": "One value per line",
+    "cr_allowed": "{switch} accepts {values}.",
+    "cr_retry": "Reopen Numbers… to correct your entries.",
+    "cr_numbers_discarded": "Unsaved Numbers entries were discarded.",
+    "cr_problem": "Line {n} · {reason}",
+    "cr_more": "{n} more lines to fix.",
+    "cr_one_more": "1 more line to fix.",
+    "cr_skip_numbers": "Not used with these rules · {fields}",
     "box_separator": "Use a colon between the name and the number.",
     "box_not_available": "This value is missing from the set or has already been used.",
     "box_busy": "Busy. Check the current sheet before trying again.",
@@ -24,6 +33,15 @@ ENGLISH = {
 }
 
 CHINESE = {
+    "cr_numbers": "数值…",
+    "cr_line": "每行一个数值",
+    "cr_allowed": "{switch}可填{values}。",
+    "cr_retry": "重新打开「数值…」即可修改原输入。",
+    "cr_numbers_discarded": "已丢弃「数值…」中未保存的输入。",
+    "cr_problem": "第 {n} 行 · {reason}",
+    "cr_more": "另有 {n} 行需要修改。",
+    "cr_one_more": "另有 1 行需要修改。",
+    "cr_skip_numbers": "当前规则不使用这些数值 · {fields}",
     "box_separator": "请在名称和数字之间加冒号。",
     "box_not_available": "结果中没有这个数，或已用完。",
     "box_busy": "当前繁忙，请查看角色卡后再试。",

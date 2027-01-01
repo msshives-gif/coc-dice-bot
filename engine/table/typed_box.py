@@ -126,6 +126,7 @@ class Reading:
     numbers: dict[str, int] = field(default_factory=dict)
     spellings: dict[int, str] = field(default_factory=dict)
     details: dict[int, dict] = field(default_factory=dict)
+    skipped: set[str] = field(default_factory=set)
 
 
 def _lookup(names, aliases):
@@ -155,9 +156,11 @@ def _lookup(names, aliases):
     return resolve
 
 
-def read(text, names, *, largest, signed=False, aliases=None, bounds=None, blank=(), suffix=None):
+def read(text, names, *, largest, signed=False, aliases=None, bounds=None, blank=(), suffix=None, accepts=None,
+         inactive=()):
     """Names maps keys to labels or resolves a name. Aliases map spellings to keys.
-    Blank values need an explicit separator and an eligible key. Usual ranges stay with the writer.
+    Blank values need an explicit separator and an eligible key. A host with non-contiguous
+    limits can check the whole set before the generic magnitude and sign diagnostics.
     """
     result = Reading()
     resolve = _lookup(names, aliases or {})
@@ -171,6 +174,14 @@ def read(text, names, *, largest, signed=False, aliases=None, bounds=None, blank
         if not line:
             continue
         name, sign, digits, separated = _parts(line)
+        if inactive:
+            # A previously offered field can disappear while its value still needs correction.
+            key = resolve(name) or resolve(line)
+            if key is None:
+                key = next((found for word in _prefixes(line) if (found := resolve(word)) is not None), None)
+            if key in inactive:
+                result.skipped.add(key)
+                continue
         if not name or digits is None and not blank:
             reject("no_number")
             continue
@@ -181,12 +192,15 @@ def read(text, names, *, largest, signed=False, aliases=None, bounds=None, blank
         key = resolve(name)
         limit = bounds.get(key) if bounds else None
         negative = sign in ("-", "−", "－")
-        if sign and not negative and not signed:
-            reject("signed")
-            continue
         value = int(digits) if digits else None
         if negative:
             value = -value
+        if accepts and key is not None and value is not None and not accepts(key, value):
+            reject("not_available", key=key)
+            continue
+        if sign and not negative and not signed:
+            reject("signed")
+            continue
         # A known field's range explains both ends, even beyond the box-wide magnitude cap.
         if limit and value is not None and ((limit.low is not None and value < limit.low)
                                             or (limit.high is not None and value > limit.high)):

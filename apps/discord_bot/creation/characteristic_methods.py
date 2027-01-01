@@ -143,6 +143,10 @@ class MethodPreview(Question, OwnedView):
         self.title = method_name(method, ctx.lang)
         self.values, errors, notes, self.left = judge(inv, method, text)
         self.card = preview_embed(inv, method, self.values, errors, notes, self.left, ctx.lang)
+        if inv.status == STATUS_DRAFT and inv.creation_campaign_id:
+            from apps.discord_bot.creation.creation_views import show_join_notice
+            with service(ctx) as svc:
+                show_join_notice(self.card, self, svc.conn, inv, ctx)
         self.reason = ("\n".join([render("sw_p_m_refused", ctx.lang), *(localize(e, ctx.lang) for e in errors)])
                        if errors else "")
         self.terms = dict(guild=ctx.guild_id, method=method, text=text, values=self.values,

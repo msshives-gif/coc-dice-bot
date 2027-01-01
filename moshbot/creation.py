@@ -293,9 +293,14 @@ def step_ticks(tx, character, step, selections):
     a = draft(tx, character)
     a["picks"] = selected(selections)
     lines = [flag.text for flag in skill_flags(a["picks"], set(skills(a)))]
-    if route(a) is None:
-        lines.insert(0, choices(career(a)))
-    return Verdict(tuple(lines))
+    if route(a) is not None:
+        return Verdict(tuple(lines))
+    row = career(a)
+    taken = counts(a["picks"])
+    # A tier's menu limit can come from a different route. Count only paths still reachable by adding ticks.
+    remaining = {len(path) - len(a["picks"]) for path in row["routes"] if taken <= Counter(path)}
+    lines.insert(0, choices(row))
+    return Verdict(tuple(lines), remaining=render("build_or").join(map(str, sorted(remaining))))
 
 
 def step_view(tx, character, key, detail):

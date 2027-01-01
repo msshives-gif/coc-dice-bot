@@ -29,11 +29,15 @@ class GMNotice:
     titles: tuple[str, ...]
     inline: tuple[tuple[str, str], ...] = ()
 
+    @staticmethod
+    def task_line(tasks):
+        return " · ".join(dict.fromkeys(tasks))
+
     def address(self, text, *, separate=False):
         """Return the optional standalone instruction and the original post's body."""
         tag = f"<@{self.user}>"
         body = text or ""
-        heading = " · ".join(dict.fromkeys(self.tasks))
+        heading = self.task_line(self.tasks)
         for prompt, instruction in self.inline:
             if prompt in body:
                 heading = instruction

@@ -38,6 +38,7 @@ class Editor:
     actions: tuple[EditorButton, ...] = ()  # destinations in one menu, alongside any value picker
     actions_title: str = ""
     forward: str = ""  # the one unfinished step
+    refresh_on_form: bool = False  # campaign limits can change without a sheet revision
 
 
 @dataclass(frozen=True)

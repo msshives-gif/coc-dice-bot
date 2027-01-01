@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from cases import _coc_keeper
 from cases.talent_safety import firearm, opened
-from cases.talent_steps import held, hero, tick, text
+from cases.talent_steps import held, hero, no_partial_hint, tick, text
 
 
 def description(g):
@@ -21,8 +21,11 @@ async def lists(g):
         "**天赋** · 已勾选：0/2 项。\n从列表中共勾选 2 项，再按**选取**。\n按**杂项天赋 ›**查看其他列表。" if zh else
         "**Talents** · Ticked: 0 of 2.\nTick 2 in total from the lists, then press **Take**.\n"
         "More lists under **Miscellaneous talents ›**."), description(g)
-    assert page.get("later_button")[2].style.value == 1
+    turn = page.get("later_button")[2]
+    assert not turn.disabled and turn.style.value == 2
     page = await tick(g, page, "physical", "Keen Vision")
+    hint = "再勾选 1 项，或按「选取」保存当前选择。" if zh else "Tick 1 more, or press Take to save your selection."
+    assert hint in description(g).splitlines(), description(g)
     assert ("• **Keen Vision**：" if zh else "• **Keen Vision**: ") + "Bonus die on Spot Hidden rolls." in description(g)
     assert description(g).count("Keen Vision") == 1
     assert not held(g) and page.get("take_button")[2].style.value == 3
@@ -43,12 +46,14 @@ async def lead(g, fix):
     for count, names in enumerate(((), ("Keen Vision",), ("Keen Vision", "Quick Healer"))):
         if count:
             page = await tick(g, page, "physical", *names)
-            assert ("Take or Roll" in description(g)) == (count == 1)
+            assert ("Tick 1 more, or press Take" in description(g)) == (count == 1)
             assert not page.get("take_button")[2].disabled
             page = await g.press(page, "take_button")
         assert len(held(g)) == count
         assert ("Tick 2 in total" in description(g)) == (count < 2)
-        focus(page, "later_button" if count < 2 else onward, onward)
+        turn = page.get("later_button")[2]
+        assert not turn.disabled and turn.style.value == 2
+        focus(page, None if count < 2 else onward, onward)
 
 
 async def lowered_take(g):
@@ -57,6 +62,7 @@ async def lowered_take(g):
     await g.r.campaign_options(g, pulp_talents=1)
     page = await g.press(page, "take_button")
     assert text(g).count("Untick 1") == 1 and page.get("take_button")[2].disabled and not held(g)
+    no_partial_hint(g)
     page = await tick(g, page, "physical", "Keen Vision")
     await g.press(page, "take_button")
     assert held(g) == {"keen_vision": None}
@@ -149,11 +155,15 @@ async def reduced(g):
 async def hidden(g):
     page = await _coc_keeper.party(g, "hidden")
     await g.press(page, "hidden_button", g.r.K, feed=(2, 3))
+    await g.press(page, "diff_select", g.r.K, "hard")
+    assert page.get("diff_select")[0].difficulty == "hard"
     expected = (
         "此提示已掷过暗骰。\nErin · #⟨shown-1⟩ Spot Hidden (trained) 60（常规）：32 常规成功\n"
-        "稍后可在此频道用 `/rolls` 的 `code` 选项查看 #⟨shown-1⟩。要再次掷骰，请重新打开 `/keeper party`。" if g.lang == "zh" else
+        "每次结果均按原难度判定，不会改变。要进行新的掷骰，请打开 `/keeper party`。\n"
+        "稍后可在此频道用 `/rolls` 的 `code` 选项查看 #⟨shown-1⟩。" if g.lang == "zh" else
         "Already rolled on this prompt.\nErin · #⟨shown-1⟩ Spot Hidden (trained) 60 (Regular): 32 Regular success\n"
-        "To look up #⟨shown-1⟩ later, use `/rolls` here with the `code` option. For another roll, open `/keeper party`.")
+        "Each result stands at its original difficulty. For a new roll, open `/keeper party`.\n"
+        "To look up #⟨shown-1⟩ later, use `/rolls` here with the `code` option.")
     g.require_player("peer")
     with patch.object(g, "emit", wraps=g.emit) as emitted:
         await repeat(g, page, expected, emitted)
@@ -174,7 +184,7 @@ async def repeat(g, page, expected, emitted):
             message = row["messages"][-1]
             assert not g.line["dice"]
             if who == g.r.K:
-                assert message["to"] == "keeper" and message["content"] == ("" if restarted else "⚠️ ") + expected, content(g)
+                assert message["to"] == "keeper" and message["content"] == "⚠️ " + expected, content(g)
             else:
                 assert "shown-1" not in str(row["messages"]) and "Spot Hidden" not in message["content"]
                 assert "32 Regular success" not in text(g) and "32 常规成功" not in text(g)

@@ -83,11 +83,8 @@ def check(tx, campaign, before, after):
             subjects.append((name, count))
             warnings.append(Msg("cr_keep_talents", name=escape_typed(name), n=count))
     if "ruleset" in changed:
-        for iid, name, key, details in draft_limits(tx, campaign, after):
+        for iid, name, key, details in draft_limits(tx, campaign, before, after):
             subjects.append(("draft", iid))
-            if "low" in details:
-                mode = "cr_low" if details.pop("low") else "cr_full"
-                details["mode"] = {c: render(mode, c) for c in ("en", "zh")}
             warnings.append(Msg(key, name=escape_typed(name), **details))
         for iid, who, mark in states.ruleset_marks(svc, campaign, after["ruleset"]):
             subjects.append((iid, mark))

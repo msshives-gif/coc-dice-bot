@@ -4,7 +4,8 @@ from dataclasses import replace
 
 from cocbot import specializations
 from cocbot.campaigns import questions
-from cocbot.campaigns.creation import choosable_campaigns, creation_rules, hp_in_force, low_hp_in_force, talents_in_force
+from cocbot.campaigns.creation import (choosable_campaigns, creation_rules, hp_in_force, join_warning,
+                                       low_hp_in_force, talents_in_force)
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience, sheet_edit, sheet_values
 from cocbot.db.repo_skill_defs import skill_names
@@ -373,6 +374,10 @@ def decide(call, change):
         if key in ("roll", "finish"):
             current = totals(call.tx, inv, roll=key == "roll")
             shown.update(current)
+            if key == "finish":
+                warning = join_warning(inv, creation_rules(call.tx, inv).campaign, finishing=True)
+                if warning:
+                    lines.insert(0, localize(warning, lang))
             lines.append(summary(current, lang, review=key == "finish"))
             if key == "finish" and current["talents"] is not None:
                 lines.append(render("pc_talents_allowed_ph", lang, n=current["talents"]))

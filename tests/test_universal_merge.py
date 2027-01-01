@@ -9,15 +9,15 @@ from unittest import TestCase
 from unittest.mock import patch
 
 
-def _start(script=__file__):
+def _start(script=__file__, timeout=30):
     from tests import early
-    return early.start(("universal merge", script), _child, early.environ(), script)
+    return early.start(("universal merge", script), _child, early.environ(), script, timeout)
 
 
-def _child(env, script):
+def _child(env, script, timeout):
     from tests import early
     result = early.run([sys.executable, "-I", "-B", script, str(early.folder())],
-                       cwd=Path(__file__).resolve().parents[1], env=env, timeout=30)
+                       cwd=Path(__file__).resolve().parents[1], env=env, timeout=timeout)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

@@ -16,10 +16,11 @@ from dataclasses import asdict
 
 import discord
 
-from engine.discord import announcer, sheet_receipts, delivery, replies
+from engine.discord import announcer, sheet_receipts, delivery, replies, roll_address
 
 from apps.discord_bot.play.wounds.wound_followups import SanityRollView
 from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.waiting import finished_roll
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
 from cocbot.campaigns.membership import Campaign
@@ -456,8 +457,16 @@ class NextRoundView(Question, OwnedView):
         """This post's buttons removed (the round was paid on, or the hero fell)."""
         for m in {id(x): x for x in (message, self.message) if x is not None}.values():
             try:
-                await m.edit(view=None)
-            except discord.HTTPException:
+                # After a private payment confirmation only the held public address may remain.
+                path, channel = self.ctx.db_path, self.ctx.channel_id
+                async with delivery.edit_lock(path, channel, getattr(m, "id", None)):
+                    post = await roll_address.read_for_edit(m, channel)
+                    if channel is not None:
+                        with get_conn(path) as tx:
+                            sheet_receipts.guard_link(tx, channel)
+                    await m.edit(view=None, allowed_mentions=discord.AllowedMentions.none(),
+                                 **finished_roll(post, "wl_round"))
+            except (OSError, discord.HTTPException):
                 log.warning("Could not remove the next-round buttons")
 
     def _still(self, conn):
