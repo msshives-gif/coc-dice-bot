@@ -506,10 +506,31 @@ async def addressed(it, send, args, options, notify, check=None):
 
 async def send_parts(first, rest, text: str | None, view: discord.ui.View | None, *, parts=None, track=True,
                      log_failure=True, notify=(), notify_parts=None, ping_it=None, ping_channel=None,
-                     check=None, prepared=None, **options):
+                     check=None, prepared=None, gm_subject=None, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
+    notice = None
+    instruction = None
+    if (ping_it is not None and not options.get("ephemeral") and (view is not None or gm_subject is not None)
+            and not notifications.addressed(options) and GAME.commands.gm_notice):
+        notice = resolve(GAME.commands.gm_notice)(ping_it, view, gm_subject, options.get("embed"),
+                                                  parts[0] if parts else text)
+        if notice:
+            # Keep the caller's rows and delivery state intact. A second recipient
+            # gets a distinct post, never permission to ping on the player's part.
+            original = (notifications.targets(ping_it, notify) if notify_parts is None else
+                        notifications.targets(ping_it, [u for group in notify_parts for u in group]))
+            separate = any(u != notice.user for u in original)
+            instruction, body = notice.address(parts[0] if parts else text, separate=separate)
+            if parts:
+                parts = [body, *parts[1:]]
+            else:
+                text = body
+            if not separate:
+                notify, notify_parts = (notice.user,), None
+                if parts:
+                    parts = [*split_message(parts[0]), *parts[1:]]
     if notify and ping_it is not None and notify_parts is None:
         users = notifications.targets(ping_it, notify)
         if parts:
@@ -525,7 +546,7 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
         notify_parts = [ids for _, ids in pairs]
     else:
         parts = [part for part in (parts or split_message(text or "")) if part.strip()]
-    if not parts and any(options.get(key) for key in ("embed", "embeds")):
+    if not parts and (view is not None and text is None or options.get("embed") or options.get("embeds")):
         parts = [None if text is None else ""]    # a card with nothing above it
     if not parts:
         return None
@@ -535,14 +556,26 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
     if notify:
         if check is None and ping_it is not None:
             check = notifications.link_guard(ping_it, ping_channel)
-        recipients = (await notifications.prepare(ping_it, notify, ping_channel) if ping_it is not None
+        recipients = (await notifications.prepare(ping_it, notify, ping_channel,
+                                                   new_request=bool(notice and not instruction)) if ping_it is not None
                       else notifications.Recipients(notify))
+    # Keep the receipt, controls, attachments and tracked return value on
+    # their original message. A GM-only follow-up must not rebind them.
+    extra_parts = split_message(instruction) if instruction else []
+    if extra_parts and notice.user not in original:
+        gm = await notifications.prepare(ping_it, (notice.user,), ping_channel, new_request=True)
+    else:
+        gm = recipients
     earlier = []
-    for n, part in enumerate(parts):
+    for n, part in enumerate([*parts, *extra_parts]):
         last = n == len(parts) - 1
+        separate = n >= len(parts)
         extra = dict(options)
-        if recipients:
-            extra["allowed_mentions"] = recipients.part(part, owners=None if notify_parts is None else notify_parts[n])
+        if separate:
+            extra["allowed_mentions"] = gm.part(part, owners=(int(notice.user),))
+        elif recipients:
+            owners = None if notify_parts is None else notify_parts[n]
+            extra["allowed_mentions"] = recipients.part(part, owners=owners)
         quote = extra.pop("quote", None)
         if last and quote:
             extra["file"] = quote_file(quote)
@@ -556,9 +589,16 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
                 check()
             send = (first if n == 0 else rest) or sender(ping_it)
             with notifications.attempt(extra):
-                sent = await send(part, **extra)
-        except discord.HTTPException:
-            if not options.get("ephemeral"):
+                delivered = await send(part, **extra)
+            if separate:
+                continue
+            sent = delivered
+        except (discord.HTTPException, OSError) as error:
+            if separate:
+                # A failed extra notice must not swallow the original delivery.
+                # Its pending recipient is reported by the usual actor warning.
+                continue
+            if isinstance(error, OSError) or not options.get("ephemeral"):
                 raise
             if log_failure:
                 log.exception("Could not send a private reply")

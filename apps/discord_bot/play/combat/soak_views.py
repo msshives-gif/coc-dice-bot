@@ -163,7 +163,8 @@ class SoakView(Question, OwnedView):
                 self.used = False
                 await replies.reply_error(interaction, exc, ctx.db_path)
                 return
-            await interaction.response.send_message(view.prompt(preview.damage), view=view, ephemeral=hero.ctx is None)
+            await replies.addressed(interaction, interaction.response.send_message, (view.prompt(preview.damage),),
+                                    dict(view=view, ephemeral=hero.ctx is None), ())
             return
         if not await apply_wound(ctx.db_path, interaction, ctx, hero, damage, note=note, reserve=reserve, off=off, question=self):
             self.used = False

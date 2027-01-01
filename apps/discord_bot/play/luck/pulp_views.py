@@ -53,11 +53,12 @@ def rng():
     return dice.current_rng()
 
 
-async def post_public(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View] = None) -> bool:
+async def post_public(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View] = None, *,
+                      payment=None) -> bool:
     """A table event: non-ephemeral follow-ups in the channel, every part of ``text``. False when
     Discord refused a part (channel gone, no permission), so the caller can say so. ``view``: buttons on the
     last part."""
-    status = await announcer.post(interaction, text, view, fallback=False)
+    status = await announcer.post(interaction, text, view, fallback=False, gm_subject=payment)
     return status is delivery.Status.DELIVERED
 
 
@@ -293,7 +294,11 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
                 return res
         if kind == "stay_conscious":
             return svc.stay_conscious(uid, round_number, still=still, **where)
-        return svc.talent_spend(uid, talent_key, in_tx=in_tx, **where)
+        res = svc.talent_spend(uid, talent_key, in_tx=in_tx, **where)
+        if soak and hero.ctx and not res.replayed:
+            from apps.discord_bot.posts.waiting import Payment
+            hit["payment"] = Payment(hero.ctx.campaign.id, hero.inv.id, res.event_id)
+        return res
 
     after = None
     poster = None
@@ -307,6 +312,7 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
         async def poster(it: discord.Interaction, text: str) -> bool:
             return await post_public(it, text, view=rounds.get("view"))
     from apps.discord_bot.play.combat.soak_views import SoakView, damage_allowance
+    hit = {}
     soak = damage_allowance(talent_key) if kind == "talent_spend" else 0
     if soak and receipt:            # Tough Guy: the receipt carries "Enter the damage"
         after = lambda res: SoakView(ctx, soak, key, getattr(res, "event_id", None), bound=res.investigator_id)  # noqa: E731
@@ -314,7 +320,6 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
     if soak and not receipt:        # paid on the hit's own post, which takes the points off
         # no "press Enter the damage" step here (the hit's own post does it)
         prompt = confirm_text(plan, ctx.lang, held, manual=False) + "\n\n" + render("b15t_on_post", ctx.lang)
-        hit = {}
 
         def outcome(res, archive=False):
             if not archive and hit_receipt:
@@ -325,8 +330,9 @@ async def start_spend(interaction: discord.Interaction, ctx: Ctx, kind: str, *, 
             return (f"{outcome_text(res, ctx.lang, camp, held, manual=False, archive=archive)}\n"
                     f"{render('b15t_on_post', ctx.lang)}")
 
+    if soak:
         async def poster(it, text):
-            return await post_public(it, text, view=hit.get("view"))
+            return await post_public(it, text, view=hit.get("view"), payment=hit.get("payment"))
     if soak and receipt and in_tx is None and hero.ctx is not None:   # one payment open at a time
         cid_, iid_, name_ = hero.ctx.campaign.id, hero.inv.id, hero.inv.name
         with get_conn(ctx.db_path) as conn:

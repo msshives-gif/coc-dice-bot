@@ -405,3 +405,7 @@ wounds.保持清醒_幸运.std_zh
 wounds.指定濒死患者.std_zh
 wounds.避免死亡_全部幸运.pulp
 wounds.避免死亡_全部幸运.pulp_zh
+pulp.follow.notice_tough.pulp_zh
+combat.follow.notice_damage.pulp_zh
+tables.follow.notice_result.pulp_zh
+combat.follow.notice_npc.pulp_zh

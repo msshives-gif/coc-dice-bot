@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 
 import discord
 
@@ -17,6 +18,39 @@ _members = tasks.RequestLimit(256)
 
 class _Addressed(discord.AllowedMentions):
     """Distinguish opt-in sends from existing callers' Discord options."""
+
+
+@dataclass(frozen=True)
+class GMNotice:
+    """The game identifies new decisions and supplies their public wording."""
+
+    user: str
+    tasks: tuple[str, ...]
+    titles: tuple[str, ...]
+    inline: tuple[tuple[str, str], ...] = ()
+
+    def address(self, text, *, separate=False):
+        """Return the optional standalone instruction and the original post's body."""
+        tag = f"<@{self.user}>"
+        body = text or ""
+        heading = " · ".join(dict.fromkeys(self.tasks))
+        for prompt, instruction in self.inline:
+            if prompt in body:
+                heading = instruction
+                break
+        else:
+            prompt = None
+        for title in self.titles:
+            if title in heading:
+                heading = heading.replace(title, tag, 1)
+                break
+        else:
+            heading = f"{tag} · {heading}"
+        if separate:
+            return heading.strip(), body.replace(prompt, "", 1) if prompt else text
+        if prompt:
+            return None, body.replace(prompt, heading, 1)
+        return None, "\n".join(filter(None, (heading, body)))
 
 
 class Recipients:
@@ -138,8 +172,13 @@ def pending(it, ids):
     return state
 
 
-async def prepare(it, ids, channel=None):
+async def prepare(it, ids, channel=None, *, new_request=False):
     state = pending(it, ids)
+    if new_request:
+        # One interaction can post two distinct decisions, each with its own controls.
+        for uid in targets(it, ids):
+            if state[uid] == "sent":
+                state[uid] = "failed"
     users = [u for u in targets(it, ids) if state[u] not in ("sent", "attempted", "reported")]
     room = set(list(state)[:limits.MENTION_USERS])
     for uid in users:

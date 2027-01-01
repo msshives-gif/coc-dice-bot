@@ -21,6 +21,7 @@ from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents
 from engine.discord import announcer, sheet_receipts, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
+from apps.discord_bot.posts.waiting import settled_sanity
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import sanity_day as SD, sanity_int, sanity_mythos
@@ -265,6 +266,11 @@ class SanityButtons:
         if message is not None and self.host is not None:
             try:
                 changes = {}
+                if self.mythos_button in buttons or any(b in buttons for b in self.bout_buttons):
+                    changes = settled_sanity(message, self.lang, bout=any(id(b) in self.used for b in self.bout_buttons),
+                                             mythos=id(self.mythos_button) in self.used)
+                    if changes:
+                        changes["allowed_mentions"] = discord.AllowedMentions.none()
                 if self.int_button in buttons:
                     if isinstance(message, discord.PartialMessage) and not hasattr(message, "content"):
                         message = await message.fetch()

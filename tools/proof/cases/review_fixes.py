@@ -154,7 +154,7 @@ async def talents(g):
     await g.live_press(options, "talents_select", 3)
     opened = await press_fix(g, await review(g), "talents:count")
     from cases.wizard_colours import check
-    check(opened, "talents")
+    check(opened, "talents", "later_button")
     assert not opened.has("next_button")
     held = ("Keen Vision", "Quick Healer")
     third = next(o.label for o in opened.get(0)[2].options if o.label not in held)

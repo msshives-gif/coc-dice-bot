@@ -201,7 +201,7 @@ def check_destination(path, channel):
         sheet_receipts.guard_link(tx, channel)
 
 
-async def parts(interaction, send, text, view, *, path):
+async def parts(interaction, send, text, view, *, path, fresh=False):
     """Attribute the receipt to the first part and the controls to the last.
     With no special sender (an edit or initial answer), post after the answer."""
     destination = None
@@ -224,7 +224,8 @@ async def parts(interaction, send, text, view, *, path):
     chunks = split_message(text)
     if view is not None:
         view.receipt = changes.text if len(chunks) == 1 else ""
-    sent = await replies.send_parts(first, more, text, view, parts=chunks, allowed_mentions=discord.AllowedMentions.none())
+    sent = await replies.send_parts(first, more, text, view, parts=chunks, ping_it=interaction if fresh else None,
+                                    allowed_mentions=discord.AllowedMentions.none())
     changes.claim(message=destination)
     watch(interaction, view)
     return sent

@@ -276,7 +276,8 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIn("Masks", text)
         self.assertNotIn("Archive it first", text)
         editor = sheets.draw(self.it(), self.ada_id, "edit")[1]
-        self.assertIn("Leave the campaign", str(editor.card.to_dict()))
+        self.assertIn("Archive: leave Masks first.", editor.card.description.splitlines())
+        self.assertTrue(self.labelled(editor, "Archive").disabled)
         iid = self.inv.create(ALICE, "Fern").id
         self.inv.archive(ALICE, iid)
         available = sheets.draw(self.it(), key="list", listing={"entry": str(iid)})[1]

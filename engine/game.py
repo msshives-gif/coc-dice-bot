@@ -171,6 +171,7 @@ class Commands:
     after_ready: tuple[str, ...] = ()  # async callbacks taking the bot
     posted: str | None = None  # (view, message) after sending controls
     fresh_recipients: str | None = None  # (view) -> people asked by this action
+    gm_notice: str | None = None  # (interaction, view, subject, embed, text) -> a new public request for the GM
     has_open_question: str | None = None  # (view) -> preserve its buttons
     editor_return: str | None = None  # redraw an adjacent step after cancelling its question
     build_text: str | None = None  # game-specific sharing controls and recovery commands
@@ -447,6 +448,7 @@ class Game:
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
             ("commands.posted", commands.posted), ("commands.fresh_recipients", commands.fresh_recipients),
+            ("commands.gm_notice", commands.gm_notice),
             ("commands.has_open_question", commands.has_open_question),
             ("made_owner_access", self.made_owner_access),
             ("made_campaign", self.made_campaign), ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),

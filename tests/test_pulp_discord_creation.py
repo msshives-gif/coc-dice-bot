@@ -232,7 +232,7 @@ class PulpDiscordTests(unittest.TestCase):
         tal = kw["view"]
         self.assertIsInstance(tal, P.TalentsStepView)
         self.assertIn("Ticked: 0 of 2", kw["embed"].description)
-        self.assertIn("Choose the remaining talents", kw["embed"].description)
+        self.assertIn("Tick 2 in total", kw["embed"].description)
         # talents from two tables (1.8)
         tal.table_selects["physical"]._values = ["e:keen_vision"]
         _, _, kw = self.click(tal.table_selects["physical"].callback)
@@ -243,7 +243,7 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(kw["view"].take_button.callback)
         self.assertIn("Talents saved: Keen Vision, Resilient", kw["content"])
         self.assertIn("Ticked: 2 of 2", kw["embed"].description)
-        self.assertNotIn("Choose the remaining talents", kw["embed"].description)
+        self.assertNotIn("Tick 2 in total", kw["embed"].description)
         # resume: the next step is the occupation, opening on the archetype's suggestions
         _, _, kw = self.click(kw["view"].next_button.callback)
         occ_view = kw["view"]

@@ -46,14 +46,16 @@ async def announce(it, channel_id, *args, check, fallback_on_forbidden=False, no
 
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False,
-               fallback_view=False, check=None, parts=None, standalone=False, notify=()):
+               fallback_view=False, check=None, parts=None, standalone=False, notify=(), gm_subject=None):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
     req = current.get()
-    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone, notify)
+    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone, notify,
+                 gm_subject)
     return await replies.committed(it, send, number=req.roll_id if req else None, path=req.path if req else None)
 
 
-async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone, notify):
+async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone, notify,
+                gm_subject=None):
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)
@@ -82,6 +84,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
 
     try:
         sent = await replies.send_parts(send, send, body, view, ephemeral=quiet, parts=parts,
+                                        gm_subject=gm_subject,
                                         notify=() if quiet else notify, ping_it=it, check=None if quiet else check,
                                         allowed_mentions=discord.AllowedMentions.none())
         if sent is None:

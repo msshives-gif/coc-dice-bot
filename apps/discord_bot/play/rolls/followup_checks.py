@@ -68,7 +68,8 @@ async def _stored(interaction, db_path, roll, lang, bare_line, near_death):
                                       buttons=False)}
         if roll.private:
             kwargs["ephemeral"] = True
-        await sent_roll(interaction, db_path, roll, None, await interaction.response.send_message(**kwargs))
+        sent = await replies.addressed(interaction, interaction.response.send_message, (), dict(kwargs, gm_subject=roll), ())
+        await sent_roll(interaction, db_path, roll, None, sent)
         return roll
     kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang)}
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
@@ -78,7 +79,8 @@ async def _stored(interaction, db_path, roll, lang, bare_line, near_death):
         kwargs["view"] = view
     if roll.private:
         kwargs["ephemeral"] = True
-    await sent_roll(interaction, db_path, roll, view, await interaction.response.send_message(**kwargs))
+    sent = await replies.addressed(interaction, interaction.response.send_message, (), dict(kwargs, gm_subject=roll), ())
+    await sent_roll(interaction, db_path, roll, view, sent)
     return roll
 
 
@@ -149,6 +151,7 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
         changes = sheet_receipts.Receipt()
         changes.attach(embed)
         sent = await replies.send_parts(None, None, None, view, embed=embed, track=False, ping_it=interaction,
+                                        gm_subject=roll,
                                         notify=pings.recipients(interaction.user.id, waiting=(
                                             roll.user_id, *changes.notify, *fresh_recipients(view))),
                                         allowed_mentions=discord.AllowedMentions.none())

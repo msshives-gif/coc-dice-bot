@@ -179,7 +179,8 @@ class SanityLossModal(QuestionModal):
             async with delivery.edit_lock(self.db_path, interaction.channel_id, getattr(self.roll_message, "id", None)):
                 try:
                     view = self.refresh()
-                    await self.roll_message.edit(view=view)
+                    from apps.discord_bot.posts.waiting import finished_roll
+                    await self.roll_message.edit(view=view, **finished_roll(self.roll_message, "wl_loss"))
                     delivery.shown(interaction)
                     hold(view, self.roll_message)
                 except Exception:

@@ -194,7 +194,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         play.PulpDiscordTests.give(self, "insane_skill_augmentation", "insane", "insanity")
         self.put(mp=2)
         view = self.check("Divination", 37, declare="insane_skill_augmentation:roll:")
-        self.assertIn("The power did not work", play.text_of(self.last_call))
+        self.assertIn("The power did not work", self.last_call[2]["embed"].description)
         play.feed(6)
         cost = self.press(view.psychic_button).response.calls[0]
         self.assertIn("The power failed", play.text_of(cost))

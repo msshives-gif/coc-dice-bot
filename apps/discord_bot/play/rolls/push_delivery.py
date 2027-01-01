@@ -138,7 +138,7 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                 raise action_groups.Withheld
 
     async def send(*args, **kwargs):
-        kwargs["allowed_mentions"] = discord.AllowedMentions.none()
+        kwargs.setdefault("allowed_mentions", discord.AllowedMentions.none())
         if not it:
             return await channel.send(*args, **kwargs)
         if child.private:
@@ -234,7 +234,11 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                 changes.attach(embed)
                 if reserved and not changes.ids:
                     sheet_outbox.mark(path, reserved, "pending", reserved=True)
-            sent = await publish(content=data, embed=embed, **({"view": view} if view else {}))
+            fields = dict(content=data, embed=embed, **({"view": view} if view else {}))
+            if live and not child.private:
+                sent = await replies.addressed(it, publish, (), dict(fields, gm_subject=child), (), guard)
+            else:
+                sent = await publish(**fields)
             if it:
                 await sent_roll(it, path, child, view, sent)
             else:
@@ -244,7 +248,8 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                 sheet_outbox.mark(path, changes.ids, "claimed", attack=f"roll:{number}", reserved=True)
             return
         text, view = notice(path, child, lang, key, data)
-        if await replies.send_parts(publish, publish, text, view) is None:
+        if await replies.send_parts(publish, publish, text, view,
+                                    ping_it=it if live and not child.private else None) is None:
             raise OSError("Missing follow-up")
 
     await action_groups.finish(path, request, number, post, it=it)

@@ -106,7 +106,7 @@ def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
 async def post_recovery(interaction, posts):
     for text, view in posts:
         send = interaction.followup.send
-        await replies.send_parts(send, send, text, view, allowed_mentions=discord.AllowedMentions.none())
+        await replies.send_parts(send, send, text, view, ping_it=interaction, allowed_mentions=discord.AllowedMentions.none())
 
 
 def previous_rest(conn, campaign_id, day):

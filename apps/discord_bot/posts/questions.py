@@ -25,9 +25,6 @@ _parent = ContextVar("parent_question", default=None)
 _OLD = re.compile(r"question:([1-9]\d{0,18}):([^:]{1,80})")
 
 
-KEEPER_REQUESTS = ("fatal.rule", "talent", "typed.zero", "damage.zero", "table.hit", "run.verdict")
-
-
 def old_key(custom):
     match = _OLD.fullmatch(custom)
     return int(match[1]) if match and int(match[1]) < 2**63 else None
@@ -86,6 +83,7 @@ class Question(StoredQuestion):
         self.question_db = db_path
         self.public_cost = kind == "psychic.pay"
         self.notify = ()
+        self.waiting_request = None
         replay = existing or restoring_question.get()
         self.roll_subject = None
         if kind.startswith("con.") or kind == "int":
@@ -132,16 +130,10 @@ class Question(StoredQuestion):
                     # A general damage prompt must not disclose who qualifies for a talent.
                     self.notify_request = request.key if kind != "tough" else None
                     player = ids.get("user") if audience in ("either", "owner", "opener") else None
-                    # A request for a ruling, unlike an optional Keeper control, needs an answer.
-                    ruling = kind in KEEPER_REQUESTS and (kind != "table.hit" or audience == "keeper")
-                    if kind == "run.verdict":
-                        # Redrawing a comparison can create another copy of the same ruling.
-                        ruling = not conn.execute(
-                            "SELECT 1 FROM questions WHERE kind=? AND roll_id=? AND question_id<? LIMIT 1",
-                            (kind, ids["roll"], self.question_id)).fetchone()
-                    self.notify = pings.recipients(request.actor, tx=conn, waiting=(player,),
-                                                   request=ids.get("campaign") if ruling else None,
-                                                   visible=not request.quiet)
+                    if self.waiting_kind and ids.get("campaign"):
+                        self.waiting_request = request.key
+                        self.waiting_campaign = ids["campaign"]
+                    self.notify = pings.recipients(request.actor, waiting=(player,), visible=not request.quiet)
                 if forward:
                     conn.receipt = f"next:{self.question_id}"
         elif replay["kind"] == kind:
@@ -163,8 +155,12 @@ class Question(StoredQuestion):
         notify = fresh_recipients(self) if not (private or edit) else ()
         if check:
             check()
-            sent = await announcer.announce(interaction, str(interaction.channel_id), text, view=self,
-                                             check=check, wait=True, notify=notify, **options)
+            async def send(part, **fields):
+                return await announcer.announce(interaction, str(interaction.channel_id), part,
+                                                check=check, wait=True, **fields)
+
+            sent = await replies.send_parts(send, send, text, self, check=check, track=False,
+                                            ping_it=interaction, notify=notify, **options)
         elif edit:
             sent = await interaction.response.edit_message(content=text, view=self, **options)
         elif options.get("ephemeral"):

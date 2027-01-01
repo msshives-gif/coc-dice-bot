@@ -60,7 +60,7 @@ def receipt(first, body):
         ("ToughGuy", "Tough Guy"),
         ("failed_casting", "Failed Casting"),
         ("KeeperPickView", "request is closed|请求已结束"),
-        ("psychic.pay", "cost of this roll"),
+        ("psychic.pay", "cost of this roll|此检定的消耗已经支付过"),
         ("_confirm,handler=apps.discord_bot.keeper.adjust_commands", "pressed Set|按过设置"),
         ("_cancel,handler=apps.discord_bot.keeper.adjust_commands", "Cancelled|已取消"),
         ("PostConcealedView", "concealed check|暗中检定"),
@@ -102,10 +102,10 @@ async def require(g, first, repeat, way):
 
 @cache
 def inputs():
-    from cases import _coc_table, witness_play
+    from cases import _coc_children, _coc_table, witness_play
 
     result = {}
-    for _, checks in (*witness_play.sets().values(), *_coc_table.sets().values()):
+    for _, checks in (*witness_play.sets().values(), *_coc_table.sets().values(), *_coc_children.sets().values()):
         for action, label, _, choice, fields, feed, *_ in checks:
             result.setdefault((action, label), (fields, feed, getattr(choice, "member", None)))
     return result

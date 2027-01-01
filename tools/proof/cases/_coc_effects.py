@@ -30,7 +30,7 @@ def refusal(row):
     assert not row["dice"] and not row["facts"], row
     assert re.search(
         r"Only [^\n]+ (?:can |makes )|This roll prompt is not for you: it asks \*\*|"
-        r"belongs to someone else|Someone else must answer|只有[^\n]+(?:可以|才能)|"
+        r"belongs to someone else|Someone else must answer|只有[^\n]+(?:可以|才能|能在这里掷非玩家角色伤害)|"
         r"^仅 <@\d+> 可接受、确认或拒绝。仅 <@\d+> 可撤回。$|"
         r"这条检定提示不是给你的：它提示的是 \*\*|此项属于其他人|须由其他人应对", text(row)), row
 

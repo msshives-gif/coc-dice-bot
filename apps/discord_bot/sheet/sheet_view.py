@@ -165,6 +165,10 @@ def _with_main_parts(conn, inv: Investigator, fields: List, lang: str) -> List:
 
 # --- the pages ------------------------------------------------------------------------------------------------
 
+def active_here(svc, owner, guild, playing):
+    return playing.investigator if playing else svc.active(owner, guild)
+
+
 def owner_sheet(conn, inv: Investigator, guild_id, channel_id, lang: str, *, notice: Optional[str] = None
                 ) -> contracts.Page:
     """The owner's first page; in a campaign channel the investigator plays in, its values and a note naming the
@@ -178,7 +182,7 @@ def owner_sheet(conn, inv: Investigator, guild_id, channel_id, lang: str, *, not
     # Show each specialization's family in the viewer's language.
     names.update(names_for(conn, list(shown.skills), lang, investigator=shown))
     ticks = mark_ticks(conn, inv.id, names, lang)       # ticked skills marked in the list
-    active = playing.investigator if playing else svc.active(inv.owner_user_id, guild_id)
+    active = active_here(svc, inv.owner_user_id, guild_id, playing)
     # Include the occupation used to check the rules.
     title, lines, fields, footer = _first(shown, names, bool(active and active.id == inv.id), lang,
                                           occupation_title(conn, shown, lang))
@@ -274,7 +278,7 @@ def sheet_entries(tx, viewer):
     owner, guild, lang = viewer.user, viewer.guild, viewer.lang
     svc = InvestigatorService(tx)
     playing = CampaignService(tx).context(owner, viewer.channel)
-    active = playing.investigator if playing else svc.active(owner, guild)
+    active = active_here(svc, owner, guild, playing)
     sel = svc.selections(owner, guild)
     summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=guild is not None,
                                 lang=lang, campaign_lang=lang if playing else None)

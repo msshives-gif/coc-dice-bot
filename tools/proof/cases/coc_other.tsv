@@ -111,10 +111,15 @@ apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._on_talents	creati
 apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._switch	creation
 apps.discord_bot.creation.pulp_creation_views.PulpOptionsView._toggle_low	creation
 apps.discord_bot.creation.pulp_creation_views.TalentsStepView._choices	creation
+apps.discord_bot.creation.pulp_creation_views.TalentsStepView._goto.<locals>.go	creation
 apps.discord_bot.creation.pulp_creation_views.TalentsStepView._on_table.<locals>.cb	creation
 apps.discord_bot.creation.pulp_creation_views.TalentsStepView._random	creation
 apps.discord_bot.creation.pulp_creation_views.TalentsStepView.navigation.<locals>.turn.<locals>.move	creation
+apps.discord_bot.creation.pulp_creation_views.TalentsStepView.retick,key=talents	creation
+apps.discord_bot.creation.pulp_creation_views.TalentsStepView.take	creation
 apps.discord_bot.creation.pulp_talent_choice.ChooseTalentView._picked	creation
+apps.discord_bot.creation.pulp_talent_choice.CreationChoice.cancel	creation
+apps.discord_bot.creation.pulp_talent_choice.CreationChoice.skip	creation
 apps.discord_bot.creation.pulp_talent_choice.TalentChoiceModal	creation
 apps.discord_bot.creation.pulp_talent_choice.TalentChoiceView._picked.<locals>.cb	creation
 apps.discord_bot.creation.pulp_talent_choice.TalentChoiceView._type	creation

@@ -9,11 +9,12 @@ so it never lists one. "Post it" writes a ``concealed_post`` event once (decided
 """
 from __future__ import annotations
 
+from collections import Counter
 import sqlite3
 from typing import Callable, Optional
 
 from engine.storage.one_tx import one_tx
-from engine.table import results, shown_ids
+from engine.table import results
 from cocbot.campaigns import questions
 from cocbot.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
 from cocbot.rolls.outcome import outcome
@@ -23,7 +24,14 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, encode_msgs
+from engine.text.post_text import escape_markdown
 from cocbot.rolls.service import Roll, RollService, check_typed_dice
+
+
+def _result_line(roll, label):
+    return Msg("ks_history", id=roll.shown, what=label[:60], target=roll.target,
+               difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
+               level=Msg(f"lvl_{outcome(roll).level.name}"))
 
 
 def hidden_results(conn, prompt, actor, channel, *, player=None, investigator=None):
@@ -45,8 +53,21 @@ def hidden_results(conn, prompt, actor, channel, *, player=None, investigator=No
                                 (q["campaign_id"], q["investigator_id"])).fetchone()
             if seat and str(seat[0]) != q["snapshot"]["data"]["player"]:
                 raise InvalidState(Msg("party_seat_changed"))
-        rolls.append(q["roll_id"])
-    return ", ".join(f"#{code}" for code in shown_ids.shown_many(conn, rolls).values())
+        roll = RollService(conn).get(actor, q["roll_id"], links=False)
+        if str(channel) != roll.channel_id or roll.campaign_id != q["campaign_id"]:
+            raise InvalidState(Msg("screen_party"))
+        rolls.append(roll)
+    if not rolls:
+        return None
+    codes = ", ".join(f"#{roll.shown}" for roll in rolls)
+    counts = Counter(roll.investigator_name for roll in rolls)
+    lines = []
+    for roll in rolls:
+        who = escape_markdown(roll.investigator_name or "?")
+        if not roll.investigator_name or counts[roll.investigator_name] > 1:
+            who = Msg("party_hidden_result", who=who, result=Msg("list_number", id=roll.investigator_id))
+        lines.append(Msg("party_hidden_result", who=who, result=_result_line(roll, roll.subject_label)))
+    return Msg("party_hidden_done", rolls=codes, results=lines)
 
 
 def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, raw: str, *,
@@ -69,7 +90,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
                 raise InvalidState(Msg("party_seat_changed"))
             prior = hidden_results(conn, party_prompt, actor_id, channel_id, player=player, investigator=inv.id)
             if prior:
-                raise InvalidState(Msg("party_hidden_done", rolls=prior))
+                raise InvalidState(prior)
         target = resolve_check_target(conn, actor_id, guild_id, raw, investigator=inv, ruleset=rules.ruleset)
         check_typed_dice(target, dice_requested or bonus_penalty)  # the two options may cancel
         if target.investigator is None:                                 # a plain number is not their value
@@ -83,9 +104,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
         from cocbot.pulp.roll_talent_service import RollTalentService       # /check's automatic talent die
         roll = RollTalentService(conn).roll_auto(plan, actor_id, guild_id=guild_id, channel_id=channel_id,
                                                  bonus_penalty=bonus_penalty, difficulty=difficulty)
-        line = Msg("ks_history", id=roll.shown, what=plan.target.label[:60], target=roll.target,
-                   difficulty=Msg(f"diff_{roll.difficulty}"), natural=f"{roll.natural:02d}",
-                   level=Msg(f"lvl_{outcome(roll).level.name}"))
+        line = _result_line(roll, plan.target.label)
         svc.log_event(camp.id, actor_id, CONCEALED, inv.id, "roll", None, encode_msgs([line]), ref_id=roll.id)
         if party_prompt is not None:
             # The check, event and answered question commit together. An invalid

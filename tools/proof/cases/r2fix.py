@@ -10,7 +10,7 @@ async def hits(g):
     g.talent("heavy_hitter")
     knife = await g.check("Brawl", 4, opposed=True, weapon="Kitchen knife")
     await g.check("Brawl", 8, weapon="Club")
-    assert "Roll #2" in seen(g) and "only if the number matches" in seen(g)
+    assert "Roll #2" in seen(g) and "roll number on the confirmation matches this roll" in seen(g)
     form = await g.press(knife, "against_button", "peer")
     await g.submit(form, "peer", r.dice(42), subject="Dodge", dice="0")
     assert "Roll #1" in seen(g) and "cannot select this hit" in seen(g)

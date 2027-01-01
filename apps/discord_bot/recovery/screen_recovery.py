@@ -14,7 +14,7 @@ from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.table import audience
 from engine.text import refusals
-from engine.text.i18n import render
+from engine.text.i18n import localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
@@ -143,7 +143,7 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
                     return render("party_seat_changed", lang), {}
                 rolls = None
         if rolls:
-            return render("party_hidden_done", lang, rolls=rolls), {}
+            return localize(rolls, lang), {}
     if screen in ("create", "party", "prompt"):
         return render("screen_" + screen, lang), {}
     try:

@@ -53,6 +53,8 @@ def sets():
     add("combat.jam", "R.fight.jam-confirm.old.pulp", 1,
         play + "rolls.roll_views.RollActionsView._next.<locals>.cb", "无视大失败（10 点幸运）",
         "hero", "open:spend", zh=True)
+    from cases import _coc_ping_controls
+    _coc_ping_controls.declare(add)
     return groups
 
 
@@ -61,8 +63,11 @@ def register(add):
     from cases._coc_again import COPIES
 
     for name, ((source, step, std, zh), checks) in sets().items():
-        script = _coc_table.run if name.startswith("keeper.") else _coc_ways.run
+        script = _coc_table.run if name.startswith("keeper.") and not name.startswith("keeper.follow.notice_") else _coc_ways.run
         for way in ("used", "fresh", "copies"):
             if way != "copies" or name in COPIES:
-                add(name + "." + way, script, source, step, checks, way, std=std, zh=zh)
+                if name.startswith("campaign.follow.invite_"):
+                    add(name + "." + way, source, checks[0][1].removeprefix("Join "), way == "fresh")
+                else:
+                    add(name + "." + way, script, source, step, checks, way, std=std, zh=zh)
 

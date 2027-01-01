@@ -133,6 +133,7 @@ GAME = InvestigatorGame(
         roll_number="roll", rolls_per_channel=False,
         posted="apps.discord_bot.posts.questions:posted",
         fresh_recipients="apps.discord_bot.posts.questions:fresh_recipients",
+        gm_notice="apps.discord_bot.posts.waiting:notice",
         has_open_question="apps.discord_bot.posts.questions:has_open_question",
         step_restore="apps.discord_bot.recovery.dead_buttons:restore_step",
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",

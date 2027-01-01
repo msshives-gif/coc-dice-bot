@@ -481,3 +481,42 @@ engine.discord.action_groups.press,custom=jg:c	消耗幸运 · 30 分钟内且�
 engine.discord.decisions._live,custom=jd:table	应用到 Bob	7e-zh
 engine.discord.decisions._live,custom=jd:table.hit	忽略伤害（通常）	7e-zh
 engine.discord.decisions._live,custom=jd:table.hit	致命一击	7e-zh
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Maps	pulp-en
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join R2 Pulp	pulp-en
+apps.discord_bot.keeper.magic_point_shortfall.MagicChoice.pay,stored=magic	支付 7 点生命值	pulp-zh
+apps.discord_bot.play.combat.damage_views.NpcDamageModal,stored=npc	掷非玩家角色伤害	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	掷伤害：Kitchen knife	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	掷非玩家角色伤害（守秘人）	pulp-zh
+apps.discord_bot.play.combat.damage_views._press.<locals>.cb	流弹伤害：.38 revolver	pulp-zh
+apps.discord_bot.play.combat.pulp_tough_guy.ToughGuyButtons.place.<locals>.<lambda>,stored=tough	硬汉（10 幸运）· 仅限有此天赋的受击者	pulp-zh
+apps.discord_bot.play.combat.soak_views.SoakModal	本轮伤害	pulp-zh
+apps.discord_bot.play.combat.soak_views.SoakView._open,stored=receipt	输入伤害	pulp-zh
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.end	战斗结束	pulp-zh
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	命中	pulp-zh
+apps.discord_bot.play.combat.talent_run_controls.controls.<locals>.add.<locals>.button.<locals>.callback,stored=run.verdict	未命中	pulp-zh
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=dodge,stored=defence	闪避（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=fight_back,stored=defence	反击（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=swap,stored=swap	另一方是攻击方（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	花费 4 幸运：赢下平局	pulp-zh
+apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie	花费 3 幸运：赢下平局	pulp-zh
+apps.discord_bot.play.rolls.improvement_views.OpposedTickView._press.<locals>.cb,stored=tick	标记斗殴成长（本人）	pulp-zh
+apps.discord_bot.play.rolls.offer_posts.update_tick,stored=tick	标记斗殴成长（本人）	pulp-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._bout.<locals>.cb,stored=roll.bout	掷即时疯狂发作（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._bout.<locals>.cb,stored=roll.bout	掷总结疯狂发作（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	支付消耗（1D6 魔法值）	pulp-zh
+apps.discord_bot.play.sanity.sanity_day_views.SanityButtons._belief,stored=belief.first	亲历神话 · 转信（守秘人）	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=injury	掷体质 · 疯狂体质	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=typed.resist	掷体质 · 疯狂体质	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.resist,stored=wound	掷体质 · 疯狂体质	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=injury	承受原伤害	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=typed.resist	承受原伤害	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.HitChoice.take,stored=wound	承受原伤害	pulp-zh
+apps.discord_bot.play.wounds.hit_resistance.injury_button.<locals>.press,stored=apply.injury	对 Ada 施加 7 点伤害（守秘人）	pulp-zh
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.ignore,stored=damage.zero	忽略伤害（通常）	7e-zh
+apps.discord_bot.play.wounds.zero_hit.ZeroChoice.kill,stored=damage.zero	致命一击	7e-zh
+engine.discord.action_groups.press,custom=jg:c	支付后标记占卜	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记占卜成长（本人）	pulp-zh
+engine.discord.decisions._live,custom=jd:table	应用到 Ada（守秘人）	pulp-zh
+engine.discord.decisions._live,custom=jd:table.hit	承受原伤害	pulp-zh
+engine.discord.decisions._live,custom=jd:table.hit	掷体质 · 疯狂体质	pulp-zh
+engine.discord.action_groups.press,custom=jg:c	标记医学成长（本人）	7e-zh

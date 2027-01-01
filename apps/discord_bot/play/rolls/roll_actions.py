@@ -124,7 +124,8 @@ async def redraw_roll(parent, message, interaction, *, check=None) -> None:
                 return
             embed, view = current_card(parent.db_path, parent.roll_id, parent.display_name,
                                        parent.lang, parent.extra_lines)
-            await message.edit(embed=embed, view=view)
+            from apps.discord_bot.posts.waiting import redrawn_roll
+            await message.edit(embed=embed, view=view, **redrawn_roll(message, parent, view))
             delivery.shown(interaction)
             hold(view, message)
     except sheet_receipts.DestinationChanged:

@@ -153,6 +153,13 @@ async def invite(g, fresh, campaign="Masks"):
         assert sheet_buttons(message) == before
     joined = await g.press(done, key)
     joined_sheet(message, before)
+    assert message.view.select_button.style.value == 2
+    if not g.standard and campaign == "Masks":
+        lines = message.embeds[0].description.splitlines()
+        assert lines[:3] == [("修改这张已完成的角色卡会在本频道公布。" if g.lang == "zh" else
+                              "Edits to this finished sheet are posted in this channel."),
+                             ("归档：请先退出Masks。" if g.lang == "zh" else "Archive: leave Masks first."),
+                             "✅ Basic sheet complete  ·  ⭐ Active here"], lines
     assert campaign in seen(g) and "Morgan" in seen(g)
     public(g)
     if fresh:

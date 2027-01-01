@@ -128,7 +128,9 @@ class HitChoice(QuestionView):
                             sheet_receipts.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
                         await message.edit(content=caption, view=None)
                     else:
-                        await message.edit(view=None)
+                        from apps.discord_bot.posts.waiting import finished_roll
+                        await message.edit(view=None, **finished_roll(message, "wl_wound", "wl_typed_resist",
+                                                                      "wl_damage_resist", "notice_injury"))
                 except (discord.HTTPException, OSError, sheet_receipts.DestinationChanged):
                     if getattr(self, "answered_caption", None):
                         await replies.delivery_problem(interaction, result.damage.roll_id, partial=True, path=self.db_path)
@@ -336,8 +338,9 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
             after = roll_view(db_path, roll, name, lang)
             kwargs = {"view": after} if after else {}
             from apps.discord_bot.play.rolls.roll_actions import sent_roll
-            sent = await interaction.response.send_message(embed=roll_embed(db_path, roll, name, lang),
-                                                           ephemeral=cid is None, **kwargs)
+            sent = await replies.addressed(interaction, interaction.response.send_message, (),
+                                           dict(embed=roll_embed(db_path, roll, name, lang), gm_subject=roll,
+                                                ephemeral=cid is None, **kwargs), ())
             await sent_roll(interaction, db_path, roll, after, sent)
         await replies.committed(interaction, publish(), number=roll.id, path=db_path)
     button.callback = press

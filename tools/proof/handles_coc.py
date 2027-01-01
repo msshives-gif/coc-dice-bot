@@ -41,12 +41,12 @@ TEXT = [
     ("campaign", r"(?:The Keeper linked this channel to|This channel is no longer linked to|The direct link to|"
                  r"守秘人已将本频道关联到|本频道已取消关联|本频道与) \*\*[^\n]+?\*\*(?: \(#|（#)"),
     ("history", r"(?:Mythos believer \(#|神话信徒 [（(]#|Also reverted conversion #|同时撤销了转换 #)"),
+    ("damage", r"(?:Damage post #|伤害记录 #)"),
     ("history", r"(?:history #|记录 #|revert (?:HP|MP|SAN|Luck) #|撤销 (?:HP|MP|理智|幸运) #)"),
     ("roll", r"(?:\*\* \(#(?=\d+\))|roll:|Sanity roll, #|(?:理智|智力)检定（#)"),
     ("hero", r"(?:\*\*[^*\n]+\*\*[^\n]*?  \x60#(?=\d+\x60 · )|investigator:)"),
     ("history", r"#(?=\d+ · (?:<t:|<@))"),
     ("condition", r"(?:End insanity #|解除疯狂 #|• #(?=\d+ \*\*))"),
-    ("damage", r"(?:Damage post #|伤害记录 #)"),
     ("roll", r"#(?=\d+ \u00b7 [^\n]+? \u00b7 (?:\U0001f916|\u270b) )"),
     ("roll", r"(?:Roll against #|comparison with #|结果见与 #|answered by #|opposes #|由 #|对抗 #|INT #|智力 #|"
              r"Psychoanalysis #|精神分析 #|Luck #|幸运 #|reconsider treatment #|(?:treatment|First Aid|roll|injury|today) \(#|治疗（#|"
@@ -55,7 +55,7 @@ TEXT = [
     ("roll", r"(?:The roller must settle [^\n]+? on|请投掷者先处理) #"),
     ("hero", r"(?:Offer for|<@\d+> 将) #"),
     ("roll", r"(?i)(?:rolls? #|/rolls roll:|检定 #|对掷骰 #|CON #|体质 #|SAN loss #|理智损失 #|push #|孤注一掷 #|"
-             r"replaced by #|replaces #|取代 #|第 #|(?:^|\s)\x60#(?=\d+\x60)|第 (?=\d+ 号掷骰))"),
+             r"replaced by #|replaces #|取代 #|第 #|(?:^|\s)\x60#(?=\d+\x60)|第 (?=\d+ (?:号掷骰|次检定(?:正在等待守秘人裁定|判为|未命中，疯狂精准结束))))"),
     ("hero", r"(?:offers you|Confirm to move|Moved|accepted|Last offer ·|邀请你接收|确认将|已将|接收了|最近的转让 ·) #"),
     ("hero", r"(?i)(?:hero #|investigator #|英雄 #|调查员 #|#(?=\d+ <@))"),
     ("history", r"(?i)(?:reverted #|已撤销 #|撤销了 #|(?:^|\n)[* ]*#(?=\d+ (?:·|<t:)))"),
@@ -104,7 +104,8 @@ class Handles:
         if isinstance(value, (list, tuple)):
             return [self.text(x) for x in value]
         if isinstance(value, str) and ("#" in value or "code:" in value or "roll:" in value or "campaign:" in value
-                                      or "号掷骰" in value or "report-" in value or "investigator:" in value):
+                                      or "号掷骰" in value or "次检定" in value
+                                      or "report-" in value or "investigator:" in value):
             if codes := self.numbers.get("shown"):
                 value = re.sub(r"(#|/rolls code:)([a-f0-9]{6})(?![a-f0-9])",
                                lambda m: m[1] + "⟨" + codes[m[2]] + "⟩" if m[2] in codes and not m[2].isdecimal()

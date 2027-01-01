@@ -286,9 +286,10 @@ def prepare(g, instructions):
         elif op == "crowded_cast":
             # Same ready, invited characters as the 7e fixture, enough for page two.
             inv, svc = r.InvestigatorService(db), r.CampaignService(db)
-            for n in range(24):
+            names = args[0] if args else [f"Guest {n}" for n in range(24)]
+            for n, name in enumerate(names):
                 user = 919191910000000000 + n
-                iid = inv.create(user, f"Guest {n}", ruleset="coc7e").id
+                iid = inv.create(user, name, ruleset="coc7e").id
                 inv.set_characteristics(user, iid, r.play.FULL)
                 inv.finalize(user, iid)
                 svc.invite(r.K, g.cid, user)

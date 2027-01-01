@@ -39,6 +39,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def press(self, post, uid, *dice):
         play.feed(*dice)
         i = play.it(uid, TABLE, message=Message())
+        i.client = self.bot
         self.arun(post.roll_button.callback(i))
         return i
 
@@ -327,6 +328,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         result = self.press(prompt.response.calls[0][2]["view"], ALICE, 0, tens)
         roll = result.response.calls[0][2]
         self.assertFalse(getattr(roll.get("allowed_mentions"), "users", None))
+        self.assertNotIn(f"<@{KEEPER}>", play.text_of(result.response.calls[0]))
         buttons = [b.label for b in getattr(roll.get("view"), "children", ())]
         return roll["embed"].description, buttons, result.followup.calls
 

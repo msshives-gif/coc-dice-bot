@@ -86,6 +86,62 @@ def test_reassignment_inside_member_lookup_never_sends_to_new_campaign():
         asyncio.run(exercise(path))
 
 
+def test_refused_channel_post_keeps_player_and_keeper_on_separate_followups():
+    from cocbot.campaigns.checks import plan_check
+    from cocbot.pulp.roll_talent_service import RollTalentService
+    from engine.discord import sheet_receipts
+    from tests.test_pulp_discord_play import masks
+
+    async def exercise(path, iid, reachable):
+        press = it(ALICE, TABLE)
+        press.channel = channel(AsyncMock(side_effect=lambda uid: 103 if uid == KEEPER and not reachable else uid))
+        press.channel.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "")
+        await press.response.send_message("Saved", ephemeral=True)
+
+        async def send(text, **options):
+            return await sheet_receipts._announce(press, str(TABLE), text, **options)
+
+        with get_conn(path) as db:
+            masks(db, iid)
+            plan = plan_check(db, ALICE, GUILD, TABLE, "SAN")
+            roll = RollTalentService(db).check(plan, ALICE, guild_id=GUILD, channel_id=TABLE).roll
+        with request(ALICE, TABLE, None, press.id, path):
+            body = f"<@{BOB}> @everyone <@&123>"
+            if reachable:
+                await replies.send_parts(send, send, body, None, notify=(BOB,), gm_subject=roll, ping_it=press)
+            else:
+                # A typed tag on an earlier row must not use Bob's allowance.
+                await replies.send_parts(send, send, None, None, parts=[f"Typed <@{BOB}>", body],
+                                         notify_parts=[(), (BOB,)], gm_subject=roll, ping_it=press)
+        assert press.channel.send.await_count == (2 if reachable else 3)
+        if not reachable:
+            assert press.followup.calls[0][1]["allowed_mentions"].to_dict() == {"parse": []}
+        (player, receipt), (gm, instruction) = press.followup.calls[-2:]
+        assert gm[0].count(f"<@{KEEPER}>") == 1
+        assert instruction["allowed_mentions"].to_dict() == ({"users": [KEEPER], "parse": []} if reachable else {"parse": []})
+        assert player[0] == f"<@{BOB}> @everyone <@&123>"
+        assert receipt["allowed_mentions"].to_dict() == {"users": [BOB], "parse": []}
+        assert delivery.record(press).pings[str(BOB)] == "sent"
+        assert delivery.record(press).pings[str(KEEPER)] == ("sent" if reachable else "channel")
+
+    for reachable in (True, False):
+        with prepared_db(heroes, in_memory=True) as (path, ids):
+            asyncio.run(exercise(path, ids[0], reachable))
+
+
+def test_controls_without_text_are_sent_without_game_notice(monkeypatch):
+    async def exercise():
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Continue"))
+        send = AsyncMock()
+        press = it(ALICE, TABLE)
+        assert await replies.send_parts(send, send, None, view, ping_it=press, track=False) is send.return_value
+        send.assert_awaited_once_with(None, view=view)
+
+    monkeypatch.setattr(replies, "GAME", SimpleNamespace(commands=SimpleNamespace(gm_notice=None)))
+    asyncio.run(exercise())
+
+
 def test_addressed_change_without_fallback_survives_503_for_silent_sweep():
     async def exercise(path, iid):
         press = it(KEEPER, TABLE)

@@ -621,22 +621,27 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(sum(line.count("低俗克苏鲁") for line in differs), 1)
 
 
-    def test_one_talent_reads_in_the_singular(self):
+    def test_excess_talent_blocks_take_and_can_be_unticked_at_zero(self):
         from apps.discord_bot.creation.creation_views import render_step
         cid = self.campaign("Beta", 7001, ruleset="pulp", pulp_talents=1)
         i = self.draft(cid, ruleset="pulp", archetype="adventurer", occupation="pulp_elected_official")
-        embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
         with self.conn() as conn:
             PulpService(conn).set_creation_talents(D_ALICE, i, ["alert"])
         menu = self.talents_screen(i).table_selects["physical"]
         menu._values = ["e:keen_vision"]
-        page = self.click(menu.callback)[2]["view"]
-        self.assertIn("Untick 1", self.click(page.take_button.callback)[2]["embed"].description)
+        staged = self.click(menu.callback)[2]
+        self.assertTrue(staged["view"].take_button.disabled)
+        self.assertIn("Untick 1 before saving (at most 1).", staged["embed"].description)
         with self.conn() as conn:
             CampaignService(conn).set_rules(D_KEEPER, cid, pulp_talents=0)
-        embed, _ = self.build(lambda: render_step(self.ctx(), i, "talents"))
-        self.assertIn("❌ Talents chosen: 1 (Alert); this campaign allows 0: drop 1 on the Talents step.",
-                      embed.description)                  # the campaign's number binds the draft
+        embed, page = self.build(lambda: render_step(self.ctx(), i, "talents"))
+        self.assertTrue(page.take_button.disabled)
+        self.assertIn("Untick 1 before saving (at most 0).", embed.description)
+        self.assertNotIn("drop 1", embed.description)
+        held, = [menu for menu in page.table_selects.values() if not menu.disabled]
+        self.assertEqual([o.label for o in held.options if o.default], ["Alert"])
+        held._values = []
+        self.assertFalse(self.click(held.callback)[2]["view"].take_button.disabled)
 
 
 # --- service-level pins (expected values by hand) -------------------------------------------------------

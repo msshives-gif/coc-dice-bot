@@ -30,11 +30,11 @@ async def source(g, key, value):
         return page
     if key in ("earlier_button", "later_button"):
         page = await g.press(page, "talents_button")
-        focus(page, None)
+        focus(page, "later_button")
         assert "Miscellaneous" in page.get("later_button")[2].label
         if key == "earlier_button":
             page = await g.press(page, "later_button")
-            focus(page, None)
+            focus(page, "earlier_button")
             assert "Physical" in page.get("earlier_button")[2].label
         return page
     if key == "edit_select" and not value.startswith("chars"):

@@ -410,7 +410,8 @@ class ToughGuyView(QuestionView):
         if message is not None:
             async with delivery.edit_lock(self.tough.db_path, interaction.channel_id, getattr(message, "id", None)):
                 self.tough.place(host)
-                await message.edit(view=host if host.children else None)
+                from apps.discord_bot.posts.waiting import finished_roll
+                await message.edit(view=host if host.children else None, **finished_roll(message, "notice_tough"))
                 delivery.shown(interaction)
 
 

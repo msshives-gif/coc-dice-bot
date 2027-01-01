@@ -259,7 +259,10 @@ class RollDiscordTests(unittest.TestCase):
             submit.response.send_message = AsyncMock(side_effect=SystemExit)
             with self.assertRaises(SystemExit):
                 self.arun(form.on_submit(submit))
-            channel.accepted = submit.response.send_message.await_args.kwargs["content"]
+            # A private notification warning may follow an interrupted public send.
+            public, = [call for call in submit.response.send_message.await_args_list
+                       if not call.kwargs.get("ephemeral")]
+            channel.accepted = public.kwargs["content"]
         else:
             with patch.object(offer_posts.CheckPost, "post", side_effect=SystemExit), self.assertRaises(SystemExit):
                 self.arun(form.on_submit(submit))

@@ -71,7 +71,7 @@ async def _post_start(db, interaction, first, lang):
     from apps.discord_bot.play.rolls.contest import Contest
     view = Contest(db, first, interaction.user.display_name, lang)
     from apps.discord_bot.play.rolls.roll_actions import sent_roll
-    sent = await _post_side(db, interaction, lang, None, view, embed=view.embed(first, started=True))
+    sent = await _post_side(db, interaction, lang, None, view, embed=view.embed(first, started=True), gm_subject=first)
     await sent_roll(interaction, db, first, view, sent)
     contests.watch(interaction, view)
     await announcer.deliver(db, it=interaction)

@@ -485,6 +485,7 @@ async def ticks(bot, number):
         assert menus(turned)[0].options[2].default and menus(turned)[1].options[2].default
         _, returned = await jump(turned, "back")
         text, edge = await jump(returned, "1")
-        assert edge.place.step == "trim" and "Not saved · Ends" in text
-        assert "Thread + Spool 2" in text and "Thread − Spool 0" in text
+        assert edge.place.step == "trim" and "Ends · Your saved choices are unchanged." in text
+        assert "Thread · Ticked but not taken — Spool 2" in text
+        assert "Thread · Unticked but not saved — Spool 0" in text
         assert snapshot() == after

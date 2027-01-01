@@ -177,6 +177,9 @@ class CreationChoice(TalentChoiceView):
                                  row=2, style=discord.ButtonStyle.secondary)
         skip.callback = self.skip
         self.add_item(skip)
+        cancel = discord.ui.Button(label=label("btn_cancel", ctx.lang, 80), row=2, style=discord.ButtonStyle.secondary)
+        cancel.callback = self.cancel
+        self.add_item(cancel)
         tag_step(self, self.investigator_id, "talents", {"window": step.window}, preview=True)
 
     async def interaction_check(self, interaction):
@@ -184,6 +187,14 @@ class CreationChoice(TalentChoiceView):
 
     async def skip(self, it):
         await self.choose(it, None)
+
+    async def cancel(self, it):
+        if not self.edition.claim():
+            return await self.edition.old(it, self.db_path)
+        await replies.defer_private(it)
+        # The original drafts retain their revision. A newer save invalidates them on read.
+        await self.step.show(it, "talents", window=self.step.window, ticks=(self.step.selection.drafts,),
+                             rev=None, content=self.step.t("pc_tal_cancelled"))
 
     async def choose(self, interaction, value):
         if not self.edition.claim():

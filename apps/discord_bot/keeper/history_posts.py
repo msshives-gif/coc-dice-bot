@@ -258,7 +258,15 @@ async def _post(it, path, ask, lang, text, view, quiet):
         await replies.private(it, text, allowed_mentions=mentions)
         return delivery.Status.SAVED
 
-    status = await announcer.post(it, text, view, receipt=receipt, check=check, fallback=fallback)
+    from apps.discord_bot.posts.waiting import RevertedLoss
+    from cocbot.campaigns.sanity_loss import roll_of_loss
+    subject = None
+    if ask.character:
+        with get_conn(path) as tx:
+            roll = roll_of_loss(tx, ask.campaign, ask.character, ask.event)
+            if roll:
+                subject = RevertedLoss(ask.campaign, roll)
+    status = await announcer.post(it, text, view, receipt=receipt, check=check, fallback=fallback, gm_subject=subject)
     if status is delivery.Status.DELIVERED:
         await show_revert(path, ask.event, it, check=check)
     return status

@@ -280,6 +280,11 @@ def checked_step(tx, panel, change, invalid, *, bad_fields=None):
     return checked(panel, change, invalid, bad_fields=bad_fields)
 
 
+def excess(group, keys):
+    """Use the save limit even if a menu permits extra ticks while editing."""
+    return max(0, len(keys) - group.many.most)
+
+
 def checked_ticks(tx, panel, change, invalid, *, judge=verdict):
     """Recheck the whole offer under lock, including unchanged groups and game limits."""
     groups = panel.groups()
@@ -294,9 +299,9 @@ def checked_ticks(tx, panel, change, invalid, *, judge=verdict):
                 or not all(isinstance(k, str) for k in keys) or len(keys) != len(set(keys))
                 or not set(keys) <= {e.key for e in group.choices}):
             return None, refuse(invalid)
-        if len(keys) > group.many.most:
+        if over := excess(group, keys):
             if group.categories:
-                return None, refuse("ticks_over", count=len(keys) - group.many.most, most=group.many.most)
+                return None, refuse("ticks_over", count=over, most=group.many.most)
             return None, refuse(invalid)
         dirty |= set(keys) != set(group.many.ticked)
     if not dirty:

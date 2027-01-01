@@ -7,12 +7,11 @@ from typing import Optional, Tuple
 
 import discord
 
-from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.creation.creation_views import Fixing, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, service
 from apps.discord_bot.sheet import weapon_list_views  # register the picker and the section hand-off
 from apps.discord_bot.sheet.editor_fields import fields
-from apps.discord_bot.sheet.sheet_view import owner_sheet, story_page, CONTINUATION, PAGES, LABEL_MAX
+from apps.discord_bot.sheet.sheet_view import active_here, owner_sheet, story_page, CONTINUATION, PAGES, LABEL_MAX
 from cocbot.campaigns.checks import roller_investigator
 from cocbot.campaigns.creation import talents_in_force
 from cocbot.campaigns.service import CampaignService
@@ -33,6 +32,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience, contracts as C
 from engine.text import limits
 from engine.text.i18n import Msg, label, localize, render
+from engine.text.post_text import escape_markdown
 
 
 def check_line(conn, ctx, *, kept=False):
@@ -240,8 +240,9 @@ def page(tx, who, index):
     enabled = editor.controls(tx, inv, who)
     if enabled.get("creation") is False:
         notice = render("enter_chars_first", lang)
-    if not inv.is_archived and (reason := editor.unavailable(tx, inv)):
-        notice = "\n".join(filter(None, (notice, localize(reason, lang))))
+    if enabled.get("archive") is False and (reason := editor.unavailable(tx, inv)):
+        caption = render("editor_archive_leave", lang, campaigns=escape_markdown(reason.params["campaigns"]))
+        notice = "\n".join(filter(None, (notice, caption)))
     forward = ""
     if inv.status == STATUS_DRAFT:
         forward = editor_step(tx, inv)
@@ -249,7 +250,9 @@ def page(tx, who, index):
         if not selected or selected.id != inv.id:
             notice = "\n".join(filter(None, (notice, render("draft_inactive", lang))))
     shown = owner_sheet(tx, inv, who.guild, who.channel, lang, notice=notice)
-    here = campaign_context_for(svc, inv, who.channel) is not None
+    playing = CampaignService(tx).context(inv.owner_user_id, who.channel)
+    here = playing is not None and playing.investigator.id == inv.id
+    active = active_here(svc, inv.owner_user_id, who.guild, playing)
     review = bool(inv.occupation_id)
     for row, items in enumerate((
         (("archetype", "pc_btn_archetype", "link", "🦸", "secondary"),
@@ -270,6 +273,8 @@ def page(tx, who, index):
         for key, code, route, icon, style in items:
             if key not in enabled:
                 continue
+            if key == "select" and active and active.id == inv.id:
+                style = "secondary"
             text = ""
             if key == "resources" and enabled[key]:
                 text = "HP·MP·SAN"

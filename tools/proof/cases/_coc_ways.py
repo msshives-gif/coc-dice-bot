@@ -309,6 +309,21 @@ async def finish(g, row, original, owner, feed, expected):
             assert target and target[3] == owner, (label, g.hits)
             effects.check(await send(g, answer(g, target), owner, feed), *expected)
             return
+        if g.scenario.startswith("witness_play.combat.follow.notice_soak."):
+            assert "输入伤害" in effects.text(row)
+            address, = [a for a in g.editions.values() if a.get("label") == "输入伤害"]
+            receipt = await send(g, {"press": address}, owner, feed, old=True)
+            target = recovered(receipt, {"输入伤害"})
+            assert target and target[3] == owner
+            opened = await send(g, answer(g, target), owner, feed)
+            result = await submit(g, opened, owner, feed, saved=original["fields"])
+            return effects.check(result, *expected)
+        if g.scenario.startswith("witness_play.combat.follow.notice_stray."):
+            assert "/rolls roll:⟨r2⟩" in effects.text(row)
+            await g.detail(owner, g.reader.ids.raw["r2"])
+            target = recovered({"coverage": g.hits}, {label})
+            assert target and target[3] == owner, (label, g.hits)
+            return effects.check(await send(g, answer(g, target), owner, feed), *expected)
         name = g.scenario.removeprefix("witness_play.").removesuffix(".fresh")
         assert name in PRIOR_DIRECTIONS, ("follow the directions before claiming recovery", name)
         return
@@ -415,6 +430,11 @@ async def follow_screen(g, row, owner, feed, expected):
                 "result:Luck_roll": "result:Luck_roll",
             }.get(effect, "event:condition_add")
         assert target, (label, effect)
+        if effect == "open:table.hit" and owner == "keeper" and target[3] == "hero":
+            # A Keeper may apply the hit, but the resistance roll belongs to the victim.
+            assert first.get("label") == "掷体质 · 疯狂体质"
+            uid = str(g.uid("hero"))
+            outcome = "roll:CON hp:-1 answer:resist"
         if outcome == "answer_target":
             if label.startswith("结算"):
                 outcome = "open:damage.auto"

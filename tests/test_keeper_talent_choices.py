@@ -89,6 +89,7 @@ class KeeperPickTests(_Helpers):
               hidden=False, dice=(5, 2, 7, 7, 7, 7, 7)):
         play.feed(*dice)
         i = play.it(uid, channel)
+        i.client = self.bot
         self.arun(self.bot.tree.get_command("check").callback(
             i, subject, bp, play.choice(difficulty) if difficulty else None, True, hidden, declare))
         return i
@@ -176,12 +177,8 @@ class KeeperPickTests(_Helpers):
         self.table()
         before = self.state()
         i, text, view = self.request()
-        self.assertEqual(view.notify, (str(KEEPER),))
-        from engine.storage.requests import request
-        from apps.discord_bot.posts.questions import Decision
-        with request(KEEPER, TABLE, "en"):
-            own = Decision().ask(self.db, "talent", "either", user=KEEPER, campaign=self.cid)
-            self.assertFalse(own.notify)
+        self.assertEqual(text.count(f"<@{KEEPER}>"), 1)
+        self.assertEqual(i.response.calls[0][2]["allowed_mentions"].to_dict(), {"users": [KEEPER], "parse": []})
         self.assertEqual(self.state(), before)
         self.assertNotIn("ephemeral", i.response.calls[0][2])
         self.assertIn("Ada · User asks to use **Scary** on **Intimidate** (Hard)", text)
@@ -189,6 +186,29 @@ class KeeperPickTests(_Helpers):
         self.assertIsNone(view.roll_with_button)
         self.press(view.pick_buttons["easier"], KEEPER)
         self.assertEqual(self.state(), before)                  # the Keeper's pick writes nothing either
+
+    def test_keeper_own_talent_request_is_silent_at_delivery(self):
+        from apps.discord_bot.posts.questions import Decision, fresh_recipients
+        from engine.discord import announcer, replies
+        from engine.storage.requests import request
+        import discord
+
+        self.table()
+        press = play.it(KEEPER, TABLE)
+
+        async def send():
+            with request(KEEPER, TABLE, "en", press.id, self.db):
+                view = announcer.View()
+                button = discord.ui.Button(label="Choose")
+                view.add_item(button)
+                Decision(button).ask(self.db, "talent", "either", user=KEEPER, campaign=self.cid)
+                await replies.send_parts(None, None, "Talent choice", view, notify=fresh_recipients(view),
+                                         ping_it=press, track=False)
+
+        self.arun(send())
+        (_, args, options), = press.response.calls
+        self.assertEqual(args, ("Talent choice",))
+        self.assertFalse(getattr(options.get("allowed_mentions"), "users", None))
 
     def test_who_may_press(self):
         self.table()
@@ -271,8 +291,8 @@ class KeeperPickTests(_Helpers):
         self.arun(keeper.pick_buttons["easier"].callback(pick))
         (args, public), = pick.followup.calls
         self.assertFalse(public.get("ephemeral"))
-        self.assertIn("Ada", public["content"])
-        self.assertIn("one difficulty level easier", public["content"])
+        self.assertIn("Ada", args[0])
+        self.assertIn("one difficulty level easier", args[0])
         self.assertEqual(public["view"].roll_with_button.label, "Roll with it")
         stale = self.press(player.roll_with_button, ALICE)
         self.assertIn("one difficulty level easier", self.shown(stale)[2]["content"])

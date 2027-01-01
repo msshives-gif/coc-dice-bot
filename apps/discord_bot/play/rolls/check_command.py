@@ -16,7 +16,6 @@ from apps.discord_bot.play.rolls.after_roll import (after_read,
 from apps.discord_bot.play.rolls.check_subjects import subject_choices, subject_value
 from apps.discord_bot.posts.option_labels import value_for
 from apps.discord_bot.play.draft_pick import check_command
-from apps.discord_bot.posts.questions import fresh_recipients
 from apps.discord_bot.play.rolls.keeper_pick_views import keeper_request
 from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_dropped_line
 from apps.discord_bot.play.rolls.roll_views import roll_view
@@ -254,11 +253,12 @@ def register_check(bot) -> app_commands.Command:
                 changes.attach(embed)
                 if args.weapon or args.pick:
                     contests.check_destination(bot.db_path, channel_id)
-            notify = fresh_recipients(view, kind="run.verdict") if not roll.private else ()
-            if notify:
-                sent = await replies.addressed(interaction, replies.sender(interaction), (), kwargs, notify)
-            else:
+            if args.prompted:
+                # The GM is already following this party check.
                 sent = await replies.sender(interaction)(**kwargs)
+            else:
+                sent = await replies.addressed(interaction, replies.sender(interaction), (),
+                                               dict(kwargs, gm_subject=roll), ())
             await sent_roll(interaction, bot.db_path, roll, view, sent)
             if not roll.private:
                 changes.claim(attack=f"roll:{roll.id}")

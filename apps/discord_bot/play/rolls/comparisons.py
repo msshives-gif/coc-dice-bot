@@ -4,6 +4,8 @@ from functools import partial
 
 import discord
 
+from apps.discord_bot.posts import waiting as notices
+
 from engine.discord import announcer, sheet_receipts, contests, delivery, replies, roll_address
 from engine.discord.decision_types import Choice
 from engine.discord.post_views import JoinedView, current_view, hold
@@ -17,7 +19,7 @@ from cocbot.combat_luck import special_refusal
 from cocbot.rolls import opposed
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
-from apps.discord_bot.posts.questions import Decision, fresh_recipients, offers
+from apps.discord_bot.posts.questions import Decision, offers
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 from apps.discord_bot.play.rolls.roll_actions import remove_spent, sent_roll
 
@@ -217,7 +219,7 @@ class Comparison(JoinedView):
         return True
 
 
-async def _draw(p, interaction, out, send, lead):
+async def _draw(p, interaction, out, send, lead, *, fresh=False):
     from apps.discord_bot.play.rolls.improvement_views import opposed_tick_view, withdrawn_line
     with get_conn(p.db_path) as tx:
         current = contests.position(tx, p.roll_id).comparison.detail
@@ -252,14 +254,7 @@ async def _draw(p, interaction, out, send, lead):
         _swap(view, p, out)
     view.signature = _signature(out)
     text = _body(p, out, view)
-    notify = fresh_recipients(view, kind="run.verdict")
-    if notify:
-        first = send or replies.sender(interaction)
-
-        async def ping(**kw):
-            return await replies.addressed(interaction, first, (), kw, notify)
-        send = ping
-    sent = await contests.parts(interaction, send, text, view if view.children else None, path=p.db_path)
+    sent = await contests.parts(interaction, send, text, view if view.children else None, path=p.db_path, fresh=fresh)
     p.comparison = view
     view.tie = None
     context = dict.fromkeys(RULINGS)
@@ -328,7 +323,7 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
     missing = False
     if close_first:
         extra = (dict(content=render("fx12b_swap_old", p.lang), allowed_mentions=discord.AllowedMentions.none())
-                 if private and kind == "swap" else {})
+                 if private and kind == "swap" else notices.retired_comparison(pressed))
         missing = not await contests.retire(it, p.db_path, pressed, pressed=True,
                                             view=getattr(group, "joined", group), **extra)
         if not it.response.is_done():
@@ -358,7 +353,7 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
             async with delivery.edit_lock(p.db_path, out.first.channel_id, getattr(target, "id", None)):
                 await _draw(p, it, out, correct, lead)
         else:
-            await _draw(p, it, out, send, lead)
+            await _draw(p, it, out, send, lead, fresh=not recovered)
     finally:
         if not (cleared and kind == "swap"):
             missing |= not await lower.close(it, p.db_path)
@@ -385,7 +380,8 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
             key = "opposed_judged"
             note = render(key, p.lang, first=out.first.shown, second=out.second.shown)
             missing |= not await contests.retire(it, p.db_path, prior.message, view=None if cleared else prior.view,
-                                                 embed=discord.Embed(description=note))
+                                                 embed=discord.Embed(description=note),
+                                                 **notices.retired_comparison(prior.message))
         elif not cleared:
             missing |= not await prior.close(it, p.db_path)
     if missing:
@@ -434,7 +430,8 @@ async def _starter(p, it, roll, target):
         fresh = type(p)(p.db_path, first, p.names[first.id], p.lang)
         shown = None if first.opposed_by else fresh
         contests.check_destination(p.db_path, roll.channel_id)
-        await target.edit(embed=fresh.embed(first, started=bool(shown)), view=shown)
+        cleared = notices.finished_roll(target, "notice_opposed") if first.opposed_by else {}
+        await target.edit(embed=fresh.embed(first, started=bool(shown)), view=shown, **cleared)
         delivery.shown(it)
         hold(shown, target)
         contests.watch(it, shown)

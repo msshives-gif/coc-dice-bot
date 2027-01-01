@@ -42,12 +42,13 @@ def _effect(effect: str) -> dict:
     return {c: render(f"pp_apply_{effect}", c) for c in ("en", "zh")}
 
 
-async def post_request_roll(interaction, lang, content, view=None, **kw):
+async def post_request_roll(interaction, lang, content, view=None, *, gm_subject=None, **kw):
     """A recovered request is private, but its campaign roll belongs in the channel."""
     flags = getattr(getattr(interaction, "message", None), "flags", None)
     if not getattr(flags, "ephemeral", False):
         return await interaction.edit_original_response(content=content, view=view, **kw)
-    sent = await interaction.followup.send(content=content, view=view, ephemeral=False, wait=True, **kw)
+    sent = await replies.addressed(interaction, interaction.followup.send, (content,),
+                                   dict(kw, view=view, ephemeral=False, wait=True, gm_subject=gm_subject), ())
     try:
         await interaction.edit_original_response(content=render("pp_posted", lang), view=None)
     except discord.HTTPException:
@@ -422,7 +423,7 @@ class KeeperPickView(QuestionView):
                 embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
                 view = roll_view(self.db_path, roll, self.display_name, self.lang)
                 from apps.discord_bot.play.rolls.roll_actions import sent_roll
-                sent = await post_request_roll(interaction, self.lang, None, embed=embed, view=view)
+                sent = await post_request_roll(interaction, self.lang, None, embed=embed, view=view, gm_subject=roll)
                 await sent_roll(interaction, self.db_path, roll, view, sent)
                 from apps.discord_bot.play.rolls.after_roll import after_read
                 # Follow up if the bot judged this roll.

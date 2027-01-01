@@ -11,6 +11,7 @@ from apps.discord_bot.posts.panels import ctx_for
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import QuestionView
+from apps.discord_bot.posts.waiting import actionable_wake
 
 from cocbot.campaigns import questions
 from cocbot.campaigns.service import CampaignService
@@ -44,14 +45,9 @@ def wake_view(db_path: str, campaign_id: Optional[int], investigator_id: int, na
             if row:
                 prior = questions.get(conn, row[0])
                 previous = prior["snapshot"]["data"]["since"]
-                if not wake_refusal(conn, campaign_id, investigator_id, previous, name):
-                    try:
-                        questions.check_subject(conn, prior)
-                    except CharacterError:
-                        pass
-                    else:
-                        return WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id,
-                                        previous, existing=prior)
+                if actionable_wake(conn, prior):
+                    return WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id,
+                                    previous, existing=prior)
     return None if h is None else WakeView(db_path, lang, campaign_id, investigator_id, name, h.condition_id, since)
 
 

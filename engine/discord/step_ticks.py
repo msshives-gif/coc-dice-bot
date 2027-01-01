@@ -10,14 +10,16 @@ from engine.text.i18n import localize, render
 
 
 class Selection(tick_menu.Edition):
-    def __init__(self, tx, at, panel, lang, title, previous=None, key=None, change=None, *, judge=steps.verdict, pending="ticks_pending"):
+    def __init__(self, tx, at, panel, lang, title, previous=None, key=None, change=None, *,
+                 judge=steps.verdict, show_names=True, pending_if_open=None):
         super().__init__()
         self.drafts = {}
         self.lines = []
         self.handled = set()
         self.changes = []
         self.entries = {}
-        over = False
+        self.over = False
+        room = False
         for name, group in panel.groups().items():
             # A categorized list lets the player correct excess ticks across menus before Take.
             many = replace(group.many, most=len(group.choices)) if group.categories and group.many.most else group.many
@@ -27,12 +29,14 @@ class Selection(tick_menu.Edition):
             draft, _ = tick_menu.read(picks, at.revision, old, change if name == key else None, lang, notes)
             self.drafts[name] = draft
             self.lines.extend(notes)
-            over |= not group.categories and len(draft.keys) > group.many.most
+            self.over |= bool(steps.excess(group, draft.keys))
+            room |= len(draft.keys) < group.many.most
             label = localize(group.label, lang)
-            for sign, left, right in (("+", draft.keys, group.many.ticked), ("−", group.many.ticked, draft.keys)):
+            for code, left, right in (("ticks_added", draft.keys, group.many.ticked),
+                                      ("ticks_removed", group.many.ticked, draft.keys)):
                 if changed := [k for k in left if k not in right]:
-                    prefix = "" if label == localize(title, lang) else label + " "
-                    self.changes.append(f"{prefix}{sign} " + tick_menu.names(changed, picks))
+                    prefix = "" if label == localize(title, lang) else label + " · "
+                    self.changes.append(prefix + render(code, lang, entries=tick_menu.names(changed, picks)))
         self.dirty = bool(self.changes)
         self.values = {name: list(draft.keys) for name, draft in self.drafts.items()}
         verdict = judge(tx, at.character, at.step, self.values)
@@ -45,16 +49,16 @@ class Selection(tick_menu.Edition):
             self.lines.extend((f"**{localize(group.label, lang)}** · {count}", *more))
             if not group.categories and len(entries) > limits.OPTIONS:
                 self.lines.append(", ".join((tick_menu.MARK if e.key in keys else "") + e.label for e in entries))
-            elif keys:
+            elif keys and show_names:
                 self.lines.append(tick_menu.names(keys, picks))
-        if self.dirty:
-            self.lines.append(render(pending, lang))
-        self.lines.extend(verdict.lines)
-        if verdict.blocked:
-            self.lines.append(verdict.blocked)
-        self.disabled = not self.dirty or over or bool(verdict.blocked)
-        self.loss = render("ticks_left", lang, step=localize(title, lang),
-                           changes=" · ".join(self.changes)) if self.dirty else ""
+        if not self.over:
+            if self.dirty:
+                self.lines.append(render(pending_if_open if room and pending_if_open else "ticks_pending", lang))
+            self.lines.extend(verdict.lines)
+            if verdict.blocked:
+                self.lines.append(verdict.blocked)
+        self.disabled = not self.dirty or self.over or bool(verdict.blocked)
+        self.loss = "\n".join([*self.changes, render("ticks_left", lang, step=title)]) if self.dirty else ""
 
     def menus(self, view, control, label, redraw):
         entries = self.entries[control.key]

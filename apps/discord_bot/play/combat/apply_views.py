@@ -12,6 +12,7 @@ from engine.table import audience, contracts
 from apps.discord_bot.play.combat import damage_offers
 from cocbot import damage_offers as rules
 from apps.discord_bot.posts.questions import QuestionView, Receipt
+from apps.discord_bot.posts.waiting import first_share
 from apps.discord_bot.play.combat.combat_views import (
     DAMAGE_WINDOW, DamageView, applied_post, damage_message_id, damage_question,
 )
@@ -225,7 +226,10 @@ class ApplyPickView(QuestionView):
 def pending_choice(parent, lang, request, pending, ring):
     from apps.discord_bot.play.wounds.hit_resistance import HitChoice
     investigator_id = pending.inv.id
+    shares = None
     def write(tx, inv, reduce, hit=pending):
+        nonlocal shares
+        shares = first_share(C.damage_by_id(tx, parent.damage_id))
         try:
             return apply_damage(tx, tx.presser, parent.damage_id, inv.id, hit.chosen, hit.expect,
                                 resistance=True, reduce=reduce, amounts=hit.amounts, ring=ring)
@@ -247,7 +251,8 @@ def pending_choice(parent, lang, request, pending, ring):
             old, new = result.changed
             note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
         check = partial(damage_offers.check, parent.db_path, pending.cid, it.channel_id)
-        status = await announcer.post(it, "\n".join(filter(None, (note, text))), view, check=check, standalone=True)
+        status = await announcer.post(it, "\n".join(filter(None, (note, text))), view, check=check,
+                                      standalone=True, gm_subject=shares)
         if status is delivery.Status.DELIVERED:
             await parent.refresh_distribution(it)
 
@@ -257,6 +262,8 @@ def pending_choice(parent, lang, request, pending, ring):
                 for n, loss in pending.hits]
 
         def apply(tx, hit=pending):
+            nonlocal shares
+            shares = first_share(C.damage_by_id(tx, parent.damage_id))
             return apply_damage(tx, tx.presser, parent.damage_id, investigator_id, hit.chosen, hit.expect,
                                 amounts=hit.amounts, ring=ring)
 
@@ -358,7 +365,8 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
             return delivery.Status.SAVED
         if outcome:
             text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
-            status = await announcer.post(interaction, text, view, check=check, standalone=True)
+            status = await announcer.post(interaction, text, view, check=check, standalone=True,
+                                          gm_subject=first_share(d))
             if status is delivery.Status.DELIVERED:
                 await parent.refresh_distribution(interaction)
         if pending:

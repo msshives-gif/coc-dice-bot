@@ -15,7 +15,18 @@ async def review(g, denial):
         await g.press(request, 1, g.r.K)
 
 
+async def named_offer(g, name):
+    from cases.rehearsal import invitation
+
+    if name != "R2 Pulp":
+        await g.keep("rename", name)
+    await invitation(g, name)
+    # The invitation is for the just-finished investigator, not the original seat.
+    g.iid["hero"] = g.r.InvestigatorService(g.db).find(g.uid("hero"), g.r.HERO).id
+
+
 def register(show):
+    offer = "apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer"
     live = "engine.discord.decisions._live,custom=jd:campaign."
     old = "apps.discord_bot.posts.panels.ConfirmView._"
     request = "engine.discord.campaign_requests."
@@ -23,7 +34,6 @@ def register(show):
         for zh in (False, True):
             language = "zh" if zh else "en"
             rules = "7e" if std else "pulp"
-            offer = "apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer"
             label = ("加入 " if zh else "Join ") + ("Lamp" if std else "Masks")
             show("campaign.offer", f"G.{rules}.basic.{language}", 5, offer, label, "request",
                  who="hero", std=std, zh=zh)
@@ -48,6 +58,9 @@ def register(show):
                 action = request + (f"Denial._{key},stored=console" if denial else f"RequestView._{key},stored=join")
                 show("campaign.review." + key, review, denial, action, cn if zh else en, "review." + key,
                      std=std, zh=zh, other="third")
+
+    for key, name in (("maps", "Maps"), ("r2", "R2 Pulp")):
+        show("campaign.offer." + key, named_offer, name, offer, "Join " + name, "join", who="hero")
 
     action = "apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin"
     for std, zh, kind, label, source, step in (
@@ -106,6 +119,10 @@ def check(g, row, outcome, data):
         assert {(p["campaign"], p["hero"], p["status"]) for p in facts(row, "participation") if "status" in p} == {
             (cid, g.reader.ids.get("hero", iid), "left") for iid in g.iid.values()}
         return
+    if outcome == "join":
+        receipt, = [m for m in row["messages"] if m.get("post") == data["press"]["post"]]
+        assert receipt["private"] and "Active here" in receipt["embeds"][0]["description"]
+        assert [c["style"] for c in receipt["controls"] if c.get("label") == "Make active"] == [2]
     if outcome == "request":
         hero = g.reader.ids.get("hero", g.db.execute("SELECT character_id FROM characters WHERE name='Rita' "
                                                     "AND owner=?", (uid,)).fetchone()[0])

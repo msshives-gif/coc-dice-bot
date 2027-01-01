@@ -99,7 +99,7 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
     await announcer.post(interaction, text, join_views(*wakes[:PER_MESSAGE]))
     for start in range(PER_MESSAGE, len(wakes), PER_MESSAGE):
         more = join_views(*wakes[start:start + PER_MESSAGE])
-        hold(more, await interaction.followup.send(view=more, wait=True))
+        hold(more, await replies.addressed(interaction, interaction.followup.send, (), dict(view=more, wait=True), ()))
     await post_recovery(interaction, offers)
     return True
 

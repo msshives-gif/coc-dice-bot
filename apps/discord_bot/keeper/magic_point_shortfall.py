@@ -184,6 +184,7 @@ class MagicChoice(Question, OwnedView):
                             reason=self.reason, origin=dict(magic=self.args, pay=pay))
         elif offer:
             view, text = offer
-            await interaction.response.send_message(text, view=view, ephemeral=private)
+            await replies.addressed(interaction, interaction.response.send_message, (text,),
+                                    dict(view=view, ephemeral=private), ())
         else:
             await post(interaction, out, None)

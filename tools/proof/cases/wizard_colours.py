@@ -48,7 +48,7 @@ async def walk(g):
         check(page, "age", "onward")
         page = await g.press(page, "age_buttons.ag_btn_next")
     else:
-        check(page, "talents")
+        check(page, "talents", "later_button")
         page = await g.press(page, 0, value=r.ticked(page, 0, "Keen Vision", "Quick Healer"))
         if page.has("take_button"):
             check(page, "talents", green=("take_button",))

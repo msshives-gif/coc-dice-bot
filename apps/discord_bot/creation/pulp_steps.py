@@ -131,10 +131,13 @@ def talents_step(r: StepContext, window=0, ticks=()) -> Tuple[discord.Embed, "Ta
     # The campaign's talent count binds the draft.
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
     view = TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents, window=window, revision=inv.rev, ticks=ticks)
+    view.step_title = e.title
     view.unfinished = bool(errors or view.selection.dirty or len(chosen) > n)
     lines = list(view.selection.lines)
     if not n:
         lines.insert(0, r.t("ha_tal_intro_0"))
+    elif view.open and not view.selection.dirty:
+        lines.append(r.t("tal_still", n=n, page=r.lbl("tal_back" if window else "tal_more", 80)))
     if removed := view.removal(view.selection.values["talents"]):
         lines.append(removed)
     if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets
@@ -144,23 +147,23 @@ def talents_step(r: StepContext, window=0, ticks=()) -> Tuple[discord.Embed, "Ta
         lines.append(creation_display.once("pc_talent_required", r.lang, list=_talent_names(required)))
     if arch is not None and arch.recommended_talents and n >= 1:      # none when the hero takes none
         lines.append(creation_display.once("pc_talent_recommended", r.lang, list=_talent_names(arch.recommended_talents)))
-    if view.selection.dirty:
-        e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
-        return e, view
-    if chosen:
+    if picked := view.selection.values["talents"]:
         lines.append("")
         line_lang = "en" if r.lang == "both" else r.lang      # English data: no doubled lines
         held = {str(k): k for k in inv.talents}              # each with its choice ("Fast Load: Handgun")
-        for k in chosen:
+        for k in picked:
             t = pulp_data.talent(k)
             lines.append("• " + render("pc_tal_line", line_lang, name=talent_display(held.get(k, k)) if t else k,
                                        summary=t.summary if t else ""))
 
+    if view.selection.dirty or view.selection.over:
+        e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
+        return e, view
+    errors = [m for m in errors if m.code not in ("talents_too_few", "u1_talents_too_few_1")]
     if errors or warnings:
         lines += ["", r.t("pc_tal_problems")]
         for m in errors:
-            lines.append("❌ " + (r.t("tal_still") if m.code in ("talents_too_few", "u1_talents_too_few_1")
-                                  else r.t(m.code, **m.params)))
+            lines.append("❌ " + r.t(m.code, **m.params))
         lines += [f"• {r.t(m.code, **m.params)}" for m in warnings]
     decided = creation_rules(r.svc.conn, inv)          # the campaign's number, when it decides it
     if decided.talents is None:

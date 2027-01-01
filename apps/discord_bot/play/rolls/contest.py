@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import discord
 
+from apps.discord_bot.posts import waiting as notices
+
 from engine.table import shown_ids
-from apps.discord_bot.posts.questions import fresh_recipients
 from engine.discord import announcer, sheet_receipts, contests, delivery, replies, roll_address
 from engine.discord.decision_types import Field, Form
 from engine.discord.post_views import hold
@@ -57,7 +58,7 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         view = Contest(db_path, roll, interaction.user.display_name, lang)
         contests.check_destination(db_path, channel_id)
         sent = await replies.addressed(interaction, interaction.response.send_message, (),
-                                       dict(embed=view.embed(roll, started=True), view=view), fresh_recipients(view, kind="run.verdict"))
+                                       dict(embed=view.embed(roll, started=True), view=view, gm_subject=roll), ())
         await sent_roll(interaction, db_path, roll, view, sent)
         contests.watch(interaction, view)
         if args.declare:
@@ -248,7 +249,7 @@ class Response:
                 with get_conn(p.db_path) as conn:
                     first = RollService(conn)._get(out.first.id)
                 contests.check_destination(p.db_path, out.first.channel_id)
-                await target.edit(embed=p.embed(first), view=None)
+                await target.edit(embed=p.embed(first), view=None, **notices.finished_roll(target, "notice_opposed"))
                 delivery.shown(interaction)
                 hold(None, target)
                 p.stop()

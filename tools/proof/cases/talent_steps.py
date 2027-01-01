@@ -29,7 +29,7 @@ async def colours(g, restart):
         focus(page, "next_button", "next_button")
     if not g.standard:
         page = await g.press(page, "next_button")
-        focus(page, None, "next_button")
+        focus(page, "later_button", "next_button")
         page = await tick(g, page, "physical", "Keen Vision", "Quick Healer")
         focus(page, None, "next_button")
         assert page.get("take_button")[2].style.name == "success"
@@ -56,6 +56,13 @@ def held(g):
 
 
 async def route(g, page, action):
+    if action.startswith("abandon_"):
+        table, name = {"abandon_skill": ("combat", "Fast Load"), "abandon_lore": ("mental", "Lore"),
+                       "abandon_text": ("miscellaneous", "Gadget")}[action]
+        if table == "miscellaneous":
+            page = await g.press(page, "later_button")
+        page = await g.press(await tick(g, page, table, name), "take_button")
+        return page, "=取消" if g.lang == "zh" else "=Cancel", None
     if action in ("earlier_button", "miscellaneous", "type", "form", "skip_gadget"):
         page = await g.press(page, "later_button")
     if action in TABLES:
@@ -101,7 +108,14 @@ async def route(g, page, action):
 
 
 def effect(g, action, page):
-    if action in TABLES:
+    if action.startswith("abandon_"):
+        assert not held(g) and not page.get("take_button")[2].disabled
+        view = page.get("step_menu")[0]
+        assert [o.label for menu in view.table_selects.values() for o in menu.options if o.default] == [
+            {"abandon_skill": "Fast Load", "abandon_lore": "Lore", "abandon_text": "Gadget"}[action]]
+        assert ("已取消。未保存任何更改。" if g.lang == "zh" else
+                "Cancelled. Nothing was saved.") in text(g)
+    elif action in TABLES:
         assert not held(g) and not page.get("take_button")[2].disabled
         menu = page.get("table_selects." + action)[2]
         assert [o.label for o in menu.options if o.default] == [TABLES[action]]
@@ -136,6 +150,7 @@ def effect(g, action, page):
 
 
 async def attempt(g, action, fresh):
+    g.require_player("peer")
     if action == "review":
         from cases.review_fixes import press_fix, review
         page = await g.press(await start(g), "roll_button", feed=g.r.ROLLS)
@@ -184,13 +199,15 @@ async def attempt(g, action, fresh):
 async def replace(g):
     page = await g.press(await start(g), "step_menu", value="talents")
     page = await tick(g, page, "physical", "Keen Vision", "Quick Healer")
+    assert "until you press Take" in text(g) and "Take or Roll" not in text(g)
     page = await tick(g, page, "combat", "Fast Load")
-    assert "Untick 1" in text(g)
-    page = await g.press(page, "take_button")
-    assert "Untick 1" in text(g) and not held(g)
+    assert page.get("take_button")[2].disabled and page.get("random_button")[2].disabled
+    assert text(g).count("Untick 1") == 1 and "Unsaved." not in text(g) and "until you press Take" not in text(g)
+    assert not held(g)
     page = await tick(g, page, "physical", "Keen Vision")
     page = await g.press(await g.press(page, "take_button"), "=Skip Fast Load")
     assert "Fast Load" in text(g) and held(g) == {"keen_vision": None}
+    focus(page, "later_button", "next_button")
     page = await g.press(page, "step_menu", value="talents")
     assert [o.label for o in page.get(0)[2].options if o.default] == ["Keen Vision"]
     page = await tick(g, page, "physical")
@@ -214,7 +231,8 @@ def register(add):
                        "next_button", "step_menu", "skill", "cancel", "lore", "type", "form", "choices"):
             for zh in (False, True):
                 add(f"{action}.{mode}.{int(zh)}", attempt, action, fresh, zh=zh)
-    for action in ("skip_lore", "skip_gadget", "lore_form", "picker", "review"):
+    for action in ("skip_lore", "skip_gadget", "lore_form", "picker", "review",
+                   "abandon_skill", "abandon_lore", "abandon_text"):
         for fresh in (False, True):
             for zh in (False, True):
                 add(f"more.{action}.{int(fresh)}.{int(zh)}", attempt, action, fresh, zh=zh)
