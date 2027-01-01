@@ -44,6 +44,7 @@ OPERATIONS = {
     "steps": (*_CHARACTER, "creation_steps", "step_view", "make_change", "tell"),
     # A host can open the frame itself and keep its existing list, editor and final action.
     "step_ticks": ("step_ticks",),
+    "campaign_rules": ("campaign_roster", "campaign_rules"),
     "step_entry": (),
     "step_start": ("start_sheet",),
     "step_delete": ("forget_sheet",),
@@ -72,9 +73,10 @@ OPERATIONS = {
 SCREENS = {name: OPERATIONS[name] for name in
            ("steps", "step_entry", "step_start", "step_delete", "step_finish",
             "attack_options", "action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
-            "decisions", "waiting", "history", "help")}
+            "decisions", "waiting", "history", "help", "campaign_rules")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
+    "campaign_rules": ("campaign_rules",),
     "sheet_screens": ("sheet_list", "sheet_view", "sheet_edit", "confirm"),
     "roll_screens": ("roll_post", "roll_form", "confirm"),
     # The picker on a sheet's sections is the picker too: its controls are the picker's.
@@ -89,6 +91,7 @@ for _family, _members in FAMILIES.items():  # a family needs every callback its 
 # opens (its list, its editor, a confirmation, the picker), so a page needs none of them.
 # A hosted picker returns to the game's own screen, which the game recovers.
 LEADS = {
+    "campaign_rules": (),
     "steps": ("sheet_view", "confirm"),
     "step_entry": ("steps",),
     "step_start": ("steps", "sheet_list"),
@@ -301,6 +304,7 @@ class Game:
     gm_roles: tuple[str, ...] = ()
     campaign_player_role: str = "player"
     campaign_assistant_role: str | None = None
+    campaign_rules: str | None = None  # () -> engine.table.campaign_rules.Rules
     campaign_roster: str | None = None  # (connection) -> CampaignRoster with the game's sheet and rules hooks
     campaign_answering: str | None = None  # context manager for a campaign action answering a stored question
     history_quiet_exclusions: tuple[str, ...] = ()  # kinds outside the game's sheet change notifications
@@ -385,7 +389,7 @@ class Game:
 
     def confirmation_kind(self, action, need):
         """Presentation only. A game can classify a question without changing its stored terms."""
-        if action.kind == "finish":
+        if action.kind in ("finish", "campaign_rules"):
             return "commit"
         if action.kind == "step":
             key = action.data["data"]["control"]
@@ -506,6 +510,9 @@ class Game:
                 if not getattr(self, field_name):
                     raise SystemExit(f"{self.title} needs field {field_name} for {operation}.")
         screens = self.screens()
+        if self.campaign_rules and ("campaign_rules" not in screens or not self.commands.campaign_screen
+                                    or not self.campaign_gm_role):
+            raise SystemExit(f"{self.title} needs campaign_rules, a campaign screen and a primary GM role.")
         if ("help" in screens) != (self.help is not None):
             raise SystemExit(f"{self.title} needs both the help operation and the help target.")
         if "step_ticks" in self.operations and ("steps" not in screens or "take" not in self.step_commits):

@@ -425,7 +425,7 @@ async def stale(g, change):
         await g.cmd("campaign join", sheet=str(g.number("Amber")))
     await g.press(card, "Deny", who="peer")
     assert not g.has("question_records", kind="console", status="open")
-    assert g.shows("no longer active" if change == "role" else "changed or closed")
+    assert g.shows("Only active members of this campaign" if change == "role" else "changed or closed")
 
 
 async def identity(g):
@@ -1436,7 +1436,23 @@ async def secret_move(g):
     assert g.shows("Stormy")
 
 
+async def rule_card(g, key, fresh):
+    from cases._campaign_rules import exercise
+    await g.cmd("campaign create", name="Lantern", who=GM)
+    await g.cmd("gm invite", player=player(g), who=GM)
+    await g.cmd("campaign join", sheet=str(g.number("Amber")))
+    assert g.has("campaign_cast", character_id=g.number("Amber"), status="active")
+    panel = await g.cmd("gm panel", who=GM)
+    if key == "Back":
+        panel = await g.press(panel, "Rules", who=GM)
+        assert g.shows("R24") and g.shows("R27") and not panel.has("Save")
+    await exercise(g, panel, key, GM, fresh)
+
+
 def register(add):
+    for key in ("Rules", "Back"):
+        for fresh in (False, True):
+            add(f"rules.{key}.{fresh}", rule_card, key, fresh)
     add("kept.attack", kept_attack)
     add("kept.talent", late_talent)
     add("secret.help", secret_help)

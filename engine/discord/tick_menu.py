@@ -39,11 +39,26 @@ def addition(keys):
     return Replacement(keys, keys)
 
 
+def change_lines(lang, saved, ticked, describe, prefix=""):
+    """Name the net changes once per direction, in menu order."""
+    for code, left, right in (("ticks_added", ticked, saved), ("ticks_removed", saved, ticked)):
+        if changed := [key for key in left if key not in right]:
+            yield prefix + render(code, lang, entries=describe(changed))
+
+
 @dataclass(kw_only=True)
 class Edition:
     """A list and the forms it opened compete for the same transition."""
     claimed: bool = False
     saved: bool = False
+
+    @staticmethod
+    def pending(lang, button="ticks_take"):
+        return render("ticks_pending", lang, button=render(button, lang))
+
+    @staticmethod
+    def discarded(lang, title, changes):
+        return "\n".join([*changes, render("ticks_left", lang, step=title)]) if changes else ""
 
     def claim(self):
         if self.claimed:

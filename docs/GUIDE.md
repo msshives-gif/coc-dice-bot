@@ -129,39 +129,15 @@ Under a roll, where they apply:
 | Rename | `/keeper rename name:<new name>` |
 | End (archive) | `/keeper end` (asks first; investigators are released) |
 
-- Only you, not an assistant, can use `assistant`, `channel`, `rename`, `end`, and change `rules`.
+- Only the primary Keeper can use `assistant`, `channel`, `rename`, `end`, and save changes under **Rules**.
 - An assistant cannot also play an investigator in the campaign, and Keepers do not join with one.
 
-## Rules: `/keeper rules`
+## Campaign rules
 
-With no options it shows the rules. Each option changes one; the table is told what changed. Defaults in brackets.
-
-| Option | What it sets |
-|---|---|
-| `ruleset` | Standard 7e or Pulp. Switching to Pulp turns Luck spending on |
-| `critical_max` | Criticals at or under this, 1 to 5 [1] |
-| `fumble` | Rules as written (96-100 below 50, else 100) or Only 100 [rules as written] |
-| `luck_spending` | Players may spend Luck to lower a roll [off; on for Pulp] |
-| `luck_cap` | Both rulesets. Most Luck on one roll: no limit, 10 or 25 [no limit] |
-| `improvement` | Ticks on successful rolls (the book) or failed ones (house rule) [successes] |
-| `skill_cap` | Highest starting skill, 30 to 200, 0 = no cap [80] |
-| `packages` | Experience packages at creation and on joining [on] |
-| `age` | 7e: the age table changes characteristics at creation [on] |
-| `mythos_hardened` | Cthulhu Mythos above Sanity halves later losses [off] |
-| `modern` | Offer Computer Use and Electronics [off] |
-| `other_rulesets` | Investigators of the other ruleset may join [off] |
-| `creation_log` | Post saved creation steps in the campaign channel [on] |
-
-Pulp options:
-
-| Option | What it sets |
-|---|---|
-| `talents` | Talents per hero at creation, 0 to 4 [2] |
-| `certain_death` | Allow Avoiding Certain Death [on] |
-| `halve_sanity` | Allow halving a Sanity loss with Luck [on] |
-| `fumble_cost` | Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll: 10, 25 or not allowed [10] |
-| `talent_pick` | Who picks the effect of Scary, Shadow and Handy: Keeper or player [Keeper] |
-| `low_hp` | Low-pulp hit points for drafts made for it [off]. For a finished hero: `/keeper low_hp investigator:<name> on:True` |
+Open **Rules** in `/keeper panel`. Choose a ruleset, tick the options you want and use **Numbersâ€¦**
+for limits. Check the marked changes and any named investigators before you save. A second
+confirmation appears for effects on people or sheets. The group can read the saved rules
+in `/campaign info`. Only the primary Keeper can change them.
 
 ## The Keeper Console: `/keeper panel`
 
@@ -198,7 +174,7 @@ Private. Shows the roster and what is waiting on you. **Inspect an investigatorâ
 ## Before session one
 
 1. Run `/campaign create` in the play channel with your ruleset. It links the channel and publicly posts the campaign name and number unless you set `link_channel:False`.
-2. `/keeper rules`: set `luck_spending`, `improvement` and anything else you house-rule.
+2. Review Luck spending and improvement under **Rules** on the Keeper Console.
 3. `/keeper invite user:@name` for each player; they make investigators and `/campaign join`.
 4. For secret rolls, make a private channel per player (them, you, the bot) and `/keeper channel link:True` in it.
 5. `/keeper panel` to check the roster; try `/keeper party what:Luck` to see it work.

@@ -114,7 +114,11 @@ def campaign_for_creation(conn: sqlite3.Connection, campaign_id: Optional[int]) 
     if row is None:
         return None
     _, rules = latest_rules(conn, int(row[0]))
-    return CreationCampaign(int(row[0]), row[1], rules.ruleset, rules.allow_other_ruleset, rules.skill_cap,
+    return _campaign(int(row[0]), row[1], rules)
+
+
+def _campaign(cid, name, rules):
+    return CreationCampaign(cid, name, rules.ruleset, rules.allow_other_ruleset, rules.skill_cap,
                             rules.pulp_talents, rules.experience_packages, rules.age_modifiers, rules.pulp_low_hp)
 
 
@@ -140,6 +144,10 @@ def creation_rules(conn: sqlite3.Connection, inv) -> CreationRules:
     campaign, or a campaign gone or archived -> no campaign, no cap; a cap of 0 -> no cap; the talents number
     only for a Pulp hero made for a Pulp campaign. Read now, from the campaign's rules in force."""
     camp = campaign_for_creation(conn, getattr(inv, "creation_campaign_id", None))
+    return _creation_rules(inv, camp)
+
+
+def _creation_rules(inv, camp):
     if camp is None:
         return NO_CAMPAIGN
     talents = camp.pulp_talents if inv.ruleset == PULP and camp.ruleset == PULP else None
@@ -210,7 +218,11 @@ def talents_in_force(conn: sqlite3.Connection, inv, override: Optional[int] = No
     the number in force)."""
     if inv.status != STATUS_DRAFT:
         return int(inv.creation_talents)
-    decided = creation_rules(conn, inv).talents
+    return _talents(inv, creation_rules(conn, inv), override)
+
+
+def _talents(inv, limits, override=None):
+    decided = limits.talents
     if decided is not None:
         return int(decided)
     return int(inv.creation_talents if override is None else override)
@@ -234,7 +246,11 @@ def low_hp_in_force(conn: sqlite3.Connection, inv) -> Optional[bool]:
     (CampaignRules.pulp_low_hp; Pulp Cthulhu p. 42); None when no campaign decides it (the hero's own setting)."""
     if inv.status != STATUS_DRAFT or inv.ruleset != PULP:
         return None
-    camp = creation_rules(conn, inv).campaign
+    return _low_hp(creation_rules(conn, inv))
+
+
+def _low_hp(limits):
+    camp = limits.campaign
     if camp is None or camp.ruleset != PULP:
         return None
     return bool(camp.low_hp)
@@ -244,13 +260,35 @@ def hp_in_force(conn: sqlite3.Connection, inv):
     """The investigator with the hit points rule its campaign decides (low_hp_in_force) in place of
     its own, current hit points capped by the maximum that rule gives, as Finish stores them: the one reading the sheet,
     Review, the PDF and Finish share. Unchanged when no campaign decides it (a finished hero, or no campaign)."""
-    low = low_hp_in_force(conn, inv)
+    return _with_hp(inv, low_hp_in_force(conn, inv))
+
+
+def _with_hp(inv, low):
     if low is None or bool(low) == bool(inv.low_pulp_hp):
         return inv
     forced = dataclasses.replace(inv, low_pulp_hp=bool(low))
     if inv.hp_current is None:
         return forced
     return dataclasses.replace(forced, hp_current=min(int(inv.hp_current), int(forced.derived().hp_max or 0)))
+
+
+def draft_limits(tx, cid, proposed):
+    """Preview Finish against the proposed profile without saving it or changing the sheets."""
+    camp = _campaign(cid, "", CampaignRules(**proposed))
+    rows = tx.execute("SELECT investigator_id FROM investigators WHERE creation_campaign_id=? AND status=? "
+                      "ORDER BY investigator_id", (cid, STATUS_DRAFT))
+    for (iid,) in rows:
+        inv = repo.get(tx, iid)
+        if not camp.accepts(inv.ruleset):
+            yield iid, inv.name, "cr_draft_mismatch", {}
+        if inv.is_pulp:
+            limits = _creation_rules(inv, camp)
+            effective = _with_hp(inv, _low_hp(limits))
+            source = "cr_draft_own" if limits.talents is None else "cr_draft_campaign"
+            yield iid, inv.name, source, dict(hp=effective.derived().hp_max or "—",
+                                              low=bool(effective.low_pulp_hp), talents=_talents(inv, limits))
+        elif camp.accepts(inv.ruleset):
+            yield iid, inv.name, "cr_draft_standard", {}
 
 
 def read_values(tx, character, keys, viewer, place, purpose):

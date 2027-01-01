@@ -243,12 +243,6 @@ class Destiny(CampaignCogBase, group_name="destiny", group_description="Review a
     async def correct(self, interaction, light: Total, dark: Total, reason: Reason):
         await change(interaction, "set", light=light, dark=dark, reason=reason)
 
-    @announcer.command(name="responders", description="Choose who can spend against an NPC. Primary GM only.")
-    @app_commands.describe(answers="Allow one answer from the side or one from each eligible player.")
-    async def responders(self, interaction, players: Literal["any", "target"],
-                         answers: Literal["side", "player"] = None):
-        await change(interaction, "rule", responders=players, answers=answers)
-
     @announcer.command(name="view", description="Review Destiny, reservations and recent changes. Give a number for an archive.")
     async def view(self, interaction, campaign: SheetID = None):
         with get_conn(self.db_path) as tx:

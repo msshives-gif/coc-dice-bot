@@ -1815,12 +1815,41 @@ QUICK = ("90 60 60 50 40 80 50 70", "50 60 60 50 40 80 50 70")
 BUY = "60 55 65 50 40 70 50 70"
 
 
+async def campaign_options(g, *, campaign=None, ruleset=None, **changes):
+    """Follow the same private Console route in the old replay and the proof harness."""
+    def button(en, zh):
+        return "=" + (zh if g.lang == "zh" else en)
+
+    panel = await g.keep("panel", campaign=campaign)
+    page = await g.press(panel, button("Rules", "规则"), K)
+    if ruleset:
+        page = await g.press(page, 0, K, ruleset)
+    # Allowing a mixed table exposes the age switch in a Pulp campaign.
+    for _ in range(2):
+        menu = page.get(1)[2]
+        flags = {o.value[2:]: o for o in menu.options}
+        selected = tuple(o.value for k, o in flags.items() if changes.get(k, o.default))
+        if selected == tuple(o.value for o in menu.options if o.default):
+            break
+        page = await g.press(page, 1, K, selected)
+    numbers = [f"{k}: {v}" for k, v in changes.items() if k not in flags]
+    if numbers:
+        form = await g.press(page, button("Numbers…", "数值…"), K)
+        page = await g.submit(form, who=K, raw="\n".join(numbers))
+    save, confirm = button("Save", "保存"), button("Confirm", "确认")
+    if not page.get(save)[2].disabled:
+        page = await g.press(page, save, K)
+        if page.has(confirm):
+            page = await g.press(page, confirm, K)
+    return page
+
+
 async def new_sheet(g, where):
     rules = "coc7e" if g.standard else "pulp"
     if where == "free":
         g.ch = rs.LOUNGE
         return await g.cmd("character create", play.choice(rules), "none")
-    await g.keep("rules", other_rulesets=False, skill_cap=80 if where=="cap" else 0)
+    await campaign_options(g, allow_other_ruleset=False, skill_cap=80 if where=="cap" else 0)
     return await g.cmd("character create", play.choice("pulp" if g.standard else "coc7e"))
 
 
@@ -2392,9 +2421,9 @@ async def travel(g, route, marks):
         return
     if route == "cross":
         g.ch = rs.TABLE if g.standard else rs.LAMP_CH
-        await g.keep("rules", other_rulesets=False)
+        await campaign_options(g, allow_other_ruleset=False)
         await g.cmd("campaign join", name)
-        await g.keep("rules", other_rulesets=True)
+        await campaign_options(g, allow_other_ruleset=True)
     if route == "invite":
         await g.keep("invite", user)
     await g.cmd("campaign join", name)
@@ -3191,6 +3220,8 @@ async def pause_sheet(g, path, args, key, occurrence=1, modal=False):
     last_fields = None
     async def click(page, button, who=P, value=None, feed=()):
         nonlocal seen, pending
+        if path is wizard and who == K:  # Campaign setup precedes the player’s first form.
+            return await press(page, button, who, value, feed)
         if button == 0 and key in ("roll_button", "finish_button") and hasattr(screen(page), "asks"):
             button_key = key
         else:
@@ -3211,6 +3242,8 @@ async def pause_sheet(g, path, args, key, occurrence=1, modal=False):
 
     async def enter(form, who=P, feed=(), **fields):
         nonlocal last_fields
+        if path is wizard and who == K:
+            return await submit(form, who, feed, **fields)
         last_fields = fields
         if form is pending or key == "new":
             raise CutHere(form, "form", None, feed, fields)

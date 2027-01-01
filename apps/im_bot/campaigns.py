@@ -33,7 +33,7 @@ from imbot import cast, combatants, corruption_changes, influence as influence_r
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
 from imbot.rolls import COUNT_LIMIT, MODIFIER_LIMIT, SL_LIMIT
-from imbot.subjects import matching, rules_in_force
+from imbot.subjects import matching
 from imbot.wound_changes import AMOUNT_LIMIT
 
 
@@ -113,7 +113,7 @@ class _GMBase(CampaignCogBase):
 
 
 class GM(_GMBase, group_name="gm", group_description="Manage a campaign and its players."):
-    @announcer.command(name="panel", description="Review requests to join your campaign.")
+    @announcer.command(name="panel", description=campaign_commands.PANEL_DESCRIPTION)
     @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
     async def panel(self, interaction, player: discord.User = None, campaign: str = None):
         return await campaign_commands.panel(self, interaction, player, campaign)
@@ -480,7 +480,6 @@ class CampaignScreen(NumberedSheetScreen):
         players = [f"{mention(p.user_id)} · {escape_markdown(svc.sheet_name(p.character_id))}"
                    for p in svc.active_participants(campaign, roster=True)]
         body = render("camp_info_body", lang, gm=gm, id=campaign,
-                      version=rules_in_force(svc.conn, campaign, None).version,
                       players=limits.fit("\n".join(players) or "—", 3000))
         body += "\n" + superiority.panel(svc.conn, campaign)
         return body if role else body + "\n" + render("camp_info_join", lang)

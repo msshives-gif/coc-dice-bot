@@ -154,7 +154,7 @@ async def gm_read(g):
     held = await read_card(g, "gm sheet", cid, copy, GM, "peer", "Spindle")
     await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
     await g.press(held, "Next", who="peer")
-    assert "no longer one" in private(g) and "Spindle" not in private(g)
+    assert "Only a current GM" in private(g) and "Spindle" not in private(g)
     await g.restart(held, "Next", who="peer")
     assert "Spindle" not in private(g)
     await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)

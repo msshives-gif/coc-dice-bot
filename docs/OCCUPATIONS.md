@@ -116,7 +116,7 @@ Hand-entered skill values (closes a validation bypass found in review):
 * Values typed in **before** an occupation was chosen (Milestone 1 behaviour) are kept, but any that differ from the skill's base are a **blocking error** at review: they were not paid for. The player reconciles each one explicitly on the Review step: **convert** (spend occupation points first if it is an occupation skill, then personal interest, only if the budgets and rules allow) or **discard** (back to base). Nothing is deleted without that choice. Cthulhu Mythos cannot be converted; values above 99 cannot be converted.
 * `creation_validated` is set only when every trained value equals base + points and all rules pass.
 * Finished investigators (and Milestone 1 investigators without an occupation) keep free manual editing for progression; this check applies only to occupation-based creation.
-* **Optional rules not implemented**: half-value Credit Rating adjustments. Quick-fire skill values are implemented for a draft on its book's quick-fire characteristics (docs/PULP.md 1.18; docs/ROLLS.md "Point buy and quick fire"). The cap on starting skills is a campaign rule (`/keeper rules skill_cap:`, default 80; docs/PULP.md, "Making a character for a campaign").
+* **Optional rules not implemented**: half-value Credit Rating adjustments. Quick-fire skill values are implemented for a draft on its book's quick-fire characteristics (docs/PULP.md 1.18; docs/ROLLS.md "Point buy and quick fire"). The cap on starting skills is a campaign rule (**Rules** → starting skill cap, default 80; docs/PULP.md, "Making a character for a campaign").
 
 ## 7. Creation flow in Discord
 

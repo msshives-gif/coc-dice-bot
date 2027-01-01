@@ -24,6 +24,8 @@ def snapshot(g):
 def changes(g, outcome, *, channel=None):
     before = snapshot(g)
     cid, iid, uid = g.cid, g.iid["hero"], str(g.uid("hero"))
+    if outcome == "invited":
+        iid, outcome = g.invited_sheet, "join"
     yield
     after = snapshot(g)
     expected = {k: set() for k in before}

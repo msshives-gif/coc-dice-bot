@@ -81,7 +81,7 @@ def register(show):
                           "witness_play.luck.cancel.std.a_pulp.standard.scope.en.fresh")
             else:
                 source = "witness_play.luck.取消.pulp_zh.a_pulp.conscious.zh.fresh" if zh else "R.fight.jam-confirm.old.pulp"
-            resume("spend", source, 21 if std else 3, "play.luck.pulp_views.start_spend,stored=spend")
+            resume("spend", source, 27 if std else 3, "play.luck.pulp_views.start_spend,stored=spend")
             if not std:
                 resume("reduce", "witness_play.luck.more.cancel.pulp_zh.fresh" if zh else "B.reduce.expired",
                        6 if zh else 7, questions + "rebuild.<locals>.<lambda>,stored=reduce")

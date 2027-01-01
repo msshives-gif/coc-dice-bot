@@ -13,7 +13,7 @@ from cocbot.handover import consequences, consequence_lines, departure_work, sea
 from cocbot.campaigns.carried import end_lines, leave_line
 from cocbot.campaigns.roster import public_join_notes
 from cocbot.rolls.improvement import ticks as held_ticks
-from cocbot.ui.keeper_text import role_name, rules_summary
+from cocbot.ui.keeper_text import role_name
 from engine.discord import controls, decisions, decision_types
 from engine.discord.campaign_confirmations import format_names
 from engine.discord.campaign_screen import Notes, Screen
@@ -191,14 +191,12 @@ class CampaignScreen(Screen):
                       ruleset={c: variant_name(rules.ruleset, c) for c in ("en", "zh")})
 
     def info(self, svc, campaign, gm, role, lang):
-        version, rules = svc.channel_rules(campaign)
         body = render("camp_info_body", lang, keeper=gm,
-                      role={c: role_name(role, c) for c in ("en", "zh")} if role else "—", version=version,
-                      rules={c: rules_summary(rules, c) for c in ("en", "zh")})
-        ruleset = {c: variant_name(rules.ruleset, c) for c in ("en", "zh")}
-        body += "\n" + render("pp_camp_ruleset", lang, ruleset=ruleset)
+                      role={c: role_name(role, c) for c in ("en", "zh")} if role else "—")
+        rules = svc.channel_rules(campaign)[1]
         if rules.allow_other_ruleset:
-            body += "\n" + render("pp_camp_other_allowed", lang, ruleset=ruleset)
+            body += "\n" + render("pp_camp_other_allowed", lang,
+                                  ruleset={c: variant_name(rules.ruleset, c) for c in ("en", "zh")})
         return body
 
     def playing(self, svc, campaign, user, role):

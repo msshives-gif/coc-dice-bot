@@ -16,7 +16,7 @@ else:
 
 NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
 ID_START = 70000
-PART_SIZE = 90  # Many controls need a full campaign or battle before the first press.
+PART_SIZE = 50  # Many controls need a full campaign or battle before the first press.
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")

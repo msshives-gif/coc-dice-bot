@@ -1,7 +1,7 @@
 apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Lamp	7e-en
 apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Maps	pulp-en
-apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join R2 Pulp	pulp-en
 apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join Masks	pulp-en
+apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	Join R2 Pulp	pulp-en
 apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	加入 Lamp	7e-zh
 apps.discord_bot.campaigns.join_views.JoinOfferView._joiner.<locals>.join,stored=join.offer	加入 Masks	pulp-zh
 apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin	Ask about treatment	7e-en
@@ -212,6 +212,24 @@ engine.discord.campaign_requests.RequestView._back,stored=join	Back	7e-en pulp-e
 engine.discord.campaign_requests.RequestView._back,stored=join	返回	7e-zh pulp-zh
 engine.discord.campaign_requests.RequestView._deny,stored=join	Deny (Keeper)	7e-en pulp-en
 engine.discord.campaign_requests.RequestView._deny,stored=join	拒绝（守秘人）	7e-zh pulp-zh
+engine.discord.campaign_rules.Numbers	Numbers…	7e-en pulp-en
+engine.discord.campaign_rules.Numbers	数值…	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.act	Back	7e-en pulp-en
+engine.discord.campaign_rules.Page.act	Numbers…	7e-en pulp-en
+engine.discord.campaign_rules.Page.act	Save	7e-en pulp-en
+engine.discord.campaign_rules.Page.act	保存	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.act	数值…	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.act	返回	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.act,question=rules/campaign_rules//consequences/False/	Back	7e-en pulp-en
+engine.discord.campaign_rules.Page.act,question=rules/campaign_rules//consequences/False/	Confirm	7e-en pulp-en
+engine.discord.campaign_rules.Page.act,question=rules/campaign_rules//consequences/False/	确认	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.act,question=rules/campaign_rules//consequences/False/	返回	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.choice.<locals>.pick	ruleset	7e-en pulp-en
+engine.discord.campaign_rules.Page.choice.<locals>.pick	规则体系	7e-zh pulp-zh
+engine.discord.campaign_rules.Page.tick	Tick to turn on	7e-en pulp-en
+engine.discord.campaign_rules.Page.tick	勾选以开启	7e-zh pulp-zh
+engine.discord.campaign_rules.open_rules	Rules	7e-en pulp-en
+engine.discord.campaign_rules.open_rules	规则	7e-zh pulp-zh
 engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//archive/False/archive	Cancel	7e-en pulp-en
 engine.discord.confirm.cancel,asker=editor,kind=editor,question=editor/editor//archive/False/archive	取消	7e-zh pulp-zh
 engine.discord.confirm.cancel,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	Cancel	7e-en pulp-en

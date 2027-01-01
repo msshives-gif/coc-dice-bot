@@ -46,6 +46,9 @@ JOURNAL_CONTROLS = {
     ("engine/discord/campaign_requests.py", "_Review"),
     ("engine/discord/campaign_requests.py", "RequestView"),
     ("engine/discord/campaign_requests.py", "Denial"),
+    # These addresses reopen saved settings only. Live writes check the version and consequences under lock.
+    ("engine/discord/campaign_rules.py", "Page"),
+    ("engine/discord/campaign_rules.py", "Numbers"),
 }
 
 

@@ -252,13 +252,18 @@ def request_panel(ctx, cid, name, pending, *, fields=(), items=()):
     transfer.panel(ctx, cid, card)
     for field, value in fields:
         card.add_field(name=field, value=value, inline=False)
-    if not options and not items:
+    from engine import launch
+    if not options and not items and not launch.current().campaign_rules:
         return card, None
     view = announcer.View(timeout=900)
     for item in items:
         view.add_item(item)
     if options:
         add_menu(view, ctx, cid, options)
+    if launch.current().campaign_rules:
+        # Preserve the positions of the controls on older Console copies.
+        from engine.discord.campaign_rules import entry
+        view.add_item(entry(ctx, cid))
     return card, view
 
 

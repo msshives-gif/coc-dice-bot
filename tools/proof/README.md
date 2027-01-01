@@ -459,6 +459,39 @@ no first-game scenario and how many scenarios restart or run alone.
 Guest counts refer to games other than the first game.
 Only a replay can give a proof verdict.
 
+If the workers succeeded and the join found a stale ledger, review the
+`delivery change` lines against the recordings and worker logs. After
+correcting `undelivered.tsv`, replace `--out DIR` with `--join-only DIR`
+on the same command. Keep the tree, tapes, shard count and any sample
+options unchanged. For the example above,
+
+```powershell
+python tools/proof/mixed.py . --coc .replay/coc/reference.gz --im .replay/im/reference.gz --mosh .replay/mosh/reference.gz --eote .replay/eote/reference.gz --join-only _scratch/mixed
+```
+
+This repeats the gate in minutes without starting workers. It refreshes
+the difference logs and uses the recorded causes unchanged. An
+`unclassified` failure still blocks the join. A change to a case requires
+a new recording and replay.
+
+After all workers exit successfully, the parent writes `run.json` before
+the gate. It saves the worker list, exit codes, timings and SHA-256
+digests of the tapes, sample file, proof tools, game and engine sources,
+fixtures and worker files. A rejoin checks these inputs, rebuilds the
+index and round assignments and checks every expected part, including
+the constructed and failed-start checks. Keep the whole output directory.
+Missing receipts, incomplete runs and changed inputs require a fresh run.
+The verdict describes the recorded replay. The reported wall time covers
+the rejoin alone and the longest worker time comes from the replay.
+
+The tree fingerprint includes CoC's bundled data and migrations under
+`data/`, including both languages under `data/sql/lang/`. The other
+games' schemas live inside their packages. Their offline installations
+use the invented content in `tests/`. The tools fingerprint also covers
+the CoC replay harness, case tables and the fixtures used by balance
+readers in the tools checkout. Run `python tools/proof/mixed_check.py`
+to check input changes and missing view classification offline.
+
 Each first-game scenario starts a round. Across all other tapes the planner
 places restarting scenarios first, favouring link creators within each
 group. A round can hold one scenario per game and at most one that restarts
@@ -566,7 +599,8 @@ Only delivered steps count as equal. The join lists local operations and
 failed deliveries separately. For each mode the failures must match
 [`undelivered.tsv`](undelivered.tsv) exactly within the selected scenarios.
 Each row gives the game, scenario, one-based step and cause. A `control`
-was changed or disabled, an `edition` lacks its recorded view, and a
+was changed, disabled or absent at its recorded position, an
+`edition` lacks its recorded view, and a
 `handle` has no earlier value to resolve. Each failure occurs before
 dispatch. Review additions, removals and changed causes against the earlier
 steps in both modes. A matching gap gives no evidence about how a handler

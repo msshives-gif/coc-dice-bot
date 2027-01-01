@@ -30,7 +30,7 @@ async def searches(g, away):
         for command in ("character create", "campaign leave"):
             await query(command, "campaign", campaign)
         for verb in ("adjust", "assistant", "change", "channel", "check", "development", "end", "invite",
-                     "low_hp", "luck_recovery", "panel", "pdf", "remove", "rename", "rules", "sheet"):
+                     "low_hp", "luck_recovery", "panel", "pdf", "remove", "rename", "sheet"):
             await query("keeper " + verb, "campaign", campaign)
         for verb in ("adjust", "change", "check", "low_hp", "pdf", "sheet"):
             await query("keeper " + verb, "investigator", hero)

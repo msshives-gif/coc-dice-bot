@@ -55,7 +55,7 @@ async def reference(g):
     for topic in ("luck", "healing", "dying", "combat", "psychic", "casting", "dual_wielding",
                   "mooks", "cash", "sanity", "firearms"):
         await g.cmd("pulp reference", g.r.play.choice(topic))
-    await g.keep("rules", modern=True)
+    await g.r.campaign_options(g, modern_game=True)
     await g.restart()
     for actor in ("hero", g.r.K, 820000000000000001):
         await g.cmd("pulp reference", g.r.play.choice("firearms"), who=actor)
@@ -69,13 +69,13 @@ async def sanity(g):
     await g.check("SAN", 86)
     await confirm(g, "sanity", 4)
     await g.cmd("character view")
-    await g.keep("rules", halve_sanity=False)
+    await g.r.campaign_options(g, pulp_halve_san=False)
     await g.cmd("pulp sanity", 3)
     await g.cmd("pulp talent_add", "resilient", g.r.play.choice("pulp"))
     await g.cmd("pulp sanity", 2, resilient=3, halve=False)
     await g.restart()
     await confirm(g, "sanity", 3, resilient=1, halve=False)
-    await g.keep("rules", halve_sanity=True)
+    await g.r.campaign_options(g, pulp_halve_san=True)
     await g.check("SAN", 88)
     await confirm(g, "sanity", 5, resilient=1, halve=True)
     await g.cmd("pulp sanity", 100, resilient=50, halve=False)
@@ -127,9 +127,9 @@ async def exercise(g, actor):
 async def scope(g):
     await exercise(g, g.r.K)
     if g.standard:
-        await g.keep("rules", luck_spending=False)
+        await g.r.campaign_options(g, luck_spending=False)
         await exercise(g, "hero")
-        await g.keep("rules", luck_spending=True)
+        await g.r.campaign_options(g, luck_spending=True)
         await g.cmd("pulp conscious", 1)
         return
     g.at(g.r.rs.LOUNGE)
@@ -160,7 +160,7 @@ async def restrictions(g):
     await g.cmd("pulp talent_remove", "psychic_power")
     await g.cmd("pulp talent_add", "resilient", g.r.play.choice("pulp"))
     await g.keep("change", g.name["hero"], "Cthulhu Mythos", "50")
-    await g.keep("rules", mythos_hardened=True)
+    await g.r.campaign_options(g, mythos_hardened=True)
     await g.cmd("pulp sanity", 4)
     await g.cmd("pulp table", g.r.play.choice("bout_real_time"), g.name["hero"], who=g.r.K, feed=(1, 5))
     await g.cmd("pulp sanity", 4, resilient=1, halve=False)

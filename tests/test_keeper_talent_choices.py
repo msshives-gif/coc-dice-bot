@@ -8,6 +8,7 @@ import unittest
 from types import SimpleNamespace
 
 from engine.text.i18n import render
+from tests.rules_screen import options
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, check_controls
 from engine.discord.controls import bare
@@ -373,10 +374,10 @@ class KeeperPickTests(_Helpers):
         from cocbot.campaigns.service import CampaignService
         from cocbot.ui.keeper_text import rules_summary
         self.table()
-        call = self.keeper_cmd("rules", play.it(KEEPER, TABLE))
-        self.assertIn("Keeper chooses the effect of Scary, Shadow or Handy", play.text_of(call))
-        call = self.keeper_cmd("rules", play.it(KEEPER, TABLE), talent_pick=play.choice("player"))
-        self.assertIn("Player chooses the effect", play.text_of(call))
+        call = options(self, play.it(KEEPER, TABLE))
+        self.assertIn("Player picks the talent effect: Off", play.text_of(call))
+        call = options(self, play.it(KEEPER, TABLE), talent_pick=True)
+        self.assertIn("Player picks the talent effect: On", play.text_of(call))
         with self.conn() as c:
             _, rules = CampaignService(c).rules(KEEPER, self.cid)
         self.assertEqual(rules.talent_pick, "player")

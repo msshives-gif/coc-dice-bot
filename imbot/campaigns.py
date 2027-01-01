@@ -35,6 +35,11 @@ class Roster(CampaignRoster):
         influence.cancel(self.conn, campaign_id, character_id, actor_id)
         talent_requests.cancel(self.conn, campaign_id, character_id, actor_id)
 
+    def _rules(self, campaign_id):
+        from engine.storage.campaigns import latest_settings
+        row = latest_settings(self.conn, campaign_id)
+        return (row[0] if row else 0), rules_in_force(self.conn, campaign_id, None).values
+
     def _first_settings(self):
         rules = rules_in_force(self.conn, None, None)
         return Profile(rules.values, rules.version)

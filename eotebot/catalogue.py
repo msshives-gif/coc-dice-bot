@@ -238,14 +238,18 @@ ENGLISH = {
     "dest_roll": "Session Destiny",
     "dest_dice": "One per player in mention order",
     "dest_started": "New pool · {pool}. Reservations cleared. " + OBLIGATION,
+    "dest_op_rule": "Response rule",
+    "dest_rule_retired": "Nothing changed. Open Rules on the GM Console with /gm panel to change who can answer.",
     "dest_op_session": "Session",
     "dest_op_story": "Story",
     "dest_op_set": "Correction",
-    "dest_op_rule": "Response rule",
+    "dest_only_target": "Only the targeted player can answer an NPC",
+    "dest_each": "Each eligible player can answer once",
+    "dest_rules_released": "Destiny reservations released.",
     "dest_op_reserve": "Reserve",
     "dest_op_withdraw": "Withdraw",
     "dest_op_check": "Check",
-    "dest_op_release": "Reservation released on departure",
+    "dest_op_release": "Reservation released",
     "help_gm_start": "Run this campaign with /gm panel, /gm invite and /gm session. See GM tools and Destiny.\n" + NOTICE,
     "help_player_start": "Your character plays here. Use /test, /rolls and /destiny view. See Players for edits.\n" + NOTICE,
     "help_draft": "Resume in /sheet. After Apply check XP, thresholds, Motivation, gear and Weapons. "
@@ -259,7 +263,7 @@ ENGLISH = {
     "help_play": "On /sheet choose Manage sheets to archive or restore outside a cast. {give} Use /campaign info and /campaign join sheet with a finished sheet. The GM can approve your request. "
                  "Edit your own values in /sheet. Signed changes appear there too. /campaign leave releases your sheet.",
     "help_manage": "Start with /campaign create. Use /gm invite, panel, remove and sheet. Get a private copy with /gm pdf. The primary GM can use "
-                   "assistant, channel, rename, end and /destiny responders. /cast award gives experience to one or all. /cast adjust signs wounds, strain, available experience or credits. /gm test hides "
+                   "assistant, channel, rename, end and Rules on /gm panel. /cast award gives experience to one or all. /cast adjust signs wounds, strain, available experience or credits. /gm test hides "
                    "a cast skill or your own typed pool. Reveal shows the opposition and help and alerts the owners. "
                    "You can oppose them with dark. For a player’s light upgrade, agree it by hand, enter "
                    "1 upa in adjustments and record the flip with /destiny set. Archiving locks hidden checks and the pool. "
@@ -269,7 +273,7 @@ ENGLISH = {
                      "The roller chooses first. Select destiny for an ability upgrade. Then /destiny reserve commits "
                      "a difficulty upgrade before the roller sees the final pool. A changed preview appears again "
                      "for Confirm. GMs specify sheet. Player points wait for an open GM /test. "
-                     "Use /destiny withdraw before the roll. Points flip on the roll. /destiny responders chooses any "
+                     "Use /destiny withdraw before the roll. Points flip on the roll. Rules on /gm panel selects any "
                      "player or only the target, with one answer per side (default) or one per eligible player. "
                      "Impossible costs one light with GM permission, no upgrade. /destiny story flips a point with "
                      "GM approval. Settle story and talent effects and timing across checks by hand.",

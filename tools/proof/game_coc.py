@@ -24,6 +24,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 NAME, LABEL = "coc", "Call of Cthulhu"
+PART_SIZE = 90  # Campaign creation cases take several Console presses per rule edit.
 ID_START = 10000
 CASE_PREFIX = ""
 UI = ("apps.discord_bot.", "engine.discord.")              # where controls are built
@@ -33,6 +34,7 @@ ACTIONS = True
 FOUR_WAYS = False    # whole-game enforcement waits for the other groups
 CONTROL_GROUPS = coc_controls
 QUESTIONS = (
+    "rules/campaign_rules//consequences/False/",
     "editor/editor//archive/False/archive", "sheet/delete//delete/False/delete:",
     "editor/editor//finish/False/finish", "editor/editor//roll/False/roll",
     *(f"section_remove/remove//remove/False/change:{section}"
@@ -259,6 +261,14 @@ def prepare(g, instructions):
             g.db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source,note) "
                          "VALUES (?, 'psychic_power','pulp','award',?)", (g.iid[r.P], args[0]))
             g.db.commit()
+        elif op == "campaign_draft":
+            service = r.InvestigatorService(g.db)
+            hero = service.create(g.uid(r.P), args[0], ruleset="pulp", creation_campaign_id=g.cid)
+            service.set_characteristics(g.uid(r.P), hero.id, dict(r.play.FULL, CON=55, SIZ=65))
+        elif op == "creation_talent":
+            g.db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source) "
+                         "VALUES (?, ?, 'pulp', 'creation')", (g.iid[r.P], args[0]))
+            g.db.commit()
         elif op == "empty_gun":
             r.SheetRestService(g.db).add_weapon(g.uid(r.P), g.iid[r.P], name="Empty", skill="Handgun",
                                                 damage="1D10", ammo="0", ammo_capacity=args[0])
@@ -469,6 +479,11 @@ class Mixin(coc_controls.People):
         with patch.object(command, "not_ready", return_value=None), patch.object(command, "sp", template):
             return await super().perform(who, action, feed)
 
+
+    def tracks_actions(self, view):
+        if any("screen:jrules:" in str(getattr(x, "custom_id", "")) for x in (view, *view.children)):
+            return self.recording
+        return super().tracks_actions(view)
 
     async def press(self, posts, key, who="hero", value=None, feed=()):
         # These menus open forms. Record the gateway's menu reset too, or the next

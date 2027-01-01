@@ -4,6 +4,7 @@ Masks (Pulp) at TABLE with Ada (Alice) and Erin (tests.test_keeper_adjust). Expe
 """
 import unittest
 
+from tests.rules_screen import options
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
@@ -201,7 +202,7 @@ class PartyAwardsTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.sanity_loss import apply_loss, offers_reduce
         from cocbot.campaigns.service import CampaignService
         i = play.it(KEEPER, TABLE)
-        self.keeper_cmd("rules", i, mythos_hardened=True)
+        options(self, i, mythos_hardened=True)
         self.put(iid=self.erin_id, san=42)
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Erin", "Cthulhu Mythos", "40")
         with self.conn() as c:

@@ -500,7 +500,8 @@ def test_workshop_campaign(workshop, monkeypatch):
     _, db, _ = workshop
     game = replace(current(), roles={"manager": "boss", "worker": "hand", "foreman": "lead"},
                    gm_roles=("manager", "foreman"), campaign_player_role="worker", campaign_assistant_role="foreman",
-                   campaign_roster=None, campaign_participant=None, campaign_answering=None,
+                   campaign_roster=None, campaign_rules=None,
+                   operations=tuple(op for op in current().operations if op != "campaign_rules"), campaign_participant=None, campaign_answering=None,
                    texts=replace(current().texts, refusals={}))
     monkeypatch.setattr(launch, "_game", game)
     table = roster(db)
@@ -537,7 +538,8 @@ def workshop_answering(conn, key, actor, channel, answer, *, selected, defer_sta
 def test_restored_review_cannot_approve_a_second_application_for_the_same_character(workshop, monkeypatch):
     path, db, _ = workshop
     game = replace(current(), roles={"manager": "boss", "worker": "hand"}, gm_roles=("manager",),
-                   campaign_player_role="worker", campaign_assistant_role=None, campaign_roster=None,
+                   campaign_player_role="worker", campaign_assistant_role=None, campaign_roster=None, campaign_rules=None,
+                   operations=tuple(op for op in current().operations if op != "campaign_rules"),
                    campaign_participant=None, campaign_answering=__name__ + ":workshop_answering",
                    commands=replace(current().commands, campaign_screen=__name__ + ":WorkshopScreen"))
     monkeypatch.setattr(launch, "_game", game)

@@ -71,6 +71,8 @@ class RosterView(OwnedView):
         history.callback = self._history  # type: ignore[assignment]
         self.add_item(refresh)
         self.add_item(history)
+        from engine.discord.campaign_rules import entry
+        self.add_item(entry(ctx, campaign_id, row=2))
 
     async def _pick(self, interaction: discord.Interaction) -> None:
         inv_id = int(self.pick.values[0])

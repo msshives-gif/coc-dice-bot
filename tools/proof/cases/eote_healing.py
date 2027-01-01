@@ -1,5 +1,5 @@
 """Patient choices and effects saved with the reading."""
-from cases.eote_campaign import GM, cast, confirm
+from cases.eote_campaign import GM, cast, confirm, response_rules
 from cases.eote_fights import card
 from cases.eote_checks import pair
 from cases.eote_encounters import end, lookup
@@ -161,7 +161,7 @@ async def cards(g):
     n = await cast(g)
     npc = await card(g, "nemesis")
     await confirm(g, "destiny set", light=2, dark=2, reason="Rain")
-    await confirm(g, "destiny responders", players="target")
+    await response_rules(g)
     await confirm(g, "destiny reserve", "hero")
     offer = await confirm(g, "test", subject="root_binding", target=n, sheet=npc, destiny=True, feed=[3]*12)
     assert not offer.has("Apply healing"), messages(g)

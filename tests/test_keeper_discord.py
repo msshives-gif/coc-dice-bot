@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
+from tests.rules_screen import options, press as press_rule
 from tests.fakes import HAVE_DISCORD, visible_reply, with_edits, FakeFollowup, FakeResponse, on_private_button, set_input
 from engine import launch
 from engine.discord.controls import bare, stamped
@@ -85,7 +86,7 @@ class KeeperDiscordTests(unittest.TestCase):
         cmd = cog.app_command.get_command(name)
         interaction.client = getattr(interaction, "client", self.bot)     # as Discord gives it
         self.arun(cmd.callback(cog, interaction, *args, **kwargs))
-        return visible_reply(interaction) if name == "rules" else interaction.response.calls[0]
+        return interaction.response.calls[0]
 
     def text_of(self, call):
         kind, args, kw = call
@@ -172,7 +173,7 @@ class KeeperDiscordTests(unittest.TestCase):
         denied = self.press_tab(ASSIST, view, "Show items 7–7").response.calls[0]
         self.assertTrue(denied[2]["ephemeral"])
         self.assertNotIn("embed", denied[2])
-        self.assertIn("no longer active in this campaign", self.text_of(denied))
+        self.assertIn("Only active members of this campaign", self.text_of(denied))
         # Moving the pointer without a new receipt cannot transfer proof of publicity.
         from cocbot.db import question_records
         from engine.storage.one_tx import one_tx
@@ -308,13 +309,13 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠️", args[0])
 
     def test_a_stored_private_rule_makes_checks_public_and_unlogged(self):
-        """A rules version saying private (stored before; /keeper rules no longer offers it) is read as
+        """A rules version saying private (stored before; the Rules screen no longer offers it) is read as
         public: the participant's check is posted in the channel and no "private roll" line is written."""
         from cocbot.campaigns.service import CampaignService
         from cocbot.campaigns.rules import CampaignRules
         from tests.helpers import store_rules
         cid = self.setup_campaign()
-        _, args, _ = self.call(self.keeper_cog, "rules", it(KEEPER), 5)
+        _, args, _ = options(self, it(KEEPER), critical_max=5)
         self.assertIn("v2", args[0])
         with self.conn() as conn:
             self.assertEqual(store_rules(conn, cid, KEEPER, roll_visibility="private"), 3)
@@ -328,9 +329,22 @@ class KeeperDiscordTests(unittest.TestCase):
             self.assertEqual([r[0] for r in conn.execute("SELECT visibility FROM rolls")], ["public"])
 
     def test_players_cannot_change_rules(self):
-        self.setup_campaign()
-        _, args, kw = self.call(self.keeper_cog, "rules", it(ALICE), 5, None, None)
-        self.assertIn("⚠️", args[0])
+        cid = self.setup_campaign()
+        draft = options(self, it(KEEPER), critical_max=5, creation_log=False, save=False)
+        refused = press_rule(self, it(ALICE), draft, "Save")
+        self.assertIn("⚠", self.text_of(refused))
+        options(self, it(KEEPER), critical_max=3)
+        refreshed = press_rule(self, it(KEEPER), draft, "Save")
+        self.assertIn(str(KEEPER), self.text_of(refreshed))
+        self.assertIn("critical range: 3", self.text_of(refreshed))
+        self.assertIn("creation log: Off", self.text_of(refreshed))
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as conn:
+            self.assertTrue(CampaignService(conn).channel_rules(cid)[1].creation_log)
+        press_rule(self, it(KEEPER), refreshed, "Save")
+        with self.conn() as conn:
+            version, rules = CampaignService(conn).channel_rules(cid)
+            self.assertEqual((version, rules.critical_max, rules.creation_log), (3, 3, False))
 
     def test_history_revert_with_confirmation(self):
         from engine.discord import decisions, history
@@ -1094,8 +1108,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertEqual(self.press_tab(ALICE, page, "Backstory").response.calls[0][1][0],
                          "⚠️ Only the person who opened this can use it.")
         self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), False)
-        told = ("⚠️ You opened this as a Keeper or assistant of this campaign, and you are no longer one, so you can't "
-                "use it.")
+        told = "⚠️ Only a current Keeper or assistant of this campaign can use this."
         self.assertEqual(self.press_tab(ASSIST, page, "Backstory").response.calls[0][1][0], told)
         story = next(custom for custom, label in self.buttons(page) if label == "Gear and weapons")
         self.assertEqual(self.restored(ASSIST, story, self.message(True)).response.calls[0][1][0], told)
@@ -1473,7 +1486,8 @@ class KeeperDiscordTests(unittest.TestCase):
             set_language(conn, KEEPER, "zh")
         embed, view, _ = self.panel()
         self.assertIn("守秘人控制台", embed.title)
-        self.assertIn("规则", embed.footer.text)
+        self.assertEqual("守秘人", embed.footer.text)
+        self.assertIn("规则", [getattr(item, "label", None) for item in view.children])
 
 
 if __name__ == "__main__":

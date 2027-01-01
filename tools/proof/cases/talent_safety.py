@@ -73,7 +73,7 @@ async def lower(g, skip):
     page = await tick(g, await opened(g), "physical", "Keen Vision")
     page = await tick(g, page, "mental", "Lore")
     question = await g.press(page, "take_button")
-    await g.keep("rules", talents=0)
+    await g.r.campaign_options(g, pulp_talents=0)
     page = await g.press(question, "=Skip Lore") if skip else await g.option(question, 0)
     expected = 1 if skip else 2
     assert not held(g) and text(g).count(f"Untick {expected}") == 1, text(g)
@@ -89,7 +89,7 @@ async def lower(g, skip):
 
 async def roll(g, retry):
     page = await opened(g)
-    await g.keep("rules", talents=1)
+    await g.r.campaign_options(g, pulp_talents=1)
     page = await tick(g, page, "combat", "Fast Load")
     page = await firearm(g, await g.press(page, "take_button"), "Handgun")
     page = await tick(g, page, "combat")

@@ -389,14 +389,6 @@ class CampaignRoster(Membership, shared.CampaignRoster):
             new = dataclasses.replace(new, luck_spending=True)
         if new == current:
             return current
-        if (new.ruleset, new.allow_other_ruleset) != (current.ruleset, current.allow_other_ruleset) \
-                and not new.allow_other_ruleset:
-            others = [inv for inv in (repo.get(self.conn, p.investigator_id)
-                                      for p in self.active_participants(campaign_id))
-                      if inv is not None and inv.ruleset != new.ruleset]
-            if others:
-                raise InvalidState(Msg("rules_ruleset_mixed", ruleset=new.ruleset,
-                                       who=", ".join(inv.name for inv in others)))
         self.last_marks_removed, self.last_unfit = (), []
         self.last_hardened = []
         return new

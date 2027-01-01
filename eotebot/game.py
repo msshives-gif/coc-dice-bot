@@ -30,6 +30,7 @@ GAME = Edge(
     named_campaign="eotebot.cards:named_campaign",
     roles={"gm": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     campaign_gm_role="gm", gm_roles=("gm", "assistant"), campaign_assistant_role="assistant",
+    campaign_rules="eotebot.campaigns:switches",
     campaign_roster="eotebot.campaigns:Roster", campaign_answering="engine.table.campaign_actions:answering",
     event_scope="eotebot.campaigns:event_scope", delete_refusal="eotebot.campaigns:delete_refusal",
     schema=Schema(
@@ -52,7 +53,7 @@ GAME = Edge(
     creation_steps="eotebot.creation:creation_steps", step_view="eotebot.creation:step_view",
     step_valid="eotebot.creation:step_valid",
     step_ticks="eotebot.creation:step_ticks",
-    operations=("steps", "step_ticks", "step_entry", "step_start", "step_delete", "step_finish",
+    operations=("campaign_rules", "steps", "step_ticks", "step_entry", "step_start", "step_delete", "step_finish",
                 "sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help", "waiting"),
     load_content="eotebot.content:load_content",
     commands=Commands(("engine.discord.campaign_commands:Campaign", "apps.eote_bot.campaigns:GM",

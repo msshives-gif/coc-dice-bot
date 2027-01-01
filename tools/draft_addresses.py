@@ -180,7 +180,7 @@ async def prepare(g, kind):
         g.mark(await g.press(listing, "~Search"), "form")
         return g.mark(await g.option(listing, 0, 11), "~Add to sheet")
     if kind in ("approve", "refuse", "withdraw"):
-        await g.keep("rules", skill_cap=0)
+        D.CampaignService(g.db).set_rules(D.K, g.cid, skill_cap=0)  # same fixture on either side of the upgrade
         form = await g.cmd("character create", D.play.choice("coc7e"), str(g.cid))
         page = await g.submit(form, **D.BIO)
         rolls = (3, 3, 3, 4, 4, 4, 2, 3, 6, 5, 5, 2, 2, 2, 4, 4, 3, 3, 4, 3, 4, 3, 3, 3)

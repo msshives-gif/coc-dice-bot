@@ -64,8 +64,8 @@ Host moves appear in History without a DM or a channel post.
   Set `link_channel:False` to skip both.
 - To use a whole forum, run `/keeper channel link:True target:#scenes` from the campaign channel in the same server. Use `link:False` to unlink it. Pick an individual post instead to give it a separate campaign. Without `target`, you link or unlink the place you are in.
 - Run commands inside a forum post. Keep a text channel or individual post linked for announcements from elsewhere. The bot cannot post to a forum or media channel directly.
-- `/keeper rules` shows the rules; an option changes one (`luck_spending:True`,
-  `skill_cap:0` for no cap, `talents:`, `certain_death:`, `fumble_cost:`). Changes are posted.
+- Open **Rules** on the Keeper Console. Review your changes together and save once.
+  The campaign receives a post showing what changed. Players can check `/campaign info`.
 - `/keeper invite user:@Ada`; players `/campaign join`; in `/keeper panel`,
   Review a join request (Keeper)… → Approve (Keeper).
 - Secret player rolls: one private channel per player (that player, you, the bot), then

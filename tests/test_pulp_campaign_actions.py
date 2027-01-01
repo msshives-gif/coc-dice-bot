@@ -6,6 +6,7 @@ hand: a Sanity loss of 12 halved costs 24 Luck and leaves 6 (SAN 45 -> 39, the 5
 """
 import unittest
 
+from tests.rules_screen import options
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests import test_keeper_adjust as rs
@@ -17,7 +18,7 @@ class PulpCampaignActionsTests(rs.KeeperAdjustBase):
     def test_hardened_resilient_spend_waits_for_the_bout_that_started_after_preview(self):
         from cocbot.campaigns.sanity_bouts import record_bout
         from cocbot.ui.pulp_text import pulp_event_detail
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), mythos_hardened=True)
+        options(self, play.it(KEEPER, TABLE), mythos_hardened=True)
         self.put(san=42, luck=50)
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "45")
         play.PulpDiscordTests.give(self, "resilient")

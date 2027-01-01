@@ -338,18 +338,28 @@ class CampaignRoster(Membership):
                 self.log_event(campaign_id, actor_id, ek.ASSISTANT_REMOVE, old=str(user_id))
         return True
 
-    def set_rules(self, actor_id: object, campaign_id: int, **changes: object):
-        """A game with settings supplies the profile and validates changes before the write."""
-        self.require_role(campaign_id, actor_id, (primary_role(),))
-        version, current_rules = self._rules(campaign_id)
-        new = self._changed_rules(campaign_id, current_rules, {k: v for k, v in changes.items() if v is not None})
-        if new == current_rules:
-            return version, current_rules
+    def set_rules(self, actor_id: object, campaign_id: int, *, expected=None, quote=None, **changes: object):
+        """Check both the settings and any sheet consequences inside the same write lock."""
+        from engine.table import campaign_rules
         with self.transaction():
+            self.require_role(campaign_id, actor_id, (primary_role(),))
+            version, current_rules = self._rules(campaign_id)
+            if expected is not None and expected != version:
+                raise campaign_rules.Changed
+            new = self._changed_rules(campaign_id, current_rules, {k: v for k, v in changes.items() if v is not None})
+            if new == current_rules:
+                return version, current_rules
+            spec = campaign_rules.rules()
+            before, after = spec.values(current_rules), spec.values(new)
+            check = spec.checked(self.conn, campaign_id, before, after)
+            if quote is not None and (quote.check != check or quote.values != after):
+                raise campaign_rules.Changed
+            if check.block:
+                raise InvalidState(check.block)
             reason = self._before_rules(campaign_id, current_rules, new)
             campaigns.save_settings(self.conn, campaign_id, version + 1, new.to_json(), actor_id)
             self.log_event(campaign_id, actor_id, ek.RULES, field="rules", old=current_rules.to_json(), new=new.to_json(),
-                      reason=reason)
+                           reason=reason)
             self._after_rules(campaign_id, actor_id, current_rules, new)
         return version + 1, new
 

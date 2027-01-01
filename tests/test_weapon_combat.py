@@ -4,6 +4,7 @@ cocbot.combat_sets and the checks, damage posts and Apply menus in apps/discord_
 Expected values are worked out by hand from the dice fed in and the Keeper Rulebook (pp. 103-116, docs/ROLLS.md
 "Combat"): Ada (Pulp, STR 60 + SIZ 65 = 125: damage bonus +1D4) and Erin (Pulp, 24 hit points) in Masks.
 """
+from tests.rules_screen import options
 from tests.fakes import press_offer, submit_offer
 import unittest
 
@@ -383,11 +384,11 @@ class CombatTests(rs.KeeperAdjustBase):
 
     def test_modern_assault_rifle_uses_the_switch_at_roll_and_add(self):
         from cocbot.characters.sheet_values import load_weapons
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
+        options(self, play.it(KEEPER, TABLE), modern_game=True)
         attack = self.check("Rifle/Shotgun", *([1] * 12), weapon="AK-47", bullets=3)
         self.assertEqual(self.q("SELECT subject_key FROM rolls"), [("submachine_gun",)])
         add = attack.followup.calls[-1][1]["view"].yes_button
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=False)
+        options(self, play.it(KEEPER, TABLE), modern_game=False)
         self.arun(add.callback(play.it(ALICE, TABLE)))
         self.assertFalse(any("AK-47" in w.name for w in load_weapons(self.reader, self.ada_id)))
         refused = self.check("Rifle/Shotgun", 1, 1, weapon="M16")
@@ -395,7 +396,7 @@ class CombatTests(rs.KeeperAdjustBase):
 
     def test_a_disposable_law_does_not_assume_a_reload(self):
         from cocbot import weapon_list as WL
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
+        options(self, play.it(KEEPER, TABLE), modern_game=True)
         SheetRestService(self.reader).add_weapon(ALICE, self.ada_id, **WL.sheet_fields(WL.get("law"), "pulp", "zh"))
         self.check("Heavy Weapons", 1, 1, weapon="list:law")
         again = self.check("Heavy Weapons", 1, 1, weapon="list:law")
@@ -411,7 +412,7 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_minigun_build_reminder_on_card_and_automatic_fire(self):
         from cocbot.ui.weapon_card import card_text
         from cocbot import weapon_list as WL
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
+        options(self, play.it(KEEPER, TABLE), modern_game=True)
         self.assertIn("Build 2", card_text(self.reader, WL.get("minigun"), "pulp", "en"))
         roll = self.check("Machine Gun", 1, 1, weapon="Minigun", bullets=3)
         self.assertIn("Build 2", play.text_of(roll.response.calls[0]))

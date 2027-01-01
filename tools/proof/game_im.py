@@ -17,6 +17,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 NAME, LABEL = "im", "Imperium Maledictum"
+PART_SIZE = 90  # Keep campaign-heavy cases below the recorder’s per-process limit.
 ID_START = 40000
 CASE_PREFIX = "im_"
 UI = ("apps.im_bot.", "engine.discord.")                 # where controls are built

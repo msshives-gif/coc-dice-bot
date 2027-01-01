@@ -18,11 +18,9 @@ async def review(g, denial):
 async def named_offer(g, name):
     from cases.rehearsal import invitation
 
-    if name != "R2 Pulp":
-        await g.keep("rename", name)
     await invitation(g, name)
     # The invitation is for the just-finished investigator, not the original seat.
-    g.iid["hero"] = g.r.InvestigatorService(g.db).find(g.uid("hero"), g.r.HERO).id
+    g.invited_sheet = g.r.InvestigatorService(g.db).find(g.uid("hero"), g.r.HERO).id
 
 
 def register(show):
@@ -60,7 +58,7 @@ def register(show):
                      std=std, zh=zh, other="third")
 
     for key, name in (("maps", "Maps"), ("r2", "R2 Pulp")):
-        show("campaign.offer." + key, named_offer, name, offer, "Join " + name, "join", who="hero")
+        show("campaign.offer." + key, named_offer, name, offer, "Join " + name, "invited", who="hero")
 
     action = "apps.discord_bot.campaigns.rejoin.ApplyView._press.<locals>.press,stored=rejoin"
     for std, zh, kind, label, source, step in (
@@ -119,7 +117,10 @@ def check(g, row, outcome, data):
         assert {(p["campaign"], p["hero"], p["status"]) for p in facts(row, "participation") if "status" in p} == {
             (cid, g.reader.ids.get("hero", iid), "left") for iid in g.iid.values()}
         return
-    if outcome == "join":
+    if outcome == "invited":
+        hero = g.reader.ids.get("hero", g.invited_sheet)
+        assert "Morgan" in str(row["messages"]) and any(not m["private"] for m in row["messages"])
+        outcome = "join"
         receipt, = [m for m in row["messages"] if m.get("post") == data["press"]["post"]]
         assert receipt["private"] and "Active here" in receipt["embeds"][0]["description"]
         assert [c["style"] for c in receipt["controls"] if c.get("label") == "Make active"] == [2]

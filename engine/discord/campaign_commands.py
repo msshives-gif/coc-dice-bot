@@ -23,6 +23,7 @@ from engine.table.roster import primary_role, roster
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, render
 
+PANEL_DESCRIPTION = "Open the GM Console for join requests and campaign Rules where available."
 CREATE_LINK = "Link this channel or thread and publicly post the campaign name and number here (default yes)."
 
 
@@ -218,6 +219,12 @@ async def info(cog, interaction):
         gm = gm_mention(conn, camp.id) or "—"
         role = svc.role_of(camp.id, interaction.user.id)
         body = screen().info(svc, camp.id, gm, role, ctx.lang)
+        listing = ""
+        if launch.current().campaign_rules:
+            from engine.table import campaign_rules
+            spec = campaign_rules.rules()
+            draft = campaign_rules.saved(svc, camp.id, spec)
+            listing = spec.listing(draft.values, ctx.lang, compact=True)
         assistants = [mention(user) for user, in conn.execute(
             "SELECT user_id FROM campaign_people WHERE campaign_id=? AND role=? AND status='active' ORDER BY user_id",
             (camp.id, launch.current().campaign_assistant_role))]
@@ -226,6 +233,11 @@ async def info(cog, interaction):
     places = text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
     tail = "\n" + text("info_playing", ctx.lang, name=playing) if playing else ""
     overflow = [notice] if notice else []
+    if listing:
+        if len(body) + 1 + len(listing) + len(tail) <= limits.DESCRIPTION:
+            body += "\n" + listing
+        else:
+            overflow.append(listing)
     if len(body) + 1 + len(places) + len(tail) <= limits.DESCRIPTION:
         tail = "\n" + places + tail
     else:
@@ -519,7 +531,7 @@ class GMCommands(CampaignCogBase, group_name="gm", group_description="Manage a c
     linked_refusal = "camp_linked_role"
     parse_campaign = staticmethod(campaign_reference)
 
-    @announcer.command(name="panel", description="Review requests to join your campaign.")
+    @announcer.command(name="panel", description=PANEL_DESCRIPTION)
     @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
     async def panel(self, interaction, player: discord.User = None, campaign: str = None):
         return await panel(self, interaction, player, campaign)

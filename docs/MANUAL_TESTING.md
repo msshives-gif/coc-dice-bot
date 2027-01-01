@@ -209,7 +209,7 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] Open two panels (K and A), change HP in one, then Confirm a decrease in the other → "changed while you were confirming", nothing saved.
 
 ### Assistant Keeper
-- [ ] K: `/keeper assistant user:@A enabled:True`; A can open the panel, adjust and revert, but `/keeper rules critical_max:3`, `/keeper channel` and `/keeper assistant` are refused for A.
+- [ ] K adds A with `/keeper assistant user:@A enabled:True`. A can open the Console, adjust and revert. Rules names the primary Keeper and disables editing for A. Channel and assistant changes are refused.
 - [ ] While A has a panel open, K revokes A → A's next click is refused.
 
 ### Single source of truth
@@ -233,14 +233,14 @@ Use three accounts: **K** (Keeper), **P** (player with a finished investigator),
 - [ ] P cannot archive or delete the investigator while it is in a campaign; after `/campaign leave` (with confirmation) they can.
 
 ### Rules
-- [ ] K: `/keeper rules` (no options) shows the current rules; `critical_max:5` → "v2"; a roll of 01–05 in #table is a Critical; outside campaign channels 02–05 are not.
+- [ ] K opens **Rules** on the Keeper Console. Under **Numbers…**, set critical range to 5. Check the unsaved mark. **Save** advances the version once. Rolls 01–05 are critical in the campaign, while 02–05 outside it are not critical for a skill of 60.
 - [ ] `fumble:Only 100` → a 97 on a skill under 50 is a Failure in #table and a Fumble elsewhere.
-- [ ] `/keeper rules` has no `roll_visibility` option, and its summary (and `/campaign info`, and the panel footer) says "rolls public".
+- [ ] Neither **Rules** nor `/campaign info` offers private rolls. The Console footer shows the Keeper role.
 - [ ] Setting the same rule twice does not create a new version.
 
 ### Rolls open to the Keeper; a private channel (K the Keeper and P a player, two accounts)
 - [ ] P: `/check STR hidden:True` in #table → only P sees a refusal saying rolls in Masks's channels are open to the Keeper and to use a private channel with the Keeper; nothing is rolled (`/rolls` unchanged) and K's history has no new entry.
-- [ ] P: `/check STR` in #table → posted in #table, K sees it. P: `/pulp heal kind:First Aid` in #table → posted in #table. This step needs Masks to be a Pulp campaign (`/keeper rules ruleset:Pulp Cthulhu`, with P's investigator a Pulp one); in a standard 7e campaign P is told it needs Pulp.
+- [ ] P: `/check STR` in #table → posted in #table, K sees it. P: `/pulp heal kind:First Aid` in #table → posted in #table. This step needs Masks to be a Pulp campaign (**Rules** → ruleset Pulp Cthulhu, with P's investigator a Pulp one); in a standard 7e campaign P is told it needs Pulp.
 - [ ] K (who has no investigator here): `/check 50 hidden:True` in #table → only K sees the result, as before; P sees nothing. P: `/check STR hidden:True` in #lounge (no campaign) → only P sees it. P: `/roll 1d6 hidden:True` in #table → only P sees the same refusal, and nothing is rolled; K: `/roll 1d6 hidden:True` in #table → only K sees it; P: `/roll 1d6 hidden:True` in #lounge (no campaign) → only P sees it.
 - [ ] K creates a channel #p-private that only P, K and the bot can see (Discord's channel permissions), and runs `/keeper channel link:True` there.
 - [ ] P: `/check STR` in #p-private → posted there; K sees it, a third account that cannot see the channel does not. The footer names "Masks · rules vN", as in #table. `hidden:True` there is refused like in #table.
@@ -376,13 +376,13 @@ Needs one finished investigator with Luck ≥ 40 selected in the server (e.g. ST
    - [ ] Spot Hidden carries 📈 in the trained list and a "📈 Improvement ticks" field lists it with its value. `/character tick skill:Dodge` adds Dodge to that field only (Dodge stays untrained, at DEX/2); `ticked:False` clears it; `skill:Credit Rating` and, on a standard 7e hero, `skill:Telekinesis` are refused.
 3. A: `/character development`.
    - [ ] Each ticked skill shows its 1D100 and gain (or "no improvement"). At 195 a roll of 10 gives +5 and reports the limit of 200. A roll of 5 gives +5 without the limit note. After "All ticks are cleared", run again: "no ticked skills". With A's hero in Masks, the command is refused, pointing to `/keeper development`.
-4. K in C: `/keeper rules improvement:Failed skill rolls (house rule)`, then A in C: `/check listen` once failing, once succeeding.
+4. K in C: **Rules** → improvement Failed skill rolls (house rule), then A in C: `/check listen` once failing, once succeeding.
    - [ ] The rules reply names the house rule; the failure carries **Tick Listen** next to **Push**, the success no Tick, and `/rolls roll:N` on the success says the campaign ticks failed rolls. K sets `improvement:Successful skill rolls (the book)` again.
 5. A ticks a skill in C; A changes a skill with `/character skill` and STR in the sheet editor; K runs `/keeper development` in C.
    - [ ] K's `/keeper development` in the channel not linked is refused privately, nothing posted. In C: one public message with **Roll my improvements: <A's hero>**; a third account's press is refused privately; A's press posts the list and disables the button. The Keeper Console's History lists "sheet edit: <skill> old → new", "sheet edit: STR old → new", "development: <skill> old → new" (and SAN old → new when a skill reached 90); nothing about the sheet edits was posted in C.
 
 ### Multiplayer (later; needs a Keeper K, players P and Q, observer X)
-- [ ] K: `/keeper rules luck_spending:True` → rules v(N+1) and the summary says "Luck spending on"; an assistant Keeper cannot change it.
+- [ ] K: **Rules** → Luck spending on → rules v(N+1) and the summary says "Luck spending on"; an assistant Keeper cannot change it.
 - [ ] Before K enables it, P's failed check in the campaign channel shows no Luck button.
 - [ ] After enabling: P spends Luck → P's Luck drops (K's panel and P's sheet anywhere show it at once), and K's campaign history shows "spent Luck old → new" by P with the roll. That entry has no Revert option.
 - [ ] Q or X presses P's **Spend Luck…** button → "Only the player who rolled…"; nothing changes.
@@ -550,8 +550,7 @@ is now, and a second press there saves.
 ## Making a character for a campaign
 
 Needs a Keeper K and a player A, one server with two campaign channels C1 and C2, a channel L linked to no
-campaign and, for the last part, a third channel C3. K: `/campaign create name:Alpha` in C1 and `/campaign create name:Beta` in C2 (Beta: `/keeper rules
-ruleset:Pulp Cthulhu`). Every step below that views or edits an investigator names it (`investigator:`), so a
+campaign and, for the last part, a third channel C3. K: `/campaign create name:Alpha` in C1 and `/campaign create name:Beta` in C2 (Beta: **Rules** → ruleset Pulp Cthulhu). Every step below that views or edits an investigator names it (`investigator:`), so a
 tester with another active investigator gets the stated result.
 
 ### Before any campaign exists (A)
@@ -573,7 +572,7 @@ tester with another active investigator gets the stated result.
    it, not Pulp Cthulhu as asked, and a Pulp investigator is made with `campaign:` No campaign or for a campaign that
    takes Pulp Cthulhu. Then in C1, `/character create ruleset:Pulp Cthulhu campaign:` No campaign, name "Hap": the
    reply says "Rules: **Pulp Cthulhu**", Hap is made for no campaign, and there is no such line. K turns on
-   `/keeper rules other_rulesets:True` in C1; `/character create ruleset:Pulp Cthulhu` in C1 now opens the form for
+   **Rules** → allow other rulesets on in C1; `/character create ruleset:Pulp Cthulhu` in C1 now opens the form for
    a Pulp investigator made for Alpha, with no such line (close it). Archive Gil and Hap.
 5. In L, type `/character create campaign:alpha` without picking from the list, name "Eve": made for Alpha.
 6. In a direct message to the bot, after K invited A to Alpha only: `/character create`, name "Fay": made for Alpha.
@@ -586,16 +585,15 @@ tester with another active investigator gets the stated result.
    The points help names the cap. Creation footers omit the campaign.
 2. Put 60 occupation points on Listen (80): saved. Put 61: refused, naming Listen, 81, the cap 80 and Alpha.
 3. Put 90 on Credit Rating: saved. Put 1 interest point on Language(Own) (picked from the list) with EDU 85: refused.
-4. K: `/keeper rules skill_cap:0` in C1. A: Listen to 70 (90) is saved. K: `/keeper rules skill_cap:80`. A: the
+4. K: **Rules** → starting skill cap 0 in C1. A: Listen to 70 (90) is saved. K: **Rules** → starting skill cap 80. A: the
    points help says 80, Review shows one cap error naming Listen 90, and Finish is refused; Listen to 65 (85)
    is saved, to 71 is refused; down to 60 clears the error.
-5. K: `/keeper rules skill_cap:0` in C1. A raises eight more of Cal's skills over 30 with personal interest points
+5. K: **Rules** → starting skill cap 0 in C1. A raises eight more of Cal's skills over 30 with personal interest points
    (Brawl and Spot Hidden 6 each; Climb, Drive Auto, Jump, Library Use, Stealth and Swim 11 each: 78 points), so with
    Listen at 80 nine skills are over 30. Open Review and press **Finish** once: with points unspent it asks for a
-   confirmation. K: `/keeper rules skill_cap:30` in C1. A presses the confirmation on that same Review: Finish is
+   confirmation. K: **Rules** → starting skill cap 30 in C1. A presses the confirmation on that same Review: Finish is
    refused in one message, "Over 30, the cap on starting skills of campaign **Alpha**: Listen 80, …", naming eight
-   skills and "and 1 more". Review drawn again shows the same error and its Finish is disabled. K: `/keeper rules
-   skill_cap:80` in C1: the error is gone.
+   skills and "and 1 more". Review drawn again shows the same error and its Finish is disabled. K: **Rules** → starting skill cap 80 in C1: the error is gone.
 6. `/character view investigator:Cal` in L names Alpha under "Made for".
 
 ### The Campaign screen (A, on Cal)
@@ -608,19 +606,19 @@ tester with another active investigator gets the stated result.
 4. On Bea: Pulp options, **Campaign**; in another `/character edit investigator:Bea` switch Bea to 7e; on the first
    screen pick a campaign (out of date, redrawn), then **Back**: the sheet editor of Bea opens, not an error.
 
-### Talents (A, on Bea; K: `/keeper rules talents:3` in C2)
+### Talents (A, on Bea; K: **Rules** → talents 3 in C2)
 
 1. `/character create campaign:Beta`, name "Hal": the reply says "3) **Talents**, three special knacks"; the
    Archetype step's preview of any archetype says "Choose 3 talents."
 2. On Hal: Pulp options says "Talents at creation: 3, set by campaign Beta" and its talents list cannot be changed.
 3. On Hal: the Talents step lets three talents be chosen (one from each of three lists); with two, Review reports too
    few.
-4. K: `/keeper rules talents:1` in C2. On Hal's Talents step, clear one list, then another: each removal is saved;
+4. K: **Rules** → talents 1 in C2. On Hal's Talents step, clear one list, then another: each removal is saved;
    with two held, the lists holding none are greyed ("To pick from an empty list, untick 2 first."); Review's line about too many
    talents (it stops Finish and names the talents held and how many to drop) goes once one is left.
-   K: `/keeper rules talents:0`; Hal's last talent's list can still be cleared.
-5. K: `/keeper rules talents:3` again; Hal takes three talents, finishes, and `/campaign join` Beta after K's
-   invite: no note about talents. K: `/keeper rules talents:1`; with Hal active, `/pulp table table:random talents`
+   K: **Rules** → talents 0; Hal's last talent's list can still be cleared.
+5. K: **Rules** → talents 3 again; Hal takes three talents, finishes, and `/campaign join` Beta after K's
+   invite: no note about talents. K: **Rules** → talents 1; with Hal active, `/pulp table table:random talents`
    rolls three.
 
 ### Joining with skills over the cap (A, K)
@@ -665,7 +663,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] The hero is ready. (Optional: a second hero finished with **Finish unchecked** first asks for a second click and says archetype, talents and skill points are not checked [FX15].)
 
 ### 3. Create a Pulp campaign (K, a new channel)
-1. `/campaign create name:Masks`, then `/keeper rules ruleset:Pulp Cthulhu`.
+1. `/campaign create name:Masks`, then **Rules** → ruleset Pulp Cthulhu.
    - [ ] The reply shows the Pulp settings and "Other rulesets: **not allowed**"; when the campaign started as standard 7e with Luck spending off, also "Luck spending on rolls is now **on**" [2.1].
 2. `/campaign info`.
    - [ ] "Ruleset: Pulp Cthulhu"; no "Other rulesets allowed" line.
@@ -676,7 +674,7 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
 2. B: `/campaign join` with the standard 7e investigator.
    - [ ] Refused: "… plays standard Call of Cthulhu 7e and this campaign plays Pulp Cthulhu", with what to do next.
 3. K: `/keeper panel` → **Requests** → A's request → **Approve**.
-   - [ ] Approved; A's hero is on the roster. (With `other_rulesets:True` and B joining, the request screen and the approval both show "plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign".)
+   - [ ] Approved; A's hero is on the roster. (With **Allow other rulesets** ticked and saved and B joining, the request screen and the approval both show "plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign".)
 
 ### 5. /check with a talent die (A, campaign channel)
 1. Add **Keen Vision**: `/pulp talent_add talent:Keen Vision kind:Pulp talent` (outside the campaign channel), then `/check spot_hidden` in the campaign channel.
@@ -714,8 +712,8 @@ Every Luck command shows a private confirmation with the arithmetic first; nothi
    - [ ] A hero marked Dead gets a reason and no roll. One public table, one row per living hero: the 1D100 against Luck, 2D10+10 or 1D10+5, and Luck never above 99 [2.9]. Pressing **Confirm** again changes nothing.
 3. K: `/keeper luck_recovery` again at once.
    - [ ] The prompt first says when (in your own time zone) and by whom the last recovery was made, and the button reads **Run it again**; pressing it rolls again. In the history screen a recovery line can be reverted, and Luck goes back.
-4. K: a standard 7e campaign with B playing: `/keeper rules luck_spending:False`, then `/keeper luck_recovery`; then `luck_spending:True` and `/keeper luck_recovery` → **Confirm**.
-   - [ ] Off: refused, naming the Luck spending rule (KRB p. 99). On: `/keeper rules` names the recovery; the table says standard 7e, each row 1D100 against Luck and either +1D10 or "no gain", never above 99.
+4. K: a standard 7e campaign with B playing: **Rules** → Luck spending off, then `/keeper luck_recovery`; then turn Luck spending on and save and `/keeper luck_recovery` → **Confirm**.
+   - [ ] Off: refused, naming the Luck spending rule (KRB p. 99). On: **Rules** shows Luck spending on; the table says standard 7e, each row 1D100 against Luck and either +1D10 or "no gain", never above 99.
 
 ### Other checks
 - [ ] `/pulp wound damage:<n>` names dead / dying / unconscious / CON roll / just hurt and lowers HP (never below 0); by A in the campaign channel it is posted and K's history lists it; with `apply:False` it changes nothing and is private; used by K in the campaign channel it says it shows your own hero and changes nothing [2.16].
@@ -819,7 +817,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Nothing is rolled; A is told privately that the channel is no longer the table of the request's campaign; the request becomes a line saying it no longer applies, with no buttons. K runs `/keeper channel link:True` in C.
 11. Restart after a request. K picks on the private copy. Check that the channel gets the player’s name, choice and **Roll with it**. Use it before the original 30 minutes are up. On another request wait past 30 minutes and verify that the press rolls nothing.
 12. A and K set `/language` 简体中文, then bilingual: in each, a request, its buttons and its answers (a Keeper button pressed by A) are in that language, each language once per line. A cancels each request. Both set `/language` English again.
-13. K sets `/keeper rules talent_pick:The player picks`: the reply shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both. K sets `/keeper rules talent_pick:The Keeper picks` again.
+13. K sets **Rules** → player picks the talent effect The player picks: the reply shows "the player picks the effect"; `/check intimidate difficulty:Hard declare:scary` is refused listing both effects; the `declare:` list shows both. K sets **Rules** → player picks the talent effect The Keeper picks again.
 14. K's own Pulp hero holding Scary, rolling in C: `declare:scary` at Hard is refused listing both effects (K names it), and `declare:scary:intimidate:easier` rolls with no request. Away from C, A's `declare:scary` at Hard: refused listing both.
 
 ### Table results carried through (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C, and a channel not linked to one)
@@ -881,7 +879,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Refused: it needs age 25 or over and says to change the age in Edit basics. Set age 30, pick it again: "Taken", the Sanity line shows the 1D10 roll; going back and opening the screen shows the same roll; drop it (**No package**) and take Police again: the same roll, and SAN on the sheet is back up in between.
 2. In **Type package points**: 10 on Law; on the talking skills give points to Charm, Persuade and Fast Talk.
    - [ ] Nothing is saved for the third talking skill ("only 2 of these skills"); Accounting is not listed. Review shows "Package: n/60 used", an unspent note, the package field with the note and the backstory reminder, and **Scars & fears** opens the backstory form and comes back to Review. Finish asks to confirm the unspent points; the sheet (A's and K's `/keeper sheet`) shows "Experience package" with its note; `/character copy` keeps it.
-3. K: `/keeper rules packages:False` in C (the summary says packages are not allowed). A joins C with the finished hero: refused with the reason. K sets `packages:True`; A joins: K's join line names the package. A new draft made for C while packages are off: the screen says C does not allow them and taking one is refused. Mythos: blank value, believer "yes" → Cthulhu Mythos 6-15 is set, SAN falls by it and the maximum by it; with `/language` 简体中文 the screen reads in Chinese.
+3. K: **Rules** → experience packages off in C (the summary says packages are not allowed). A joins C with the finished hero: refused with the reason. K ticks **Experience packages** and saves; A joins: K's join line names the package. A new draft made for C while packages are off: the screen says C does not allow them and taking one is refused. Mythos: blank value, believer "yes" → Cthulhu Mythos 6-15 is set, SAN falls by it and the maximum by it; with `/language` 简体中文 the screen reads in Chinese.
 ### The sheet as a PDF (A the player and K the Keeper, two accounts; Masks a campaign at #table C with A's investigator Ada, finished, with weapons, story and ticks; a Pulp hero for A too)
 - [ ] Overflow notes list headings in sheet order. Two shortened weapon names containing commas remain distinct, separated by **·** under one heading.
 1. With `data/sheets/` empty: A, `/character pdf investigator:Ada`; then put Chaosium's two free form-fillable sheets there as `standard.pdf` and `pulp.pdf` and repeat (no restart needed).
@@ -924,7 +922,7 @@ Follow the steps in order: each leaves things as the next one expects.
 ### Wounds, dying and healing: sweep W (A and B players and K the Keeper, three accounts; Masks a Pulp campaign at #table C with A's Ada at 24 HP, CON 55, Luck 50, and B's Erin; Lamp a standard 7e campaign with Luck spending on and A's Bob at 12 HP)
 
 - [ ] K: `/keeper adjust` Ada `hp:5`, then `hp:-12`: Ada is dying. A alternates **Roll CON (dying)** and `/check CON` until one fails (Dead in place of Dying; the death post names **Blaze of Glory**, p. 69). On the roll's message A spends Luck to make it a success: a public line says the dying roll is now a success, Dead is lifted and Dying is back, with **Roll CON (dying)** again; the roll's own message says the same; K's history shows the reverts. Before Luck is spent the failed roll also offers **Push** if eligible. Repeat, but before the Luck, K hits Ada again (`hp:-30`): the Luck is refused in words and nothing is spent [Rolls the bot judges].
-- [ ] In Lamp (first K: `/keeper rules luck_spending:True`, so Lamp's rolls offer Luck), the same with Bob (`hp:-12` from 12): Luck on a failed dying roll brings Dying back. Then First Aid stabilises Bob, **Roll CON (hourly)** fails (HP 1 → 0, dying again), and Luck on that roll brings the hit point and Stabilised back, with **Roll CON (hourly)** [Rolls the bot judges].
+- [ ] In Lamp (first K: **Rules** → Luck spending on, so Lamp's rolls offer Luck), the same with Bob (`hp:-12` from 12): Luck on a failed dying roll brings Dying back. Then First Aid stabilises Bob, **Roll CON (hourly)** fails (HP 1 → 0, dying again), and Luck on that roll brings the hit point and Stabilised back, with **Roll CON (hourly)** [Rolls the bot judges].
 - [ ] K presses Ada's **Roll CON (dying)** for her (and, in Lamp, Bob's Major Wound **Roll CON**): the CON check is rolled at once, posted with a line saying K pressed it and that it is still the player's roll, with **Spend Luck…** and **Push**, and its outcome is applied; K pressing Spend Luck or Push is told only the roller can; A spends Luck on it and the outcome follows (B14 L-4). B pressing the same button is told only the player or a Keeper can [Rolls the bot judges].
 - [ ] `/keeper check` Ada CON while she is dying: the concealed result says it is not counted as the dying roll and how to make it; a concealed skill success says no improvement tick was offered [Rolls the bot judges].
 - [ ] Ada at 20 HP, K `hp:-12`: **Roll CON** fails; the failure's post carries **Stay conscious (Luck)**: confirm round 1 (1 Luck): Unconscious is lifted; the public post offers **Next round (2): 2 Luck** and **Falls unconscious**; A opens Next round and presses Cancel: the post's buttons still work; K presses **Falls unconscious**: Unconscious is back; pressed again it says the mark is already back. With Ada's Luck set below the next round's cost, **Next round** says she cannot pay and puts Unconscious back. `/pulp conscious 1` while Ada is awake and unmarked warns first that it buys nothing; while she is marked Unconscious (or Dying at 0) it lifts the mark. Pay round 1 again after a new failed roll, then K reverts the hit (its later lines first): **Next round** refuses and spends nothing [2.6].
@@ -934,7 +932,7 @@ Follow the steps in order: each leaves things as the next one expects.
 - [ ] Ada dying: B's First Aid succeeds and heals Ada: the post says she is stabilised and that a Sanity roll follows (0/1), with **Roll Sanity** for A. Then a second First Aid success on Ada with no hit since: **Heal** asks first (**Heal anyway** / Cancel). Luck on a First Aid roll whose **Heal** was given is refused [2.17, 2.15].
 - [ ] In Lamp, Bob at 12: K `hp:-6` (Major Wound, **Roll CON**), then `hp:-1`: that post carries **Roll CON** too; rolling it on either post, the other then says the roll was made [Rolls the bot judges].
 - [ ] Start insanity at 16 HP, then reduce HP to 12. Roll Battered on the summary table. **Apply to Ada** gives 8 HP without a wound check. Repeat with HP already at 7 and check that it stays at 7 [3.2, p. 76].
-- [ ] K `/keeper rules ruleset:coc7e other_rulesets:True` while Ada is dying: the reply names Ada (Dying with no Major Wound) [7e marks].
+- [ ] K **Rules** → ruleset coc7e allow other rulesets on while Ada is dying: the reply names Ada (Dying with no Major Wound) [7e marks].
 - [ ] Batch 14 S-5: then the old Pulp dying post's **Roll CON (dying)** → the 7e dying roll (a success posts the 7e dying button; a failure marks Dead), as `/check CON` is read; its **Avoid death** refuses.
 - [ ] `/adjust mp:-13` with 9 MP asks first. Paying takes 9 MP and deals 4 damage. Revert the one History line to restore both, then repeat and stop at 0 MP to leave HP unchanged.
 6. Sweep C, opposed attacks. A: `/check Brawl opposed:True`; B answers **Roll against** with `Dodge`, then (new rolls) with `Brawl`; K answers one with a number (`40`).
@@ -942,7 +940,7 @@ Follow the steps in order: each leaves things as the next one expects.
 7. Sweep C, weapons. A adds "12-gauge shotgun" (Rifle/Shotgun, 4D6/2D6/1D6), "Crossbow" (Bow, 1D8+2), "Bullwhip" (Brawl, 1D3+½DB), "Garrote" (Brawl, 1D6+DB) and rolls each to an Extreme success.
    - [ ] Shotgun: 24, no extra roll, "impales: no (shotgun, from its name)". Crossbow: no damage bonus, the extra roll includes the +2. Whip: half the damage bonus. Garrote: impales. Each post has its "Assumed: …" line. Set the shotgun's impales to yes on its form: it then impales, saying "the weapon's setting on the sheet".
 8. Sweep C, malfunction and ammo. A's revolver only for Handgun, set to `1 / 2 / 96`; `/check Handgun weapon:.38 revolver` until a natural 96 or higher, then until two hits.
-   - [ ] The 96 says it is a malfunction for the .38 revolver: no Luck button, no Tick, no damage button (a Pulp hero's post carries only **Ignore the fumble (10 Luck)**: batch 15, lane L). Batch 15, lane A: the 96 takes no round; each later roll's own post, hit or miss, says "Ammo 2 → 1" then "1 → 0", and the next is refused with **Reload** (see the lane A section). `/check Submachine Gun bullets:24` at 47: volley 6 is "Critical (01)" (with `/keeper rules critical_max:5`, "Critical (01–05)"), not "cannot hit"; a 02 there misses and `/rolls` lists it as "Miss: a Critical was needed", never ✅. Batch 15: two Handgun weapons with malfunction 90 and 96: a 93 with the 90 one picked is its malfunction (no Luck, no Tick, no damage); with the 96 one picked it is an ordinary roll. A 96 at skill 98 with one revolver at 96: its post is headed FAILURE and `/rolls` says "Malfunction". A weapon with damage `special`, then Beady Eye applied, then its damage button again: "Ammo 3 → 2" once, on the first roll's post only, and the damage posts say nothing of ammo. A thrown weapon named "Throwing knives" impales.
+   - [ ] The 96 says it is a malfunction for the .38 revolver: no Luck button, no Tick, no damage button (a Pulp hero's post carries only **Ignore the fumble (10 Luck)**: batch 15, lane L). Batch 15, lane A: the 96 takes no round; each later roll's own post, hit or miss, says "Ammo 2 → 1" then "1 → 0", and the next is refused with **Reload** (see the lane A section). `/check Submachine Gun bullets:24` at 47: volley 6 is "Critical (01)" (with **Rules** → critical range 5, "Critical (01–05)"), not "cannot hit"; a 02 there misses and `/rolls` lists it as "Miss: a Critical was needed", never ✅. Batch 15: two Handgun weapons with malfunction 90 and 96: a 93 with the 90 one picked is its malfunction (no Luck, no Tick, no damage); with the 96 one picked it is an ordinary roll. A 96 at skill 98 with one revolver at 96: its post is headed FAILURE and `/rolls` says "Malfunction". A weapon with damage `special`, then Beady Eye applied, then its damage button again: "Ammo 3 → 2" once, on the first roll's post only, and the damage posts say nothing of ammo. A thrown weapon named "Throwing knives" impales.
 9. Sweep C, pushes and talents. A: `/check Throw range:Long` to a failure; a Pulp hero with Keen Vision: `/check Spot Hidden opposed:True talents:False`.
    - [ ] No **Push** on the Throw. The opposed Spot Hidden is rolled without the talent die (its line says talent dice are off).
 10. Sweep C, Tough Guy. B (a hero with Tough Guy) is hit by A's `/check Brawl` and its damage; B pays `/pulp talent_luck` Tough Guy; K **Apply to…** B. Then a second attack, applied the same way.
@@ -961,9 +959,9 @@ Follow the steps in order: each leaves things as the next one expects.
 6. A: preview **Cold Blooded**, **Mystic** and **Dreamer** with the hero's talents set to 0, 1 and 4 (Pulp options).
    - [ ] At 0 it says no talents and names no required or recommended talent; at 1 and 4 Cold Blooded says "Must include: Hardened" and no other talent line.
    - [ ] At 1 and 4 a Mystic requires Psychic Power. Review disables Finish until the Mystic has it, including on an imported draft with no psychic skills.
-7. K: `/keeper rules talents:4` in C. A: `/character create campaign:Masks`, a Pulp draft, two talents, then Review.
-   - [ ] Review says "2 of 4 pulp talents chosen." and Finish is stopped (the number is exact). K: `/keeper rules talents:0`: Review now stops Finish naming both talents and "drop 2".
-8. A finishes a hero with two talents and joins Masks; K: `/keeper rules talents:1`.
+7. K: **Rules** → talents 4 in C. A: `/character create campaign:Masks`, a Pulp draft, two talents, then Review.
+   - [ ] Review says "2 of 4 pulp talents chosen." and Finish is stopped (the number is exact). K: **Rules** → talents 0: Review now stops Finish naming both talents and "drop 2".
+8. A finishes a hero with two talents and joins Masks; K: **Rules** → talents 1.
    - [ ] The rules reply lists that hero with "(2)"; the hero keeps both talents.
 9. A, a Pulp hero with Night Vision and Beady Eye and a Firearms (Air Rifle) skill: `/check Firearms (Air Rifle)` with one penalty die; with Outmaneuver, `/check Fighting (Bayonet)` for a hero holding it.
    - [ ] The air rifle roll offers Night Vision's shooting and both Beady Eye buttons, as a Handgun roll does; the bayonet roll shows the Outmaneuver reminder.
@@ -974,10 +972,10 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Each change is posted in C with what moved (Max SAN 99 → 89, and SAN lowered with a line saying why when it was above; Max HP and HP for CON; Max MP for POW) and "not reverted from History: run /keeper change again (it was n)"; Occult 250 and Luck are refused privately, nothing written; the quiet one is shown only to K; History shows "Keeper change: …" with the reason, with no Revert offered. Repeat one with `/language` 简体中文.
 2. K in C: `/keeper development`; A presses Ada's button; then **Self-help with the key connection** (with Ada marked *Indefinitely insane* first, from a big Sanity loss), and on another hero **Self-help**; then A presses again; in Lamp the same with a standard investigator.
    - [ ] The opening post has the self-help line and the one-line Credit Rating and cash reminder (pp. 95-97). Each self-help post shows the roll (two results with the usual bonus die, three when K awards the second die for recovery in Masks), +1D10 in Masks and +1D6 in Lamp, or −1 with the revise line; a key-connection success removes *Indefinitely insane*; a second press is refused ("already had self-help"); **Skip self-help** is posted and removes the offer; another player pressing is told only that player or a Keeper can. History shows the SAN line (revertible) and the self-help line.
-3. K: `/keeper rules critical_max:5 luck_spending:False`; then `/keeper rules` with no options.
-   - [ ] K gets the whole profile privately; C gets one line "changed the rules of Masks: critical range 01-01 → 01-05; Luck spending on → off"; the second command posts nothing.
+3. K opens **Rules**, sets the critical range to 5 and turns Luck spending off. Save and reopen the screen.
+   - [ ] K sees the saved profile privately. C gets a single post with both changes, 1 → 5 and On → Off. Reopening the screen posts nothing.
 4. K: `/campaign create name:Pulpy ruleset:Pulp Cthulhu` in a new channel; `/keeper rename name:Masks of Nyarlathotep` in C; `/keeper end` in Pulpy (Cancel), then in C (Confirm); then `/keeper panel campaign:<Masks' number>`; then A joins Ada to a new campaign made in C.
-   - [ ] Pulpy's reply says Pulp Cthulhu and `/keeper rules` there shows Luck spending on. The rename is posted. The end prompt names how many investigators it releases and who; after Confirm C gets "ended the campaign" and the panel by number still shows the roster and History; the new campaign can link C and Ada can join it.
+   - [ ] Pulpy's reply says Pulp Cthulhu and **Rules** on the Keeper Console there shows Luck spending on. The rename is posted. The end prompt names how many investigators it releases and who; after Confirm C gets "ended the campaign" and the panel by number still shows the roster and History; the new campaign can link C and Ada can join it.
 5. A standard investigator with the Police package, POW 75: finish, then change POW to 85; `/character pdf`; in C, K presses **Sanity loss** on a SAN roll of that investigator; Ada with ticks on Anthropology and Listen at their base values and 6 Sanity lost today: `/keeper pdf investigator:Ada`.
    - [ ] The PDF's starting Sanity stays the value at Finish; My Story begins "Experience package: Police experience. Seeing a corpse costs no Sanity."; the Sanity-loss form shows that line above the boxes; Ada's PDF ticks both skills (Anthropology on a custom line) and its Insane box holds the day's number the Console shows (rounded up), not a fifth of current Sanity rounded down.
 11. Sweep D, the weapons list. A: **Story & gear → Weapons → Pick from list**; browse **Handguns**, **Next** and **Previous**, pick ".38 or 9mm revolver", **Add to sheet**; **Search** `thomp`, then `zzz`, then **Clear search**; add a "Crossbow"; on a standard 7e investigator pick ".38 automatic". Then pick the crossbow and **Edit** it, change nothing, save. Repeat the browsing with `/language` 简体中文.
@@ -1010,7 +1008,7 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] The crossbow shows attacks 1/2, ammo 1, malfunction 100; the Thompson keeps its attacks and magazine as typed; each edit form shows the box as saved; `1/6/100` is refused saying to use `;`. A weapon saved before this change shows its parts as before.
 9. A: fill two backstory boxes, mark **Significant people** as the key connection in the Backstory page's menu; open Review before and after; get the PDF.
    - [ ] Before marking, Review notes "No key connection marked yet" (Finish not stopped); after, the page stars the box and names it, the note is gone, and the PDF's box starts with "* ".
-10. K: `/keeper rules low_hp:true` in C. A: `/character create campaign:Masks`, a Pulp hero, Review, Finish.
+10. K: **Rules** → low-pulp hit points true in C. A: `/character create campaign:Masks`, a Pulp hero, Review, Finish.
    - [ ] The rules reply lists finished heroes in Masks that keep their own hit points; Review says Finish sets maximum HP to (CON+SIZ)/10; the finished hero has it. K: `/keeper low_hp investigator:<a finished hero> on:true` in #table: the post shows maximum and current HP before and after, the History has the line, and a second run is refused as already set.
 11. A, a standard 7e draft: **Point buy**, then **Quick fire**; a Pulp draft with an archetype: **Quick fire**.
    - [ ] Point buy prefills 460 shared out; a total of 490 or a value of 95 is refused in words with Save disabled; 455 saves and says 5 were not used; SIZ 30 is a note. Quick fire refuses a second 80; the Pulp form needs the core at 90; a Pulp draft offers no Point buy.
@@ -1033,8 +1031,8 @@ Follow the steps in order: each leaves things as the next one expects.
 - [ ] A's finished standard 7e investigator in Lamp, Backstory page, no key connection marked: marking one adds the line on how a lost one is replaced (Keeper Rulebook p. 169); a Pulp hero in Masks gets no line.
 - [ ] Creation, occupation Farmer: the card's notes have the wagon line (Drive Auto stands for it).
 ### Batch fourteen, lane L: Luck outside combat (A the player and K the Keeper, two accounts; Masks a Pulp campaign at #table C with A's Ada (Psychic Power, Divination 50, Language (French) 70 and the insane talent Insane language); Lamp a standard 7e campaign at #lamp with A's Bob at 12 HP, CON 55, Luck 50)
-1. K: `/keeper rules luck_spending:False` in Lamp; K `/keeper adjust investigator:Bob hp:-6`; A presses **Roll CON** until it fails; A: `/pulp conscious round:1` in #lamp.
-   - [ ] The failure's post has no **Stay conscious (Luck)**; the command says staying conscious comes with Luck spending (Keeper Rulebook p. 125) and names `/keeper rules luck_spending:True`; nothing is spent.
+1. K: **Rules** → Luck spending off in Lamp; K `/keeper adjust investigator:Bob hp:-6`; A presses **Roll CON** until it fails; A: `/pulp conscious round:1` in #lamp.
+   - [ ] The failure's post has no **Stay conscious (Luck)**; the command says staying conscious comes with Luck spending (Keeper Rulebook p. 125) and names **Rules** → Luck spending on; nothing is spent.
 2. K turns Luck spending on; Bob at 12 HP again, K `hp:-6`, A's **Roll CON** fails.
    - [ ] The post carries **Stay conscious (Luck)** and the either/or line; round 1 costs 1 and lifts Unconscious; **Next round (2)** and **Falls unconscious** work as in Pulp. Bob at 3 HP, `hp:-3`: the knock-out post carries **Stay conscious (Luck)**.
 3. Bob with a Major Wound above 0: K `/keeper recovery`; K presses **Roll recovery: Bob**, no extra dice; make it fail.
@@ -1200,7 +1198,7 @@ Follow the steps in order: each leaves things as the next one expects.
 - K: `/keeper change investigator:Ada what:POW value:120`: Max MP 24; `what:SIZ value:+90`: HP, damage bonus and Build
   follow; `what:STR value:120` and `what:POW value:201` are refused. Export the PDF, import it with `/character import`:
   POW and SIZ come back.
-- K: `/keeper rules mythos_hardened:True`, then `/keeper change investigator:Ada what:Cthulhu Mythos value:50`: the post
+- K: **Rules** → Mythos Hardened on, then `/keeper change investigator:Ada what:Cthulhu Mythos value:50`: the post
   says Ada is Mythos Hardened. P: `/check SAN` failed, K enters `1/1D6`: the post shows the roll, its halving and SAN;
   no **Reduce with Luck** (Ada has no Resilient). `/keeper adjust san:-4`: written as typed, with the hardened line. On
   Erin (SAN 42, Cthulhu Mythos 40): a failed loss of 6 takes her to 36 unhalved and says she is now hardened; the next is
@@ -1214,10 +1212,10 @@ Follow the steps in order: each leaves things as the next one expects.
 3. A: `/character import` a Pulp sheet with Telekinesis 40 and the talent box cleared.
    - [ ] The draft keeps Telekinesis 40; the editor's Imported sheet list and Review name it, with **Take Psychic Power**; Finish is refused until the talent names Telekinesis or the value is 0.
 4. A: a standard 7e draft for Lamp, occupation Scientist; open the Choices step, the skills panel with Show all skills, and `/check comp`.
-   - [ ] Library Use is the only choice where the book offers Computer Use or Library Use; Computer Use and Electronics are listed nowhere; interest points on Computer Use are refused naming `/keeper rules modern:`.
-5. K: `/keeper rules campaign:Lamp modern:True`.
-   - [ ] The reply ends "modern game: Computer Use and Electronics offered"; the table hears "modern game off → on"; A's Choices step and autocomplete now offer Computer Use, and points on it are taken. In Masks the same switch offers Electronics (Computer Use is offered in Pulp either way).
-6. K: `modern:False` again.
+   - [ ] Library Use is the only choice where the book offers Computer Use or Library Use; Computer Use and Electronics are listed nowhere; interest points on Computer Use are refused naming **Rules** → modern game.
+5. K: In Lamp, open the Keeper Console, select **Rules**, tick **modern game** and **Save**.
+   - [ ] The saved list shows **modern game** on and the campaign post shows the change from Off to On. A's Choices step and autocomplete now offer Computer Use, and points on it are taken. In Masks the same switch offers Electronics (Computer Use is offered in Pulp either way).
+6. K clears **modern game** and saves again.
    - [ ] A's Computer Use with points stays on the sheet and in autocomplete; raising it is refused, lowering it is not.
 7. Steps 1, 4 and 5 once more in 简体中文.
 8. With the switch off, try Electronics on a finished sheet in Lamp and Masks. Try Telekinesis on a finished Masks hero without Psychic Power.

@@ -10,7 +10,7 @@ async def refusal(g, route):
     r = g.r
     who = r.A if route == "assistant" else "hero"
     if route == "assistant":
-        await g.keep("rules", skill_cap=0)
+        await g.r.campaign_options(g, skill_cap=0)
         start = await g.cmd("character create", r.play.choice("coc7e"), who=who)
     else:
         start = await r.new_sheet(g, "free" if route == "self" else "open")
@@ -225,8 +225,8 @@ async def keeper_pools(g):
 
 async def switch(g):
     """The primary Keeper can turn the log off, including across a restart."""
-    await g.keep("rules", creation_log=False)
-    assert g.line["messages"][0]["kind"] == "defer"
+    await g.r.campaign_options(g, creation_log=False)
+    assert "creation log: On → Off" in public(g)
     await g.restart()
     page = await g.submit(await g.r.new_sheet(g, "open"), **g.r.BIO)
     rolled = await g.press(await g.r.characteristics(g, page), "roll_button", feed=g.r.ROLLS)

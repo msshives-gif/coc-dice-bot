@@ -3,6 +3,7 @@
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
 from engine.text import box_text, housekeeping
+from engine.text.utility_words import TABLE_UTILITIES
 
 # Only registered by games with reviewable journal entries.
 EXCEPTION_MESSAGES = {
@@ -114,6 +115,33 @@ CAMPAIGN_NOTICES = {
 }
 
 ENGLISH = {
+    "cr_button": "Rules",
+    "cr_title": "**{campaign} · Rules v{version}**",
+    "cr_hidden": "Not saved · {switch} is now hidden.",
+    "cr_on": "On",
+    "cr_off": "Off",
+    "cr_unknown": "Unrecognised value",
+    "cr_rolls": "Future rolls",
+    "cr_creation": "Campaign drafts",
+    "cr_join": "Joining",
+    "cr_sheets": "Existing sheets",
+    "cr_posts": "Posts",
+    "cr_fixed": "These rulings are fixed in this version.",
+    "cr_owner": "Only {user} can change these rules.",
+    "cr_unsaved": "✎ Unsaved",
+    "cr_newer": "{user} changed {switch}. Kept the saved value of {value}. Review before saving.",
+    "cr_restart": "Reopened saved rules. Unsaved edits were lost.",
+    "cr_ticks": "Tick to turn on",
+    "cr_numbers": "Numbers…",
+    "cr_line": "One value per line",
+    "cr_allowed": "{switch} accepts {values}.",
+    "cr_save": "Save",
+    "cr_back": "Back",
+    "cr_confirm": "Confirm",
+    "cr_warning": "**Saving affects play already underway**",
+    "cr_recheck": "Something changed. Review the effects and save again.",
+    "cr_saved": "Rules saved.",
+    "cr_post": "{user} changed the rules for **{campaign}**",
     **housekeeping.ENGLISH,
     "campaign_assistants": "Assistants: {users}",
     "campaign_join_choices": "Use the number of a campaign you were invited to or asked to join: {campaigns}.",
@@ -228,7 +256,7 @@ ENGLISH = {
     "browse_retry": "The words you searched for were not applied. Search again.",
     "ticks_choose": "Tick entries in the menu. Ticks on other pages are kept.",
     "ticks_take": "Take",
-    "ticks_pending": "Your changes are unsaved until you press Take.",
+    "ticks_pending": "Your changes are unsaved until you press {button}.",
     "ticks_added": "Ticked but not taken — {entries}",
     "ticks_removed": "Unticked but not saved — {entries}",
     "ticks_left": "{step} · Your saved choices are unchanged.",
@@ -259,8 +287,8 @@ ENGLISH = {
     "refuse_actor_or_gm": "Only the person this belongs to, or a GM of this campaign, can use this.",
     "refuse_actor_or_gm_named": "Only {name}’s player or a GM of this campaign can use this.",
     "refuse_actor_if_gm": "Only the GM who opened this can use it.",
-    "refuse_no_longer_gm": "You opened this as a GM of this campaign, and you are no longer one, so you can’t use it.",
-    "refuse_left": "You are no longer active in this campaign, so you can’t use this.",
+    "refuse_no_longer_gm": "Only a current GM of this campaign can use this.",
+    "refuse_left": "Only active members of this campaign can use this.",
     "refuse_member": "Only members of this campaign can use this.",
     "refuse_sides": "Only the two sides of this contest can use this.",
     "refuse_others": "You started this. Someone else must answer it.",
@@ -361,6 +389,33 @@ ENGLISH = {
 }
 
 CHINESE = {
+    "cr_button": "规则",
+    "cr_title": "**{campaign} · 规则 v{version}**",
+    "cr_hidden": "未保存 · {switch}现已隐藏。",
+    "cr_on": "开",
+    "cr_off": "关",
+    "cr_unknown": "无法识别的值",
+    "cr_rolls": "之后的检定",
+    "cr_creation": "战役草稿",
+    "cr_join": "加入条件",
+    "cr_sheets": "现有角色卡",
+    "cr_posts": "公告",
+    "cr_fixed": "本版本的裁定不可修改。",
+    "cr_owner": "仅{user}可修改规则。",
+    "cr_unsaved": "✎ 未保存",
+    "cr_newer": "{user}更改了{switch}。已采用保存的值{value}，请核对后保存。",
+    "cr_restart": "已重新打开保存的规则，未保存的修改已丢失。",
+    "cr_ticks": "勾选以开启",
+    "cr_numbers": "数值…",
+    "cr_line": "每行一个数值",
+    "cr_allowed": "{switch}可填{values}。",
+    "cr_save": "保存",
+    "cr_back": "返回",
+    "cr_confirm": "确认",
+    "cr_warning": "**保存会影响已开始的游戏**",
+    "cr_recheck": "情况有变，请核对影响后重新保存。",
+    "cr_saved": "规则已保存。",
+    "cr_post": "{user}更改了**{campaign}**的规则",
     **housekeeping.CHINESE,
     "campaign_assistants": "助理主持人：{users}",
     "campaign_join_choices": "请使用你受邀或已申请加入的团的编号：{campaigns}。",
@@ -474,7 +529,7 @@ CHINESE = {
     "browse_retry": "你搜索的词没有生效。请重新搜索。",
     "ticks_choose": "在菜单中勾选条目。其他页的勾选会保留。",
     "ticks_take": "选取",
-    "ticks_pending": "按「选取」才会保存勾选的更改。",
+    "ticks_pending": "按「{button}」才会保存勾选的更改。",
     "ticks_added": "已勾选但未选取 — {entries}",
     "ticks_removed": "已取消勾选但未保存 — {entries}",
     "ticks_left": "{step} · 已保存的选择未变。",
@@ -505,8 +560,8 @@ CHINESE = {
     "refuse_actor_or_gm": "只有此项的当事人或本团的主持人可以使用。",
     "refuse_actor_or_gm_named": "只有 {name} 的玩家或本团的主持人可以使用。",
     "refuse_actor_if_gm": "只有发起此项的主持人可以使用。",
-    "refuse_no_longer_gm": "此项由你以本团主持人的身份发起，你已不再是本团的主持人，无法使用。",
-    "refuse_left": "你已不在本团中，无法使用此项。",
+    "refuse_no_longer_gm": "仅限本团现任主持人使用。",
+    "refuse_left": "仅本团的现役成员可使用此项。",
     "refuse_member": "只有本团成员可以使用。",
     "refuse_sides": "只有对抗双方可以使用。",
     "refuse_others": "这是你发起的，须由其他人应对。",
@@ -605,46 +660,6 @@ CHINESE = {
 }
 
 STANDALONE_WAITING = {"waiting_one": "Show item {first}"}
-
-
-# Journal games opt into these English catalogue rows with their report desk.
-TABLE_UTILITIES = {
-    "rep_roll": "A roll number you can see in this channel (/rolls)",
-    "rep_text": "What looked wrong? Up to {limit} characters. One report per person every 20 s in this game.",
-    "rep_unrecognised": "Roll number not recognised here. Saved without it.",
-    "rep_campaign": "campaign channel",
-    "rep_channel": "other channel",
-    "rep_dm": "DM",
-    "rep_cli": "Read local bug reports.",
-    "rep_db": "SQLite database path",
-    "rep_list": "List open reports",
-    "rep_all": "Include closed reports",
-    "rep_show": "Show a report and its game context",
-    "rep_share": "Print the reporter's shareable file",
-    "rep_unavailable": "No shareable file was saved for report #{id}.",
-    "rep_close": "Close a report",
-    "rep_note": "Closing note",
-    "rep_reopen": "Reopen a report",
-    "rep_missing_db": "No database at {path}.",
-    "rep_missing": "No report #{id}.",
-    "rep_status": "Report #{id} is {status}.",
-    "rep_open": "open",
-    "rep_closed": "closed",
-    "rep_already_closed": "Report #{id} was already closed. The note was not changed.",
-    "rep_none": "No matching reports.",
-    "rep_error": "Could not read or update reports: {error}",
-    "wl_now": "just now",
-    "wl_minutes": "{n} min ago",
-    "wl_hours": "{n} hr ago",
-    "wl_yesterday": "yesterday",
-    "wl_days": "{n} days ago",
-    "utility_title": "Free dice and bug reports",
-    "utility_help": "Use /roll expr:2d6+1 for public dice. Add or subtract dice and whole numbers. "
-                    "No sheet changes or history. Find recorded tests with /rolls by number or permanent code.\n"
-                    "Send /report text:description privately to the host with recent activity. "
-                    "Use up to 1,000 characters, once per person every 20 seconds per game. "
-                    "Check any attached file for spoilers before sharing.",
-}
 
 
 CATALOGUES = {"en": ENGLISH, "zh": CHINESE}

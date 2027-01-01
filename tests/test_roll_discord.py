@@ -637,10 +637,8 @@ class RollDiscordTests(unittest.TestCase):
             camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
             svc.invite(KEEPER, camp.id, ALICE)
             svc.join(ALICE, camp.id, self.ada_id)
-        interaction = with_edits(it(KEEPER, TABLE))
-        cmd = self.keeper_cog.app_command.get_command("rules")
-        self.arun(cmd.callback(self.keeper_cog, interaction, None, None, None, True))
-        self.assertIn("Luck spending on", visible_reply(interaction)[1][0])
+        with self.conn() as c:
+            CampaignService(c).set_rules(KEEPER, camp.id, luck_spending=True)
 
         d100(62)
         with self.conn() as c:

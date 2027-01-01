@@ -102,7 +102,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     linked_refusal = "camp_linked_role"
     parse_campaign = staticmethod(campaign_reference)
 
-    @announcer.command(name="panel", description="Review requests to join your campaign.")
+    @announcer.command(name="panel", description=campaign_commands.PANEL_DESCRIPTION)
     @app_commands.describe(player="Open this player’s request directly.", campaign=CAMPAIGN)
     async def panel(self, interaction, player: discord.User = None, campaign: str = None):
         return await campaign_commands.panel(self, interaction, player, campaign)

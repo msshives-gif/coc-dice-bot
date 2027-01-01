@@ -104,7 +104,7 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | Pings | default | Use the same recipients for each event in every game. Name any exception in the setup guide. |
 | Automatic, offered or by hand | default | The bot applies what the book states exactly (the arithmetic of a roll, a hit, a price); a choice the player or GM makes is a control; what needs judgment is a reminder or a named manual step. |
 | What belongs to whom | default | A character's states (conditions, wounds) stay with the character, also outside a campaign; party numbers stay with the campaign. |
-| Rule switches | default | A reading accepted only for now is a switch with its original value kept (section 4). |
+| Rule switches | default | Keep a provisional reading as the original value (section 4). Declare switches for the shared Console (section 5). |
 | Subsystems in scope | default | Section 1 in, section 2 out, each exception named by the owner. |
 
 ## 4. How readings are settled
@@ -135,6 +135,8 @@ Keep separate launches working alongside the universal service. Replay every ref
 including its header. Review registration changes as in section 6.
 
 ### Shared mechanisms
+
+- Register the `campaign_rules` operation and return `Rules` with one `Switch` per setting and a read-only check. The Console and `/campaign info` share the list. The primary GM saves through `CampaignRoster.set_rules`, which checks the version and consequences again under lock.
 
 - For named numbers declare one `Form(key, when, (), box=keys)` per group. The editor reads labels, defaults and bounds from the sheet and saves changed lines together only when all lines read. A step with more than five prose fields offers a menu to choose up to five per form.
 

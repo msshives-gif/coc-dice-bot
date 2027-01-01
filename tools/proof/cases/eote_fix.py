@@ -1,7 +1,7 @@
 """Checks keep their place and terms, including when a question outlives its view."""
 import json
 
-from cases.eote_campaign import GM, cast, confirm, notified, person, state
+from cases.eote_campaign import GM, cast, confirm, response_rules, notified, person, state
 from cases.eote_table import enter, messages, private, reopen, scalar
 
 
@@ -43,7 +43,7 @@ async def membership(g):
     await refused(g, before, "no longer")
     await refused(g, story, "no longer")
     await g.cmd("destiny view", who=GM)
-    assert f"departure · <@{g.uid('hero')}>" in messages(g)
+    assert f"Reservation released · <@{g.uid('hero')}>" in messages(g)
     assert all(not (m.get("mentions") or {}).get("users") for m in g.line["messages"])
     assert not holds(g) and state(g) == dict(light=2, dark=2)
 
@@ -96,7 +96,7 @@ async def answers(g):
     await g.cmd("destiny reserve", who="peer")
     assert "One point" in messages(g)
     await confirm(g, "destiny withdraw", "hero")
-    await confirm(g, "destiny responders", players="target")
+    await response_rules(g)
     await confirm(g, "destiny reserve", "hero")
     unrelated = await g.cmd("gm test", subject="Cloud", pool="1 Mint", who=GM, target=b)
     assert "stay pending" not in messages(g) and len(holds(g)) == 1
@@ -116,9 +116,9 @@ async def answers(g):
     await confirm(g, "test", GM, subject="Echo", pool="1 Mint", target=a, feed=[1, 1])
     notified(g, "hero")
     assert not holds(g) and state(g) == dict(light=4, dark=4)
-    await confirm(g, "destiny responders", players="any", answers="player")
+    await response_rules(g, individual=True)
     await g.cmd("destiny view")
-    assert "per eligible player" in messages(g)
+    assert "Each eligible player can answer once: On" in messages(g)
     preview = await typed(g, GM)
     await confirm(g, "destiny reserve", "hero")
     await confirm(g, "destiny reserve", "peer")

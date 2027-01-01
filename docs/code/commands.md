@@ -75,9 +75,7 @@ The command groups register their autocomplete callbacks. Several commands share
   `apps/discord_bot/play/rolls/check_subjects.py::subject_choices`. The four `/check` autocompletes are wired in
   `apps/discord_bot/play/rolls/check_command.py::register_check_autocompletes`.
 
-Two oddities: `/character view` and `/character pdf` accept an archived investigator, but their autocomplete
-offers live ones only. `/keeper rules` wires its campaign autocomplete on its own line, outside the loop that wires
-the others.
+`/character view` and `/character pdf` accept archived investigators. Their autocomplete offers live ones only.
 
 ## The index
 
@@ -135,7 +133,6 @@ typed in.
 | remove | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.remove` | `engine/discord/campaign_commands.py::remove`, `engine/discord/campaign_confirmations.py::confirm_remove`, `engine/table/roster.py::CampaignRoster.remove_player` | `tests/test_keeper_discord.py` | Yes: `campaign.remove` |
 | assistant | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.assistant` | `engine/discord/campaign_commands.py::assistant`, `engine/table/roster.py::CampaignRoster.set_assistant` | `tests/test_keeper_discord.py` | No |
 | channel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.channel` | `engine/discord/campaign_commands.py::channel`, `engine/table/roster.py::CampaignRoster.link_channel`, `unlink_channel` | `tests/test_campaigns.py` (service only) | No |
-| rules | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rules` | `engine/table/roster.py::CampaignRoster.set_rules` (or `cocbot/campaigns/roster.py::CampaignRoster.rules` to show) | `tests/test_campaign_creation_limits.py` | No |
 | luck_recovery | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.luck_recovery` | `apps/discord_bot/play/luck/pulp_views.py::keeper_luck_recovery`, `cocbot/pulp/service.py::PulpService.recover_luck_campaign` | `tests/test_pulp_discord_play.py` | Yes: `campaign.luck` (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`) |
 | development | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.development` | `apps/discord_bot/play/rolls/improvement_views.py::keeper_development`; each press calls `cocbot/rolls/improvement.py::develop` | `tests/test_skill_development.py` | Yes: `develop` per participant button (`apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView`), `self_help` when run again (`SelfHelpView`), `recovery` for insanity recovery offers |
 | day | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.day` | `apps/discord_bot/play/sanity/game_day_views.py::day_command`, `cocbot/campaigns/sanity_day.py::begin_day` | `tests/test_daily_sanity.py` | Yes: `rest` (`apps/discord_bot/play/wounds/rest_recovery_views.py::RestDayView`), `recovery` (`apps/discord_bot/play/sanity/game_day_views.py::RecoveryOffers`) |

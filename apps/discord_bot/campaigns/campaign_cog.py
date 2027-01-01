@@ -12,7 +12,6 @@ from engine.discord import announcer, campaign_commands
 from engine.discord.campaign_commands import CampaignCogBase
 
 
-# /campaign create's ruleset (the same two as /keeper rules ruleset:, see keeper/rule_options.py)
 _CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", value="coc7e"),
                     app_commands.Choice(name="Pulp Cthulhu", value="pulp")]
 
@@ -20,7 +19,7 @@ _CREATE_RULESETS = [app_commands.Choice(name="Standard Call of Cthulhu 7e", valu
 class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Campaigns: create, join, leave"):
     @announcer.command(name="create", description="Create a campaign; you become its Keeper")
     @app_commands.describe(name="Campaign name", link_channel=campaign_commands.CREATE_LINK,
-                           ruleset="Standard 7e or Pulp Cthulhu (default: the bot's default; /keeper rules changes it)")
+                           ruleset="Standard 7e or Pulp Cthulhu (default: the bot's default)")
     @app_commands.choices(ruleset=_CREATE_RULESETS)
     async def create(self, interaction: discord.Interaction, name: str, link_channel: bool = True,
                      ruleset: Optional[app_commands.Choice[str]] = None) -> None:

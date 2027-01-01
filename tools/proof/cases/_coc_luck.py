@@ -239,11 +239,11 @@ def register(show):
     action = 'apps.discord_bot.posts.panels.ConfirmView._cancel,stored=spend'
     show('luck.cancel.pulp.A.effect.battered.early', 'A.effect.battered.early', 1, action,
          'Cancel', 'hero', 'cancel:spend')
-    show('luck.cancel.std.a_pulp.standard.scope.en', 'a_pulp.standard.scope.en', 19, action,
+    show('luck.cancel.std.a_pulp.standard.scope.en', 'a_pulp.standard.scope.en', 25, action,
          'Cancel', 'hero', 'cancel:spend', std=True)
     show('luck.取消.pulp_zh.a_pulp.conscious.zh', 'a_pulp.conscious.zh', 1, action,
          '取消', 'hero', 'cancel:spend', zh=True)
-    show('luck.取消.std_zh.a_pulp.standard.scope.zh', 'a_pulp.standard.scope.zh', 19, action,
+    show('luck.取消.std_zh.a_pulp.standard.scope.zh', 'a_pulp.standard.scope.zh', 25, action,
          '取消', 'hero', 'cancel:spend', std=True, zh=True)
     action = 'apps.discord_bot.posts.panels.ConfirmView._confirm,stored=campaign.luck'
     show('luck.confirm.std', 'R.panels.luck-recovery.old.7e', 1, action,
@@ -266,11 +266,11 @@ def register(show):
     action = 'apps.discord_bot.posts.panels.ConfirmView._confirm,stored=spend'
     show('luck.confirm.pulp.A.effect.battered.early', 'A.effect.battered.early', 1, action,
          'Confirm', 'hero', 'event:pulp_talent_spend payment:-10')
-    show('luck.confirm.std.a_pulp.standard.scope.en', 'a_pulp.standard.scope.en', 19, action,
+    show('luck.confirm.std.a_pulp.standard.scope.en', 'a_pulp.standard.scope.en', 25, action,
          'Confirm', 'hero', 'event:pulp_stay_conscious payment:-1', std=True)
     show('luck.确认.pulp_zh.a_pulp.conscious.zh', 'a_pulp.conscious.zh', 1, action,
          '确认', 'hero', 'event:pulp_stay_conscious payment:-1', zh=True)
-    show('luck.确认.std_zh', 'a_pulp.standard.scope.zh', 19, action,
+    show('luck.确认.std_zh', 'a_pulp.standard.scope.zh', 25, action,
          '确认', 'hero', 'event:pulp_stay_conscious payment:-1', std=True, zh=True)
     action = 'engine.discord.action_groups.press,custom=jg:c'
     show('luck.spend_luck_30_min_or_until_your_next_r.pulp', 'A.effect.injury.above', 1, action,

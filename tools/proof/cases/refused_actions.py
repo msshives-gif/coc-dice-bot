@@ -23,7 +23,7 @@ async def play(g, route):
     elif route == "unknown":
         await g.check("Signal tracing", 35)
     elif route == "range":
-        await g.keep("rules", skill_cap=20)
+        await g.r.campaign_options(g, skill_cap=20)
     elif route == "recovery":
         first = await g.keep("luck_recovery")
         await g.press(await g.keep("luck_recovery"), "confirm_button", k, feed=(3, 3, 3, 3, 3, 3))
@@ -50,7 +50,7 @@ async def draft(g, route):
         if points.has("switch_button"):
             points = await g.press(points, "switch_button")
         preview = await g.form(points, "box_buttons.quick", box="Accounting: 80")
-        await g.keep("rules", skill_cap=60)
+        await g.r.campaign_options(g, skill_cap=60)
         await g.press(preview, "save_button")
     elif route == "batch":
         form = await g.option(points, "edit_select", 8)

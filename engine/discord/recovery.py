@@ -25,7 +25,7 @@ from engine.discord import game_free, menu_reset, open_build, tasks
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, help, history, picker, replies, roll_posts, rolls,
-    sheet_editor, sheet_open, sheets, step_place, steps, waiting,
+    campaign_rules, sheet_editor, sheet_open, sheets, step_place, steps, waiting,
 )
 from engine.game import SCREENS, resolve
 from engine.storage.connection import busy, get_conn
@@ -279,6 +279,7 @@ async def _roll_form(it, custom):
     return await rolls.recover(it)
 
 
+register(campaign_rules.PREFIX, "campaign_rules", campaign_rules.restore)
 register("screen:jbegin:", "step_start", steps.expired_start)
 register("screen:jstep:", "steps", steps.restore)
 register(attacks.PREFIX, "attack_options", attacks.restore)

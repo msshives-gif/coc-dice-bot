@@ -57,6 +57,7 @@ GAME = InvestigatorGame(
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
     gm_roles=("keeper", "assistant"), campaign_assistant_role="assistant",
     # Return offers read History through CampaignService.later_belief.
+    campaign_rules="cocbot.campaigns.switches:switches",
     campaign_roster="cocbot.campaigns.service:CampaignService",
     campaign_answering="cocbot.campaigns.questions:answering",
     campaign_participant="cocbot.campaigns.membership:participant",
@@ -82,7 +83,7 @@ GAME = InvestigatorGame(
         },
         folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
                   before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103, 15: 104, 16: 105}),
-    operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "action_groups",
+    operations=("campaign_rules", "run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "action_groups",
                 "sheet_view", "sheet_edit", "sheet_list", "confirm", "picker", "decisions", "waiting", "history",
                 "attack_options", "help"),
     check_options="cocbot.combat_pick:check_options",

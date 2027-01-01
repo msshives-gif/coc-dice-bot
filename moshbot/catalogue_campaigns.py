@@ -21,7 +21,7 @@ CAMPAIGNS = {
     "refuse_actor_or_gm": "Only the person this belongs to, or a Warden of this campaign, can use this.",
     "refuse_actor_or_gm_named": "Only {name}’s player or a Warden of this campaign can use this.",
     "refuse_actor_if_gm": "Only the Warden who opened this can use it.",
-    "refuse_no_longer_gm": "You opened this as a Warden of this campaign, and you are no longer one, so you can’t use it.",
+    "refuse_no_longer_gm": "Only a current Warden of this campaign can use this.",
     "refuse_named_or_gm": "Only the people named here, or a Warden of this campaign, can use this.",
     "secret_gm": "Only a current Warden of this campaign can roll or reveal a secret test.",
     "secret_place": "Use /warden test in a place linked to the character’s campaign.",

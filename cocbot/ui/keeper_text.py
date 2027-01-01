@@ -170,7 +170,7 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
     if ended:
         lines.insert(0, render("cs_k_roster_ended", lang, campaign=campaign_name))
     title = label("kp_roster_title", lang, limits.TITLE, name=campaign_name)
-    footer = limits.fit(render("kp_footer", lang, cap=skill_cap_msg(rules.skill_cap),
+    footer = limits.fit(render("kp_footer", lang,
                                role={c: role_name(role, c) for c in ("en", "zh")}), limits.FOOTER, separators=())
     fields = ()
     if pending_count and not ended:

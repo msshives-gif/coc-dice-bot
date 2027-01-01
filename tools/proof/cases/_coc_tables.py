@@ -12,7 +12,7 @@ def register(show):
     show('tables.talents_return.pulp', 'ledger_views.crisis', 1, action,
          'Talents return', 'hero', 'event:condition_remove', alternate="keeper")
     show('tables.view_result.pulp', 'table_posts.lost.crisis', 2, action, 'View result', 'hero', 'result:Luck_roll')
-    show('tables.天赋恢复.pulp_zh', 'a_pulp.restrictions.zh', 7, action,
+    show('tables.天赋恢复.pulp_zh', 'a_pulp.restrictions.zh', 11, action,
          '天赋恢复', 'hero', 'event:condition_remove', zh=True, alternate="keeper")
     action = 'engine.discord.decisions._live,custom=jd:table'
     show('tables.add_alert_to_ada.pulp', 'table_posts.awards', 1, action, 'Add Alert to Ada', 'hero', 'talent:alert')

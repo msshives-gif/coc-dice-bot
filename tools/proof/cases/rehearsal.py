@@ -126,7 +126,7 @@ async def heal(g):
 
 async def invitation(g, campaign):
     r = g.r
-    if campaign == "R2 Pulp":
+    if campaign in ("Maps", "R2 Pulp"):
         await g.keep("rename", campaign)
     await g.leave()
     await g.keep("invite", {"user": g.uid("hero")})

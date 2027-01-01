@@ -32,11 +32,9 @@ class Selection(tick_menu.Edition):
             self.over |= bool(steps.excess(group, draft.keys))
             room |= len(draft.keys) < group.many.most
             label = localize(group.label, lang)
-            for code, left, right in (("ticks_added", draft.keys, group.many.ticked),
-                                      ("ticks_removed", group.many.ticked, draft.keys)):
-                if changed := [k for k in left if k not in right]:
-                    prefix = "" if label == localize(title, lang) else label + " · "
-                    self.changes.append(prefix + render(code, lang, entries=tick_menu.names(changed, picks)))
+            prefix = "" if label == localize(title, lang) else label + " · "
+            self.changes.extend(tick_menu.change_lines(lang, group.many.ticked, draft.keys,
+                                                       partial(tick_menu.names, picks=picks), prefix))
         self.dirty = bool(self.changes)
         self.values = {name: list(draft.keys) for name, draft in self.drafts.items()}
         verdict = judge(tx, at.character, at.step, self.values)
@@ -53,12 +51,12 @@ class Selection(tick_menu.Edition):
                 self.lines.append(tick_menu.names(keys, picks))
         if not self.over:
             if self.dirty:
-                self.lines.append(render(pending_if_open if room and pending_if_open else "ticks_pending", lang))
+                self.lines.append(render(pending_if_open, lang) if room and pending_if_open else self.pending(lang))
             self.lines.extend(verdict.lines)
             if verdict.blocked:
                 self.lines.append(verdict.blocked)
         self.disabled = not self.dirty or self.over or bool(verdict.blocked)
-        self.loss = "\n".join([*self.changes, render("ticks_left", lang, step=title)]) if self.dirty else ""
+        self.loss = self.discarded(lang, localize(title, lang), self.changes)
 
     def menus(self, view, control, label, redraw):
         entries = self.entries[control.key]

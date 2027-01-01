@@ -7,6 +7,9 @@ from eotebot import cards
 from engine.storage import campaigns, history
 from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import history_request
+from engine.errors import ValidationError
+from engine.text.i18n import Msg
+from engine.table.campaign_rules import Check, Rules, Switch
 from engine.table import audience, authority, campaign_actions, campaign_events, counts, lifecycle, results
 from engine.table.outcomes import refuse
 from engine.table.roster import cast_delete_refusal, FinishedRoster
@@ -32,9 +35,28 @@ ORIGINAL = Spending("any", "side")
 DEFAULT = ORIGINAL
 
 
+def _decode(text):
+    return Spending(**json.loads(text))
+
+
+def _check(tx, cid, before, after):
+    from eotebot.destiny import release_notice
+    state = counts.current(tx, cid)
+    if not state.holds or before == after:
+        return Check()
+    holders = tuple(dict.fromkeys(h.actor for h in state.holds))
+    return Check((release_notice(tx, cid, preview=True),), True, notify=holders,
+                 subjects=(state.revision, state.holds), public=Msg("dest_rules_released"))
+
+
+def switches():
+    return Rules((Switch("responders", "dest_only_target", "rolls", values=("any", "target")),
+                  Switch("answers", "dest_each", "rolls", values=("side", "player"))), _check, _decode)
+
+
 def setting(tx, cid):
     row = campaigns.latest_settings(tx, cid)
-    return Spending(**json.loads(row[1])) if row else ORIGINAL
+    return _decode(row[1]) if row else ORIGINAL
 
 
 def affected(hold, user, sheet):
@@ -87,6 +109,19 @@ class Roster(FinishedRoster):
 
     def _first_settings(self):
         return DEFAULT
+
+    def _rules(self, cid):
+        row = campaigns.latest_settings(self.conn, cid)
+        return (row[0], _decode(row[1])) if row else (0, ORIGINAL)
+
+    def _changed_rules(self, cid, current_rules, changes):
+        if changes.keys() - vars(current_rules).keys():
+            raise ValidationError(Msg("roll_option"))
+        return replace(current_rules, **changes)
+
+    def _after_rules(self, cid, actor, current, new):
+        for holder in dict.fromkeys(h.actor for h in counts.current(self.conn, cid).holds):
+            self._clear(cid, actor, holder)
 
     def _clear(self, cid, actor, user, sheet=None):
         before = counts.current(self.conn, cid)
@@ -198,7 +233,7 @@ def event_scope(tx, request):
             raise authority.Cancel(refuse("dest_left"))
         if action.character is not None or not member or member.status != "active":
             raise authority.Cancel(refuse("dest_member"))
-        gm = action.data["data"]["operation"] in ("set", "rule")
+        gm = action.data["data"]["operation"] in ("set", "rule")  # Includes pre-Console confirmations.
         return campaign_actions.linked_scope(tx, request, event="counts", gm=gm, place="dest_link")
 
 

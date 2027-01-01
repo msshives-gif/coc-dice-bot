@@ -77,6 +77,8 @@ async def reach(g, name, script, args):
                     if skip:
                         skip = False
                         continue
+                    # The typed box combines two edits that used to advance the revision twice.
+                    assert revision == int(kind.partition("_")[0].removeprefix("review")) - 1, (name, ask)
                     raise Reached(posts, msg.to)
                 continue
             if ask and ask["kind"] == kind and (not reason or ask["reasons"] == reason):

@@ -1,6 +1,6 @@
 """A second sheet supplies opposition or help without making another roll."""
 from cases._roll_lookup import reply
-from cases.eote_campaign import GM, cast, confirm, notified, person, state
+from cases.eote_campaign import GM, cast, confirm, response_rules, notified, person, state
 from cases.eote_fix import holds
 from cases.eote_table import edit, enter, messages, private, scalar, train
 
@@ -54,7 +54,7 @@ def concealed(g, *hidden):
 async def gm(g):
     pip, bud = await pair(g)
     await confirm(g, "destiny set", light=2, dark=2, reason="Tide")
-    await confirm(g, "destiny responders", players="target")
+    await response_rules(g)
     await confirm(g, "destiny reserve", "peer")
     pick, = await g.autocomplete("gm test", "against", "bud star", who=GM)
     hidden = await confirm(g, "gm test", subject="Fog", pool="1 ree", who=GM, against=pick, feed=[3]*3)

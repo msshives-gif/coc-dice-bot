@@ -154,11 +154,73 @@ async def concurrent(g):
     assert scalar(g, "SELECT count(*) FROM tests") == 3
 
 
+async def response_rules(g, individual=False):
+    panel = await g.cmd("gm panel", who=GM)
+    page = await g.press(panel, "Rules", who=GM)
+    edited = await g.option(page, g.r.MENU, (1,) if individual else (0,), who=GM)
+    saved = await g.press(edited, "Save", who=GM)
+    assert saved.get("Save")[2].disabled and "Rules saved" in messages(g), messages(g)
+
+
+async def rule_control(g, step, fresh):
+    from cases._campaign_rules import exercise
+    await cast(g)
+    if step in ("Confirm", "return"):
+        await confirm(g, "destiny set", light=2, dark=1, reason="Fog")
+        await confirm(g, "destiny reserve", "hero")
+    page = await g.cmd("gm panel", who=GM)
+    if step != "Rules":
+        page = await g.press(page, "Rules", who=GM)
+    if step in ("Save", "Confirm", "return", "Back"):
+        page = await g.option(page, g.r.MENU, (0, 1), who=GM)
+    if step in ("Confirm", "return"):
+        page = await g.press(page, "Save", who=GM)
+        assert "light hold" in messages(g) and str(g.uid("hero")) in messages(g)
+    selected = None
+    if step == "ticks":
+        selected = (page.get(g.r.MENU)[2].options[1].value,)
+        await response_rules(g)  # Other device saves target, this one edits answers.
+
+    def verify(result, text):
+        if step == "ticks":
+            assert str(g.uid(GM)) in text and "Kept the saved value" in text, text
+            assert all(o.default for o in result.get(g.r.MENU)[2].options)
+            assert not result.get("Save")[2].disabled and "unsaved until" in text
+        if step == "Back":
+            assert ("Ticked but not taken — Only the targeted player can answer an NPC, "
+                    "Each eligible player can answer once") in text, text
+            assert text.count("Rules · Your saved choices are unchanged.") == 1, text
+        if step == "return":
+            assert not result.get("Save")[2].disabled and "Your saved choices are unchanged." not in text
+
+    key = g.r.MENU if selected else "Back" if step == "return" else step
+    await exercise(g, page, key, GM, fresh, value=selected, verify=verify, saved=step in ("Save", "Confirm"))
+    if step in ("Confirm", "return"):
+        held = scalar(g, "SELECT holds FROM campaign_counts ORDER BY revision DESC LIMIT 1")
+        assert (held == "[]") == (step == "Confirm" and not fresh)
+        assert state(g) == dict(light=2, dark=1)
+        await g.cmd("destiny view")
+        text = messages(g)
+        assert ("Reservation released" in text) == (step == "Confirm" and not fresh) and "departure" not in text
+
+
+async def rule_release(g):
+    await cast(g)
+    await confirm(g, "destiny set", light=2, dark=1, reason="Fog")
+    await confirm(g, "destiny reserve", "hero")
+    panel = await g.cmd("gm panel", who=GM)
+    page = await g.press(panel, "Rules", who=GM)
+    edit = await g.option(page, g.r.MENU, (0, 1), who=GM)
+    warning = await g.press(edit, "Save", who=GM)
+    await g.press(warning, "Confirm", who=GM)
+    notified(g, "hero")
+
+
 async def archive(g):
     n = await cast(g)
     cid = scalar(g, "SELECT campaign_id FROM campaign_cast")
     await confirm(g, "destiny set", light=2, dark=1, reason="Rocks")
-    await confirm(g, "destiny responders", players="target")
+    await response_rules(g)
     await confirm(g, "destiny reserve", "hero")
     await g.cmd("test", who=GM, subject="Passage", pool="1 Mint")
     assert "target" in messages(g)
@@ -332,6 +394,10 @@ async def refusals(g):
 
 
 def register(add):
+    add("rule_release", rule_release)
+    for step in ("Rules", "ticks", "Save", "Back", "Confirm", "return"):
+        for fresh in (False, True):
+            add(f"rules.{step}.{fresh}", rule_control, step, fresh)
     for choice in ("Confirm", "Cancel"):
         add("assistant." + choice.lower(), assistant_press, choice, False)
         add("assistant." + choice.lower() + ".fresh", assistant_press, choice, True)

@@ -15,6 +15,7 @@ from engine.storage.requests import request
 from cocbot.campaigns import sanity_loss
 from cocbot.campaigns.sanity_bouts import record_bout
 
+from tests.rules_screen import options
 from tests import test_pulp_discord_play as play
 from tests import test_keeper_adjust as rs
 from tests.fakes import HAVE_DISCORD, check_controls, set_input
@@ -329,7 +330,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
 
     def test_luck_takes_back_the_mark_when_mythos_only_equals_corrected_sanity(self):
         from cocbot.campaigns.hardened import held
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), mythos_hardened=True)
+        options(self, play.it(KEEPER, TABLE), mythos_hardened=True)
         self.put(san=48)
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "45")
         (_, _, kw), _, _ = self.enter(self.check(80), "0/6")

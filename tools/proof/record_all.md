@@ -9,8 +9,8 @@ python -W ignore tools/proof/record_all.py . .replay/reference
 
 The runner discovers the original replay cases and all case modules,
 including the language example. It builds the inventory, records consecutive
-ranges of up to 420 scenarios (90 for Mothership, set by the adapter's
-`PART_SIZE` for its longer setups), plays each part once with exact comparison,
+ranges of up to 420 scenarios (or the adapter’s smaller `PART_SIZE`),
+plays each part once with exact comparison,
 joins them and checks the resulting names against discovery. It then runs
 coverage, audits balances and replays the joined tape with shifted numbers
 in the same ranges. Each subprocess has a 235-second limit. Only one
@@ -38,7 +38,7 @@ Keep the required rules and language fixtures in `cases/play_variants.tsv`
 and `cases/table_variants.tsv`. Changes to those lists change the gate.
 The two case registries in `cases/witness_play.py` and `cases/_coc_table.py`
 list excluded findings. To retry one, remove its entry locally and record
-with `--only witness_play.<case>.`. The Keeper rule commands live in
+with `--only witness_play.<case>.`. The Keeper Rules screen and visibility checks live in
 `cases/_coc_keeper_rules.py`. A wire-only edit has no live callback.
 An `unbound` press delivers its stamped ID through the router before
 the next client replacement. A dead press delivers it after replacement.

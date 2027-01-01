@@ -54,7 +54,7 @@ async def lead(g, fix):
 async def lowered_take(g):
     page = await tick(g, await opened(g), "physical", "Keen Vision", "Quick Healer")
     assert not page.get("take_button")[2].disabled
-    await g.keep("rules", talents=1)
+    await g.r.campaign_options(g, pulp_talents=1)
     page = await g.press(page, "take_button")
     assert text(g).count("Untick 1") == 1 and page.get("take_button")[2].disabled and not held(g)
     page = await tick(g, page, "physical", "Keen Vision")
@@ -108,7 +108,7 @@ async def proposal(g):
 
 
 async def cancelled_roll(g, stale):
-    await g.keep("rules", talents=1)
+    await g.r.campaign_options(g, pulp_talents=1)
     page = await tick(g, await opened(g), "combat", "Fast Load")
     saved = await firearm(g, await g.press(page, "take_button"), "Handgun")
     page = await tick(g, saved, "combat")
@@ -139,7 +139,7 @@ async def reduced(g):
     page = await tick(g, await opened(g), "physical", "Keen Vision")
     page = await tick(g, page, "mental", "Lore")
     question = await g.press(page, "take_button")
-    await g.keep("rules", talents=0)
+    await g.r.campaign_options(g, pulp_talents=0)
     page = await g.press(question, "=Cancel")
     assert not held(g) and text(g).count("Untick 2") == 1
     assert [o.label for menu in page.get(0)[0].table_selects.values() for o in menu.options if o.default] == [

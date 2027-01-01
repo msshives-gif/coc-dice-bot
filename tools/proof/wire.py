@@ -374,13 +374,17 @@ def missing_reason(error):
     while frame.tb_next:
         frame = frame.tb_next
     code = frame.tb_frame.f_code
-    if code is screens.Screens.locate.__code__:
-        if type(error) is LookupError:
+    local = frame.tb_frame.f_locals
+    if code.co_name == "locate" and isinstance(local.get("self"), screens.Screens):
+        if type(error) in (LookupError, IndexError):
             return "control"
-        if type(error) is KeyError and "view" not in frame.tb_frame.f_locals:
+        entry = local.get("entry")
+        if (type(error) is KeyError and "view" not in local and "form" not in local
+                and isinstance(entry, dict) and "post" in entry and "edition" in entry
+                and error.args == ((entry["post"], entry["edition"]),)):
             return "edition"
     if code is driver.unpack.__code__ and type(error) is KeyError:
-        arg = frame.tb_frame.f_locals["arg"]
+        arg = local["arg"]
         if "handle" in arg and error.args == (arg["handle"],):
             return "handle"
     return "unclassified"

@@ -76,14 +76,14 @@ def saved(tx, it, custom):
     return prior is not None and prior.status in ("done", "replayed")
 
 
-async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False):
+async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False, reopen=True):
     """Keep the retry and the first reasons together. Never clip the player's input."""
     lang = replies.presser_language(None, it)
     title = "box_previous" if previous else "box_blocked" if errors else "box_return"
     lines = [] if header == render("sheets_unsaved", lang) else [render(title, lang)]
     if header:
         lines.append(limits.fit(header, 380))
-    if view is None:
+    if view is None and reopen:
         lines.append(render("box_open", lang))
     full = False
     for i, problem in enumerate(errors):

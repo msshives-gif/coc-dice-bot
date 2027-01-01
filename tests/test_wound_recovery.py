@@ -215,7 +215,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
 
         failed_major(BOB)
         said = play.text_of(self.pulp_cmd("conscious", play.it(BOB, LAMP_CH), 1))
-        self.assertIn("luck_spending:True", said)
+        self.assertIn("**Rules** on the Keeper Console", said)
         self.assertEqual(self.values(self.bob_id)[3], 50)
         with self.conn() as c:
             store_rules(c, self.lamp, KEEPER, luck_spending=True)

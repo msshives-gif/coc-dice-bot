@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from engine.rolling import dice
+from tests.rules_screen import options
 from tests.helpers import SeqRandom
 from tests.fakes import HAVE_DISCORD, visible_reply, with_edits, FakeFollowup, FakeResponse, as_discord
 
@@ -160,11 +161,11 @@ class IntegrationTests(unittest.TestCase):
         return interaction.response.calls[0]
 
     def campaign(self, ruleset="pulp", **rules):
-        """Campaign "Masks" at TABLE, its ruleset set through /keeper rules."""
+        """Campaign "Masks" at TABLE, its ruleset set through the Rules screen."""
         from cocbot.campaigns.service import CampaignService
         with self.conn() as c:
             camp = CampaignService(c).create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
-        self.keeper_cmd("rules", it(KEEPER, TABLE), ruleset=choice(ruleset), **rules)
+            CampaignService(c).set_rules(KEEPER, camp.id, ruleset=ruleset, **rules)
         return camp.id
 
     def rules_of(self, cid):
@@ -273,19 +274,19 @@ class IntegrationTests(unittest.TestCase):
     # --- one gate for campaign and hero ruleset -------------------------------------------
     def test_keeper_rules_shows_and_sets_other_rulesets_and_info_says_so(self):
         cid = self.campaign()
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE)))
-        self.assertIn("Other rulesets: **not allowed** (only Pulp Cthulhu investigators can join)", text)
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=True))
-        self.assertIn("Other rulesets: **allowed**", text)
+        text = text_of(options(self, it(KEEPER, TABLE)))
+        self.assertIn("Allow other rulesets: Off", text)
+        text = text_of(options(self, it(KEEPER, TABLE), allow_other_ruleset=True))
+        self.assertIn("Allow other rulesets: On", text)
         self.assertTrue(self.rules_of(cid).allow_other_ruleset)
         info = it(ALICE, TABLE)
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
-        self.assertIn("Other rulesets allowed", info.response.calls[0][2]["embed"].description)
-        self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=False)
+        self.assertIn("Allow other rulesets: On", info.response.calls[0][2]["embed"].description)
+        options(self, it(KEEPER, TABLE), allow_other_ruleset=False)
         self.assertFalse(self.rules_of(cid).allow_other_ruleset)
         info = it(ALICE, TABLE)
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
-        self.assertNotIn("Other rulesets allowed", info.response.calls[0][2]["embed"].description)
+        self.assertNotIn("Allow other rulesets: On", info.response.calls[0][2]["embed"].description)
 
     def test_join_refusal_reads_clearly_and_warnings_reach_player_and_keeper(self):
         from engine.discord.campaign_requests import render_request
@@ -293,14 +294,14 @@ class IntegrationTests(unittest.TestCase):
         bob = self.hero(BOB, "Bob", "coc7e", finish=True)
         text = text_of(self.camp_cmd("join", it(BOB, TABLE), str(bob)))
         self.assertIn("**Bob** plays standard Call of Cthulhu 7e and this campaign plays Pulp Cthulhu", text)
-        self.assertIn("/keeper rules other_rulesets:True", text)
+        self.assertIn("**Rules** on the Keeper Console", text)
         self.assertNotIn("coc7e", text)
         self.lang(BOB, "zh")
         text = text_of(self.camp_cmd("join", it(BOB, TABLE), str(bob)))
         self.assertIn("标准克苏鲁的呼唤第七版", text)
         self.assertIn("低俗克苏鲁", text)
         self.lang(BOB, "en")
-        self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=True)
+        options(self, it(KEEPER, TABLE), allow_other_ruleset=True)
         text = text_of(self.camp_cmd("join", it(BOB, TABLE), str(bob)))      # a request: not invited
         self.assertIn("**Bob** plays standard Call of Cthulhu 7e in a Pulp Cthulhu campaign", text)
         from apps.discord_bot.posts.panels import Ctx
@@ -316,8 +317,8 @@ class IntegrationTests(unittest.TestCase):
         text = text_of(self.keeper_cmd("invite", it(KEEPER, TABLE), user))
         self.assertIn("number of pulp talents at creation is 0; this campaign expects 2", text)
         # a ruleset change refused because of the mixed table reads clearly too
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=False))
-        self.assertIn("Active participants play another ruleset than Pulp Cthulhu: Bob. Nothing changed.", text)
+        text = text_of(options(self, it(KEEPER, TABLE), allow_other_ruleset=False))
+        self.assertIn("Bob.", text)
         self.assertTrue(self.rules_of(cid).allow_other_ruleset)
 
 

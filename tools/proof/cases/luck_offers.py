@@ -107,7 +107,7 @@ async def changed(g, reason):
     await g.press(first, "luck_button", "peer")
     menu = await g.press(first, "luck_button")
     if reason == "rule":
-        await g.keep("rules", luck_spending=False)
+        await g.r.campaign_options(g, luck_spending=False)
     elif reason == "balance":
         await g.cmd("adjust", luck="-45")
     elif reason == "left":

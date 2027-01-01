@@ -132,6 +132,7 @@ INTENDED = {
     "cocbot/campaigns/hardened.py": "play/sanity",
     "cocbot/campaigns/hits.py": "play/wounds",
     "cocbot/campaigns/insanity_offers.py": "play/sanity",
+    "cocbot/campaigns/switches.py": "keeper",
     "cocbot/campaigns/keeper_sheet.py": "keeper",
     "cocbot/campaigns/keeper_talents.py": "keeper",
     "cocbot/campaigns/membership.py": "posts",

@@ -1,4 +1,5 @@
 """The /keeper commands for running a campaign and opening the Keeper Console."""
+
 from __future__ import annotations
 
 from typing import List, Optional
@@ -13,28 +14,17 @@ from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE,
 from apps.discord_bot.keeper.change_options import closest_change_name, change_choices
 from apps.discord_bot.keeper.keeper_views import change_ruling
 from apps.discord_bot.keeper.roster_views import render_roster
-from apps.discord_bot.keeper.rule_options import (
-    FUMBLE_CHOICES, FUMBLE_COST_CHOICES, IMPROVEMENT_CHOICES, LUCK_CAP_CHOICES,
-    PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
-)
 from engine.discord import announcer, sheet_receipts, replies
 from engine.discord.channels import LinkTarget, at_channel
-from engine.discord.post_views import announce
-from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER
+from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, NotFound
 from engine.storage.connection import get_conn
-from cocbot.db.repo_investigators import get as repo_get
-from engine.text.i18n import Msg, localize, render
+from engine.text.i18n import localize, render
 from cocbot.pulp.low_hp import keeper_set_low_hp
-from cocbot.pulp.condition_text import unfit_line
-from cocbot.rulesets import PULP, default_ruleset
-from cocbot.ui.keeper_text import rules_summary
-from engine.table.console_text import mention
-from engine.text.variant_text import variant_name
+from cocbot.rulesets import default_ruleset
 from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
@@ -64,7 +54,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
             return await investigator_value(self.db_path, it, campaign, text)
         return text
 
-    @announcer.command(name="panel", description="Open the private Keeper Console")
+    @announcer.command(name="panel", description="Open the private Keeper Console for campaign Rules and roster management")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def panel(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
         campaign = await self._campaign(interaction, campaign)
@@ -106,141 +96,6 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                       target: Optional[app_commands.Transform[object, LinkTarget]] = None) -> None:
         campaign = await self._campaign(interaction, campaign, primary=True)
         await campaign_commands.channel(self, interaction, link, campaign, target)
-
-    @announcer.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
-    @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
-                           fumble="Fumble rule",
-                           luck_spending="Optional rule: players may spend Luck to lower a roll",
-                           campaign=CAMPAIGN_DESC,
-                           ruleset="Standard 7e or Pulp Cthulhu (roll rules and Pulp Luck spends)",
-                           luck_cap="Pulp option: most Luck one roll may take",
-                           talents="Pulp option: talents per hero at creation (book: 2)",
-                           certain_death="Pulp option: allow Avoiding Certain Death",
-                           halve_sanity="Pulp option: allow halving a Sanity loss with Luck",
-                           fumble_cost=render("fumble_cost_desc", "en"),
-                           other_rulesets="Let investigators of another ruleset join (their sheet, this campaign's rolls)",
-                           skill_cap="Highest starting skill value at creation (30-200; 0 = no cap; default 80)",
-                           talent_pick="Pulp: who picks the effect of Scary, Shadow and Handy (default the Keeper)",
-                           improvement="Which skill rolls offer an improvement tick (default: successes, the book's rule)",
-                           packages="Investigators may take an experience package at creation (default yes)",
-                           age="Standard 7e: the age table changes characteristics at creation (default yes)",
-                           low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)",
-                           mythos_hardened="Mythos Hardened: Cthulhu Mythos above Sanity halves every later loss (default no)",
-                           modern="Modern-day game: offer Computer Use and Electronics (default no: 1920s and Pulp)",
-                           creation_log="Post saved creation steps in the campaign channel (default on)")
-    @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
-                          luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
-                          improvement=IMPROVEMENT_CHOICES)
-    async def rules(self, interaction: discord.Interaction,
-                    critical_max: Optional[app_commands.Range[int, 1, 5]] = None,
-                    fumble: Optional[app_commands.Choice[str]] = None,
-                    campaign: Optional[str] = None,
-                    luck_spending: Optional[bool] = None,
-                    ruleset: Optional[app_commands.Choice[str]] = None,
-                    luck_cap: Optional[app_commands.Choice[int]] = None,
-                    talents: Optional[app_commands.Range[int, 0, 4]] = None,
-                    certain_death: Optional[bool] = None,
-                    halve_sanity: Optional[bool] = None,
-                    fumble_cost: Optional[app_commands.Choice[int]] = None,
-                    other_rulesets: Optional[bool] = None,
-                    skill_cap: Optional[app_commands.Range[int, 0, 200]] = None,
-                    talent_pick: Optional[app_commands.Choice[str]] = None,
-                    improvement: Optional[app_commands.Choice[str]] = None,
-                    packages: Optional[bool] = None,
-                    age: Optional[bool] = None,
-                    low_hp: Optional[bool] = None,
-                    mythos_hardened: Optional[bool] = None,
-                    modern: Optional[bool] = None,
-                    creation_log: Optional[bool] = None) -> None:
-        campaign = await self._campaign(interaction, campaign)
-        ctx = self.ctx(interaction)
-        pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
-                "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
-                "pulp_fumble_cost": fumble_cost.value if fumble_cost else None,
-                "allow_other_ruleset": other_rulesets, "skill_cap": skill_cap,     # skill_cap
-                "talent_pick": talent_pick.value if talent_pick else None,
-                "improvement_on": improvement.value if improvement else None,
-                "experience_packages": packages,
-                "age_modifiers": age,
-                "pulp_low_hp": low_hp,
-                "mythos_hardened": mythos_hardened,
-                "modern_game": modern, "creation_log": creation_log}
-        changing = (critical_max is not None or fumble is not None
-                    or luck_spending is not None or any(v is not None for v in pulp.values()))
-        if changing:
-            await replies.defer_private(interaction)
-        try:
-            camp = self.resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
-            with get_conn(self.db_path) as conn:
-                svc = CampaignService(conn)
-                before, removed, unfit = None, (), []
-                hardened_now: list = []
-                if changing:
-                    _, before = svc.rules(interaction.user.id, camp.id)
-                    # turning a Pulp-only setting off is never refused; turning one on is refused
-                    # when the command leaves the campaign on standard 7e, in words true for where it stands now
-                    pulp_only = [f for f in PULP_ONLY_RULES if pulp.get(f)]      # off: False, or 0 (ours)
-                    if pulp_only and (ruleset.value if ruleset else before.ruleset) != PULP:
-                        # refused in words, nothing stored or announced
-                        from engine.errors import ValidationError
-                        what = {c: ", ".join(render(f"sw_k_rule_{f}", c) for f in pulp_only) for c in ("en", "zh")}
-                        raise ValidationError(Msg("cs_k_rules_pulp_only" if before.ruleset != PULP
-                                                  else "fxclp_rules_pulp_only_switch", what=what, campaign=camp.name))
-                    version, current = svc.set_rules(
-                        interaction.user.id, camp.id, critical_max=critical_max,
-                        fumble=fumble.value if fumble else None,
-                        luck_spending=luck_spending, **pulp)
-                    removed = svc.last_marks_removed            # marks the new ruleset has no rules for
-                    unfit = svc.last_unfit                      # marks that no longer fit the sheet
-                    hardened_now = list(svc.last_hardened)      # marked as the option came on
-                else:
-                    version, current = svc.rules(interaction.user.id, camp.id)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        text = render("kp_rules_now", ctx.lang, campaign=camp.name, version=version,
-                      rules={c: rules_summary(current, c) for c in ("en", "zh")})
-        ended = camp.status != "active"
-        if ended:                                       # an ended campaign says so
-            text += "\n" + render("cs_k_rules_ended", ctx.lang, campaign=camp.name, id=camp.id)
-        elif current.ruleset == PULP or current.allow_other_ruleset:     # a plain 7e campaign reads as before
-            text += "\n" + render("pp_kp_rules_other_on" if current.allow_other_ruleset else "pp_kp_rules_other_off",
-                                  ctx.lang, ruleset={c: variant_name(current.ruleset, c) for c in ("en", "zh")})
-        if before is not None and luck_spending is None and current.luck_spending and not before.luck_spending:
-            # Luck spending came on without the Keeper setting it: only the move to Pulp does that
-            # (book p. 60), so say why
-            text += "\n" + render("pp_kp_rules_luck_on", ctx.lang)
-        if talents is not None and current.ruleset == PULP:      # finished heroes above the new number
-            with get_conn(self.db_path) as conn:
-                over = heroes_over_talents(conn, camp.id, current.pulp_talents)
-            if over:
-                text += "\n" + render("sw_o_talents_heroes_over", ctx.lang, n=current.pulp_talents) + "".join(
-                    f"\n• {name} ({have})" for name, have in over)
-        if low_hp is not None and before is not None and current.pulp_low_hp != before.pulp_low_hp:
-            # finished heroes keep their own hit points until the Keeper applies the setting to each
-            with get_conn(self.db_path) as conn:
-                svc = CampaignService(conn)
-                differ = [inv.name for inv in (repo_get(conn, p.investigator_id) for p in svc.active_participants(camp.id))
-                          if inv is not None and inv.is_pulp and bool(inv.low_pulp_hp) != current.pulp_low_hp]
-            if differ:
-                text += "\n" + render("sw_p_rules_low_hp_heroes", ctx.lang) + "".join(f"\n• {n}" for n in differ)
-        if removed:             # one name a line, so a long roster splits at a line, nothing cut
-            both = {n for n, _, _ in unfit} & set(removed)     # then "Unconscious stays" is not said
-            if current.ruleset != PULP:                        # marks 7e cannot have produced
-                code = "sw_w_marks_unfit_7e"
-            else:
-                code = "fx3_marks_removed" if both else "fx_x_marks_removed"
-            text += "\n" + render(code, ctx.lang) + "".join(f"\n• {n}" for n in removed)
-        if unfit:
-            text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
-        if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
-            text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
-        text += "\n" + render("creation_log_on" if current.creation_log else "creation_log_off", ctx.lang)
-        await replies.private(interaction, text)
-        if before is not None and before != current:        # the table hears what changed, in one line
-            post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
-                          changes={c: rules_changes(before, current, c) for c in ("en", "zh")})
-            await announce(interaction, self.db_path, camp.id, post, ctx.lang)
 
     @announcer.command(name="luck_recovery", description="Roll Luck recovery for every investigator (Pulp: session start; 7e: after a session)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
@@ -455,7 +310,6 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         _cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for _cmd in (assistant, channel, rename, end):
         _cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
-    rules.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     del _cmd
 
 

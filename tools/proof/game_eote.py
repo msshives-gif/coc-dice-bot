@@ -17,6 +17,7 @@ else:
 
 
 NAME, LABEL, CASE_PREFIX = "eote", "Edge of the Empire", "eote_"
+PART_SIZE = 110  # Bound the campaign and encounter cases on a busy machine.
 ID_START = 100000
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
@@ -30,6 +31,7 @@ LEGACY.update(dict.fromkeys(LEGACY_LABELS, adapter.old_form))
 ACTIONS = True
 FOUR_WAYS = True
 QUESTIONS = (
+    "rules/campaign_rules//consequences/False/",
     "sheet/step//discard/False/change:",
     "sheet/step//exception/False/change:",
     "sheet/edit//exception/False/change:",

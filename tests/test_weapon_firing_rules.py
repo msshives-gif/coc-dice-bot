@@ -6,6 +6,7 @@ from the dice fed in (d100: the units die first, then one tens die per bonus or 
 """
 import unittest
 
+from tests.rules_screen import options
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
@@ -158,7 +159,7 @@ class WeaponFiringRulesTests(rs.KeeperAdjustBase):
         self.assertEqual(len(self.rolls()), 1)
 
     def test_an_assault_rifle_on_automatic_fire_uses_submachine_gun(self):
-        self.keeper_cmd("rules", play.it(rs.KEEPER, TABLE), modern=True)
+        options(self, play.it(rs.KEEPER, TABLE), modern_game=True)
         # 8 bullets: Submachine Gun 47, volleys of 4 (not Rifle/Shotgun 80's 8); a 60 misses at 47
         text = self.check(ALICE, TABLE, "Rifle/Shotgun", 0, 6, 0, 3, *([2] * 10), bullets=8, weapon="AK-47")
         self.assertIn("Submachine Gun 47, volleys of 4", text)

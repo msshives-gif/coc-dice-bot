@@ -29,6 +29,8 @@ def sets():
 
     _coc_campaign.register(show)
     _coc_keeper.register(show)
+    from cases import _coc_keeper_rules
+    _coc_keeper_rules.register_controls(show)
     from cases import _coc_f5
     _coc_f5.register(show)
     from cases import _coc_waiting
@@ -64,7 +66,7 @@ def register(add, include_findings=False):
             if way == "copies" and name not in COPIES:
                 continue
             if way != "alternate" or checks[0][-1]:
-                if source is _coc_f5.five:
+                if source in (_coc_f5.five, _coc_keeper_rules.five):
                     add(name + "." + way, source, checks[0], way, std=std, zh=zh)
                     continue
                 skip = None if include_findings else quarantine(name)

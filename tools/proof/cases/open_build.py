@@ -377,7 +377,7 @@ async def approvals(g):
         assert tried.get("save_button")[2].disabled and "Not saved" in str(g.line["messages"])
         return tried
 
-    await g.keep("rules", skill_cap=0)
+    await g.r.campaign_options(g, skill_cap=0)
     form = await g.cmd("character create", r.play.choice("coc7e"), str(g.cid), True)
     page = await g.submit(form, **r.BIO)
     rolled = await g.press(await r.characteristics(g, page, "peer"), "roll_button", "peer", feed=rolls)
@@ -429,7 +429,7 @@ async def approvals(g):
     await g.press(skills, "skill_select", "peer", ("anthropology", "history"))
     logged("Skill choices · Anthropology, History")
     g.ch = campaign
-    await g.keep("rules", creation_log=False)
+    await g.r.campaign_options(g, creation_log=False)
     g.ch = r.rs.LOUNGE
     typed = await r.edit_form(g, await g.edit(r.HERO), "chars1")
     await g.submit(typed, STR="45")

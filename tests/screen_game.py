@@ -1828,7 +1828,7 @@ async def read_only(bot, number):
         campaigns.set_person(tx, 1, GM, "gm", "removed")
     it = interaction(bot, user=GM)
     await button(page, "Previous").callback(it)
-    assert "no longer one" in it.response.calls[0][1][0], it.response.calls
+    assert "Only a current GM" in it.response.calls[0][1][0], it.response.calls
     assert await stale(restart, bare(button(page, "Previous").custom_id), user=GM) == (
         "This is no longer available.", None)
     await restart.close()

@@ -131,7 +131,7 @@ async def modern_miss(g):
 async def bilingual(g):
     """English and Chinese together, modern weapons on: a search's every page opens, Next to the end and back."""
     await g.cmd("language", g.r.play.choice("both"))
-    await g.keep("rules", modern=True)
+    await g.r.campaign_options(g, modern_game=True)
     found = await g.form(await question_list(g), 1, words="r")
     while not found.get("~Next")[2].disabled:
         found = await g.press(found, "~Next")

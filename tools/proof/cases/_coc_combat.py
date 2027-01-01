@@ -223,29 +223,29 @@ def register(show):
          'Ignore the fumble (10 Luck)', 'hero', 'open:spend')
     action = 'engine.discord.attacks.OptionView._back'
     show('combat.back.pulp.attack_start.none', 'attack_start.none', 2, action, 'Back', 'hero', 'stage:main')
-    show('combat.back.pulp_zh', 'weapon_lists.bilingual.pages', 4, action, 'Back / 返回', 'hero', 'stage:main', zh=True)
+    show('combat.back.pulp_zh', 'weapon_lists.bilingual.pages', 7, action, 'Back / 返回', 'hero', 'stage:main', zh=True)
     show('combat.返回.pulp_zh.weapon_lists.modern-miss.zh', 'weapon_lists.modern-miss.zh', 2, action,
          '返回', 'hero', 'stage:main', zh=True)
     action = 'engine.discord.attacks.OptionView._main'
     show('combat.pick_the_weapon.pulp', 'attack_start.changed', 1, action,
          'Pick the weapon', 'hero', 'dice fact:roll answer:selected')
-    show('combat.pick_the_weapon.pulp_zh', 'weapon_lists.bilingual.pages', 3, action,
+    show('combat.pick_the_weapon.pulp_zh', 'weapon_lists.bilingual.pages', 6, action,
          'Pick the weapon / 选择武器', 'hero', 'dice fact:roll answer:selected', zh=True)
     show('combat.选择武器.pulp_zh', 'weapon_lists.modern-miss.zh', 1, action,
          '选择武器', 'hero', 'dice fact:roll answer:selected', zh=True)
     action = 'engine.discord.attacks.OptionView._move'
     show('combat.clear_search.pulp', 'table_controls.list', 4, action, 'Clear search', 'hero', 'stage:clear')
-    show('combat.clear_search.pulp_zh', 'weapon_lists.bilingual.pages', 6, action,
+    show('combat.clear_search.pulp_zh', 'weapon_lists.bilingual.pages', 9, action,
          'Clear search / 清除搜索', 'hero', 'stage:clear', zh=True)
     show('combat.next.pulp', 'table_controls.list', 4, action, 'Next', 'hero', 'stage:next')
-    show('combat.next.pulp_zh', 'weapon_lists.bilingual.pages', 6, action,
+    show('combat.next.pulp_zh', 'weapon_lists.bilingual.pages', 9, action,
          'Next / 下一页', 'hero', 'stage:next', zh=True)
     show('combat.pick_a_weapon_from_the_list.pulp', 'attack_start.search', 2, action,
          'Pick a weapon from the list', 'hero', 'dice fact:roll answer:selected')
-    show('combat.pick_a_weapon_from_the_list.pulp_zh', 'weapon_lists.bilingual.pages', 4, action,
+    show('combat.pick_a_weapon_from_the_list.pulp_zh', 'weapon_lists.bilingual.pages', 7, action,
          'Pick a weapon from the list / 从列表中选择武器', 'hero', 'dice fact:roll answer:selected', zh=True)
     show('combat.previous.pulp', 'table_controls.list', 5, action, 'Previous', 'hero', 'stage:previous')
-    show('combat.previous.pulp_zh', 'weapon_lists.bilingual.pages', 7, action,
+    show('combat.previous.pulp_zh', 'weapon_lists.bilingual.pages', 10, action,
          'Previous / 上一页', 'hero', 'stage:previous', zh=True)
     show('combat.从列表中选择武器.pulp_zh', 'weapon_lists.modern-miss.zh', 2, action,
          '从列表中选择武器', 'hero', 'dice fact:roll answer:selected', zh=True)
@@ -255,7 +255,7 @@ def register(show):
          'Roll without a weapon', 'hero', 'dice fact:roll answer:selected')
     action = 'engine.discord.attacks.OptionView._search'
     show('combat.search.pulp', 'attack_start.search', 2, action, 'Search', 'hero', 'form:Search|搜索')
-    show('combat.search.pulp_zh', 'weapon_lists.bilingual.pages', 4, action,
+    show('combat.search.pulp_zh', 'weapon_lists.bilingual.pages', 7, action,
          'Search / 搜索', 'hero', 'form:Search|搜索', zh=True)
     show('combat.搜索.pulp_zh', 'weapon_lists.modern-miss.zh', 2, action, '搜索', 'hero', 'form:Search|搜索', zh=True)
     action = 'engine.discord.decisions._Form,stored=damage.armour'

@@ -236,40 +236,48 @@ def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], ac
 STD_ONLY = (MAJOR_WOUND, STABILISED)        # marks Pulp has no rules for
 
 
-def ruleset_changed(svc, campaign_id: int, ruleset: str, actor_id: object) -> Tuple[str, ...]:
-    """A campaign's ruleset changed (CampaignService.set_rules, inside its transaction): under Pulp, the marks only
-    standard 7e has (Major Wound, Stabilised) are removed from every participant (each a condition_remove line);
-    Dead, Dying and Unconscious carry over either way. Returns the names of those who lost one. Under
-    standard 7e, the names of those marked Dying with no Major Wound (Keeper Rulebook p. 120: 7e has no Dying without
-    one), kept as they are for the Keeper to correct."""
+def ruleset_marks(svc, campaign_id, ruleset):
+    """A missing mark means Dying needs review in standard play, with no automatic removal."""
     if ruleset != PULP:
         rows = svc.conn.execute("SELECT DISTINCT c.investigator_id FROM campaign_conditions c WHERE c.campaign_id=? "
                                 "AND c.removed_at IS NULL AND c.state_key=? AND NOT EXISTS (SELECT 1 FROM "
                                 "campaign_conditions m WHERE m.campaign_id=c.campaign_id AND m.investigator_id="
                                 "c.investigator_id AND m.removed_at IS NULL AND m.state_key=?) ORDER BY c.investigator_id",
                                 (int(campaign_id), DYING, MAJOR_WOUND)).fetchall()
-        return tuple(_who(svc.conn, campaign_id, int(r[0]))[0] for r in rows)
+        for iid, in rows:
+            yield iid, _who(svc.conn, campaign_id, iid), None
+        return
     rows = svc.conn.execute("SELECT condition_id, investigator_id, state_key, state_source FROM campaign_conditions "
                             "WHERE campaign_id=? AND removed_at IS NULL AND state_key IN (?, ?) ORDER BY condition_id",
                             (int(campaign_id), *STD_ONLY)).fetchall()
-    names: List[str] = []
     for cond, iid, key, source in rows:
-        who = _who(svc.conn, campaign_id, int(iid))
-        _remove(svc, campaign_id, int(iid), Held(key, int(cond), source), actor_id, who)
-        if who[0] not in names:
+        yield iid, _who(svc.conn, campaign_id, iid), Held(key, int(cond), source)
+
+
+def ruleset_changed(svc, campaign_id: int, ruleset: str, actor_id: object) -> Tuple[str, ...]:
+    names = []
+    for iid, who, mark in ruleset_marks(svc, campaign_id, ruleset):
+        if mark:
+            _remove(svc, campaign_id, iid, mark, actor_id, who)
+        if not mark or who[0] not in names:
             names.append(who[0])
     return tuple(names)
 
 
-def drop_unfit_all(svc, campaign_id: int, actor_id: object) -> List[Tuple[str, Optional[int], Tuple[str, ...]]]:
-    """After a ruleset change, every active participant's wound marks that no longer fit the sheet under the
-    new ruleset (drop_unfit; an Unconscious from 0 that only Stabilised kept, say). (name, hit points, keys) of each."""
-    out = []
+def unfit_all(svc, campaign_id, *, pulp=None):
     for (iid,) in svc.conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND "
-                                   "status='active' ORDER BY utc_epoch(joined_at) NULLS LAST, investigator_id", (int(campaign_id),)).fetchall():
-        keys, hp, name = drop_unfit(svc, campaign_id, int(iid), actor_id)
+                                   "status='active' ORDER BY utc_epoch(joined_at) NULLS LAST, investigator_id",
+                                   (int(campaign_id),)).fetchall():
+        keys, hp = unfit(svc, campaign_id, iid, pulp=pulp)
         if keys:
-            out.append((name, hp, keys))
+            yield iid, _who(svc.conn, campaign_id, iid), hp, keys
+
+
+def drop_unfit_all(svc, campaign_id: int, actor_id: object) -> List[Tuple[str, Optional[int], Tuple[str, ...]]]:
+    out = []
+    for iid, who, hp, keys in unfit_all(svc, campaign_id):
+        _drop(svc, campaign_id, iid, actor_id, who, keys)
+        out.append((who[0], hp, keys))
     return out
 
 
@@ -408,14 +416,18 @@ def mark_back_refusal(svc, campaign_id: int, investigator_id: int, key: Optional
     return Msg("fx_x_mark_back_above_zero", mark=mark, hp=hp)
 
 
-def unfit(svc, campaign_id: int, investigator_id: int) -> Tuple[Tuple[str, ...], Optional[int]]:
+def unfit(svc, campaign_id: int, investigator_id: int, *, pulp=None) -> Tuple[Tuple[str, ...], Optional[int]]:
     """Never judged stale: the wound marks held now that do not fit the sheet now (fits), and the hit points
     now. Stabilised is judged first, so an Unconscious that only fitted beside it goes with it."""
     hp = _hp(svc, campaign_id, investigator_id)
     if hp is None:
         return (), None
-    pulp = _pulp(svc, campaign_id)
     h = dict(held(svc.conn, campaign_id, investigator_id))
+    if pulp is None:
+        pulp = _pulp(svc, campaign_id)
+    elif pulp:  # Preview the second pass after removing the standard-only marks.
+        for key in STD_ONLY:
+            h.pop(key, None)
     out: List[str] = []
     for k in (STABILISED, DYING, UNCONSCIOUS_ZERO, MAJOR_WOUND):
         if k in h and not fits(svc, campaign_id, investigator_id, k, hp, h, pulp):
@@ -430,12 +442,15 @@ def drop_unfit(svc, campaign_id: int, investigator_id: int, actor_id: object
     points now, the investigator's name); () when every mark fits."""
     keys, hp = unfit(svc, campaign_id, investigator_id)
     who = _who(svc.conn, campaign_id, investigator_id)
-    if not keys:
-        return (), hp, who[0]
+    if keys:
+        _drop(svc, campaign_id, investigator_id, actor_id, who, keys)
+    return keys, hp, who[0]
+
+
+def _drop(svc, campaign_id, investigator_id, actor_id, who, keys):
     h = held(svc.conn, campaign_id, investigator_id)
     for k in keys:
         _remove(svc, campaign_id, investigator_id, h[k], actor_id, who)
-    return keys, hp, who[0]
 
 
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,

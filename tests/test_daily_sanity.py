@@ -10,6 +10,7 @@ import unittest
 from types import SimpleNamespace
 
 from engine.storage.requests import request
+from tests.rules_screen import options
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
@@ -311,7 +312,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.assertEqual((self.inv().believer, self.values()[2], self.conditions()), (True, 43, []))
 
     def test_hardening_from_the_award_cannot_halve_this_encounters_belief(self):
-        self.keeper_cmd("rules", self.it(KEEPER, TABLE), mythos_hardened=True)
+        options(self, self.it(KEEPER, TABLE), mythos_hardened=True)
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Cthulhu Mythos", "35")
         buttons = self.adjust(san="-6")[2]["view"].buttons

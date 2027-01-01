@@ -417,8 +417,15 @@ def landing(args):
     from concurrent.futures import ThreadPoolExecutor
     import subprocess
     import compare
+    import mixed_run
     started = time.monotonic()
     out = args.out
+    if not args.plan_only:
+        inputs = mixed_run.inputs(args)
+        if args.join_only:
+            record = mixed_run.load(out, inputs)
+        elif (out / "run.json").exists():
+            raise ValueError("use a fresh --out directory or --join-only")
     tapes, common = {}, [sys.executable, "-I", "-B", "-u", __file__, str(args.tree), "--out", str(out)]
     weights, index, linked, visited = {}, {}, {}, {}
     no_restart = set()
@@ -431,7 +438,7 @@ def landing(args):
         for spec, steps in compare.records(path):
             if steps:
                 name = spec["scenario"]
-                positions[name] = line_number, len(steps)
+                positions[name] = [line_number, len(steps)]
                 restarts = sum(bool(r["input"].get("restart") or r["input"].get("replace")) for r in steps)
                 tapes[key][name] = bool(restarts)
                 # IM can save sheet rows for temporary skills. Restoring the
@@ -452,7 +459,7 @@ def landing(args):
     # Only row positions leave the validated parent pass. Workers read their own
     # headers, fixtures and inputs from the original gzip streams.
     if out:
-        (out / "positions.json").write_text(json.dumps(index), encoding="utf8")
+        mixed_run.manifest(out / "positions.json", index, args.join_only)
     # Keep the established M6 selection even when extra rounds are needed.
     first = set(list(tapes[games.LEGACY])[:max(210, len(tapes.get("mosh", ())) + 20)])
     if args.sample:
@@ -466,7 +473,7 @@ def landing(args):
 
     def schedule(label, rows, *options):
         if out:
-            (out / f"rounds-{label}.json").write_text(json.dumps(rows), encoding="utf8")
+            mixed_run.manifest(out / f"rounds-{label}.json", rows, args.join_only)
         tasks[label] = ["--shard", label, *options]
         mode = "separate" if "--separate" in options else "M6" if "--broken" in options else "main"
         if mode != "separate":
@@ -514,7 +521,8 @@ def landing(args):
         seconds[label] = duration
     # Start large shards first so small ones can fill the tail of the queue.
     queue = sorted(tasks, key=seconds.get, reverse=True)
-    estimate(queue, seconds, units, args.jobs, time.monotonic() - started)
+    if not args.join_only:
+        estimate(queue, seconds, units, args.jobs, time.monotonic() - started)
     if args.plan_only:
         return 0
     reviewed_gaps(index)
@@ -538,9 +546,16 @@ def landing(args):
         print(label, "exit", status, "seconds", round(duration, 2), *details, flush=True)
         return status, duration
 
-    budget = args.budget or (720 if args.sample else 9000 * max(1, 12 / args.jobs))
-    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = dict(zip(queue, pool.map(execute, queue)))
+    if args.join_only:
+        results = mixed_run.checked_results(out, record, tasks)
+    else:
+        budget = args.budget or (720 if args.sample else 9000 * max(1, 12 / args.jobs))
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            results = dict(zip(queue, pool.map(execute, queue)))
+        if not any(status for status, _ in results.values()):
+            if mixed_run.inputs(args) != inputs:
+                raise ValueError("inputs changed during replay")
+            mixed_run.save(out, inputs, results)
     scope = f"{alone(groups)} in universal rounds, M6 {sum(map(len, failure.values()))} scenarios, {alone(rounds)}"
     if args.sample:
         scope += f", {sum(map(len, index.values())) - sum(map(len, tapes.values()))} outside sample"
@@ -606,6 +621,7 @@ def main():
     for key in KEYS:
         p.add_argument("--" + key, type=Path)
     p.add_argument("--out", type=Path)
+    p.add_argument("--join-only", type=Path, metavar="DIR", help="check completed workers again without replay")
     p.add_argument("--plan-only", action="store_true", help="validate placement and estimate time without replay")
     p.add_argument("--jobs", type=int, default=12)
     p.add_argument("--shards", type=int, default=60)
@@ -624,7 +640,16 @@ def main():
             setattr(args, name, path.resolve())
     if args.plan_only and (args.separate or args.shard != "manual"):
         p.error("--plan-only requires the full planner")
-    if args.out:
+    if args.join_only:
+        if not all(getattr(args, k) for k in KEYS):
+            p.error("--join-only requires all four tapes")
+        if (args.out or args.plan_only or args.separate or args.shard != "manual" or args.broken
+                or args.skip or args.limit is not None):
+            p.error("--join-only takes an existing run directory and no replay options")
+        args.out = args.join_only.resolve()
+        if not (args.out / "run.json").is_file():
+            p.error("missing run.json: a complete recorded worker run is required")
+    elif args.out:
         args.out.mkdir(exist_ok=True, parents=True)
     elif not args.plan_only:
         p.error("--out is required for replay")

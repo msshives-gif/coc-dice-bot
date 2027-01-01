@@ -151,7 +151,7 @@ A GM or assistant also sees Running a campaign.
    Set `link_channel` to False to start without a link. Until you link a place, there
    are no public announcements. Give invited players the campaign number and tell
    them to add `campaign:<number>` to `/campaign join`. The campaign keeps a copy of
-   the rules profile in effect when you created it.
+   the rules profile in effect when you created it. Read the fixed rulings under **Rules** on the GM Console or in `/campaign info`.
 2. Use `/campaign info` to see the campaign number, GM, players and linked places.
    With `/gm channel`, the primary GM can link the current place or choose a
    `target`. Link a forum to include all its posts. A direct link on one post wins

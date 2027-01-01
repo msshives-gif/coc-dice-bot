@@ -15,6 +15,7 @@ from unittest import mock
 
 from engine.rolling import dice
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
+from tests.rules_screen import options
 from tests.helpers import SeqRandom, prepared_db
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, visible_reply, with_edits
 
@@ -173,12 +174,13 @@ class PulpDiscordTests(unittest.TestCase):
         return interaction.response.calls[0][2]
 
     def campaign(self, pulp=True, **rules):
-        """Campaign "Masks" at TABLE with Ada joined; Pulp rules set through /keeper rules."""
+        """Campaign "Masks" at TABLE with Ada joined; Pulp rules set through the Rules screen."""
         with self.conn() as c:
             cid = masks(c, self.ada_id, pulp)
-        if pulp or rules:
-            self.keeper_cmd("rules", it(KEEPER, TABLE), None, None, None, True,
-                            ruleset=choice("pulp" if pulp else "coc7e"), **rules)
+        if rules:
+            from cocbot.campaigns.service import CampaignService
+            with self.conn() as c:
+                CampaignService(c).set_rules(KEEPER, cid, **rules)
         return cid
 
     def campaign_values(self, cid):
@@ -495,19 +497,18 @@ class PulpDiscordTests(unittest.TestCase):
         self.campaign(pulp=False)
         info = it(ALICE, TABLE)
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
-        self.assertIn("Ruleset: standard Call of Cthulhu 7e", info.response.calls[0][2]["embed"].description)
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), ruleset=choice("pulp"), luck_cap=choice(25),
-                                       talents=3, fumble_cost=choice(25)))
-        self.assertIn("Pulp Cthulhu · Luck limit per roll 25 · talents per hero 3", text)
-        self.assertIn("ignoring a fumble 25 Luck", text)
-        self.assertNotIn("Luck spending is off", text)                   # campaign() turned it on
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), luck_spending=False))
-        self.assertNotIn("normally allows it", text)            # the old hint is gone
+        self.assertIn("ruleset: Standard 7e", info.response.calls[0][2]["embed"].description)
+        text = text_of(options(self, it(KEEPER, TABLE), ruleset="pulp", luck_cap=25,
+                               pulp_talents=3, pulp_fumble_cost=25))
+        self.assertIn("talents per hero: 3", text)
+        self.assertIn("Luck to ignore a fumble (0 disables): 25", text)
+        self.assertIn("Luck spending: On", text)
+        options(self, it(KEEPER, TABLE), luck_spending=False)
         info = it(ALICE, TABLE)
         self.arun(self.campaign_cog.app_command.get_command("info").callback(self.campaign_cog, info))
-        self.assertIn("Ruleset: Pulp Cthulhu", info.response.calls[0][2]["embed"].description)
-        call = self.keeper_cmd("rules", it(ALICE, TABLE), ruleset=choice("coc7e"))   # a player cannot change it
-        self.assertIn("⚠️", text_of(call))
+        description = info.response.calls[0][2]["embed"].description
+        self.assertIn("ruleset: Pulp", description)
+        self.assertIn("Luck spending: Off", description)
 
 
     def test_keeper_console_detail_shows_archetype_and_talents(self):

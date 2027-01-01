@@ -366,7 +366,7 @@ class Table(unittest.TestCase):
         assert typed_box.add(old, names, aliases={"match": "s:three"}) == old + "\nCraft:"
         assert typed_box.add("Craft: Blue: 1", ["Craft"], vocabulary=names) == "Craft: Blue: 1\nCraft:"
         limits = {"s:one": c.Bounds(-2, 4), "s:two": c.Bounds(0, 4)}
-        bad = typed_box.read("Craft: +1\nCraft 2: -2\nCraft: 999999999999999999999", names, largest=4, bounds=limits)
+        bad = typed_box.read("Craft: +99\nCraft 2: -2\nCraft: 999999999999999999999", names, largest=4, bounds=limits)
         assert [code for _, _, code in bad.unread] == ["signed", "range", "range"]
         assert bad.details[2] == {"low": 0, "high": 4} and bad.details[3] == {"low": -2, "high": 4}
         assert typed_box.read("Craft: 9", names, largest=4).details[1] == {"largest": 4}

@@ -1,7 +1,7 @@
 """Session and check accounting, core pp. 18, 21, 27–28, 315–316."""
 from dataclasses import dataclass, replace
 
-from engine.table import pings
+from engine.table import campaign_rules, pings
 from engine.rolling import pool
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
@@ -13,7 +13,7 @@ from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import escape_typed
 from eotebot import campaigns as policy, dice
-from eotebot.campaigns import Roster, Spending, can_read, setting
+from eotebot.campaigns import Roster, can_read, setting
 
 
 SIDES = {"light": "dark", "dark": "light"}
@@ -52,18 +52,15 @@ def release_notice(tx, cid, *, preview=False, leaving=None):
     return ""
 
 
-def rule_text(rule):
-    return render("dest_" + rule.responders) + " " + render("dest_answers_" + rule.answers)
-
-
 def view(tx, cid, user):
     if not cid:
         return render("dest_link")
     if not can_read(tx, cid, user):
         return render("dest_member")
     state = counts.current(tx, cid)
+    spec = campaign_rules.rules()
     lines = [render("dest_head", cid=cid, pool=balance(state.values)),
-             rule_text(setting(tx, cid))]
+             spec.listing(spec.values(setting(tx, cid)), None, compact=True)]
     if campaigns.record(tx, cid)[2] != "active":
         lines.append(render("dest_archive"))
     for hold in state.holds:
@@ -86,6 +83,10 @@ def change(call, data):
     gm = audience.is_gm(tx, cid, actor)
     side = "dark" if gm else "light"
     op = data["operation"]
+    if op == "rule":  # An unanswered question from before the Console took over.
+        return refuse("dest_rule_retired")
+    if op not in ("story", "set", "reserve", "withdraw"):
+        return refuse("roll_option")
     if (op == "story" and not policy.STORY_SPENDS) or (op == "reserve" and not policy.RESERVE_NEXT_CHECK):
         return refuse("dest_manual")
     notify = ()
@@ -106,17 +107,7 @@ def change(call, data):
                 return refuse("dest_empty", side=side)
             after = before.spend([side], [SIDES[side]])
             text += " · " + render("dest_story", side=side, other=SIDES[side])
-    elif op == "rule":
-        if call.authority != "gm":
-            return refuse("refuse_campaign_primary_gm")
-        rule = Spending(data["responders"], data.get("answers") or setting(tx, cid).answers)
-        if rule.responders not in ("any", "target") or rule.answers not in ("side", "player"):
-            return refuse("roll_option")
-        if before.holds:
-            return refuse("dest_reserved")
-        reason = rule_text(rule)
-        after = before
-    elif op in ("reserve", "withdraw"):
+    else:
         sheet = data.get("sheet")
         if gm:
             if not (owner := Roster(tx).player(cid, sheet)):
@@ -143,14 +134,8 @@ def change(call, data):
         if recipient:
             text += " · " + mention(recipient)
         notify = pings.recipients(actor, waiting=(recipient,), visible=op == "reserve")
-    else:
-        return refuse("roll_option")
     text = f"{text}\n{reason}\n{summary(before, after)}"
-    result = counts.signed_change(call, op, reason, before, after, text, notify=notify, gm=op in ("rule", "set"))
-    if op == "rule" and result.status == "done":
-        version, _ = campaigns.latest_settings(tx, cid)
-        campaigns.save_settings(tx, cid, version + 1, rule.to_json(), actor)
-    return result
+    return counts.signed_change(call, op, reason, before, after, text, notify=notify, gm=op == "set")
 
 
 @dataclass(frozen=True)

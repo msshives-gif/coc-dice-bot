@@ -108,7 +108,7 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
   to upgrade a success (Regular → Hard → Extreme). Not for Luck or SAN rolls, fumbles, numbers without
   an investigator, or pushed rolls; a Luck-bought result is at most an Extreme success. Outside
   campaigns it spends the investigator's Luck; in a campaign too, only if the Keeper enabled it
-  (`/keeper rules luck_spending:True`), and only in that campaign's channels
+  (**Rules** → Luck spending on the Keeper Console), and only in that campaign's channels
 * Targets of 0 and above 100 (untrained Mythos, Luck 0, improved skills) are recorded normally
 * **Push** (Keeper Rulebook pp. 84-85): a failed skill or characteristic check (not Luck, SAN or a fumble, and
   not one that took Luck) has a **Push** button for the roller for 30 minutes. The roller writes one line saying
@@ -122,7 +122,7 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
   Eligible players may spend Luck on their own side and the bot judges the contest again.
   Automatic talent dice and certain declarations apply. See [docs/ROLLS.md](docs/ROLLS.md) section 9
 * **Improvement ticks**: a skill roll that earns an improvement check has a **Tick** button for the roller
-  (the Keeper's `/keeper rules improvement:` can give it to failed rolls instead, a house rule);
+  (the Keeper can choose failed rolls under **Rules** as a house rule);
   `/character tick` sets or clears one by hand, the sheet marks them with 📈, and `/keeper development` (a campaign)
   or `/character development` (outside one) rolls them. Docs: [docs/ROLLS.md](docs/ROLLS.md), "Improvement"
 * `/rolls` (private) lists your recent checks. `/rolls roll:12` shows one with its dice and changes.
@@ -145,8 +145,8 @@ For the separate Imperium Maledictum bot, see [its setup guide](docs/im-setup.md
   channel (the Keeper's can be `quiet`), logged, and revertible from the panel's history
 * Assistant Keepers (granted by the primary Keeper) can use the console; rules, channels and
   assistants stay with the primary Keeper
-* **/keeper rules**: versioned per-campaign rules — critical range 01–05, fumble rule (RAW or 100
-  only). Only rules the engine supports are offered
+* Open **Rules** on the Keeper Console to review all campaign settings together.
+  The primary Keeper saves changes. Players can read the saved rules in `/campaign info`. The campaign gets one post per save.
 * The Keeper sees a participant's `/check`, `/roll` and Pulp actions in a campaign's channels (a hidden
   `/check` or `/roll` by a Keeper or by anyone not playing stays hidden). For rolls the table should not see, the Keeper
   makes each player a Discord channel only the two of them (and any assistants and the bot) can see and
@@ -223,7 +223,7 @@ sheet details such as Pulp, belief, specialisations and the campaign note.
 Searching by a Chinese name still works.
 
 Set `COC_DEFAULT_RULESET=pulp` to make new investigators and campaigns start as Pulp;
-`/character create ruleset:` and `/keeper rules ruleset:` choose per investigator and per campaign.
+`/character create ruleset:` and `/campaign create ruleset:` choose per investigator and per campaign.
 
 ### Design Goals
 
@@ -446,9 +446,8 @@ They are written for Pulp Cthulhu and say where standard 7e differs.
 /campaign create name:Masks         become Keeper and post the campaign name and number here
 /keeper invite user:@Alice          invite a player (or approve their request)
 /campaign join investigator:Ada     join this channel's campaign
-/keeper panel                       private Keeper Console
+/keeper panel                       private Keeper Console, including Rules
 /keeper assistant user:@Bob enabled:True
-/keeper rules critical_max:5
 /adjust hp:-3 san:-5 reason:Ghoul      change your own investigator's values (posted here)
 /keeper adjust investigator:Ada hp:+2 quiet:True   change a participant's values (quiet: only you see it)
 /keeper sheet investigator:Ada                     a participant's whole sheet (only you see it)
@@ -485,7 +484,7 @@ Pulp Cthulhu:
 /pulp heal kind:First Aid                 rolls the healing and adds it to HP (in a campaign too)
 /pulp table table:Insane talent           also bouts of madness, failed casting, random talents
 /pulp talents | talent_add | talent_remove | reference topic:…
-/keeper rules ruleset:Pulp Cthulhu luck_cap:25 talents:2 certain_death:True halve_sanity:True fumble_cost:10
+/campaign create name:Masks ruleset:Pulp Cthulhu
 /keeper luck_recovery                     start of session: roll Luck recovery for living heroes
 ```
 

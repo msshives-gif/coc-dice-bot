@@ -444,51 +444,25 @@ CATALOG: Dict[str, tuple] = {
         '• Assistant Keeper: `/keeper assistant user:@name enabled:True` (`enabled:False` revokes)\n'
         '• Rename: `/keeper rename name:<new name>`\n'
         '• End (archive): `/keeper end` (asks first; investigators are released)\n'
-        'Only you, not an assistant, can use `/keeper assistant`, `channel`, `rename`, `end`, and change `rules`. An assistant cannot also play an investigator in the campaign, and Keepers do not join with one.',
+        'Only the primary Keeper can use `/keeper assistant`, `channel`, `rename`, `end`, and save changes under **Rules**. An assistant cannot also play an investigator in the campaign, and Keepers do not join with one.',
         '• 邀请，或批准申请：`/keeper invite user:@name`（或在守秘人控制台 → **审核加入请求（守秘人）…**）\n'
         '• 移除玩家：`/keeper remove user:@name reason:<why>`\n'
         '• 助理守秘人：`/keeper assistant user:@name enabled:True`（`enabled:False` 撤销）\n'
         '• 改名：`/keeper rename name:<new name>`\n'
         '• 结束（归档）：`/keeper end`（先询问；调查员会被释放）\n'
-        '只有你本人（助理不行）可以使用 `/keeper assistant`、`channel`、`rename`、`end`，以及修改 `rules`。助理不能同时在该战役中扮演调查员，守秘人也不带调查员加入。'),
+        '只有你本人（助理不行）可以使用 `/keeper assistant`、`channel`、`rename`、`end`，以及在**规则**中保存更改。助理不能同时在该战役中扮演调查员，守秘人也不带调查员加入。'),
     "help_kp_rules": (
         'Roll rules',
         '检定规则'),
     "help_kp_rules_text": (
-        'With no options, `/keeper rules` shows the rules. Each option changes one; the table is told what changed. Defaults in brackets.\n'
-        '• `ruleset:` Standard 7e or Pulp. Switching to Pulp turns Luck spending on\n'
-        '• `critical_max:` criticals at or under this, 1 to 5 [1]\n'
-        '• `fumble:` Rules as written (96-100 below 50, else 100) or Only 100 [rules as written]\n'
-        '• `luck_spending:` players may spend Luck to lower a roll [off; on for Pulp]\n'
-        '• `luck_cap:` most Luck on one roll: no limit, 10 or 25 [no limit]\n'
-        '• `improvement:` ticks on successful rolls (the book) or failed ones (house rule) [successes]\n'
-        '• `mythos_hardened:` Cthulhu Mythos above Sanity halves later losses [off]',
-        '不带选项时，`/keeper rules` 显示规则。每个选项修改一项，并告知全桌改了什么。方括号内为默认值。\n'
-        '• `ruleset:` 标准第七版或低俗。改为低俗会开启消耗幸运\n'
-        '• `critical_max:` 不高于此值为大成功，1 到 5 [1]\n'
-        '• `fumble:` 按规则书原文（低于 50 时 96-100，否则 100）或仅 100 [按规则书原文]\n'
-        '• `luck_spending:` 玩家可消耗幸运降低骰值 [关；低俗为开]\n'
-        '• `luck_cap:` 一次检定最多消耗的幸运：无上限、10 或 25 [无上限]\n'
-        '• `improvement:` 成功的检定（规则书）或失败的检定（房规）获得标记 [成功]\n'
-        '• `mythos_hardened:` 克苏鲁神话高于理智时，之后的损失减半 [关]'),
+        "Open **Rules** on `/keeper panel`. Pick a ruleset, tick options or edit **Numbers…**. Review the marked changes and save once. The primary Keeper saves and the campaign sees what changed.",
+        "从 `/keeper panel` 打开**规则**，选择规则集、勾选开关或编辑**数值…**。核对标出的改动后由主守秘人统一保存，战役频道会收到变更说明。"),
     "help_kp_pulp_rules": (
         'Pulp rules',
         '低俗规则'),
     "help_kp_pulp_rules_text": (
-        'The Pulp options of `/keeper rules`:\n'
-        '• `talents:` talents per hero at creation, 0 to 4 [2]\n'
-        '• `certain_death:` allow Avoiding Certain Death [on]\n'
-        '• `halve_sanity:` allow halving a Sanity loss with Luck [on]\n'
-        '• `fumble_cost:` Luck to avoid extra trouble from a fumble or malfunction on a Fighting or Firearms roll: 10, 25 or not allowed [10]\n'
-        '• `talent_pick:` who picks the effect of Scary, Shadow and Handy: Keeper or player [Keeper]\n'
-        '• `low_hp:` low-pulp hit points for drafts made for it [off]. For a finished hero: `/keeper low_hp investigator:<name> on:True`',
-        '`/keeper rules` 的低俗选项：\n'
-        '• `talents:` 创建时每名英雄的天赋数，0 到 4 [2]\n'
-        '• `certain_death:` 允许避免必死 [开]\n'
-        '• `halve_sanity:` 允许用幸运将理智损失减半 [开]\n'
-        '• `fumble_cost:` 抵消格斗或射击检定中大失败或故障的后果所需的幸运：10、25 或不允许 [10]\n'
-        '• `talent_pick:` 由谁选择 Scary、Shadow 和 Handy 的效果：守秘人或玩家 [守秘人]\n'
-        '• `low_hp:` 为其创建的草稿使用低度低俗生命值 [关]。已完成的英雄：`/keeper low_hp investigator:<name> on:True`'),
+        "Pick Pulp in **Rules** to see its options. Luck spending starts on. Review any effects on existing heroes before confirming.",
+        "在**规则**里选择低俗即可查看相关选项。幸运花费默认开启。确认前请核对对已有英雄的影响。"),
     "help_kp_console": (
         'Keeper Console',
         '守秘人控制台'),
@@ -544,12 +518,12 @@ CATALOG: Dict[str, tuple] = {
         '第一次游戏之前'),
     "help_kp_first_text": (
         '1. `/campaign create` in the play channel, with the ruleset you want.\n'
-        '2. `/keeper rules`: set `luck_spending:`, `improvement:` and anything else you house-rule.\n'
+        '2. Check your house rules under **Rules** on the Keeper Console.\n'
         '3. `/keeper invite user:@name` for each player; they make investigators and `/campaign join`.\n'
         '4. For secret rolls, make a private channel per player (them, you, the bot) and `/keeper channel link:True` in it.\n'
         '5. `/keeper panel` to check the roster; try `/keeper party what:Luck` to see it work.',
         '1. 在游戏频道中用你想要的规则集执行 `/campaign create`。\n'
-        '2. `/keeper rules`：设置 `luck_spending:`、`improvement:` 以及你的其他房规。\n'
+        '2. 打开守秘人控制台的**规则**，核对房规。\n'
         '3. 为每位玩家执行 `/keeper invite user:@name`；他们创建调查员并 `/campaign join`。\n'
         '4. 需要暗骰时，为每位玩家建一个私人频道（玩家、你和机器人），并在其中执行 `/keeper channel link:True`。\n'
         '5. 用 `/keeper panel` 检查名册；试试 `/keeper party what:Luck` 看看效果。'),
@@ -586,20 +560,8 @@ CATALOG: Dict[str, tuple] = {
         'Creation rules',
         '创建规则'),
     "help_kp_creation_text": (
-        'Creation and joining options in `/keeper rules` (defaults in brackets)\n'
-        '• `skill_cap:` highest starting skill, 30 to 200, 0 = no cap [80]\n'
-        '• `packages:` experience packages at creation and on joining [on]\n'
-        '• `age:` 7e: the age table changes characteristics at creation [on]\n'
-        '• `modern:` offer Computer Use and Electronics [off]\n'
-        '• `other_rulesets:` investigators of the other ruleset may join [off]\n'
-        '• `creation_log:` post saved creation steps in the campaign channel [on]',
-        '`/keeper rules` 中创建和加入战役的选项（方括号内为默认值）\n'
-        '• `skill_cap:` 初始技能上限，30 到 200，0 = 无上限 [80]\n'
-        '• `packages:` 创建和加入时允许经历背景 [开]\n'
-        '• `age:` 第七版：创建时年龄表改变属性 [开]\n'
-        '• `modern:` 提供计算机使用和电子学 [关]\n'
-        '• `other_rulesets:` 另一规则集的调查员可以加入 [关]\n'
-        '• `creation_log:` 在战役频道发布已保存的创建步骤 [开]'),
+        "In **Rules**, check who may join and how new characters are built. Set the starting skill cap under **Numbers…**. Zero removes the cap.",
+        "在**规则**中核对加入条件和创建选项。打开**数值…**设置初始技能上限，零表示不限制。"),
     "help_kp_rest": (
         'Game days and recovery',
         '游戏日与恢复'),
@@ -1561,8 +1523,7 @@ CATALOG: Dict[str, tuple] = {
     "kp_roster_empty": ("No investigators yet. Invite players with `/keeper invite`; they join with `/campaign join`.",
                         "暂无调查员。用 `/keeper invite` 邀请玩家，玩家用 `/campaign join` 加入。"),
     "kp_pending": ("⏳ Join requests: {count}", "⏳ 待审批加入请求：{count}"),
-    "kp_footer": ("{role} · {cap} · /keeper rules",
-        "{role} · {cap} · 团规则 /keeper rules"),
+    "kp_footer": ("{role}", "{role}"),
     "kp_role_keeper": ("Keeper", "守秘人"),
     "kp_role_assistant": ("Assistant Keeper", "助理守秘人"),
     "kp_role_player": ("Player", "玩家"),
@@ -1750,8 +1711,8 @@ CATALOG: Dict[str, tuple] = {
     "camp_info_none": ("This channel is not linked to a campaign.", "本频道未关联任何团。"),
     "camp_info_ended": ("The previous campaign in this thread has ended and was unlinked. Keepers can read its history with `/keeper panel campaign:{id}`.",
                         "此讨论串原先关联的团已结束。守秘人可用 `/keeper panel campaign:{id}` 查看记录。"),
-    "camp_info_body": ("Keeper: {keeper}\nYour role: {role}\nRules v{version}: {rules}",
-                       "守秘人：{keeper}\n你的身份：{role}\n规则 v{version}：{rules}"),
+    "camp_info_body": ("Keeper: {keeper}\nYour role: {role}",
+                       "守秘人：{keeper}\n你的身份：{role}"),
     "camp_info_channels": ("Linked channels: {channels}", "关联频道：{channels}"),
     "camp_info_playing": ("Your investigator here: **{name}**", "你在本团的调查员：**{name}**"),
     "camp_joined": ("✅ **{name}** joined **{campaign}**. It plays with its own HP, MP, SAN and Luck, as they are now.",
@@ -1817,7 +1778,6 @@ CATALOG: Dict[str, tuple] = {
     "reply_refused": ("Discord refused the bot's reply here. Before trying again, check `/rolls` or the Console: "
                       "it may already be saved.",
                       "Discord 不允许机器人在这里回复。操作可能已保存，请先查看 `/rolls` 或守秘人控制台，再决定是否重试。"),
-    "kp_rules_now": ("Rules for **{campaign}** — v{version}: {rules}", "**{campaign}** 的规则 — v{version}：{rules}"),
     # --- Pulp creation and actions (docs/PULP.md) -----------------------------------
     "pulp_over_limit": ("{skill} would be {total}; the bot stores skills up to {max} (a technical limit, "
                         "not a Pulp rule).",
@@ -2064,8 +2024,8 @@ CATALOG: Dict[str, tuple] = {
         "未获得 — 花费了幸运（Pulp Cthulhu 第 62 页）"),
     "pp_needs_pulp_hero": ("**{name}** is a standard Call of Cthulhu 7e investigator and this is a Pulp Cthulhu rule, so nothing was done.",
         "**{name}** 是标准克苏鲁的呼唤第七版调查员，而这是低俗克苏鲁的规则，因此未作任何操作。"),
-    "pp_needs_pulp_campaign": ("**{campaign}** plays by standard Call of Cthulhu 7e rules and this is a Pulp Cthulhu rule, so nothing was done. The Keeper can switch the ruleset with `/keeper rules`.",
-        "**{campaign}** 使用标准克苏鲁的呼唤第七版规则，而这是低俗克苏鲁的规则，因此未作任何操作。守秘人可用 `/keeper rules` 切换规则集。"),
+    "pp_needs_pulp_campaign": ("**{campaign}** plays by standard Call of Cthulhu 7e rules and this is a Pulp Cthulhu rule, so nothing was done. The Keeper can switch the ruleset with **Rules** on the Keeper Console.",
+        "**{campaign}** 使用标准克苏鲁的呼唤第七版规则，而这是低俗克苏鲁的规则，因此未作任何操作。守秘人可用 守秘人控制台的**规则** 切换规则集。"),
     "pp_confirm_footer": ("Press **Confirm** to spend the Luck, or **Cancel** to keep it. The result is posted in this channel.",
         "按 **确认** 花费幸运，或按 **取消** 保留。结果会发布在本频道。"),
     "pp_scope_campaign": ("This changes your investigator in **{campaign}**; the Keeper sees it in the history.",
@@ -2318,19 +2278,41 @@ CATALOG: Dict[str, tuple] = {
                         "{skill} 为 {value}，低于基础值 {base} 加 {arch} 点原型点数。请改为丢弃。"),
     "join_ruleset_mismatch": ("**{name}** plays {hero} and this campaign plays {campaign}. Join with a {campaign} "
                               "investigator, or ask the Keeper to allow other rulesets "
-                              "(`/keeper rules other_rulesets:True`).",
+                              "(**Rules** on the Keeper Console).",
                               "**{name}** 使用{hero}规则，而本团使用{campaign}规则。请用{campaign}调查员加入，"
-                              "或请守秘人允许其他规则集（`/keeper rules other_rulesets:True`）。"),
+                              "或请守秘人允许其他规则集（守秘人控制台的**规则**）。"),
     "join_ruleset_mixed": ("**{name}** plays {hero} in a {campaign} campaign: the sheet's numbers follow the hero, "
                            "roll and Luck rules follow the campaign.",
                            "**{name}** 以{hero}规则参加{campaign}团：角色卡数值按英雄的规则，检定与幸运规则按本团。"),
     "join_talents_differ": ("**{name}**'s number of pulp talents at creation is {have}; this campaign expects {n}. "
                             "Check with your Keeper.",
                             "**{name}** 创建时选择了 {have} 项低俗天赋；本团预期为 {n} 项。请与守秘人确认。"),
-    "rules_ruleset_mixed": ("Active participants play another ruleset than {ruleset}: {who}. Nothing changed. Allow "
-                            "other rulesets in the same change (`other_rulesets:True`), or have them leave first.",
-                            "有正在参加的调查员使用{ruleset}以外的规则集：{who}。未做任何更改。请在同一次修改中允许其他规则集"
-                            "（`other_rulesets:True`），或先让他们离团。"),
+    "rules_ruleset_mixed": ("These participants use a different ruleset from {ruleset}: {who}. "
+                            "Tick Allow other rulesets or have them leave first.",
+                            "以下调查员使用的不是{ruleset}：{who}。请勾选允许其他规则体系，或先让他们离团。"),
+    "cr_7e": ("Standard 7e", "标准七版"),
+    "cr_pulp": ("Pulp", "低俗"),
+    "cr_pulp_only": ("Pulp options are hidden in 7e. Saved values stay in place.", "七版隐藏低俗选项，保留已存值。"),
+    "cr_standard_only": ("Age modifiers apply to 7e only. Saved value kept.", "年龄调整仅适用于七版，保留已存值。"),
+    "cr_luck": ("Pulp uses Luck spending by default (p. 60).", "低俗默认开启幸运花费（第60页）。"),
+    "cr_keep_hp": ("{name} keeps different HP rules. Use /keeper low_hp to change them.", "{name}保留原生命值规则，可用 /keeper low_hp 更改。"),
+    "cr_keep_talents": ("{name} keeps all {n} starting talents.", "{name}保留全部{n}项初始天赋。"),
+    "cr_dying": ("{name} stays Dying without a Major Wound. Review on the Console.", "{name}未受重伤但仍濒死，请在控制台核对。"),
+    "cr_remove": ("{name} loses {mark}.", "{name}移除{mark}。"),
+    "cr_mark": ("Mythos Hardened marks {name} now.", "{name}立即获得神话麻木标记。"),
+    "cr_sheets_warning": ("**Saving affects existing sheets or drafts**", "**保存会影响现有角色卡或草稿**"),
+    "cr_modern_scope": ("Skill and weapon choices on existing sheets", "现有角色卡的技能和武器选项"),
+    "cr_low": ("low HP", "低生命值"),
+    "cr_full": ("normal HP", "普通生命值"),
+    "cr_draft_own": ("Draft {name} uses its own {mode} (max {hp}) and a talent limit of {talents}. Choices may need redoing at Finish.",
+                     "草稿{name}使用自身的{mode}（上限{hp}）和{talents}项天赋。完成时可能需要重选。"),
+    "cr_draft_campaign": ("Draft {name} uses campaign {mode} (max {hp}) and a talent limit of {talents}. Choices may need redoing at Finish.",
+                          "草稿{name}使用战役的{mode}（上限{hp}）和{talents}项天赋。完成时可能需要重选。"),
+    "cr_draft_mismatch": ("Draft {name} needs another ruleset or campaign. Check the choices at Finish.",
+                          "草稿{name}需要更换规则集或战役。完成时可能需要重选。"),
+    "cr_draft_standard": ("Draft {name} keeps 7e HP and uses no Pulp talents. Choices may need redoing at Finish.",
+                          "草稿{name}保留七版生命值，不用低俗天赋。完成时可能需要重选。"),
+    "cr_finish": ("Drafts made for this campaign use the new limits at Finish.", "为此战役创建的草稿在完成时采用新限制。"),
     "pulp_scratch_full": ("The hero is at maximum hit points ({hp}), so It's Only a Scratch would heal nothing. "
                           "Nothing changed.",
                           "英雄的生命值已是上限（{hp}），“只是擦伤”不会恢复任何生命值。未做任何更改。"),
@@ -2612,23 +2594,11 @@ CATALOG: Dict[str, tuple] = {
     "refuse_actor_or_gm_named": ("Only {name}'s player or a Keeper of this campaign can use this.",
                                  "只有 {name} 的玩家或本团的守秘人可以使用。"),
     "refuse_actor_if_gm": ("Only the Keeper who opened this can use it.", "只有发起此项的守秘人可以使用。"),
-    "refuse_no_longer_gm": ("You opened this as a Keeper or assistant of this campaign, and you are no longer one, "
-                            "so you can't use it.", "你发起此项时是本团的守秘人或助理守秘人。你已卸任，无法再使用此项。"),
+    "refuse_no_longer_gm": ("Only a current Keeper or assistant of this campaign can use this.",
+                            "仅限本团现任守秘人或助理守秘人使用。"),
     "pp_camp_other_allowed": ("Other rulesets allowed: investigators of another ruleset may join. Their sheet numbers "
                               "follow their own rules; rolls and Luck follow this campaign ({ruleset}).",
                               "允许其他规则集：其他规则集的调查员可以加入。角色卡数值按其自身规则，检定与幸运按本团（{ruleset}）。"),
-    "pp_kp_rules_other_on": ("Other rulesets: **allowed** (sheets follow each hero; rolls and Luck follow {ruleset}). "
-                             "Turn off with `/keeper rules other_rulesets:False`.",
-                             "其他规则集：**允许**（角色卡按各英雄的规则；检定与幸运按{ruleset}）。"
-                             "用 `/keeper rules other_rulesets:False` 关闭。"),
-    "pp_kp_rules_other_off": ("Other rulesets: **not allowed** (only {ruleset} investigators can join). "
-                              "Allow them with `/keeper rules other_rulesets:True`.",
-                              "其他规则集：**不允许**（只有{ruleset}调查员可以加入）。"
-                              "用 `/keeper rules other_rulesets:True` 允许。"),
-    "pp_kp_rules_luck_on": ("Luck spending on rolls is now **on**: Pulp Cthulhu lets heroes spend Luck to adjust a "
-                            "roll, so moving to Pulp turned it on. Turn it off with `/keeper rules luck_spending:False`.",
-                            "检定上的幸运消耗现已**开启**：低俗克苏鲁允许英雄花费幸运调整检定，因此切换到低俗时已自动开启。"
-                            "可用 `/keeper rules luck_spending:False` 关闭。"),
     "pc_arch_reroll_old": ("**{old}** ({value}) was your core before and was rolled on the core dice; the re-roll "
                            "also rolls it again on its standard dice, {formula}.",
                            "**{old}**（{value}）原为核心属性，是以核心骰掷出的；重掷时也会用其标准骰 {formula} 重新掷出。"),
@@ -3805,8 +3775,8 @@ CATALOG: Dict[str, tuple] = {
     "b2_example_custom_skill": ("Etiquette", "礼仪"),
     # --- experienced-investigator packages (cocbot.characters.experience; Investigator Handbook pp. 61-62) ---
     "xp_join_refused": ("**{name}** has an experience package ({package}), and this campaign does not allow them. "
-                        "The Keeper can allow them with `/keeper rules packages:True`.",
-                        "**{name}** 带有经历背景（{package}），而本团不允许经历背景。守秘人可用 `/keeper rules packages:True` 允许。"),
+                        "The Keeper can allow them with **Rules** on the Keeper Console.",
+                        "**{name}** 带有经历背景（{package}），而本团不允许经历背景。守秘人可用 守秘人控制台的**规则** 允许。"),
     "xp_join_note": ("**{name}** has an experience package: {package}.", "**{name}** 带有经历背景：{package}。"),
     "xp_group_full": ("Package points can go on only {n} of these skills: {skills}.",
                       "经历点数只能分配给其中 {n} 项技能：{skills}。"),
@@ -4408,9 +4378,9 @@ CATALOG: Dict[str, tuple] = {
     # --- Luck recovery for standard 7e, and a recovery run twice asks first ----------------------------
     "lk_recover_off": ("Standard 7e Luck recovery belongs to the optional rule for spending Luck (Keeper Rulebook p. 99), "
                        "which is off in this campaign, so nothing was rolled. The Keeper can turn it on with "
-                       "`/keeper rules luck_spending:True`.",
+                       "**Rules** on the Keeper Console.",
                        "标准 7 版的幸运恢复属于消耗幸运的可选规则（守秘人规则书第 99 页），本团未开启该规则，因此未掷骰。"
-                       "守秘人可用 `/keeper rules luck_spending:True` 开启。"),
+                       "守秘人可用 守秘人控制台的**规则** 开启。"),
     "lk_recover_campaign_7e": ("In a campaign the Keeper rolls Luck recovery (after each session, Keeper Rulebook p. 99) for "
                                "the whole table with `/keeper luck_recovery`, so nothing was rolled here.",
                                "在团中，幸运恢复（每次游戏结束后，守秘人规则书第 99 页）由守秘人用 `/keeper luck_recovery` "
@@ -5026,8 +4996,6 @@ CATALOG: Dict[str, tuple] = {
                                  "超能力没有生效，魔法值仍已扣除。"),
     "fx_x_ps_ahead_zero": ("⚠️ The power failed. Its cost is due whatever the CON result (p. 83).",
                            "⚠️ 超能力未生效。无论体质检定结果如何，仍须支付代价（第 83 页）。"),
-    "fx_x_marks_removed": ("🏷️ Pulp has no rules for Major Wound or Stabilised: those marks were removed from these investigators (Dead, Dying and Unconscious stay):",
-                           "🏷️ Pulp 没有重伤或稳定的规则：已从以下调查员身上移除这些标记（死亡、濒死与昏迷保留）："),
     # --- Sanity buttons, Sanity 0, an earlier day, Amnesia, spend warnings ---------------
     "fx_y_bout_reverted": ("The loss this bout was for, {name}'s, has been reverted (or nothing is left of it): no bout "
                            "is rolled. Nothing was changed.",
@@ -5107,8 +5075,6 @@ CATALOG: Dict[str, tuple] = {
                             "用幸运减少损失时退回的理智已被撤销，因此完整的 {loss} 点损失仍然有效：当前理智为 {san}。"),
     "fx3_mythos_way": ("🐙 No revert undoes the Mythos gain that brought Sanity to 0: correct Cthulhu Mythos on the sheet, set Sanity with `/keeper adjust`, and remove *Permanently insane* on the Console.",
                        "🐙 任何撤销都不会退回使理智降到 0 的神话提升：请在角色卡上修正克苏鲁神话，用 `/keeper adjust` 设定理智，并在控制台上移除*永久疯狂*。"),
-    "fx3_marks_removed": ("🏷️ Pulp has no rules for Major Wound or Stabilised: those marks were removed from these investigators (Dead, Dying and Unconscious stay where they still fit the hit points; the lines below name any that do not):",
-                          "🏷️ Pulp 没有重伤或稳定的规则：已从以下调查员身上移除这些标记（死亡、濒死与昏迷在仍符合生命值时保留；下方各行列出不再符合的标记）："),
     "fx3_s2_day_line": ("🧠 Day {day}: Sanity lost that day {lost} · indefinite insanity at {at} (a fifth of {start})",
                         "🧠 第 {day} 天：当天已失去理智 {lost} · 达到 {at} 即陷入不定期疯狂（{start} 的五分之一）"),
     "fx3_s2_day_line_none": ("🧠 Day {day}: Sanity lost that day {lost}", "🧠 第 {day} 天：当天已失去理智 {lost}"),
@@ -5250,8 +5216,6 @@ CATALOG: Dict[str, tuple] = {
                          "**{name}** 已经为这次重伤进行过体质检定（在另一条消息上）：没有进行检定。"),
     "sw_w_battered": ("🌀 The halving is the bout's, not a hit (Pulp Cthulhu p. 76): no CON roll, and the bot sets no wound mark. **{name}** comes round battered when the bout says.",
                      "🌀 减半来自发作，而不是一次伤害（《Pulp Cthulhu》第 76 页）：不进行体质检定，机器人也不设置任何伤势标记。**{name}** 在发作所说的时候带着伤醒来。"),
-    "sw_w_marks_unfit_7e": ("🏷️ Standard 7e has no Dying without a Major Wound (Keeper Rulebook p. 120). These investigators are marked Dying with no Major Wound; the bot keeps the marks as they are and the Keeper decides (remove Dying on the Console to play them by 7e's rules):",
-                           "🏷️ 标准 7 版没有无重伤的濒死（《守秘人规则书》第 120 页）。以下调查员被标记为濒死但没有重伤；机器人保持标记不变，由守秘人决定（如要按 7 版规则处理，请在控制台上移除濒死）："),
     "fx17c3_magic": ("🔮 **{name}** has {mp} MP and {hp} HP. For **{typed}**, pay the shortfall of **{short}** from HP or stop at 0 MP? The whole adjustment waits for any further choices (Keeper Rulebook p. 176).",
                      "🔮 **{name}** 有 {mp} 点魔法值和 {hp} 点生命值。调整 **{typed}** 时，是否用生命值支付不足的 **{short}** 点，或只将魔法值降至 0？完成所有选择后才会应用整次调整（守秘人规则书第 176 页）。"),
     "fx18f3_cost": ("The MP shortfall counts as one hit for {short} damage.",
@@ -5378,8 +5342,6 @@ CATALOG: Dict[str, tuple] = {
     # no longer said (every campaign number is exact); kept so notes stored at an earlier Finish still render
     "sw_o_talents_fewer": ("{have} of up to {n} talents chosen: at this campaign's number the book lets a hero take fewer (Pulp Cthulhu pp. 8, 42).",
                           "已选择 {have} 个天赋（最多 {n} 个）：按本战役的数量，规则书允许少选（《Pulp Cthulhu》第 8、42 页）。"),
-    "sw_o_talents_heroes_over": ("These finished heroes hold more creation talents than the new number ({n}); the bot removes none, that is the Keeper's call:",
-                                "以下已完成的英雄持有的创建天赋多于新数量（{n}）；机器人不会移除，由守秘人决定："),
     "sw_o_f_traits": ("Suggested traits",
                      "建议特质"),
     # --- a judged roll changed only while nothing later stands; no Push on it; staying conscious ---
@@ -5440,42 +5402,27 @@ CATALOG: Dict[str, tuple] = {
                       "将团重命名：{old} → {new}"),
     "ev_campaign_ended": ("ended the campaign (archived)",
                    "结束了该团（已归档）"),
-    "sw_k_created_ruleset": ("Ruleset: **{ruleset}** (change it with `/keeper rules ruleset:`).",
-                            "规则：**{ruleset}**（可用 `/keeper rules ruleset:` 更改）。"),
-    "sw_k_rules_post": ("📜 {keeper} changed the rules of **{campaign}**: {changes}.",
-                       "📜 {keeper} 修改了 **{campaign}** 的规则：{changes}。"),
-    "sw_k_val_on": ("on",
-                   "开"),
-    "sw_k_val_off": ("off",
-                    "关"),
+    "sw_k_created_ruleset": ("Ruleset: **{ruleset}** (change it with **Rules** on the Keeper Console).",
+                            "规则：**{ruleset}**（可用 守秘人控制台的**规则** 更改）。"),
     "sw_k_rule_critical_max": ("critical range",
                               "大成功范围"),
-    "sw_k_rule_fumble": ("fumble rule",
-                        "大失败规则"),
-    "sw_k_rule_roll_visibility": ("roll visibility",
-                                 "检定可见性"),
+    "sw_k_rule_fumble": ("Fumble only on 100", "仅100大失败"),
     "sw_k_rule_luck_spending": ("Luck spending",
                                "花费幸运"),
     "sw_k_rule_ruleset": ("ruleset",
                          "规则体系"),
-    "sw_k_rule_luck_cap": ("most Luck per roll",
-                          "每次检定最多幸运"),
+    "sw_k_rule_luck_cap": ("Luck cap per roll (0 unlimited)", "每次幸运上限（0不限）"),
     "sw_k_rule_pulp_talents": ("talents per hero",
                               "每名英雄天赋数"),
     "sw_k_rule_pulp_avoid_death": ("Avoiding Certain Death",
                                   "避免必死"),
     "sw_k_rule_pulp_halve_san": ("halving a Sanity loss with Luck",
                                 "用幸运减半理智损失"),
-    "sw_k_rule_pulp_fumble_cost": ("Luck to ignore a fumble",
-                                  "忽略大失败所需幸运"),
-    "sw_k_rule_allow_other_ruleset": ("investigators of another ruleset",
-                                     "其他规则体系的调查员"),
-    "sw_k_rule_skill_cap": ("starting skill cap",
-                           "初始技能上限"),
-    "sw_k_rule_talent_pick": ("who picks a two-effect talent's effect",
-                             "双效果天赋由谁选择"),
-    "sw_k_rule_improvement_on": ("improvement ticks on",
-                                "成长标记来自"),
+    "sw_k_rule_pulp_fumble_cost": ("Luck to ignore a fumble (0 disables)", "忽略大失败所需幸运（0禁用）"),
+    "sw_k_rule_allow_other_ruleset": ("Allow other rulesets", "允许其他规则体系"),
+    "sw_k_rule_skill_cap": ("Starting skill cap (0 unlimited)", "初始技能上限（0不限）"),
+    "sw_k_rule_talent_pick": ("Player picks the talent effect", "玩家选择天赋效果"),
+    "sw_k_rule_improvement_on": ("Failed rolls offer improvement ticks", "失败时可勾选成长"),
     "sw_k_rule_experience_packages": ("experience packages",
                                      "经历背景"),
     "sw_k_rule_age_modifiers": ("age table at creation",
@@ -5950,8 +5897,6 @@ CATALOG: Dict[str, tuple] = {
                             "**{name}** 已经使用常规 Pulp 生命值。"),
     "ev_low_hp_changed": ("Low-pulp hit points: maximum HP {old} → {new}",
                       "低 Pulp 等级的生命值：最大生命值 {old} → {new}"),
-    "sw_p_rules_low_hp_heroes": ("Finished heroes in this campaign keep their own hit points: apply the setting to each with `/keeper low_hp`:",
-                                "本战役中已完成的英雄保留各自的生命值：请用 `/keeper low_hp` 逐一应用此设定："),
     "sw_p_m_unknown": ("`{text}` is not a characteristic: use STR, CON, SIZ, DEX, APP, INT, POW and EDU.",
                       "`{text}` 不是属性：请使用 STR、CON、SIZ、DEX、APP、INT、POW、EDU。"),
     "sw_p_m_twice": ("{key} is given twice.",
@@ -6075,10 +6020,10 @@ CATALOG: Dict[str, tuple] = {
                       "{name} 是该调查员母语（{own}）的第二个条目。机器人对这门语言只掷骰、勾选和成长“母语”；此条目不会被使用。守秘人可以将其删除：用 `/character skill` 清空它的数值。"),
     "fx13p_low_hp_clamped": ("Keeping the damage taken would leave {kept} HP; this command never takes hit points below 1, so they are {hp}. Use `/keeper adjust` for anything further.",
                              "保留已受伤害后生命值将为 {kept}；此命令不会把生命值降到 1 以下，因此为 {hp}。如需进一步调整，请使用 `/keeper adjust`。"),
-    "fx13p_low_hp_campaign_low": ("**Hit points are set by {campaign}:** it uses low-pulp hit points, so Finish sets maximum HP to {hp}, (CON+SIZ)/10, whatever the hero's own switch says. The switch is off for this draft; the campaign's Keeper changes the rule with `/keeper rules`.",
-                                  "**生命值由 {campaign} 决定：**该战役使用低 Pulp 等级的生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/10。此草稿的开关已关闭；战役的守秘人可用 `/keeper rules` 修改规则。"),
-    "fx13p_low_hp_campaign_full": ("**Hit points are set by {campaign}:** it uses the usual pulp hit points, so Finish sets maximum HP to {hp}, (CON+SIZ)/5, whatever the hero's own switch says. The switch is off for this draft; the campaign's Keeper changes the rule with `/keeper rules`.",
-                                   "**生命值由 {campaign} 决定：**该战役使用常规 Pulp 生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/5。此草稿的开关已关闭；战役的守秘人可用 `/keeper rules` 修改规则。"),
+    "fx13p_low_hp_campaign_low": ("**Hit points are set by {campaign}:** it uses low-pulp hit points, so Finish sets maximum HP to {hp}, (CON+SIZ)/10, whatever the hero's own switch says. The switch is off for this draft; the campaign's Keeper changes the rule with **Rules** on the Keeper Console.",
+                                  "**生命值由 {campaign} 决定：**该战役使用低 Pulp 等级的生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/10。此草稿的开关已关闭；战役的守秘人可用 守秘人控制台的**规则** 修改规则。"),
+    "fx13p_low_hp_campaign_full": ("**Hit points are set by {campaign}:** it uses the usual pulp hit points, so Finish sets maximum HP to {hp}, (CON+SIZ)/5, whatever the hero's own switch says. The switch is off for this draft; the campaign's Keeper changes the rule with **Rules** on the Keeper Console.",
+                                   "**生命值由 {campaign} 决定：**该战役使用常规 Pulp 生命值，因此无论英雄自己的开关如何，完成时最大生命值都设为 {hp}，即 (体质+体型)/5。此草稿的开关已关闭；战役的守秘人可用 守秘人控制台的**规则** 修改规则。"),
     "fx13p_low_hp_decided": ("This draft is made for {campaign}, whose rule sets its hit points at Finish: the hero's own low-pulp switch is not used.",
                              "此草稿是为 {campaign} 制作的，其规则会在完成时决定生命值：英雄自己的低 Pulp 开关不起作用。"),
     # --- an ended campaign's old posts, a revert that lifts Sanity above 0 ------------
@@ -6117,8 +6062,6 @@ CATALOG: Dict[str, tuple] = {
         "**{name}** 仍使用常规 Pulp 生命值（最大 {hp}）：**{campaign}** 使用低 Pulp 等级的生命值，即 (体质+体型)/10（《Pulp Cthulhu》第 42 页）。机器人不会自动更改：由守秘人用 `/keeper low_hp` 应用。"),
     "cs_k_roster_ended": ("🏁 **{campaign}** has ended (archived): no one can join it and nothing in it can be changed. Its history stays readable with **Campaign history** below.",
         "🏁 **{campaign}** 已结束（已归档）：任何人都不能再加入，其中的内容也不能再更改。其记录仍可通过下方的 **团记录** 查看。"),
-    "cs_k_rules_ended": ("🏁 **{campaign}** has ended: these are its rules as they stood, and they can no longer be changed. Its history: `/keeper panel campaign:{id}`.",
-        "🏁 **{campaign}** 已结束：以上是它结束时的规则，已不能再更改。其记录：`/keeper panel campaign:{id}`。"),
     "cs_k_dev_ended": ("⚠️ **{campaign}** has ended: nothing was rolled here. Roll your ticked skills with `/character development`.",
         "⚠️ **{campaign}** 已结束：此处未进行掷骰。请用 `/character development` 为已标记的技能掷成长。"),
     "cs_k_end_ticks": ("Still holding unrolled improvement ticks: {who}. After the end they roll them with `/character development`.",
@@ -6136,8 +6079,6 @@ CATALOG: Dict[str, tuple] = {
         "你在多个团中：请用 `campaign` 选项指定要退出的团。"),
     "cs_k_leave_not_member": ("You are not a member of **{campaign}** (this channel's campaign), so there is nothing to leave.",
         "你不是 **{campaign}**（本频道的团）的成员，因此没有可退出的团。"),
-    "cs_k_rules_pulp_only": ("{what}: Pulp Cthulhu settings, and **{campaign}** plays standard 7e, so nothing was changed. Switch it to Pulp first, or in the same command (`ruleset:`).",
-        "{what}：这些是 Pulp Cthulhu 的设定，而 **{campaign}** 使用标准第七版，因此没有做任何更改。请先将其改为 Pulp，或在同一条命令中设置（`ruleset:`）。"),
     "cs_k_kc_closest": ("Closest: **{name}**.", "最接近的：**{name}**。"),
     "cs_k_made_for_low_hp": ("low-pulp hit points: Finish sets maximum HP to {hp}, (CON+SIZ)/10",
         "低 Pulp 等级的生命值：完成时最大生命值设为 {hp}，即 (体质+体型)/10"),
@@ -6291,11 +6232,9 @@ CATALOG: Dict[str, tuple] = {
                              "ℹ️ **{name}** 的这次伤已接受医学治疗（{source}）。本次成功只加今天的 1 点医学加成（《Pulp Cthulhu》第 67 页）。请用 **A day's rest** 或 `/pulp heal natural` 结算今天其余的自然恢复。"),
     "fxcls_med_pulp_heal_treated": ("**{name}** already had a Medicine treatment since the last hit ({source}): one treatment until they are hurt again (Pulp Cthulhu pp. 66-67). Nothing was healed. A later Medicine success is that game day's +1: use the **Heal** button of that success.",
                                     "**{name}** 自上次受伤后已接受过医学治疗（{source}）：再次受伤之前只有一次治疗（《Pulp Cthulhu》第 66-67 页）。没有恢复任何生命值。之后的医学成功是当天的 +1：请使用该次成功的 **Heal** 按钮。"),
-    # --- CON 0, /keeper rules, a table result's lines ------------------------------------
+    # --- CON 0, campaign rules, a table result's lines ------------------------------------
     "fxclp_con_zero": ("💀 **{name}** has CON 0, which is death (Keeper Rulebook p. 37): nothing gives back hit points or removes *Dead* while it stays at 0. Nothing was changed. If CON 0 was a mistake, set CON back with `/keeper change` first; then revert the *Dead* line in History (and after it the removal of *Dying*, if the change made one).",
                        "💀 **{name}** 的体质为 0，即死亡（守秘人规则书第 37 页）：体质保持为 0 时，任何操作都不会恢复生命值或移除 *死亡*。没有任何更改。若体质 0 有误，请先用 `/keeper change` 把体质改回；然后在记录中撤销 *死亡*（若该修改移除了 *濒死*，再撤销那条移除）。"),
-    "fxclp_rules_pulp_only_switch": ("{what}: Pulp Cthulhu settings, and this command switches **{campaign}** to standard 7e, so nothing was changed. Leave them out (or turn them off), or keep the campaign on Pulp.",
-                                     "{what}：这些是 Pulp Cthulhu 的设定，而这条命令会把 **{campaign}** 改为标准第七版，因此没有做任何更改。请不要设置它们（或将其关闭），或让战役保持 Pulp。"),
     "fxclp_table_reason": ("follows the table result's change of POW {old} → {new} ({reason})",
                            "随表格结果修改意志 {old} → {new} 而变（{reason}）"),
     # --- weapon prices, Telekinesis armour, a new key connection, the Farmer's wagon --
@@ -6334,8 +6273,8 @@ CATALOG: Dict[str, tuple] = {
     "fx18k_temporary": ("Temporarily insane (duration unknown)", "临时性疯狂（时长未知）"),
     "ev_marks_carried": ("marks taken out with the investigator: {new}", "随调查员带走的标记：{new}"),
     # --- Luck outside combat -------------------------------------------------
-    "b14l_conscious_off": ("Staying conscious with Luck (Keeper Rulebook p. 125) comes with the optional rule for spending Luck, which is off in **{campaign}**. The Keeper turns it on with `/keeper rules luck_spending:True`. Nothing was spent.",
-                           "用幸运保持清醒（守秘人规则书第 125 页）随“花费幸运”这条可选规则一起生效，而 **{campaign}** 关闭了该规则。守秘人可用 `/keeper rules luck_spending:True` 开启。没有花费幸运。"),
+    "b14l_conscious_off": ("Staying conscious with Luck (Keeper Rulebook p. 125) comes with the optional rule for spending Luck, which is off in **{campaign}**. The Keeper turns it on with **Rules** on the Keeper Console. Nothing was spent.",
+                           "用幸运保持清醒（守秘人规则书第 125 页）随“花费幸运”这条可选规则一起生效，而 **{campaign}** 关闭了该规则。守秘人可用 守秘人控制台的**规则** 开启。没有花费幸运。"),
     "b14l_wn_conscious_awake": ("⚠️ **{name}** is not marked Unconscious: Luck keeps an investigator awake only once they would pass out (Keeper Rulebook p. 125). Confirming spends {cost} Luck for nothing the bot can see.",
                                 "⚠️ **{name}** 没有被标记为昏迷：只有在将要昏迷时幸运才能让调查员保持清醒（守秘人规则书第 125 页）。确认将花费 {cost} 点幸运，而机器人看不到任何效果。"),
     "b14l_keeper_rolled": ("🎲 {keeper} rolled this CON check for **{name}** at their button. It is still {name}'s own roll: their player ({player}) may spend Luck on it from the button below, as on a roll they made themselves; a Keeper cannot spend it for them.",
@@ -7686,8 +7625,6 @@ CATALOG: Dict[str, tuple] = {
     "rules_hardened_off": ("Mythos Hardened off", "神话坚定已关闭"),
     "b16n_rules_hardened": ("Mythos Hardened on (Keeper Rulebook p. 169)",
         "神话坚定已开启（守秘人规则书第 169 页）"),
-    "b16n_rules_hardened_now": ("Mythos Hardened is now on. These investigators already have Cthulhu Mythos above their Sanity, so they are Mythos Hardened from now on (every later Sanity loss is halved):",
-        "神话坚定现已开启。以下调查员的克苏鲁神话已高于理智，因此从现在起为神话坚定（之后的每次理智损失减半）："),
     "b16n_hardened_set": ("🧿 **{name}**'s Cthulhu Mythos is now above their Sanity: they are **Mythos Hardened** for good. From now on every Sanity loss they take is halved, even if Sanity later rises above Cthulhu Mythos (Keeper Rulebook p. 169).",
         "🧿 **{name}** 的克苏鲁神话现已高于理智：从此为 **神话坚定**。从现在起其每次理智损失减半，即使之后理智又高于克苏鲁神话也不变（守秘人规则书第 169 页）。"),
     "b16n_hardened_halved": ("🧿 **{name}** is Mythos Hardened: the loss of {rolled} is halved to **{loss}** (rounded down; Keeper Rulebook p. 169).",
@@ -7708,8 +7645,8 @@ CATALOG: Dict[str, tuple] = {
         "{skill}为 {value}，但该英雄未持有超能力技能所需的“超能力”天赋（《Pulp Cthulhu》第 20、25 页）。请用**天赋**选择该天赋，或在**技能**中将{skill}恢复为 0。"),
     "b16h_psy_stop_power": ("{skill} is at {value}, but the Psychic Power talent names {power}, and it gives that one power (Pulp Cthulhu p. 25). Choose {skill} in **Talents**, or reset it to 0 in **Skill**.",
         "{skill}为 {value}，但“超能力”天赋选定的是{power}，该天赋只给予这一项能力（《Pulp Cthulhu》第 25 页）。请在**天赋**中选择{skill}，或在**技能**中将其恢复为 0。"),
-    "b16h_modern_refused": ("{skill} is a skill of modern-day games only (Keeper Rulebook p. 56), and no campaign of this character has the Keeper's modern-game switch on (`/keeper rules modern:`), so it takes no points here.",
-        "{skill}是仅用于现代背景游戏的技能（《守秘人规则书》第 56 页），而该角色所在的战役都未开启守秘人的现代游戏开关（`/keeper rules modern:`），因此此处不能为其分配点数。"),
+    "b16h_modern_refused": ("{skill} is a skill of modern-day games only (Keeper Rulebook p. 56), and no campaign of this character has the Keeper's modern-game switch on (**Rules** on the Keeper Console), so it takes no points here.",
+        "{skill}是仅用于现代背景游戏的技能（《守秘人规则书》第 56 页），而该角色所在的战役都未开启守秘人的现代游戏开关（守秘人控制台的**规则**），因此此处不能为其分配点数。"),
     "sw_k_rule_modern_game": ("modern game", "现代游戏"),
     "rules_modern_off": ("modern game off", "现代游戏已关闭"),
     "b16h_rules_modern": ("modern game: Computer Use, Electronics and modern weapons offered", "现代游戏：提供电脑使用、电子学和现代武器"),
@@ -7737,8 +7674,8 @@ CATALOG: Dict[str, tuple] = {
         "{skill}需要“超能力”天赋。这位英雄没有该天赋。"),
     "fx17a2_power": ("This hero's Psychic Power talent covers only {power}. It does not cover {skill}.",
         "这位英雄的“超能力”天赋只适用于{power}，不适用于{skill}。"),
-    "fx17a2_modern": ("{skill} is a modern skill. The modern-game switch (`/keeper rules modern:`) is off for this character.",
-        "{skill}是现代技能。该角色的现代游戏开关（`/keeper rules modern:`）未开启。"),
+    "fx17a2_modern": ("{skill} is a modern skill. The modern-game switch (**Rules** on the Keeper Console) is off for this character.",
+        "{skill}是现代技能。该角色的现代游戏开关（守秘人控制台的**规则**）未开启。"),
     "fx17a2_refused": ("{why} Ask the Keeper to set this skill with `/keeper change`.",
         "{why}请让守秘人用 `/keeper change` 设置这项技能。"),
     "fx17a2_warning": ("⚠️ Keeper override. {why}", "⚠️ 守秘人已破例修改。{why}"),
@@ -7788,8 +7725,8 @@ CATALOG: Dict[str, tuple] = {
         "💥 **{name}** 获胜。只有普通闪避失败时才按下方按钮掷伤害。试图脱离战斗失败不会造成伤害。"),
     "fx17b_escape_extreme": ("🦋 {hero}'s failed Dodge ended Insanely hard to hit. Only an ordinary Dodge leads to Extreme damage here. A failed escape deals none.",
         "🦋 {hero} 闪避失败，Insanely hard to hit 结束。只有普通闪避失败时才按极难成功计算伤害。脱离战斗失败不会造成伤害。"),
-    "fx17b2_modern": ("This campaign is not a modern game. Modern weapons require a campaign with `/keeper rules modern:True`.",
-                       "当前不是现代战役。现代武器仅供开启 `/keeper rules modern:True` 的战役使用。"),
+    "fx17b2_modern": ("This campaign is not a modern game. Modern weapons require the modern game switch in **Rules**.",
+                       "当前不是现代战役。现代武器仅供在**规则**中开启现代游戏 的战役使用。"),
     "fx17b2_modern_era": ("modern", "现代"),
     "fx17b3_ask": ("How do you want to reload **{weapon}**? Ammo {n}/{size}.", "**{weapon}** 装填多少？当前弹药 {n}/{size}。"),
     "fx17b3_full": ("Full (out of the fight, or a magazine change)", "装满（战斗外或更换弹匣）"),

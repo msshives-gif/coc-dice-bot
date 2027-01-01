@@ -17,6 +17,7 @@ from engine.errors import InvalidState
 from cocbot.occupations.allocation import BatchRejected
 from cocbot.occupations.service import CreationService
 from cocbot.pulp.service import PulpService
+from tests.rules_screen import options
 from tests.helpers import fresh_db
 
 KEEPER, ALICE, BOB = "900", "1001", "1002"
@@ -456,8 +457,8 @@ class DiscordTests(unittest.TestCase):
         how = next(f.value for f in embed.fields if f.name == "How")
         self.assertIn("Max 80 per skill with points (campaign **Night**)", how)
         self.assertNotIn("Max 99", how)
-        it = interaction(D_KEEPER)
-        self.arun(self.keeper.rules.callback(self.keeper, it, campaign=str(cid), skill_cap=90))
+        with self.conn() as conn:
+            CampaignService(conn).set_rules(D_KEEPER, cid, skill_cap=90)
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "allocation"))
         self.assertNotIn("Made for", embed.footer.text or "")
         embed, _ = self.build(lambda: render_step(self.ctx(), i, "review"))
@@ -482,29 +483,23 @@ class DiscordTests(unittest.TestCase):
         self.assertNotIn("computer_use", offered(7001, "Computer Use"))
         self.assertIn("computer_use", offered(7002, "Computer Use"))
         self.assertNotIn("electronics", offered(7002, "Electronics"))
-        self.arun(self.keeper.rules.callback(self.keeper, interaction(D_KEEPER, channel=7002), modern=True))
+        options(self, interaction(D_KEEPER, channel=7002), modern_game=True)
         self.assertIn("electronics", offered(7002, "Electronics"))
 
-    def test_keeper_rules_info_and_roster_show_the_cap(self):
+    def test_cap_in_rules_and_info_only(self):
         from apps.discord_bot.keeper.roster_views import render_roster
         cid = self.campaign("Night", 7001)
-        it = interaction(D_KEEPER, channel=7001)
-        self.arun(self.keeper.rules.callback(self.keeper, it))
-        self.assertIn("starting skills capped at 80", it.response.calls[0][1][0])
-        it = interaction(D_KEEPER, channel=7001)
-        self.arun(self.keeper.rules.callback(self.keeper, it, skill_cap=0))
-        self.assertIn("no cap on starting skills", visible_reply(it)[1][0])
-        it = interaction(D_KEEPER, channel=7001)
-        self.arun(self.keeper.rules.callback(self.keeper, it, skill_cap=29))
-        self.assertIn("⚠️", visible_reply(it)[1][0])
+        options(self, interaction(D_KEEPER, channel=7001), skill_cap=0)
+        options(self, interaction(D_KEEPER, channel=7001), skill_cap=29)
+        with self.conn() as conn:
+            self.assertEqual(CampaignService(conn).channel_rules(cid)[1].skill_cap, 0)
         for ruleset in ("pulp", "coc7e"):
-            it = interaction(D_KEEPER, channel=7001)
-            self.arun(self.keeper.rules.callback(self.keeper, it, ruleset=SimpleNamespace(value=ruleset), skill_cap=75))
+            options(self, interaction(D_KEEPER, channel=7001), ruleset=ruleset, skill_cap=75)
             it = interaction(D_ALICE, channel=7001)
             self.arun(self.camp_cog.info.callback(self.camp_cog, it))
-            self.assertIn("starting skills capped at 75", it.response.calls[0][2]["embed"].description)
+            self.assertIn("Starting skill cap (0 unlimited): 75", it.response.calls[0][2]["embed"].description)
             embed, _ = self.build(lambda: render_roster(self.ctx(user=D_KEEPER, channel=7001), cid))
-            self.assertIn("starting skills capped at 75", embed.footer.text)
+            self.assertNotIn("75", embed.footer.text)
 
 
     # =================================================================================================================

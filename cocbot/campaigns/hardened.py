@@ -73,11 +73,13 @@ def _condition(svc: CampaignService, campaign_id: int, investigator_id: int,
     return (san is not None and cm > int(san)) or (at_loss is not None and cm > at_loss)
 
 
+def _eligible(svc, campaign_id, investigator_id):
+    return not held(svc.conn, campaign_id, investigator_id) and _condition(svc, campaign_id, investigator_id)
+
+
 def _mark(svc: CampaignService, campaign_id: int, investigator_id: int, actor_id: object,
           source: Optional[int] = None) -> bool:
-    if not option_on(svc.conn, campaign_id) or held(svc.conn, campaign_id, investigator_id):
-        return False
-    if not _condition(svc, campaign_id, investigator_id):
+    if not option_on(svc.conn, campaign_id) or not _eligible(svc, campaign_id, investigator_id):
         return False
     add(svc, campaign_id, investigator_id, actor_id, source)
     return True
@@ -147,13 +149,19 @@ def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, ac
     return True
 
 
-def check_all(svc: CampaignService, campaign_id: int, actor_id: object) -> List[str]:
-    """When the option is switched on: every active participant who meets the condition now gets the mark (inside the
-    caller's transaction). The names of those marked now."""
-    out: List[str] = []
+def candidates(svc, campaign_id):
     for p in svc.active_participants(campaign_id):
-        if check(svc, campaign_id, p.investigator_id, actor_id):
-            out.append(svc._view(p).name)
+        if _eligible(svc, campaign_id, p.investigator_id):
+            yield p.investigator_id, svc._view(p).name
+
+
+def check_all(svc: CampaignService, campaign_id: int, actor_id: object) -> List[str]:
+    if not option_on(svc.conn, campaign_id):
+        return []
+    out = []
+    for iid, name in candidates(svc, campaign_id):
+        add(svc, campaign_id, iid, actor_id)
+        out.append(name)
     return out
 
 

@@ -4,8 +4,6 @@
 async def invited(g, name, fresh):
     from cases import rehearsal
 
-    if name == "Maps":
-        await g.keep("rename", name)
     await rehearsal.invite(g, fresh, name)
 
 

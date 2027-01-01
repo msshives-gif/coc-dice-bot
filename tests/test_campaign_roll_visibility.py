@@ -11,7 +11,7 @@ Expected results for the Keeper's view of campaign rolls are written here by han
 * old rows (a private roll and its Keeper's line, made by hand) read as before;
 * the stored format: the rule still reads and validates, "private" included, and is honoured as public; setting it to
   private is refused, public accepted;
-* /keeper rules has no visibility option and no summary says private; every new or changed message in both languages.
+* the Rules screen has no visibility option and no summary says private; every new or changed message in both languages.
 
 Mocked interactions, a real temporary database (tests.test_pulp_discord_play's fixtures).
 """
@@ -19,6 +19,7 @@ import inspect
 import unittest
 
 from engine.text.i18n import render
+from tests.rules_screen import options
 from tests import test_pulp_discord_play as play
 from tests.helpers import old_private_roll, roll_message, store_rules
 from tests.fakes import HAVE_DISCORD, on_private_button
@@ -205,12 +206,12 @@ class StoredFormatTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class RulesDisplayTests(unittest.TestCase):
-    """/keeper rules has no visibility option; no rules summary says private, whatever is stored."""
+    """the Rules screen has no visibility option; no rules summary says private, whatever is stored."""
 
     def test_keeper_rules_has_no_visibility_option(self):
-        cmd = self.keeper_cog.app_command.get_command("rules")
-        self.assertNotIn("roll_visibility", [p.name for p in cmd.parameters])
-        self.assertNotIn("roll_visibility", inspect.signature(cmd.callback).parameters)
+        from cocbot.campaigns.switches import switches
+        self.assertIsNone(self.keeper_cog.app_command.get_command("rules"))
+        self.assertNotIn("roll_visibility", [s.key for s in switches().switches])
 
     def test_another_rule_changed_keeps_a_stored_private_and_reads_public(self):
         """An unrelated change once rewrote private to public: /keeper
@@ -222,7 +223,7 @@ class RulesDisplayTests(unittest.TestCase):
         cid = self.campaign()
         with self.conn() as c:
             version = store_rules(c, cid, KEEPER, roll_visibility="private")
-        self.keeper_cmd("rules", play.it(KEEPER, TABLE), 2)                    # critical_max 2, nothing else
+        options(self, play.it(KEEPER, TABLE), critical_max=2)                    # critical_max 2, nothing else
         with self.conn() as c:
             new, text = c.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
                                   "ORDER BY version DESC LIMIT 1", (cid,)).fetchone()

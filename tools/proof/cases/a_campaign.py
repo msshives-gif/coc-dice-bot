@@ -123,14 +123,17 @@ async def roles(g):
 async def settings(g):
     cid = await campaign(g)
     hero = g.name["hero"]
-    choice = g.r.play.choice
-    await g.cmd("keeper rules", campaign=cid, modern=True, who=g.r.A)
-    await g.keep("rules", campaign=cid, critical_max=3, fumble=choice("only_100"),
-                 luck_spending=True, ruleset=choice("coc7e" if g.standard else "pulp"),
-                 luck_cap=choice(10), skill_cap=85, improvement=choice("failure"),
-                 packages=True, age=False, modern=True, mythos_hardened=True)
-    await g.keep("rules", campaign=cid, talents=3, certain_death=True, halve_sanity=True,
-                 fumble_cost=choice(25), other_rulesets=True, talent_pick=choice("player"), low_hp=True)
+    assistant = await g.cmd("keeper panel", campaign=cid, who=g.r.A)
+    read = await g.press(assistant, "=规则" if g.lang == "zh" else "=Rules", g.r.A)
+    assert all(control.disabled for control in read.get(0)[0].children[:-1])
+    await g.r.campaign_options(g, campaign=cid, critical_max=3, fumble=True,
+                               luck_spending=True, luck_cap=10, skill_cap=85, improvement_on=True,
+                               experience_packages=True, modern_game=True, mythos_hardened=True,
+                               **({"age_modifiers": False} if g.standard else {}))
+    if not g.standard:
+        await g.r.campaign_options(g, campaign=cid, pulp_talents=3, pulp_avoid_death=True, pulp_halve_san=True,
+                                   pulp_fumble_cost=25, allow_other_ruleset=True, talent_pick=True, pulp_low_hp=True,
+                                   age_modifiers=False)
     await g.cmd("campaign info")
     await g.cmd("keeper low_hp", hero, True)
     await g.keep("low_hp", "Absent", True, cid)
@@ -142,10 +145,141 @@ async def settings(g):
     await g.cmd("campaign info")
     await g.cmd("keeper low_hp", hero, False, cid, who=g.r.A)
     await g.cmd("character view")
-    await g.keep("rules", campaign=cid)
-    await g.keep("rules", campaign=cid, ruleset=choice("coc7e"), low_hp=True)
-    await g.keep("rules", campaign=cid, ruleset=choice("pulp" if g.standard else "coc7e"),
-                 other_rulesets=False)
+    await g.r.campaign_options(g, campaign=cid)
+    await g.r.campaign_options(g, campaign=cid, ruleset="pulp" if g.standard else "coc7e",
+                               allow_other_ruleset=False)
+
+
+async def in_play(g):
+    g.setup.append(["creation_talent", "keen_vision"])
+    g.game.prepare(g, g.setup[-1:])
+    g.skill("Cthulhu Mythos", 70)
+    page = await g.keep("panel")
+    page = await g.press(page, "=Rules", g.r.K)
+    ticks = page.get(1)[2].options
+    page = await g.press(page, 1, g.r.K, tuple(o.value for o in ticks if o.default or
+                                              o.value in ("e:pulp_low_hp", "e:mythos_hardened")))
+    box = await g.press(page, "=Numbers…", g.r.K)
+    page = await g.submit(box, who=g.r.K, raw="talents per hero: 0")
+    warning = await g.press(page, "=Save", g.r.K)
+    text = str(g.line["messages"])
+    assert "Mythos Hardened marks Ada" in text and "Ada keeps different HP" in text, text
+    assert "Ada keeps all" in text and "at Finish" in text, text
+    await g.press(warning, "=Confirm", g.r.K)
+    assert "Rules saved" in str(g.line["messages"])
+    blocked = await g.r.campaign_options(g, ruleset="coc7e")
+    assert blocked.get("=Save")[2].disabled and "Ada" in str(g.line["messages"])
+    await g.r.campaign_options(g, ruleset="coc7e", allow_other_ruleset=True)
+    assert "Pulp → Standard 7e" in str(g.line["messages"])
+
+
+async def control(g, step, fresh):
+    from cases._campaign_rules import exercise
+    k = g.r.K
+    zh = g.lang == "zh"
+    labels = {"Rules": "规则", "Back": "返回", "Numbers…": "数值…", "Save": "保存", "Confirm": "确认"}
+
+    def button(label):
+        return "=" + (labels[label] if zh else label)
+
+    line = "大成功范围: 3" if zh else "critical range: 3"
+    page = await g.keep("panel")
+    if step != "Rules":
+        page = await g.press(page, button("Rules"), k)
+    if step in ("submit", "Save", "Confirm", "return", "Back", "ticks"):
+        page = await g.press(page, button("Numbers…"), k)
+        if step != "submit":
+            page = await g.submit(page, who=k, raw=line)
+    if step in ("Confirm", "return"):
+        menu = page.get(1)[2]
+        page = await g.press(page, 1, k, tuple(o.value for o in menu.options if o.default or o.value == "e:pulp_low_hp"))
+        page = await g.press(page, button("Save"), k)
+        assert "Ada" in str(g.line["messages"])
+    key = {"submit": "form", "ticks": 1, "choice": 0, "return": button("Back")}.get(step)
+    if key is None:
+        key = button(step)
+    value = None
+    if step == "ticks":
+        value = tuple(o.value for o in page.get(1)[2].options if o.default or o.value == "e:modern_game")
+    if step == "choice":
+        value = page.get(0)[2].options[0].value
+    limit = "初始技能上限（0不限）: 70" if zh else "Starting skill cap (0 unlimited): 70"
+    fields = {"raw": line + "\n" + limit} if step == "submit" else None
+    if step in ("choice", "ticks", "submit"):
+        await g.r.campaign_options(g, skill_cap=65)
+
+    def verify(result, text):
+        if step in ("choice", "ticks", "submit"):
+            assert str(g.uid(k)) in text and "65" in text, text
+            assert result.get(0)[0].draft.values["skill_cap"] == 65
+            values = result.get(0)[0].draft.values
+            if step == "choice":
+                assert values["ruleset"] == "coc7e" and result.get(0)[0].draft.dirty
+            else:
+                assert values["critical_max"] == 3
+                if step == "ticks":
+                    assert values["modern_game"]
+                if step == "submit":
+                    assert any(m["private"] and line + "\n> " + limit in m.get("content", "")
+                               for m in g.line["messages"]), text
+        if step == "Back":
+            assert ("已保存的选择未变。" if zh else "Your saved choices are unchanged.") in text and "1 → 3" in text, text
+        if step == "return":
+            assert not result.get(button("Save"))[2].disabled
+
+    await exercise(g, page, key, k, fresh, value=value, fields=fields, verify=verify, saved=step in ("Save", "Confirm"),
+                   recovered=button("Back"), entry=button("Rules"))
+
+
+async def transitions(g, step, fresh):
+    """Two copies, a linked unfinished hero and a round trip with a deliberate Luck edit."""
+    from cases._campaign_rules import exercise
+    k = g.r.K
+    page = await g.r.campaign_options(g, allow_other_ruleset=True, pulp_low_hp=True, pulp_talents=1,
+                                      luck_spending=False)
+    g.setup.append(["campaign_draft", "Finch"])
+    g.game.prepare(g, g.setup[-1:])
+    page = await g.press(page, 0, k, "coc7e")
+    assert "Finch" in str(g.line["messages"]) and "max 24" in str(g.line["messages"])
+    if step == "hidden":
+        other = await g.r.campaign_options(g)
+        box = await g.press(other, "=Numbers…", k)
+    if step == "round":
+        page = await g.press(page, 0, k, "pulp")
+        assert page.get("=Save")[2].disabled
+        page = await g.press(page, 0, k, "coc7e")
+    warning = await g.press(page, "=Save", k)
+    assert "talent limit of 2" in str(g.line["messages"]) and "Finish" in str(g.line["messages"])
+
+    def verify(result, text):
+        if step == "hidden":
+            assert "talents per hero is now hidden" in text and "critical range: 4" in text, text
+            assert result.get(0)[0].draft.values["pulp_talents"] == 1
+        elif step == "round":
+            assert "Finch" in text and "max 12" in text and "talent limit of 1" in text
+        elif step == "undo":
+            assert not result.get(0)[0].draft.values["luck_spending"] and result.get("=Save")[2].disabled
+        elif step == "deliberate":
+            assert not result.get(0)[0].draft.values["luck_spending"]
+        else:
+            assert "Rules saved" in text
+
+    if step == "confirm":
+        return await exercise(g, warning, "=Confirm", k, fresh, verify=verify, recovered="=Back", entry="=Rules", saved=True)
+    page = await g.press(warning, "=Confirm", k)
+    if step == "hidden":
+        return await exercise(g, box, "form", k, fresh, verify=verify, recovered="=Back", entry="=Rules",
+                              fields={"raw": "critical range: 4\ntalents per hero: 4"})
+    if step in ("undo", "deliberate"):
+        page = await g.press(page, 0, k, "pulp")
+        assert page.get(0)[0].draft.values["luck_spending"]
+        if step == "deliberate":
+            selected = tuple(o.value for o in page.get(1)[2].options if o.default and o.value != "e:luck_spending")
+            page = await g.press(page, 1, k, selected)
+            page = await g.press(page, 0, k, "coc7e")
+    else:
+        await g.r.campaign_options(g, skill_cap=70)
+    await exercise(g, page, 0, k, fresh, verify=verify, recovered="=Back", entry="=Rules", value="coc7e" if step == "undo" else "pulp")
 
 
 async def explicit(g):
@@ -226,6 +360,14 @@ async def elsewhere(g):
 
 
 def register(add):
+    add("in_play", in_play)
+    for step in ("confirm", "hidden", "round", "undo", "deliberate"):
+        for fresh in (False, True):
+            add(f"rules.transition.{step}.{fresh}", transitions, step, fresh)
+    for step in ("Rules", "Back", "choice", "ticks", "Numbers…", "submit", "Save", "Confirm", "return"):
+        for fresh in (False, True):
+            for lang in ("en", "zh"):
+                add(f"rules.{step.replace('…', '')}.{fresh}.{lang}", control, step, fresh, zh=lang == "zh")
     add("elsewhere", elsewhere)
     add("assistants", assistants)
     add("deleted_request", deleted_request)

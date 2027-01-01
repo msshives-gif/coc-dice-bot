@@ -163,6 +163,14 @@ class CampaignSetupTests(Base):
 
     def test_log_switch_stays_out_of_legacy_rules(self):
         from engine.storage.campaigns import latest_settings
+        from engine.table.campaign_rules import saved, rules
+        spec = rules()
+        original = saved(self.svc, self.camp.id, spec)
+        with self.assertRaises(InvalidState):
+            self.svc.set_rules(KEEPER, self.camp.id, expected=original.version, critical_max=3,
+                               pulp_talents=4, pulp_low_hp=True, pulp_fumble_cost=25)
+        self.assertEqual(saved(self.svc, self.camp.id, spec), original)
+        pending = original.edit(spec, {"creation_log": False, "skill_cap": 90}, "en", [])
         self.svc.set_rules(KEEPER, self.camp.id, creation_log=False)
         self.svc.set_rules(KEEPER, self.camp.id, critical_max=2)
         self.assertNotIn("creation_log", latest_settings(self.conn, self.camp.id)[1])
@@ -171,6 +179,12 @@ class CampaignSetupTests(Base):
         self.assertTrue(self.svc.channel_rules(self.camp.id)[1].creation_log)
         events = sorted((e for e in self.svc.history(KEEPER, self.camp.id) if e.kind == "rules"), key=lambda e: e.id)
         self.assertEqual([e.reason for e in events], ["Creation log off.", None, "Creation log on."])
+        latest = saved(self.svc, self.camp.id, spec)
+        notes = []
+        updated = pending.refresh(spec, self.conn, self.camp.id, latest, "en", notes)
+        self.assertTrue(updated.values["creation_log"])  # toggled twice, so the saved value wins
+        self.assertEqual(updated.values["skill_cap"], 90)
+        self.assertIn("creation log", " ".join(notes))
 
     def test_create_defaults(self):
         camp, member = self.svc.get(KEEPER, self.camp.id)

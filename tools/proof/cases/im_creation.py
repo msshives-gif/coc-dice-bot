@@ -141,8 +141,10 @@ async def complete(g, leave=False):
     await g.pick(story, "7")
     assert g.shows("make room")
     answers = await g.press(await g.cmd("sheet", sheet=n), "Accept step")
-    older = await g.press(answers, "Answer questions", value=("q1", "q3"))
-    chosen = await g.press(answers, "Answer questions", value=("q0", "q2"))
+    # Opening each form redraws the menu. Pick again on the new edition.
+    key = "Answer questions"
+    older = await g.click(answers.get(key), key, "hero", ("q1", "q3"), gateway=True)
+    chosen = await g.click(older.get(key), key, "hero", ("q0", "q2"), gateway=True)
     answers = await g.fill(chosen, "Rain", "Linnet")
     assert g.shows("2 entries")
     await g.fill(older, "Summer", "Pond")

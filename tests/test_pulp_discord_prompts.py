@@ -9,6 +9,7 @@ Death) and the standard 7e answer at 28dc1fe
 import unittest
 from types import SimpleNamespace
 
+from tests.rules_screen import options, press
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, FakeFollowup, check_controls
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, choice, feed, it, text_of
@@ -157,7 +158,7 @@ class PulpDiscordPromptsTests(_Base):
 
     # --- a stored private rule no longer keeps Pulp outcomes private --------------------------------------
     def private_campaign(self):
-        """A rules version saying private, stored by hand (/keeper rules no longer offers it)."""
+        """A rules version saying private, stored by hand (the Rules screen no longer offers it)."""
         from tests.helpers import store_rules
         cid = self.campaign()
         with self.conn() as c:
@@ -205,21 +206,19 @@ class PulpDiscordPromptsTests(_Base):
         self.assertNotIn("telekinesis", [c.value for c in self.arun(auto(it(BOB), "念"))])
         self.assertIn("locksmith", bob)                                 # control: standard skills stay
 
-    # --- /keeper rules in a standard 7e campaign ----------------------------------------------------
-    def test_other_rulesets_line_only_for_pulp_or_when_on(self):
+    # --- the Rules screen in a standard 7e campaign ----------------------------------------------------
+    def test_pulp_switches_follow_the_unsaved_ruleset(self):
         from cocbot.campaigns.service import CampaignService
         with self.conn() as c:
-            CampaignService(c).create(KEEPER, "Plain", channel_id=TABLE, guild_id=GUILD)    # standard 7e, nobody in it
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE)))
-        self.assertIn("Rules for **Plain**", text)
-        self.assertNotIn("Other rulesets", text)
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), 2))      # planted: a 7e change (critical_max)
-        self.assertIn("critical 01-02", text)
-        self.assertNotIn("Other rulesets", text)
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=True))
-        self.assertIn("Other rulesets: **allowed**", text)
-        text = text_of(self.keeper_cmd("rules", it(KEEPER, TABLE), other_rulesets=False, ruleset=choice("pulp")))
-        self.assertIn("Other rulesets: **not allowed**", text)
+            camp = CampaignService(c).create(KEEPER, "Plain", channel_id=TABLE, guild_id=GUILD)
+        call = options(self, it(KEEPER, TABLE))
+        self.assertNotIn("talents per hero", text_of(call))
+        edited = press(self, it(KEEPER, TABLE), call, 0, ["pulp"])
+        self.assertIn("talents per hero", text_of(edited))
+        self.assertIn("Luck spending: On", text_of(edited))
+        self.assertIn("p. 60", text_of(edited))
+        with self.conn() as c:
+            self.assertEqual(CampaignService(c).channel_rules(camp.id)[1].ruleset, "coc7e")
 
     # --- a refused public post is not reported as posted ---------------------------------------------
     def test_refused_post_shows_the_outcome_privately(self):

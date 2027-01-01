@@ -186,7 +186,7 @@ def group(key):
     if a.startswith(("campaigns.", "campaign_requests.")) or "jd:campaign." in a or a.endswith((
             "stored=campaign.end", "stored=campaign.leave", "stored=campaign.remove")):
         return "campaign"
-    if a.startswith(("keeper.", "history.")) or "jd:console" in a or a.endswith(("stored=console", "stored=party.repeat")) or (
+    if a.startswith(("keeper.", "history.", "campaign_rules.")) or "jd:console" in a or a.endswith(("stored=console", "stored=party.repeat")) or (
             "handler=apps.discord_bot.keeper.adjust_commands." in a):
         return "keeper"
     if a.startswith("waiting."):
@@ -305,9 +305,10 @@ def check(all_controls, witnesses, kinds):
                     if not any(k[1] == "确认" for k in witnesses[case].shown):
                         missing.append(case + " missing replacement confirmation")
                         incomplete.add(key)
-                if way == "fresh" and _coc_table.by_command(name):
+                if way == "fresh" and (_coc_table.by_command(name) or name.startswith("keeper.rules.")):
                     # A dead press alone never earns the way back.
-                    directions.add(key)
+                    if _coc_table.by_command(name):
+                        directions.add(key)
                     required.add("its person")
                     if attempts.get("its person", ("", -1))[1] <= attempts.get(kinds[-1], ("", 0))[1]:
                         missing.append(case + " missing later owner press")
@@ -343,7 +344,7 @@ def check(all_controls, witnesses, kinds):
                 "engine.discord.transfer.", "engine.discord.decisions.", "engine.discord.open_build.",
                 "discord.ui.item.")
     packages += tuple("engine.discord." + m + "." for m in (
-        "sheets", "interactions", "confirm", "campaign_screen", "campaign_commands", "sheet_editor",
+        "sheets", "interactions", "confirm", "campaign_screen", "campaign_commands", "campaign_rules", "sheet_editor",
         "keeper_panel", "sheet_open", "picker", "step_layout", "replies"))
     packages += ("apps.discord_bot.sheet.", "apps.discord_bot.creation.", "apps.discord_bot.help.")
     unmapped = [k for k in all_controls.shown.keys() | all_controls.greyed.keys()

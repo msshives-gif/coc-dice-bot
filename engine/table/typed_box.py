@@ -181,6 +181,9 @@ def read(text, names, *, largest, signed=False, aliases=None, bounds=None, blank
         key = resolve(name)
         limit = bounds.get(key) if bounds else None
         negative = sign in ("-", "−", "－")
+        if sign and not negative and not signed:
+            reject("signed")
+            continue
         value = int(digits) if digits else None
         if negative:
             value = -value

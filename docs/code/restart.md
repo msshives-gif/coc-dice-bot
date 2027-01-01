@@ -461,6 +461,7 @@ address:
 | `jg:` | `action_groups` | a roll button or its one-line form (`action_groups.restore`) | an invalid submission gets `action_gone` |
 | `jr:` | `roll_post` | a button press (`rolls.press`) | a menu or a form gets `action_gone` |
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
+| `screen:jrules:` | `campaign_rules` | reopen saved values for the same GM and campaign, returning any submitted text privately | no draft or save survives |
 | `screen:jwait:` | `waiting` | a button press through `engine/discord/waiting.py::press` | — |
 | `screen:jpick:` | `picker` (part of `pick_screens`) | a press or a form; `picker.restore` checks which | — |
 | `screen:jstep:` | `steps` or the host's `Commands.step_restore` | a press or a form reopens the saved step. The host accepts only a coded place | — |

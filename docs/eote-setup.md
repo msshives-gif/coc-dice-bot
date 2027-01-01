@@ -806,11 +806,10 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
   returned by a check cannot fund that same check (pp. 11, 14, 27–28, 315–316).
 - The roller chooses first. Each response upgrades difficulty once. The GM and each player
   have a personal limit of one point. Pages 27–28 leave two questions open for NPC checks.
-  The primary GM can set both with `/destiny responders`. The defaults allow any player to answer
-  (`players:any`) and one answer for the whole side (`answers:side`). Alternatively,
-  `players:target` restricts eligibility to the targeted player and `answers:player` allows
-  each eligible player one answer. Omit **answers** to keep the current limit. Withdraw
-  reservations before switching. With target eligibility the GM names the target on an
+  Open **Rules** on the GM Console to see both choices. By default any player can answer
+  and the side answers once. The primary GM can limit eligibility to the target or allow
+  one answer per eligible player. Review the listed reservations before confirming.
+  The save releases them and notifies their holders. With target eligibility the GM names the target on an
   open `/test` when light is reserved. Other players’ reservations wait for their turn.
   Concealed GM rolls leave all player responses pending (p. 289).
 - Upgrade ability for the roller and difficulty for the response (p. 21). On a concealed
