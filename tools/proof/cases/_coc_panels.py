@@ -75,6 +75,7 @@ def check(g, panel, data, name, hero, before, row):
     body = effects.text(row)
     from cases._coc_destinations import HEADINGS as destinations
     forms = {
+        "charForm": ("Characteristics", "属性"),
         "biography": ("Biography", "背景"), "description": ("Backstory", "背景故事"),
         "skillForm": ("Skill", "技能"), "values": ("Current values", "当前数值"),
         "armourForm": ("Armour", "护甲"), "gearForm": ("Gear", "装备"),
@@ -158,14 +159,17 @@ async def reopen(g, panel, row, data, feed, hero):
         target = locate(g, *panel.key)
     elif "fields" in data:
         receipts.lost(panel, row)
-        if key in ("body", "mind"):
-            row = await send(g, answer(g, find(row, "Characteristics", "属性")), "hero", ())
-            boxes.inert(row, hero)
-        if key == "gear" and "sheet_editor.EditorForm" in panel.action:
-            menu = find(row, "Edit…", "编辑…")
-            row = await send(g, answer(g, menu, option=0), "hero", ())
-            boxes.inert(row, hero)
-        if key.startswith("box-") or key in ("people", "look", "money", "story", "body", "mind"):
+        if key in ("body", "mind") or key == "gear" and "sheet_editor.EditorForm" in panel.action:
+            from old_screens import directions
+            page = receipts.personal(row, panel.owner)
+            assert page["embeds"]
+            if key == "gear":
+                assert has(row, "Edit…", "编辑…")
+            else:
+                assert has(row, "Characteristics", "属性") and has(row, "Bio", "基本信息")
+            button, = directions(page, data["fields"])
+            opener = answer(g, find(row, button))
+        elif key.startswith("box-") or key in ("people", "look", "money", "story"):
             menu = find(row, "Edit…", "编辑…")
             select = g.views[menu[:2]][2][menu[2]]
             field = {"people": "people", "body": "STR", "mind": "INT", "story": "story",
@@ -189,10 +193,6 @@ async def reopen(g, panel, row, data, feed, hero):
             return row
         target = find(row, panel.caption)
     assert target[-1] == panel.owner
-    if key == "gear" and "sheet_editor.EditorForm" in panel.action:
-        # Review's all-gear box comes back as Add on the empty gear list.
-        assert data["fields"][0]["value"] == "Compass"
-        return await send(g, answer(g, target, {"#0": data["fields"][0]["value"]}), panel.owner, feed)
     from cases._coc_ways import reenter
     fresh = reenter(g, target, data)
     if key == "finish":

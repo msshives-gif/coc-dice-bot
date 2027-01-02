@@ -1,10 +1,8 @@
 """Package boundaries, engine vocabulary and file size limits."""
-import ast
 from collections import Counter
 from pathlib import Path
 import re
 import tempfile
-import tokenize
 
 from tests import early, source_scan
 from tools.packages import APPS, FIRST, GAMES, LARGE, RULES, UNIVERSAL_APP
@@ -27,8 +25,8 @@ def test_games_use_public_engine_names():
     assert not problems, problems
 
 
+@early.ahead(source_scan.start)
 def test_engine_names():
-    root = Path(__file__).resolve().parents[1]
     for key, game in GAMES.items():
         assert isinstance(game.words, tuple) and game.words and all(word.strip() for word in game.words), (
             f"Add words for {key} in tools/packages.py")
@@ -39,29 +37,15 @@ def test_engine_names():
     stored = {
         "investigator_id": "sheet_outbox column in engine/schema/014_history.sql:121, needs a migration to rename",
     }
-    for path in (root / "engine").rglob("*.py"):
-        with path.open("rb") as stream:
-            for token in tokenize.tokenize(stream.readline):
-                if token.type == tokenize.NAME:
-                    name = case_change.sub(" ", token.string.replace("_", " "))
-                    assert not game_words.search(name), (path, token)
-        tree = ast.parse(path.read_bytes())
-        docstrings = {
-            item.body[0].value for item in ast.walk(tree)
-            if isinstance(item, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-            and ast.get_docstring(item, clean=False) is not None
-        }
-        reserved = set()
-        if path == root / "engine/launch.py":
+    for path, (names, strings) in source_scan.start().result()["vocabulary"].items():
+        for location, token in names:
+            name = case_change.sub(" ", token.replace("_", " "))
+            assert not game_words.search(name), (path, location, token)
+        for line, value, reserved, docstring in strings:
             # Only the package names that choose() must reject may appear as literals.
-            for item in ast.walk(tree):
-                if isinstance(item, ast.AnnAssign) and ast.unparse(item.target) == "packages":
-                    reserved.update(item.value.elts)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                assert node in reserved or not node.value.startswith((*RULES, "apps.")), (path, node.lineno, node.value)
-                if node not in docstrings and node.value not in stored:
-                    assert not game_words.search(node.value.replace("_", " ")), (path, node.lineno, node.value)
+            assert reserved or not value.startswith((*RULES, "apps.")), (path, line, value)
+            if not docstring and value not in stored:
+                assert not game_words.search(value.replace("_", " ")), (path, line, value)
 
 
 @early.ahead(source_scan.start)

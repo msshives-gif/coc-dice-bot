@@ -12,9 +12,9 @@ async def walk(g, restart):
     page = await g.press(origin, "Back")
     focus(page, "Next")
     if restart:
-        page = await g.restart(page, "Next")
+        page = await g.restart(page, "~Next")
         focus(page, "Next")
-    focus(await g.press(page, "Next"))
+    focus(await g.press(page, "~Next"))
 
 
 def register(add):

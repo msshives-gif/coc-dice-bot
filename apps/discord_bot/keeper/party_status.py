@@ -139,6 +139,17 @@ def _waiting(path, saved, tx, campaign, character, viewer, lang):
                                         channel=channel, public_post=str(post), key=f"party:{post}:{uid}"), done)
 
 
+def answered(view, message, reader):
+    """A private copy is finished for its reader even while the group still has rolls to make."""
+    view._sync_answers()
+    view._sync_slots()
+    if all(view.rolled.get(u) is not None for u in seated(view)):
+        completed(view)
+        return True
+    return (getattr(getattr(message, "flags", None), "ephemeral", False) is True
+            and view.rolled.get(reader) is not None)
+
+
 def seated(view):
     with get_conn(view.db_path) as tx:
         svc = CampaignService(tx)

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from engine.errors import InvalidState, NotFound, StaleScreen, ValidationError
+from engine.errors import CharacterError, InvalidState, NotFound, StaleScreen, ValidationError
 from engine.launch import current
 from engine.storage import campaigns, history
 from engine.storage.one_tx import one_tx
@@ -23,6 +23,40 @@ def cast_delete_refusal(tx, character, *, key):
     """Protect a sheet that still has an active seat at a table."""
     if camp := Membership(tx).playing_elsewhere(character, 0):
         return Msg(key, campaign=display_name(camp.name, markdown=True), id=camp.id)
+
+
+def join_offers(service, user, channel, *, made_for=None, only_sheet=True):
+    """Finish destinations in order. The first game also displays a reason for blocked joins."""
+    here = service.campaign_for_channel(channel)
+    preferred = service.campaign(made_for) if made_for else None
+    if not preferred or preferred.status != "active":
+        invited = service.list_for(user, statuses=("invited",))
+        preferred = invited[0][0] if len(invited) == 1 and only_sheet else None
+    if preferred:
+        yield preferred
+    if here and (not preferred or here.id != preferred.id):
+        yield here
+
+
+def eligible_joins(tx, user, channel, number):
+    """None for a sheet that should not show even a join hint."""
+    service = roster(tx)
+    if service.playing_elsewhere(number, 0):
+        return None
+    character = service._character(number)
+    if not character or character.owner_user_id != str(user) or not service._available(character, owner=True):
+        return None
+    count, = tx.execute("SELECT count(*) FROM live_characters WHERE owner=?", (str(user),)).fetchone()
+    offers = []
+    for camp in join_offers(service, user, channel, only_sheet=count == 1):
+        if audience.is_gm(tx, camp.id, user):
+            continue
+        try:
+            service._check_join(camp.id, user, character, named=True)
+        except CharacterError:
+            continue
+        offers.append(camp)
+    return offers
 
 
 def primary_role() -> str:

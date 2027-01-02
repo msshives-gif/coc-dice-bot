@@ -389,6 +389,8 @@ class Game:
 
     def confirmation_kind(self, action, need):
         """Presentation only. A game can classify a question without changing its stored terms."""
+        if "discard" in need.reasons:
+            return "discard"
         if action.kind in ("finish", "campaign_rules"):
             return "commit"
         if action.kind == "step":

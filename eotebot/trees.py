@@ -228,9 +228,9 @@ class Sheet:
                       " · ".join(render("tree_cost", tier=r, price=self.prices["talents"][str(r)]) for r in range(1, 6))))
         return self.warnings(key, lines, room)
 
-    def summary(self, key, gap=" · "):
+    def summary(self, key, gap=" · ", *, title=None):
         drawing = self.drawings[key]
-        return render("tree_summary", career=self.careers[drawing.tree["career"]]["label"], gap=gap,
+        return render("tree_summary", career=title or self.careers[drawing.tree["career"]]["label"], gap=gap,
                       held=len(drawing.path | drawing.orphans), count=len(drawing.reachable),
                       affordable=len(drawing.affordable))
 

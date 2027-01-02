@@ -142,7 +142,7 @@ async def play(bot):
     # By hand: a refusal in plain words, then a row that lists its conditions without adding them.
     wounds = await section(bot, n, "Critical Wounds")
     nowhere = (await fill(bot, wounds, "Add a Critical Wound", "Nowhere", "4", "", ""))["body"]
-    assert nowhere == "Choose a listed hit location. Nothing on this form was saved.", nowhere
+    assert "Choose a listed hit location." in nowhere and "> Location · Nowhere" in nowhere, nowhere
     typed = await fill(bot, wounds, "Add a Critical Wound", "lantern", "4", "yes", "by hand")
     assert "Its conditions, to add if they apply: Inky (Speckled)" in typed["body"], typed["body"]
     assert f"▸ #{last_wound(n)} Lantern · Inky Smear (4) · Treated · by hand" in typed["body"]
@@ -209,12 +209,13 @@ async def lowered_score(bot):
     text = (await fill(bot, menu, "Characteristics", "Tide: 52\nBloom: \nFlint: 61"))["body"]
     assert "Maximum Wounds unknown: Bloom blank" in text, text
     # With the maximum unknown, a refused Wounds edit names the storage cap and what the maximum needs.
-    assert (await fill(bot, menu, "Wounds", "1000001"))["body"] == (
-        "Enter 0–1000000 Wounds. The maximum needs Bloom. Nothing on this form was saved.")
+    high = (await fill(bot, menu, "Wounds", "1000001"))["body"]
+    assert "Enter 0–1000000 Wounds. The maximum needs Bloom." in high and "> Wounds · 1000001" in high, high
     n = sheet()
     menu = await press(bot, whole(await kit.command(bot, "sheet", sheet=n)), "Edit")
     assert "At Maximum Wounds. The band takes a break." in (await fill(bot, menu, "Wounds", "19"))["body"]
-    assert (await fill(bot, menu, "Wounds", "99"))["body"] == "Enter 0–19 Wounds. Nothing on this form was saved."
+    high = (await fill(bot, menu, "Wounds", "99"))["body"]
+    assert "Enter 0–19 Wounds." in high and "> Wounds · 99" in high, high
 
 
 async def stale_section(bot):

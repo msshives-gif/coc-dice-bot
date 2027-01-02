@@ -68,10 +68,10 @@ class RollDiscordTests(unittest.TestCase):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
 
-        from tests.helpers import prepared_db
+        from tests.helpers import play_bot, prepared_db
         self.db, self.ada_id = self.enterContext(prepared_db(seed, in_memory=in_memory))
         self.loop = asyncio.new_event_loop()
-        self.bot = GameBot(db_path=self.db)
+        self.bot = play_bot(self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
         self.keeper_cog = KeeperCog(self.bot, self.db)
         for cog in (self.campaign_cog, self.keeper_cog):

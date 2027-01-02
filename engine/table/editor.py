@@ -12,6 +12,14 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class RowChoice:
+    """Choose a row action after comparing its consequences. Each path uses the normal writer."""
+    label: str
+    preview: str
+    options: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class EditorButton:
     key: str
     title: str
@@ -39,6 +47,7 @@ class Editor:
     actions_title: str = ""
     forward: str = ""  # the one unfinished step
     refresh_on_form: bool = False  # campaign limits can change without a sheet revision
+    retry_forms: tuple[EditorButton, ...] = ()  # forms normally opened from a different step
 
 
 @dataclass(frozen=True)

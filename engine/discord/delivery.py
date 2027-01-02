@@ -10,7 +10,7 @@ press is over and sends the one private note when nothing was shown.
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from weakref import WeakKeyDictionary, WeakValueDictionary
@@ -19,6 +19,7 @@ import discord
 
 from engine.storage import builds, requests
 from engine.text import box_text
+from engine.text.i18n import both, localize, render
 
 _SHOWS = {"send_message", "edit_message", "send_modal"}
 _FIRST_ANSWERS = {discord.InteractionResponseType.channel_message, discord.InteractionResponseType.message_update,
@@ -102,6 +103,8 @@ class SheetPress:
 @dataclass
 class Record:
     status: Status | None = None
+    continuation: _Press | None = None
+    outcome: str = ""
     sent: int = 0
     shown: bool = False          # the person saw a result of this press
     replaced: bool = False       # a replacement view reached them, including by private fallback
@@ -118,6 +121,7 @@ class Record:
     form: bool = False           # the response successfully opened a modal
     editing: asyncio.Task | None = None  # this press's task inside card_edit
     retiring: str = ""  # inert status in place of expired private controls
+    leave_source: bool = False  # recovery could not establish a private post for this reader
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     pings: dict[str, str] = field(default_factory=dict)  # per press, never saved
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
@@ -202,6 +206,12 @@ _UPDATES = (discord.InteractionType.component, discord.InteractionType.modal_sub
 _RECEIPTS = {words["old_screen"]: words["recovered_screen"] for words in (box_text.ENGLISH, box_text.CHINESE)}
 
 
+def acted():
+    """Check the current press when reporting a result or updating a carried notice."""
+    request = requests.current.get()
+    return bool(request and (request.saved or request.posted))
+
+
 def _continuation(message):
     if isinstance(message, _Continuation):
         return message
@@ -220,6 +230,7 @@ class _Continuation:
     """
     def __init__(self, message):
         self.message = message
+        self.press = None
 
     def __getattr__(self, name):
         return getattr(self.message, name)
@@ -231,20 +242,19 @@ class _Continuation:
         text = fields.get("content", self.content)
         if not text:
             return
-        # Only replace the bot's opening line(s). The same words in a player's
-        # returned text, a new receipt or a quoted field are not a recovery lead.
-        lines = text.split("\n")
-        for index, line in enumerate(lines):
-            if line not in _RECEIPTS:
-                break
-            lines[index] = _RECEIPTS[line]
-        if lines[0] in _RECEIPTS.values():
-            fields["content"] = "\n".join(lines)
+        # A view-only edit would keep both the old lead and its now stale instructions.
+        first = text.partition("\n")[0]
+        if first in _RECEIPTS or self.press and text == self.press.card.receipt:
+            fields["content"] = self.press.text(request) if self.press else _RECEIPTS[first]
             fields.setdefault("allowed_mentions", discord.AllowedMentions.none())
 
     async def edit(self, **fields):
         self.receipt(fields)
-        return await self.message.edit(**fields)
+        target = self.press.card.message if self.press else self.message
+        sent = await target.edit(**fields)
+        if self.press:
+            self.press.edited(fields)
+        return sent
 
 
 def _update(it, fields):
@@ -253,7 +263,136 @@ def _update(it, fields):
         message.receipt(fields)
 
 
-def _remember_prompt(view, sent):
+@dataclass
+class _Card:
+    message: object  # the sending webhook's editable message, never a channel fetch
+    owner: int
+    view: object
+    lang: str
+    receipt: str = ""
+
+
+@dataclass
+class _Press:
+    card: _Card
+    item: object
+    action: str
+    lang: str
+    rec: Record
+    next_prompt: bool = False
+    updated: bool = False
+    failed: bool = False
+
+    def edited(self, fields):
+        self.updated = True
+        view = fields.get("view")
+        if view and self.card.receipt and fields.get("content") == self.card.receipt:
+            self.card.view = view
+            view._recovery_card = self.card
+
+    def text(self, request):
+        self.card.receipt = self._line(request)
+        return self.card.receipt
+
+    def _line(self, request):
+        if self.lang != "both":
+            return self._language_line(request, self.lang, self.action)
+        en, _, zh = self.action.partition("\n" if "\n" in self.action else " / ")
+        if not any("一" <= c <= "鿿" for c in zh):
+            en = zh = self.action  # A long button may have only one caption.
+        return both(self._language_line(request, "en", en), self._language_line(request, "zh", zh))
+
+    def _language_line(self, request, lang, action):
+        if self.failed:
+            return render("recovery_interrupted", lang, action=action)
+        line = localize(self.rec.outcome, lang) or render("recovery_done", lang, action=action)
+        failed = self.rec.status in (Status.SAVED, Status.PARTIAL)
+        if failed or request.posted:
+            if not line.endswith((".", "。", "!", "！", "?", "？")):
+                line += "。" if lang == "zh" else "."
+            return line + " " + render("recovery_failed" if failed else "recovery_posted", lang)
+        if self.next_prompt and not self.rec.outcome:
+            # Storing a question to answer next does not complete the action it asks about.
+            return render("recovery_next", lang, action=action)
+        return line
+
+
+def bind_continuation(it, source):
+    """Bind the actual private prompt and pressed choice, also across a modal submission."""
+    from engine.discord import recovery
+    rec = record(it)
+    message = getattr(it, "message", None)
+    if isinstance(source, discord.ui.Modal):
+        origin = getattr(source, "_recovery_origin", None)
+        if not origin:
+            return
+        card, item = origin
+        action = source.title
+    else:
+        card = getattr(source, "_recovery_card", None)
+        if not isinstance(card, _Card) or not recovery.only_you(it):
+            return
+        from engine.discord.controls import bare
+        custom = (it.data or {}).get("custom_id")
+        if not custom:
+            return
+        # Gateway dispatch strips the generation stamp from the admitted interaction.
+        item = next((i for i in card.view.children if bare(getattr(i, "custom_id", "") or "") == bare(custom)), None)
+        if item is None:
+            return
+        action = getattr(item, "label", None) or getattr(item, "placeholder", None)
+    if card.owner != it.user.id or not action or item not in card.view.children or item.disabled:
+        return
+    if message is not None:
+        if message.id != card.message.id or not getattr(getattr(message, "flags", None), "ephemeral", False):
+            return
+        if not isinstance(message, _Continuation):
+            if not card.receipt or message.content != card.receipt:
+                return
+            message = it.message = _Continuation(message)
+    rec.continuation = _Press(card, item, action, card.lang, rec)
+    if message is not None:
+        message.press = rec.continuation
+
+
+async def finish_continuation(it, request):
+    """After delivery, close a consumed prompt even when its answer went to a different message."""
+    rec = record(it)
+    press = rec.continuation
+    card = press.card
+    if press.failed and press.updated and (request.saved or request.posted):
+        try:
+            await card.message.edit(content=press.text(request), allowed_mentions=discord.AllowedMentions.none())
+        except (discord.HTTPException, OSError):
+            from engine.discord import replies
+            await replies.private(it, press.text(request))
+        return
+    if (press.updated or rec.form or rec.selection or rec.status is Status.REFUSED
+            or not (request.saved or request.posted)):
+        return
+    from engine.discord import post_views, replies
+    async with edit_lock(request.path, request.channel, card.message.id):
+        if press.updated:
+            return
+        view = card.view
+        joined = isinstance(view, post_views.JoinedView) and press.item in view.all_controls
+        try:
+            with view.without_group(press.item) if joined else nullcontext():
+                remaining = view if joined and view.all_controls else None
+                await card.message.edit(content=press.text(request), embeds=[], view=remaining,
+                                        allowed_mentions=discord.AllowedMentions.none())
+                press.updated = True
+        except (discord.HTTPException, OSError):
+            # Expired webhook token or dismissed card. The action is already committed.
+            await replies.private(it, press.text(request), allowed_mentions=discord.AllowedMentions.none())
+
+
+def _updated(it, fields):
+    if press := record(it).continuation:
+        press.edited(fields)
+
+
+def _remember_prompt(it, view, sent):
     """Keep the webhook message for views that edit a private prompt after answering.
     The component's own Message would attempt an ordinary channel edit.
     """
@@ -262,6 +401,10 @@ def _remember_prompt(view, sent):
     message = getattr(sent, "resource", sent)
     if (getattr(getattr(message, "flags", None), "ephemeral", False) is True
             and hasattr(message, "edit") and hasattr(message, "id")):
+        if isinstance(_continuation(message), _Continuation):
+            zh = box_text.CHINESE["old_screen"]
+            lang = "zh" if message.content.startswith(zh) else "both" if zh in message.content.splitlines() else "en"
+            view._recovery_card = _Card(message, it.user.id, view, lang)
         for part in getattr(view, "parts", (view,)):
             if hasattr(part, "private_prompt"):
                 part.private_prompt = _continuation(message)
@@ -289,6 +432,9 @@ class _Call:
             card = record(self._it).build
             modal = self._name == "send_modal"
             target = (args[0] if args else kwargs["modal"]) if modal else kwargs.get("view")
+            if modal and getattr(target, "keep_draft", False):
+                # The opener can lose access to the sheet while typing.
+                target.draft_user = self._it.user.id
             if card and modal:
                 card.bind(target, modal=True)
                 if getattr(target, "keep_draft", False):
@@ -319,7 +465,13 @@ class _Call:
             rec.form = True
             if card:
                 await card.opened(self._it)
-        _remember_prompt(kwargs.get("view"), result)
+        if rec.continuation and kwargs.get("ephemeral") and kwargs.get("view") is not None:
+            rec.continuation.next_prompt = True
+        if rec.continuation and modal:
+            target._recovery_origin = rec.continuation.card, rec.continuation.item
+        if self._name == "edit_message" or self._original and rec.original == "update":
+            _updated(self._it, kwargs)
+        _remember_prompt(self._it, kwargs.get("view"), result)
         return result
 
     def __getattr__(self, name):
@@ -336,7 +488,9 @@ async def _edit_original(self, **kwargs):
         raise
     record(self).public_pending = False
     shown(self)
-    _remember_prompt(kwargs.get("view"), result)
+    if record(self).original == "update":
+        _updated(self, kwargs)
+    _remember_prompt(self, kwargs.get("view"), result)
     return result
 
 
@@ -354,6 +508,8 @@ def replaces_pressed(it) -> bool:
     if getattr(it, "type", None) not in _UPDATES or getattr(flags, "ephemeral", False) is not True:
         return False
     rec = record(it)
+    if rec.leave_source:
+        return False
     if rec.original:
         return rec.original == "update"
     return not it.response.is_done()   # done unseen by the recorder: what it became is unknown, so not in place

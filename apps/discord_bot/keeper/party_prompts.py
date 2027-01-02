@@ -177,11 +177,13 @@ class PromptView(QuestionView):
                     return
                 await drop_current(self, self.message)
 
-    def text(self) -> str:
+    def text(self, *, receipt=False) -> str:
         lang, ro = self.lang, self.ro
         who = ", ".join(f"<@{r.user_id}> (**{r.name}**{', ' + r.label if ro.mixed else ''})"
                         for r in self.prompted.values())
-        if self.group:
+        if receipt:
+            lines = []
+        elif self.group:
             code = "fx15p_prompt_group_picked" if self.group == "picked" else "b15r_prompt_group"
             lines = [render(code, lang, keeper=mention(self.keeper_id), who=who)]
         else:
@@ -465,7 +467,7 @@ class PromptView(QuestionView):
         async with lock:
             try:
                 self.guard_destination()
-                await self._parts(post, send)
+                await self._parts(post, send, reader=str(interaction.user.id))
                 original = getattr(self, "original_post", None)
                 if (original and original[1] and original[1] != str(getattr(target, "id", ""))
                         and len(party_status.seated(self)) < len(self.prompted)):
@@ -479,19 +481,16 @@ class PromptView(QuestionView):
                     await replies.refuse(interaction, "changed", self.db_path)
                 return False
 
-    async def _parts(self, interaction, send):
+    async def _parts(self, interaction, send, *, reader=None):
         """The post redrawn. Its text split at line ends over the post's messages in order (the parts
         before the Roll button's message, that message, the parts sent after it); a part more than the post has is sent
         with send (the pressing interaction's follow-up), so no line is dropped."""
-        self._sync_answers()
-        self._sync_slots()
-        everyone = all(self.rolled.get(u) is not None for u in party_status.seated(self))
-        if everyone:
-            party_status.completed(self)
         target = getattr(interaction, "message", None) or self.message
+        done = party_status.answered(self, target, reader)
         if target is None:
             return
-        parts = split_message(self.text())
+        private = getattr(getattr(target, "flags", None), "ephemeral", False) is True
+        parts = split_message(self.text(receipt=done and private))
         if not parts:
             return
         earlier = list(getattr(self, "earlier_messages", None) or [])
@@ -502,7 +501,7 @@ class PromptView(QuestionView):
                 continue
             try:
                 kw = {"content": parts[n] if n < len(parts) else "—", "allowed_mentions": none}
-                if everyone and n == len(earlier):
+                if done and n == len(earlier):
                     kw["view"] = None
                 lock = (nullcontext() if msg is target else
                         delivery.edit_lock(self.db_path, self._channel, msg.id))
@@ -565,11 +564,11 @@ class AwardPromptView(PromptView):
         self.roll_button.label = label("b16n_btn_roll_award", lang, 80)
         self.roll_button.emoji = "🎁"
 
-    def text(self) -> str:
+    def text(self, *, receipt=False) -> str:
         lang = self.lang
         who = ", ".join(f"<@{r.user_id}> (**{r.name}**)" for r in self.prompted.values())
-        lines = [render("fx17c3_luck_prompt" if self.ro.luck else "b16n_prompt", lang,
-                        keeper=mention(self.keeper_id), award=self.award, who=who)]
+        lines = [] if receipt else [render("fx17c3_luck_prompt" if self.ro.luck else "b16n_prompt", lang,
+                                        keeper=mention(self.keeper_id), award=self.award, who=who)]
         if self.down:
             lines.append(render("b15r_left_out", lang, people=_names(self.down, lang, marks=True)))
         if self.cannot:

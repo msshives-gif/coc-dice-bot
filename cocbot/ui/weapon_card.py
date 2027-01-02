@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Iterable, Optional
 
 from cocbot import weapon_list as WL
+from cocbot.campaigns.creation import draft_notice
 from cocbot.campaigns.modern import modern_on
 from cocbot.characters import sheet_values
 from cocbot.db import repo_investigators
@@ -61,8 +62,8 @@ def pick_list(tx, key, character, viewer):
     modern = modern_on(tx, inv)
     found = WL.available(WL.weapons(), modern, inv.ruleset)
     kinds = tuple((k, render(f"sw_d_kind_{k}", lang)) for k in WL.kinds() if any(w["kind"] == k for w in found))
-    return contracts.Picks(entries(found, lang, inv.ruleset), kinds, render("sw_d_list_title", lang, name=inv.name),
-                           render("sw_d_list_start", lang, n=len(found)),
+    note = "\n".join(filter(None, (draft_notice(tx, inv, lang), render("sw_d_list_start", lang, n=len(found)))))
+    return contracts.Picks(entries(found, lang, inv.ruleset), kinds, render("sw_d_list_title", lang, name=inv.name), note,
                            **({"split": SPLIT} | unoffered(WL.weapons(), modern, inv.ruleset, lang)))
 
 
@@ -89,7 +90,7 @@ def pick_card(tx, key, entry, character, viewer):
     lines = tuple(card_text(tx, found, inv.ruleset, lang).split("\n"))
     why = add_blocked(tx, viewer)
     return contracts.Card(lines + ((why,) if why else ()), (("take", render("sw_d_btn_add", lang)),),
-                          ("take",) if why else ())
+                          ("take",) if why else (), notice=draft_notice(tx, inv, lang))
 
 
 def _book_pages(pages: str, lang: str) -> str:

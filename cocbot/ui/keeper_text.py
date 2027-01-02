@@ -157,7 +157,9 @@ def waiting_feed(conn, campaign, character, viewer, lang):
             name=item.name, subject="" if payment else item.subject, player_roll=item.player_roll,
             guild=item.guild_id, channel=item.channel_id, public_post=item.message_id, number=shown.get(item.roll_id),
             reopen=render("wl_roll", lang, n=shown[item.roll_id]) if item.roll_id and item.can_reopen and not item.other_roller else "",
-            instruction=instruction, key=item.key)
+            instruction=instruction, key=item.key,
+            joint=f"attack:{item.roll_id}:{item.message_id}"
+            if item.roll_id and item.message_id and item.kind in ("swap", "defence") else "")
 
 
 def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_count: int, rules_version: int,

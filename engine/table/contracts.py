@@ -10,7 +10,7 @@ from engine.launch import current
 from engine.storage import builds
 from engine.storage.one_tx import Shared
 from engine.table import audience
-from engine.table.editor import Combined, Editor, EditorButton, Form, FormField
+from engine.table.editor import Combined, Editor, EditorButton, Form, FormField, RowChoice
 from engine.table.permits import EventPermit, EventScope, TestPermit  # noqa: F401 — public imports
 from engine.table.ticks import Many
 from engine.table.records import (
@@ -103,6 +103,7 @@ class Row:
     # arrives (a copy drawn before, after a restart) reaches the game, whose own check answers it.
     greyed: tuple[str, ...] = ()
     compact: tuple[str, ...] = ()  # standalone alternative to the row list and selected detail
+    choice: RowChoice | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +154,7 @@ class Section:
     layouts: tuple[str, str] | None = None  # buttons for compact and standard detail, including read-only views
     stale_change: str = ""  # explanation before a positional list when a write lost its selection
     step_return: tuple[str, str] | None = None  # step and button caption for a guided editor
+    form_intro_room: int = 0  # reserve room and refresh just the intro when a form opens
 
 
 @dataclass(frozen=True)
@@ -203,6 +205,9 @@ class Card:
     danger: tuple[str, ...] = ()
     # Section Take may open a form instead. Its first field starts with this editable value.
     form: tuple[str, str] | None = None
+    commit: tuple[str, ...] = ("take",)
+    # Context for the reader, independent of what Take will save.
+    notice: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)

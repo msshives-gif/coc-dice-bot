@@ -21,6 +21,7 @@ running stopped and removing their folders (see `tests/early.py`).
 """
 from __future__ import annotations
 
+import gc
 import sqlite3
 import sys
 import time
@@ -28,7 +29,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from tests import early
-from tests.helpers import mkdir_unless_there
+from tests.helpers import _prepared_play_game, mkdir_unless_there
 
 _real_connect = sqlite3.connect
 _real_mkdir = Path.mkdir
@@ -44,8 +45,21 @@ def _connect_without_disk_waits(*args, **kwargs):
 
 
 def pytest_configure(config):
+    # A single Discord fixture creates thousands of short-lived objects.
+    # Collect cycles in larger batches, leaving the older generations alone.
+    young, middle, old = gc.get_threshold()
+    if 0 < young < 5000:
+        config.add_cleanup(lambda: gc.set_threshold(young, middle, old))
+        gc.set_threshold(5000, middle, old)
     sqlite3.connect = _connect_without_disk_waits
     Path.mkdir = mkdir_unless_there
+
+
+def pytest_collection_modifyitems(items):
+    # Give the existing child interpreters time to finish. Keep files together
+    # so class and module fixtures still run once, in their original order.
+    consumers = {item.path for item in items if getattr(getattr(item, "obj", None), "early_starter", None)}
+    items.sort(key=lambda item: item.path in consumers)
 
 
 def pytest_collection_finish(session):
@@ -71,6 +85,7 @@ def pytest_sessionstart(session):
     global _started
     _started = time.perf_counter()
     _by_file.clear()
+    _prepared_play_game.cache_clear()
     early.begin()
 
 

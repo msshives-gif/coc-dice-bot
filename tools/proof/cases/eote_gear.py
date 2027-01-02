@@ -12,7 +12,13 @@ async def add(g, weight):
 async def pick(g, index, pay=False):
     menu = await g.press(await section(g, "Gear"), "Pick from list")
     item = await g.option(menu, g.r.MENU, index)
-    return await g.press(item, "Add and pay" if pay else "Add without paying")
+    if index == 0:
+        assert "**Cloud pearl**" in messages(g)
+    assert item.get("Add and pay")[2].style.name == "success"
+    prompt = await g.press(item, "Add and pay" if pay else "Add free")
+    if pay and prompt.has("Confirm"):
+        assert prompt.get("Confirm")[2].style.name == "success"
+    return prompt
 
 
 async def outfit(g):
@@ -61,6 +67,8 @@ async def typed(g):
     setup(g, "without_items")
     await add(g, 1)
     assert not (await section(g, "Gear")).has("Pick from list")
+    assert not (await section(g, "Weapons")).has("Pick from list")
+    assert "No weapon list installed" in messages(g)
     setup(g, "without_prices")
     await g.press(await section(g), "Buy talent")
     private(g)
@@ -101,7 +109,27 @@ async def missing(g):
     await reopen(g)
 
 
+async def weapon_list(g):
+    from cases.eote_guidance import shopping, BACK
+    page = await g.press(await shopping(g), "Weapons")
+    adjusted = await g.fill(await g.press(page, "Adjust credits"), "430")
+    assert scalar(g, "SELECT credits FROM eote_sheets") == 430
+    menu = await g.press(adjusted, "Pick from list")
+    card = await g.option(menu, g.r.MENU)
+    prompt = await g.press(card, "Add and pay")
+    page = await g.restart(prompt, "Confirm")
+    await g.press(prompt, "Confirm")
+    assert scalar(g, "SELECT credits FROM eote_sheets") == 401
+    assert scalar(g, "SELECT count(*) FROM eote_weapons") == 1
+    review = await g.press(await g.press(page, BACK), "Review")
+    undo = await g.press(await g.press(review, "7. Edit Apply"), "Undo foundation")
+    assert "Sky bell" in messages(g) and "29 credits" in messages(g)
+    await g.press(undo, "Confirm")
+    assert not scalar(g, "SELECT count(*) FROM eote_weapons")
+
+
 def register(add):
+    add("weapon_list", weapon_list)
     add("missing", missing)
     add("heavy", heavy)
     for case in (outfit, load, typed):

@@ -4,7 +4,7 @@
 def attempts(add, name, reach, *labels, owner="hero", feed=(), values=()):
     for label in labels:
         for fresh in (False, True):
-            add(f"{name}.{label.split()[0].lower()}.{int(fresh)}", attempt, reach, label, owner, fresh, feed, values)
+            add(f"{name}.{label.lstrip('~').split()[0].lower()}.{int(fresh)}", attempt, reach, label, owner, fresh, feed, values)
 
 
 async def three_presses(g, press, owner, other=None):
@@ -81,7 +81,7 @@ async def box_retry(g, editor, caption, text, *, allowed=None):
     preview = await g.fill(form, text)
     assert preview.has("Edit again") and "Line 2" in str(g.line["messages"])
     if allowed:
-        quote = "> " + text.replace("\n", "\n> ")
+        quote = f"> {caption} · " + text.replace("\n", "\n> ")
         assert any(m.get("private") and quote in (m.get("content") or "") and allowed in m["content"]
                    for m in g.line["messages"]), g.line["messages"]
     return preview

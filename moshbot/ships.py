@@ -615,10 +615,14 @@ def waiting(tx, cid):
         linked = linked_to_campaign(tx, roll.channel, cid)
         title = render("ship_wait" if linked else "ship_relink", roll=roll.shown, channel=roll.channel)
         effect = next(item for item in crew.effects(roll) if item["slot"] == slot)
-        lines = list(crew.status_lines(tx, roll, effect, history=True, only_open=True))
-        if lines:
+        shares = list(crew.passenger_lines(tx, roll, effect, results.active(tx, roll.campaign), only_open=True))
+        if shares:
+            people, lines = zip(*shares)
             name = render("ship_wait_group", n=len(lines)) if len(lines) > 1 else None
-            yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)), key=f"offer:{test}:{slot}", name=name)
+            menu = render("ship_wait_group_menu" if name else "ship_wait_menu", n=len(lines),
+                          roll=roll.shown, channel=roll.channel)
+            yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)), key=f"offer:{test}:{slot}", name=name,
+                                       menu_people=people, menu_text=menu)
 
 
 def open_calls(tx, cid):

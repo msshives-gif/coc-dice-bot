@@ -92,14 +92,13 @@ def register(show):
     show('luck.roll_the_bout_in_summary_keeper.pulp', 'ledger_views.recall', 1, action,
          'Roll the bout in summary (Keeper)', 'keeper', 'dice answer:bout_summary', alternate="assistant")
     action = 'apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity'
-    show('luck.more.revert.pulp_zh', 'reverted', 3, action,
-         '查看理智损失（守秘人）', 'keeper', 'form:理智损失 open:loss', zh=True, alternate="assistant")
-    show('luck.re_enter_san_loss_after_revert_keeper.pulp', 'reverted', 3, action,
-         'Check SAN loss (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss',
-          alternate="assistant")
-    show('luck.re_enter_san_loss_after_revert_keeper.std', 'reverted', 3, action,
-         'Check SAN loss (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss', std=True,
-          alternate="assistant")
+    for caption in ('查看理智损失（守秘人）', '输入理智损失（守秘人）'):
+        show('luck.more.revert.pulp_zh', 'reverted', 3, action,
+             caption, 'keeper', 'form:理智损失 open:loss', zh=True, alternate="assistant")
+    for caption in ('Check SAN loss (Keeper)', 'Enter Sanity loss (Keeper)'):
+        for variant in ('pulp', 'std'):
+            show('luck.re_enter_san_loss_after_revert_keeper.' + variant, 'reverted', 3, action,
+                 caption, 'keeper', 'form:Sanity_loss open:loss', std=variant == 'std', alternate="assistant")
     show('luck.sanity_loss_keeper.pulp', 'pending_answers.live.loss', 1, action,
          'Sanity loss (Keeper)', 'keeper', 'form:Sanity_loss|理智损失 open:loss', alternate="assistant")
     show('luck.sanity_loss_keeper.std', 'rejoin_day.reverted_loss.7e', 1, action,

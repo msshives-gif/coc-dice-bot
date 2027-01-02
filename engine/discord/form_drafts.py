@@ -12,11 +12,18 @@ from engine.text.i18n import render
 from engine.text.post_text import escape_lines
 
 
-def incoming(it):
+def components(it):
     """Both legacy rows and newer wrapped inputs, including empty answers."""
-    return tuple(item["value"] for row in (it.data or {}).get("components", ())
-                 for item in row.get("components", ()) or (row.get("component", {}),)
-                 if isinstance(item.get("value"), str))
+    for row in (getattr(it, "data", None) or {}).get("components", ()):
+        yield from row.get("components", ()) or (row.get("component", {}),)
+
+
+def _submitted(it):
+    return (item for item in components(it) if isinstance(item.get("value"), str))
+
+
+def incoming(it):
+    return tuple(item["value"] for item in _submitted(it))
 
 
 def mark_inputs(inputs, opener):
@@ -25,13 +32,40 @@ def mark_inputs(inputs, opener):
         field.custom_id = f"again:{opener}#{index}"
 
 
+def _caption(row):
+    data = row.to_component_dict()
+    return data.get("label") or data.get("placeholder") or ""
+
+
+def mark_labels(form):
+    """Discord sends field IDs and values back, without their displayed captions."""
+    fields = [(row, getattr(row, "component", row)) for row in form.children]
+    if not getattr(form, "keep_draft", False) and not any(
+            controls.bare(getattr(item, "custom_id", "") or "").startswith("again:") for _, item in fields):
+        return
+    for index, (row, item) in enumerate(fields):
+        custom = controls.bare(getattr(item, "custom_id", "") or "")
+        if not custom or "|" in custom:
+            continue
+        caption = _caption(row)
+        prefix = custom if custom.startswith("again:") else f"field:{index}"
+        if prefix.startswith("again:") and "#" not in prefix:
+            prefix += f"#{index}"  # older readers also stop at the field number
+        if caption and len(prefix) + 1 + len(caption) <= controls.BARE_LIMIT:
+            item.custom_id = prefix + "|" + caption
+
+
+def field_label(item):
+    key = controls.bare(item.get("custom_id") or "")
+    return key.partition("|")[2] if key.startswith(("again:", "field:")) else ""
+
+
 def retry_key(it):
     """A field can name its opener on the redrawn screen. Never use this hint to load or save data."""
-    for row in (it.data or {}).get("components", ()):
-        for item in row.get("components", ()) or (row.get("component", {}),):
-            key = controls.bare(item.get("custom_id") or "")
-            if key.startswith("again:"):
-                return key[6:].partition("#")[0]
+    for item in components(it):
+        key = controls.bare(item.get("custom_id") or "")
+        if key.startswith("again:"):
+            return key[6:].partition("|")[0].partition("#")[0]
     return ""
 
 
@@ -52,11 +86,12 @@ def capture(form, it, values):
 def returned(it):
     """Even before admission, only this presser's own input may be returned. Never recover a sheet here."""
     if draft := delivery.record(it).draft:
-        return draft.values if draft.user == it.user.id else ()
+        opener = getattr(draft.form, "draft_user", draft.user)
+        return draft.values if opener == draft.user == it.user.id else ()
     custom = (getattr(it, "data", None) or {}).get("custom_id")
     if isinstance(custom, str):
         key = controls.bare(custom)
-        if (key.startswith(("screen:jstep:", "screen:jform:", "jbuild:"))
+        if (key.startswith(("screen:jstep:", "screen:jform:", "screen:jbegin:", "screen:jrows:", "screen:jsec:", "jbuild:"))
                 and screen_tags.marked(key, "f") and not launch.current().sheet_editor):
             return incoming(it)
     return ()
@@ -75,7 +110,7 @@ def _already_saved(it):
 
 async def unavailable(it, reason):
     if (values := returned(it)) and not _already_saved(it):
-        return await give_back(it, values, header=reason)
+        return await give_back(it, values, header=reason, recovery=delivery.record(it).draft is None)
     return await replies.private(it, reason)
 
 
@@ -96,29 +131,36 @@ def saved(tx, it, custom):
     """Sheet receipts use bare IDs. Step receipts use the form ID as dispatched."""
     bare = controls.bare(custom)
     prior = receipts.editor_saved(tx, it.id, bare)
-    if not prior and bare.startswith("screen:jstep:"):
+    if not prior and bare.startswith(("screen:jstep:", "screen:jbegin:")):
         prior = receipts.editor_saved(tx, it.id, controls.stamped(bare))
     return prior is not None and prior.status in ("done", "replayed")
 
 
 async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False, reopen=True, embed=None,
-                    recovery=False, lang=None):
+                    recovery=False, lang=None, labels=None):
     """Keep the retry and the first reasons together. Never clip the player's input."""
     lang = lang or replies.presser_language(None, it)
-    title = "box_previous" if previous else "box_blocked" if errors else "box_return"
-    lines = [] if header == render("sheets_unsaved", lang) else [render(title, lang)]
-    if recovery:
-        # A form issued before input tags has no specific opener. Keep the re-entry instruction.
-        lines = [render("sheets_unsaved" if view is not None and not header else "old_screen", lang)]
-        if not header:
-            if view is not None:
-                menu = getattr(view, "edit_select", None)
-                lines.append(render("form_menu", lang, menu=menu.placeholder) if menu and not menu.disabled
-                             else render("form_here", lang))
-            elif screen:
-                lines.append(render("form_route", lang))
+    if previous:
+        title = "box_previous"
+    elif recovery:
+        title = "sheets_unsaved" if not header and (view is not None or not screen and reopen) else "old_screen"
+    elif errors:
+        title = "box_blocked"
+    elif getattr(view, "draft", None) and header:
+        title = "box_refused"
+    else:
+        title = "box_return"
+    covered = title == "box_refused" and header.endswith(render("box_form_unsaved", lang))
+    lines = [] if covered else [render(title, lang)]
     if header:
         lines.append(limits.fit(header, 380))
+    elif recovery and not previous:
+        if view is not None:
+            menu = getattr(view, "edit_select", None)
+            lines.append(render("form_menu", lang, menu=menu.placeholder) if menu and not menu.disabled
+                         else render("form_here", lang))
+        elif screen:
+            lines.append(render("form_route", lang))
     if view is None and reopen:
         lines.append(render("box_open", lang))
     full = False
@@ -130,12 +172,22 @@ async def give_back(it, values, *, header="", view=None, errors=(), screen="", p
             break
         full |= short != problem
         lines.append(short)
-    raw = "\n".join(values)
+    # The live draft has the displayed fields in capture order. A restart has only the wire copy.
+    if labels is None:
+        draft = delivery.record(it).draft
+        if draft and draft.user == it.user.id:
+            labels = [_caption(row) for row in draft.form.children]
+        else:
+            labels = [field_label(item) for item in _submitted(it)]
+    preserve = any(v != v.strip() or escape_lines(v) != v for v in values if v)
+    if len(labels) == len(values):
+        values = [f"{label} · {value}" if label and value else value for label, value in zip(labels, values)]
+    raw = "\n".join(filter(None, values))
     quote = "> " + escape_lines(raw).replace("\n", "\n> ") if raw else ""
     body = "\n".join(lines)
     if len(body) + len(quote) + 1 <= limits.MESSAGE - (200 if screen else 0):
         body = "\n".join(filter(None, (body, quote)))
-        upload = raw if any(v != v.strip() or escape_lines(v) != v for v in values if v) else None
+        upload = raw if preserve else None
     else:
         body += "\n" + render("box_file", lang)
         upload = raw
@@ -148,10 +200,34 @@ async def give_back(it, values, *, header="", view=None, errors=(), screen="", p
     return await replies.private(it, body, view, quote=upload, **card)
 
 
+def _opener(it, view, lang):
+    """Name only a unique, visible control on the admitted redraw."""
+    from engine.discord.sheet_fields import box_marker
+
+    custom = controls.bare(it.data.get("custom_id", ""))
+    matches = [button for key, button in getattr(view, "form_buttons", {}).items()
+               if button in view.children and not button.disabled and screen_tags.marked(custom, box_marker(key))]
+    if len(matches) == 1:
+        return direction(lang, matches[0])
+    # The draft may have moved to a different step since the form opened.
+    if custom.startswith("screen:jstep:") and view is not None:
+        jump = render("steps_jump", lang)
+        if any(getattr(item, "placeholder", None) == jump and not item.disabled for item in view.children):
+            return render("form_step", lang, menu=jump)
+        return render("steps_open", lang)
+    return ""
+
+
+async def reopen_form(it, text, view, lang):
+    hint = _opener(it, view, lang) or render("form_here" if view else "steps_open", lang)
+    return await replies.private(it, "\n".join(filter(None, (render("old_screen", lang), hint, text))), view)
+
+
 async def expired(it, screen="", view=None, *, saved_before=False):
     lang = replies.presser_language(None, it)
-    return await give_back(it, incoming(it), header="" if saved_before else render("sheets_unsaved", lang),
-                           screen=screen, view=view, previous=saved_before)
+    header = "" if saved_before else _opener(it, view, lang)
+    return await give_back(it, incoming(it), screen=screen, view=view, header=header, previous=saved_before,
+                           recovery=True, lang=lang)
 
 
 @dataclass(frozen=True)

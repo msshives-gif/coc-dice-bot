@@ -121,8 +121,8 @@ async def weapons(bot):
     added = await form(bot, cleared, "Type a weapon", "Umbrella", "", "kiting (tails)", "2+Ti", "")
     u = last("im_weapons", "weapon_id", n)
     assert f"▸ #{u} Umbrella · Kiting (Tails) · Dam 2+TiB = 7 · no traits" in added["body"], added["body"]
-    assert (await form(bot, added, "Traits and fittings", "Wobbly", "", "", "0", ""))["body"].startswith(
-        "Check the trait Wobbly: unknown trait.")
+    bad = (await form(bot, added, "Traits and fittings", "Wobbly", "", "", "0", ""))["body"]
+    assert "Check the trait Wobbly: unknown trait." in bad and "> Traits · Wobbly" in bad, bad
     # p. 137: a fitting the weapon cannot take is refused with what it fits; one the GM may allow is kept, flagged.
     unknown = (await form(bot, added, "Traits and fittings", "", "", "Spoon", "0", ""))["body"]
     assert "fits: Brass Funnel (Anything with a spout); Spare Spring (Clockwork); Hat Pin. Nothing" in unknown, unknown

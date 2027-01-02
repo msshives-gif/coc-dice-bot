@@ -194,6 +194,8 @@ def disposition(tx, snapshot, character, *, archiving):
     subjects = snapshot.get("characters")
     if character not in (subjects if subjects is not None else concerns(tx, snapshot)):
         return None
+    if snapshot.get("asker") == "join_offer":
+        return "close"
     if snapshot.get("asker") in ("editor", "sheet", "section_remove"):
         # Same-owner forms recheck revision and can redraw. The archive
         # confirmation itself is settled by the runner with its receipt.

@@ -3,7 +3,7 @@ from engine.table import contracts as c
 
 
 TABLES = {
-    "weapons": ("weapon_id", "name skill damage adds rating band qualities note encumbrance"),
+    "weapons": ("weapon_id", "name skill damage adds rating band qualities note encumbrance notices"),
     "gear": ("gear_id", "code name encumbrance quantity worn increase paid"),
     "talents": ("talent_id", "name tree tier paid code spec box granted"),
     "injuries": ("injury_id", "total code severity label effect test_id version"),

@@ -313,6 +313,10 @@ class Handles:
                     else [self.get("sheet", n), *rest] for n, *rest in obj]
         if isinstance(obj, list):
             return [self.nested(v, key, table) for v in obj]
+        # A Finish offer stores a confirmation bound to raw numbers. Compare the
+        # campaign and character in its terms and replay the actual button.
+        if table == "question_records" and key == "button" and isinstance(obj, str) and re.fullmatch(r"c:join::\S+", obj):
+            return "⟨confirmation⟩"
         if key == "redraw" and isinstance(obj, str):
             return self.tag(obj)
         group = self.JSON_LINKS.get(key)

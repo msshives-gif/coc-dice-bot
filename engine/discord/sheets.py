@@ -140,6 +140,7 @@ def _editor(tx, it, viewer, index, state, lang):
     for form in windows[index]:
         button = view.add(_name(tx, viewer, "form", form.key, lang),
                           partial(edit, character=character, form_key=form.key, index=index))
+        view.form_buttons[form.key] = button
         if form.box:
             screen_tags.tag_item(button, "jedit", character, f"{view.user}.{index}", ctx=it,
                                  marker=sheet_fields.box_marker(form.key))
@@ -359,11 +360,20 @@ async def copy(it, character, name, *, limit, confirm=None, asked=None):
                          preview=lambda ctx: action_preview.preview_input(ctx, write, Expect()))
 
 
+def finished(it, result, *, character):
+    text, view = redraw(it, result, character=character)
+    if (result.status == "done" and not builds.current.get() and launch.current().uses("step_entry")
+            and launch.current().commands.campaign_screen):
+        from engine.discord import join_offer
+        return join_offer.attach(it, character, text, view)
+    return text, view
+
+
 async def finish(it, character, *, confirm=None, index=None, asked=None, revision=None):
     """The game rechecks completion, including any reasons to ask first."""
     return await perform(it, Action("finish", character), contracts.finish_sheet, confirm=confirm,
                          expect=Expect.sheet(character, revision) if revision is not None else Expect(),
-                         preview=_finish_terms, redraw=partial(redraw, character=character),
+                         preview=_finish_terms, redraw=partial(finished, character=character),
                          ask=_ask(it, {"do": "finish", "character": character, "page": index}, asked=asked))
 
 
@@ -464,6 +474,8 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
         def again(ctx, result):
             return steps._screen(ctx, at, after=after, saved=result.status in ("done", "replayed"))
 
+    if change.kind == "step" and change.data.get("control") == "finish":
+        again = partial(finished, character=character)
     saved = dict(asdict(change), character=character)
     del saved["target"]
     route = {}
@@ -506,7 +518,10 @@ class SheetForm(announcer.Modal):
         definitions = {item.key: item for item in contracts.value_list()}
         self.inputs = []
         self.box = None
-        self.keep_draft = bool(form.box)
+        # A custom editor owns its section forms and their recovery addresses.
+        self.keep_draft = bool(form.box) or not launch.current().sheet_editor
+        self.row = row
+        self.originals = {}
         if form.box:
             labels = {k: _name(tx, viewer, "value", k, lang) for k in keys}
             stored = {v.key: v for v in values.items if v.key in labels and v.row is None and "set" in v.ops}
@@ -533,25 +548,29 @@ class SheetForm(announcer.Modal):
                                 placeholder=value.placeholder or field.placeholder,
                                 initial=initial if self.prefilled and not self.inputs else default,
                                 what_blank_does=description), lang)
+            self.originals[field.key, field.row] = control.default or ""
             self.inputs.append((field, entry, control))
         if place and launch.current().sheet_editor:
             key = ("edit:" if row is not None else "add:") + form.key
             form_drafts.mark_inputs((control for _, _, control in self.inputs), key)
         screen = "sec" if place and form.token else "rows" if place else "form"
-        tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
+        tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None,
+            marker=sheet_fields.box_marker(form.key) if self.keep_draft else "")
 
     retry_view = Controls
 
     def tag_retry(self, it, view):
-        screen_tags.tag(view, "jedit", self.character, f"{self.owner_id}.{self.editor_page}", ctx=it,
-                        marker=sheet_fields.box_marker(self.form_key))
+        tag(view, it, "rows" if self.screen else "edit", self.character, self.editor_page, self.screen,
+            marker=sheet_fields.box_marker(self.form_key))
 
     def current(self, it, previous):
+        if self.screen:
+            return draw(it, self.character, "rows", place=self.screen, opened=self.revision)
         return draw(it, self.character, "page" if previous else "edit", self.editor_page)
 
     async def retry(self, it, draft):
         await edit(it, self.character, self.form_key, index=self.editor_page, expected=self.revision,
-                   initial=draft.values[0], retry=draft)
+                   row=self.row, place=self.screen, initial=draft.values[0] if self.box else None, retry=draft)
 
     async def interaction_check(self, interaction):
         capture(self, interaction)
@@ -561,8 +580,8 @@ class SheetForm(announcer.Modal):
         if not await allowed(interaction, self.owner_id, self.channel):
             return
         fields = []
+        draft = delivery.record(interaction).draft
         if self.box:
-            draft = delivery.record(interaction).draft
             if await draft.consumed(interaction):
                 return
             fields, errors = self.box.edits(draft.values[0])
@@ -570,10 +589,10 @@ class SheetForm(announcer.Modal):
                 return await draft.blocked(interaction, errors)
         for field, entry, control in self.inputs:
             raw = submitted(interaction, control)
-            if raw == (control.default or "") and not (self.prefilled and field is self.inputs[0][0]):
+            if raw == self.originals[field.key, field.row] and not (self.prefilled and field is self.inputs[0][0]):
                 continue
             fields.append(operation(field, entry, raw))
-        form_id = None if self.screen else controls.bare(self.custom_id)
+        form_id = controls.bare(self.custom_id) if self.keep_draft or not self.screen else None
         if not fields:
             if self.screen:
                 return await show(interaction, self.character, key="rows", place=self.screen, opened=self.revision)
@@ -586,7 +605,7 @@ class SheetForm(announcer.Modal):
         data = {"form": self.form_key}
         for field, _, control in self.inputs:
             if field.original:
-                data[field.key] = control.default or ""
+                data[field.key] = self.originals[field.key, field.row]
         edits = contracts.Change("edit", self.character, tuple(fields), "", data)
         return await change(interaction, edits, revision=self.revision, token=self.token, screen=self.screen,
                             form_id=form_id, editor_page=None if self.screen else self.editor_page)
@@ -615,9 +634,18 @@ async def edit(it, character, form_key, *, index=0, row=None, place=None, expect
                         gone = render("action_gone", lang)
                     break
     if retry:
-        if gone or not modal or not modal.box or modal.box.labels != retry.form.box.labels:
+        old = retry.form
+        if (gone or not modal or bool(modal.box) != bool(old.box) or modal.token != old.token
+                or modal.box and modal.box.labels != old.box.labels
+                or list(modal.originals) != list(old.originals)):
             return await retry.current(it, gone or render("action_changed", lang))
-        modal.box.values = retry.form.box.values
+        if modal.box:
+            modal.box.values = old.box.values
+        else:
+            # Compare the correction with the opening snapshot, never with the refused input.
+            modal.originals, modal.prefilled = old.originals, old.prefilled
+            for (_, _, control), text in zip(modal.inputs, retry.values, strict=True):
+                control.default = text
     if gone and place and (row or initial is not None):
         text, view = draw(it, character, "rows", place=place._replace(row=0), opened=expected)
         if view is not None and not view.selection_changed:

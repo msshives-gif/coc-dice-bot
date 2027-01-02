@@ -278,7 +278,8 @@ def read_file(path, *, log=None):
 
     try:
         return read_json(path, lambda data: validate(data, source=str(path), log=log), known=known,
-                         hidden=("root.creation.species[].scores",),
+                         hidden=("root.creation.species[].scores", "root.combat.weapons[].qualities",
+                                 "root.combat.weapons[].unarmed"),
                          optional=("root.sheet_forms",) if log is not None else ())
     except SystemExit as error:
         # The shared loader wraps decoding errors, whose messages include input bytes.

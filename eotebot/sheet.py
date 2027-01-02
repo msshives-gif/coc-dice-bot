@@ -13,7 +13,7 @@ TRACKS = ("wound_threshold", "wounds", "strain_threshold", "strain")
 PROTECTION = ("soak_extra", "ranged", "melee")
 COLUMNS = ("finished", "species", "career", "specialisations", *TRACKS, *PROTECTION, "notes")
 FUNDS = ("earned", "experience", "credits")
-STORED = (*COLUMNS, *FUNDS, "members", "stims", "patches")
+STORED = (*COLUMNS, *FUNDS, "members", "stims", "patches", "armour_add")
 GROUP = ("members", "share", "wounds")
 SKILL = ("rank", "career_skill")
 LIMIT = 999_999_999
@@ -67,6 +67,10 @@ def value_list():
                               many=key in SKILL) for group in forms().values() for key in group)
 
 
+def rank_bounds(row, guided):
+    return c.Bounds(0, 2 if guided and not row["finished"] else 5)
+
+
 def bounds(key, *, creating=False):
     if key == "members":
         return c.Bounds(1, 99)
@@ -83,8 +87,14 @@ def bounds(key, *, creating=False):
     return c.Bounds(int(key.endswith("_threshold")), LIMIT)
 
 
+def other_protection(key):
+    return key in PROTECTION and bool((content().gear or {}).get("items"))
+
+
 def field(key):
-    if key in TEXT:
+    if other_protection(key):
+        hint = render("hint_other_soak" if key == "soak_extra" else "hint_other_defence")
+    elif key in TEXT:
         hint = render("hint_notes" if key == "notes" else "hint_text")
     elif key == "career_skill":
         hint = render("hint_flag")
@@ -105,6 +115,8 @@ def sheet_forms():
         extra += (c.Form("minion", "always", tuple(map(field, GROUP))),)
     if content().gear:
         extra += (gear.form(),)
+    if content().combat:
+        extra += (c.Form("adjust_credits", "section", (field("credits"),)),)
     return extra + tuple(score_box().form() if key == "scores"
                  else c.Form(key, "section" if key == "skill" else "always", tuple(map(field, group)))
                  for key, group in forms().items())
@@ -116,15 +128,21 @@ def label(key):
     return render("field_" + key)
 
 
+def edit_label(key):
+    return render("field_other_" + key) if other_protection(key) else label(key)
+
+
 def name_of(tx, kind, key, owner, viewer, place):
     if kind == "form":
         return render("form_" + key)
     if kind == "value":
-        return label(key)
+        return edit_label(key)
 
 
-def read_values(tx, character, keys, viewer, place, purpose):
+def read_values(tx, character, keys, viewer, place, purpose, *, suits=None):
     row = sheet(tx, character)
+    if purpose != "edit":
+        row.update(gear.current(tx, row) if suits is None else gear.protection(row, suits))
     guided = purpose == "edit" and not row["finished"] and (foundation.draft(tx, character) or {}).get("applied")
     numbers = scores(tx, character)
     trained = skills(tx, character)
@@ -147,9 +165,10 @@ def read_values(tx, character, keys, viewer, place, purpose):
             ops = {"set": bounds(key, creating=creating)} if key not in TEXT else {"set": c.Bounds(), "clear": c.Bounds()}
         if key in SKILL:
             hint = ""
-            if guided and key == "rank":
-                ops = {"set": c.Bounds(0, 2)}
-                hint = render("hint_number", low=0, high=2)
+            if purpose == "edit" and key == "rank":
+                limits = rank_bounds(row, guided)
+                ops = {"set": limits}
+                hint = render("hint_number", low=limits.low, high=limits.high)
             for skill in trained.values():
                 values.append(c.Value(key, skill[key], skill[key], row["revision"], row=skill["skill_id"],
                                       ops=ops, placeholder=hint))
@@ -186,7 +205,7 @@ def creation_state(tx, character):
     tracks = variant if variant in ("rival", "minion") else "tracks"
     choices = tuple(tracks if k == "tracks" else k for k in forms()) + ("weapon",)
     if variant == "eote":
-        choices += ("gear",)
+        choices += ("gear", "adjust_credits")
     else:
         choices = tuple(k for k in choices if k != "funds")
     if row["finished"]:
@@ -231,8 +250,8 @@ def skill_line(skill):
                   flag=render("sheet_career" if skill["career_skill"] else "sheet_other"))
 
 
-def visible(tx, character, viewer, place, row):
-    for item in read_values(tx, character, None, viewer, place, "show").items:
+def visible(tx, character, viewer, place, row, *, suits=None):
+    for item in read_values(tx, character, None, viewer, place, "show", suits=suits).items:
         if row["variant"] in ("rival", "minion") and item.key.startswith("strain"):
             continue
         if item.row is not None or (item.key == "notes" and (place != "private" or viewer.user != row["owner"])):
@@ -267,24 +286,43 @@ def sheet_title(row):
     return title
 
 
+def public_obligation(tx, character):
+    # Read only the signed public summary, never the owner's editable notes.
+    row = tx.execute("""
+        SELECT json_extract(line.value, '$.new') FROM events e, json_each(e.lines) line
+        WHERE e.kind='creation' AND e.character_id=? AND json_extract(line.value, '$.key')='completed'
+        ORDER BY e.event_id DESC LIMIT 1
+    """, (character,)).fetchone()
+    if row:
+        marker = render("build_obligation") + " · "
+        _, found, rest = row[0].partition(marker)
+        if found:
+            return escape_typed(found + rest)
+
+
 def sheet_view(tx, character, page, viewer, place):
     row = sheet(tx, character)
     data = content()
     numbers = scores(tx, character)
     trained = skills(tx, character)
     fields = []
-    for item in visible(tx, character, viewer, place, row):
+    items = gear.inventory_rows(tx, row)
+    suits = gear.worn(items.values())
+    for item in visible(tx, character, viewer, place, row, suits=suits):
         if item.key == "name":
             continue
         escape = escape_lines if item.key == "notes" else escape_typed
         shown = escape(str(item.now)) if item.now not in ("", None) else "—"
         fields.append((label(item.key), shown))
     lines = []
-    if data.soak in numbers:
+    if data.soak in numbers and not suits:
         base = numbers[data.soak]
         lines.append(render("sheet_soak", name=data.characteristics[data.soak], base=base,
                             extra=row["soak_extra"], total=base + row["soak_extra"]))
     lines.extend(warnings(row))
+    if place == "private" and viewer.user != row["owner"] and getattr(viewer, "campaign", None):
+        if line := public_obligation(tx, character):
+            lines.append(line)
     group = row["variant"] == "minion"
     if group:
         lines.append(render("group_rank", rank=max(0, minions.standing(row) - 1)))
@@ -295,7 +333,7 @@ def sheet_view(tx, character, page, viewer, place):
     if player:
         if not data.gear:
             lines.append(render("gear_recorded"))
-        extra = (*advancement.sections(tx, row), *gear.sections(tx, row, lines))
+        extra = (*advancement.sections(tx, row), *gear.sections(tx, row, lines, numbers, items, suits))
     section = c.Section("skills", skills_title, tuple(
         c.Row(skill["skill_id"], data.skills[key]["label"], data.skills[key]["label"] if group else skill_line(skill),
               actions=(("train", render("advance_train")),) if player else ())
@@ -304,12 +342,12 @@ def sheet_view(tx, character, page, viewer, place):
         remove=render("sheet_remove"), full=render("sheet_full") if len(trained) == len(data.skills) else "")
     lines.append(render("sheet_count", n=len(trained)))
     from eotebot import rest
-    parts = (section, *weapons.sections(tx, character, group=group), *rest.sections(tx, row), *extra,
+    parts = (section, *weapons.sections(tx, character, group=group, player=player), *rest.sections(tx, row), *extra,
              *signed.log(tx, character, "cast_signature", "log", "cast_log"))
     if player and not row["finished"]:
         from eotebot import creation_later
         if (foundation.draft(tx, character) or {}).get("applied"):
-            parts = tuple(creation_later.sections(parts))
+            parts = tuple(creation_later.sections(parts, row))
     return c.Page(sheet_title(row), tuple(fields), tuple(lines), "", ("",), parts)
 
 
@@ -319,8 +357,9 @@ def describe(row):
 
 def pick_list(tx, key, character, viewer):
     guided = (foundation.draft(tx, character) or {}).get("applied")
-    if key == "gear":
-        return gear.picks(guided)
+    if key in ("gear", "weapons"):
+        credits = sheet(tx, character)["credits"] if guided else None
+        return (gear if key == "gear" else weapons).picks(credits)
     taken = skills(tx, character)
     return c.Picks(tuple(c.Entry(code, row["label"], describe(row), words=code,
                                  disabled=render("sheet_known") if code in taken else "")
@@ -330,7 +369,7 @@ def pick_list(tx, key, character, viewer):
 
 def pick_card(tx, key, entry, character, viewer):
     guided = (foundation.draft(tx, character) or {}).get("applied")
-    if key == "gear":
-        return gear.card(entry, guided)
+    if key in ("gear", "weapons"):
+        return (gear if key == "gear" else weapons).card(entry, guided)
     if key == "skills" and entry in content().skills:
         return describe(content().skills[entry]), render("build_take" if guided else "sheet_how")

@@ -16,7 +16,7 @@ from engine.storage import questions
 from engine.table import housekeeping, recovery, transfer
 from engine.text.i18n import stored_time
 from tests import early, test_campaign_investigators as play
-from tests.helpers import fresh_db
+from tests.helpers import fresh_db, old_private_roll
 from tests import test_keeper_adjust as table
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -374,17 +374,48 @@ class TransferTests(play.Base):
 
         db, n, owner = self.conn, self.ada.id, play.ALICE
         self.camps.invite(play.KEEPER, self.camp.id, "404")
+        for face in range(31, 37):
+            play.d100(face)
+            old_private_roll(db, owner, play.GUILD, play.CH, "STR")
         play.d100(48)
         check = plan_check(db, owner, play.GUILD, play.CH, "STR")
-        opposed.start(RollService(db), check, owner, guild_id=play.GUILD, channel_id=play.CH)
+        first = opposed.start(RollService(db), check, owner, guild_id=play.GUILD, channel_id=play.CH)
         deadline, = db.execute("SELECT until FROM contests").fetchone()
         # Present the imported shape to readers without changing the immutable origin.
         db.execute("CREATE TEMP VIEW contests AS SELECT contest_id,version,state,first_test_id,second_test_id,"
                    "starter,channel,may,NULL AS until,first_post,second_post,'import' AS origin FROM main.contests")
         work = housekeeping.inspect(db, n, owner, deadline)
-        assert any(i.kind == "contest" and i.until == deadline for i in work.items)
+        match, = [i for i in work.items if i.kind == "contest"]
+        assert match.until == deadline and match.record == int(first.shown) + 6
+        assert f"contest #{first.shown} " in match.refusal, match.refusal
         assert not housekeeping.inspect(db, n, owner, deadline + 1).blocks
         assert isinstance(transfer.plan(db, n, owner, "404", deadline + 1), transfer.Plan)
+        # The named invitee is not the opener. Rehearse both campaign states on this same reading.
+        from engine.table import lifecycle
+        invitee = self.inv.create("404", "Bob", ruleset="pulp").id
+        db.execute("DROP VIEW temp.contests")
+        db.execute(f"CREATE TEMP VIEW contests AS SELECT contest_id,version,state,first_test_id,second_test_id,"
+                   f"starter,channel,'member:sheet:{invitee}' AS may,NULL AS until,first_post,second_post,"
+                   "'import' AS origin FROM main.contests")
+        assert housekeeping.retirement(db, invitee, "404", deadline).blocks
+        db.execute("SAVEPOINT ended")
+        lifecycle.end(db, play.KEEPER, self.camp.id)
+        preview = housekeeping.retirement(db, invitee, "404", deadline)
+        assert not preview.blocks and "Invitation from Ada" in preview.warning(), preview
+        assert self.inv.archive("404", invitee).is_archived
+        assert "Bob" in str(opposed.invitation_refusal(db, first, owner))
+        db.execute("ROLLBACK TO ended")
+        db.execute("RELEASE ended")
+        self.camps.leave(owner, self.camp.id)
+        work = housekeeping.retirement(db, n, owner, deadline)
+        assert not work.blocks and f"invitation on roll #{first.shown}" in work.warning(), work
+        assert not self.inv.archive(owner, n, review=True).is_archived
+        assert self.inv.archive(owner, n).is_archived
+        self.inv.restore(owner, n)
+        self.camps.invite(play.KEEPER, self.camp.id, owner)
+        self.camps.join(owner, self.camp.id, n)
+        assert opposed.invitation_refusal(db, first, play.KEEPER).code == "archive_opposed"
+        assert not any(i.kind == "contest" for i in housekeeping.inspect(db, n, owner, deadline).items)
 
     def test_player_windows(self):
         from cocbot.campaigns.checks import plan_check

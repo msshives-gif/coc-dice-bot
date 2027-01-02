@@ -156,7 +156,7 @@ async def old_reload(g):
     await g.dead(offer, "reload_button", "hero", True, legacy="attack.menu", components=True)
     await g.dead(form, "form", "hero", True, legacy="attack.menu", fields={"#0": "6"})
     reply, = g.line["messages"]
-    assert reply["private"] and reply["to"] == "hero" and "> 6" in reply["content"]
+    assert reply["private"] and reply["to"] == "hero" and "> Rounds a full magazine holds · 6" in reply["content"]
     assert "`/character edit` → Weapons → Reload" in reply["content"]
 
 

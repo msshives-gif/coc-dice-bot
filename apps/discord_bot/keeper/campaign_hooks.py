@@ -70,7 +70,7 @@ class CampaignScreen(Screen):
         choices = list(seat_choices(tx, campaign, seat.character_id, target, int(time.time()),
                                     public_only=kind == "remove"))
         held = consequences(tx, campaign, seat.character_id) if include_held else []
-        work = departure_work(tx, campaign, seat.character_id) if include_held else None
+        work = departure_work(tx, campaign, seat.character_id, player=kind == "leave") if include_held else None
         if not choices and not held and not work:
             return {}
         names = {lang: sep.join(localize(m, lang) for m in choices)
@@ -93,6 +93,15 @@ class CampaignScreen(Screen):
     def leave_line(self, tx, character, campaign, lang):
         work = getattr(tx, "_coc_departure", None)
         return "\n".join(filter(None, (leave_line(tx, character, campaign, lang), localize(work, lang) if work else "")))
+
+    def leave_lines(self, tx, character, campaign, lang):
+        held = leave_line(tx, character, campaign, lang)
+        work = getattr(tx, "_coc_departure", None)
+        if not work:
+            return held, held
+        public = localize(work, lang)
+        player = render("seat_open_player", lang, **work.params)
+        return "\n".join(filter(None, (held, public))), "\n".join(filter(None, (held, player)))
 
     end_lines = staticmethod(end_lines)
 

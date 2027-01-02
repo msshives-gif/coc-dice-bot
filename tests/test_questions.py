@@ -32,7 +32,7 @@ JOURNAL_CONTROLS = {
     ("engine/discord/sheets.py", "Controls"),
     ("engine/discord/sheets.py", "SheetForm"),
     ("engine/discord/step_layout.py", "StepControls"),  # admission only, Edit again reopens Inputs without a write
-    ("engine/discord/steps.py", "Name"),  # opening-specific receipt, no record until submission
+    ("engine/discord/sheet_fields.py", "Name"),  # opening-specific receipt, no record until submission
     ("engine/discord/steps.py", "Frame"),  # navigate by address, write against the draft revision
     ("engine/discord/steps.py", "Inputs"),
     ("engine/discord/picker.py", "SearchForm"),

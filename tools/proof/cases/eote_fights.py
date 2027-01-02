@@ -260,7 +260,7 @@ async def preview(g):
     page = await g.cmd("sheet", sheet=a)
     rows = await g.press(page, "Weapons")
     row = await g.option(rows, g.r.MENU)
-    await g.press(row, "Remove weapon")
+    await g.press(await g.press(row, "Remove weapon"), "Confirm")
     await g.press(review, "Confirm")
     private(g)
     assert not scalar(g, "SELECT count(*) FROM tests")
@@ -296,7 +296,34 @@ async def shared(g):
     assert scalar(g, "SELECT max(wounds) FROM eote_sheets") == 5, messages(g)
 
 
+async def spelling(g):
+    from cases.eote_table import ready, reopen
+    await ready(g)
+    n = scalar(g, "SELECT character_id FROM characters")
+    for name in ("Wind-Riding", "Wind (Riding)"):
+        await equip(g, n, ("Horn", name, *SHOT[2:]))
+    form = await g.press(await g.press(await reopen(g), "Weapons"), "Add weapon")
+    await g.fill(form, "Horn", "win", "6 2 beyond", "", "")
+    assert "Damage, critical, range ·" in messages(g)
+    assert scalar(g, "SELECT count(*) FROM eote_weapons WHERE skill='wind_riding'") == 2
+
+
+async def returned(g):
+    from cases.eote_table import ready
+    form = await g.press(await g.press(await ready(g), "Weapons"), "Add weapon")
+    typed = ("Horn", "not here", "6 2 rid", "cra 1", "Hush")
+    reply = await g.fill(form, *typed)
+    private(g)
+    assert reply.has("Edit again") and "> Combat skill · not here" in messages(g)
+    retry = await g.press(reply, "Edit again")
+    assert tuple(label.component.default for label in retry.form()[0].children) == typed
+    await g.fill(retry, *SHOT)
+    assert scalar(g, "SELECT count(*) FROM eote_weapons") == 1
+
+
 def register(add):
+    add("spelling", spelling)
+    add("returned", returned)
     add("refusals", refusals)
     add("shared", shared)
     add("pending", pending)

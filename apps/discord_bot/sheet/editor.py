@@ -13,7 +13,7 @@ from apps.discord_bot.sheet import weapon_list_views  # register the picker and 
 from apps.discord_bot.sheet.editor_fields import fields
 from apps.discord_bot.sheet.sheet_view import active_here, owner_sheet, story_page, CONTINUATION, PAGES, LABEL_MAX
 from cocbot.campaigns.checks import roller_investigator
-from cocbot.campaigns.creation import talents_in_force
+from cocbot.campaigns.creation import draft_notice, talents_in_force
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience, journal, sheet_values
 from cocbot.characters.models import Investigator, STATUS_DRAFT
@@ -236,7 +236,8 @@ def page(tx, who, index):
             add("talents", "pc_btn_talents", 1, "section", "⭐")
         add("look", "b1_btn_look", 1, "form", "🖼️")
         add("money", "b1_btn_money", 1, "form", "💰")
-        return C.Editor(shown, inv.rev, TOKEN, tabs_only, actions=tuple(buttons),
+        gear = C.EditorButton("gear", label("section_gear", lang, LABEL_MAX), 4, "form")
+        return C.Editor(shown, inv.rev, TOKEN, tabs_only, actions=tuple(buttons), retry_forms=(gear,),
                         actions_title=label("edit_field", lang, limits.PLACEHOLDER), refresh_on_form=refresh)
 
     notice = localize(edit_notice(inv), lang)
@@ -286,7 +287,12 @@ def page(tx, who, index):
             add(key, code, row, route, icon, style, text=text, tab=int(key == "story"), disabled=not enabled[key])
     if inv.status == STATUS_DRAFT:
         add("build_open", "build_open", 3, disabled=not who.guild)
-    return C.Editor(shown, inv.rev, TOKEN, tuple(buttons), forward=forward, refresh_on_form=refresh)
+    # Keep Characteristics as the route to the whole step. Name a retry by its particular fields.
+    groups = tuple(C.EditorButton(key, ", ".join(render("res_luck", lang) if stat == "LUCK" else stat
+                                                 for stat in editor.stats(tx, inv, key)), 4, "form")
+                   for key in ("chars1", "chars2") if not inv.is_archived)
+    return C.Editor(shown, inv.rev, TOKEN, tuple(buttons), forward=forward, refresh_on_form=refresh,
+                    retry_forms=groups)
 
 
 def form(tx, who, key, preview=False):
@@ -309,8 +315,6 @@ def modal(ctx, inv, key, *, review=False, keys=None, pages=None):
     form = sheet_editor.EditorForm(ctx.db_path, viewer(ctx, inv.id), spec, index, back=back)
     if key == "backstory":
         form_drafts.mark_inputs(form.inputs.values(), "backstory:" + spec.fields[0].key)
-    elif key in ("chars1", "chars2"):
-        form_drafts.mark_inputs(form.inputs.values(), "characteristics")
     return form
 
 
@@ -353,6 +357,10 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
             notice = selection_notice(svc, ctx)
         if result.status == "replayed":
             return await replies.update(it, content=notice)
+        if delivery.record(it).continuation:
+            embed, view = render_panel(ctx, iid)
+            view.select_button.disabled = True
+            return await replies.edit_private(it, notice, view, embed=embed, fallback=True)
         return await refresh_panel(it, ctx, iid, notice)
     if key == "belief":
         from apps.discord_bot.play.sanity.belief_views import choose
@@ -429,14 +437,15 @@ async def sharing(it, ctx, iid, revision, *, review=False, recovered=False, canc
         return await cancel(it)
 
     prompt = OwnedView(ctx)
-    for key, callback in (("build_open", enable), ("action_cancel", cancel)):
-        button = discord.ui.Button(label=label(key, ctx.lang, 80), style=discord.ButtonStyle.secondary)
-        button.callback = callback
-        prompt.add_item(button)
+    open_build.offer(prompt, label("build_open", ctx.lang, 80), label("action_cancel", ctx.lang, 80),
+                     enable, cancel, commit=False)
     page = "review" if review else "editor"
     detail = f"{page}.{ctx.owner_id}"
     screen_tags.tag_item(prompt.children[1], "share", iid, detail, ctx=ctx, marker="c")
     screen_tags.tag(prompt, "share", iid, detail)
+    with service(ctx) as svc:
+        notice = draft_notice(svc.conn, svc.get(ctx.owner_id, iid), ctx.lang)
+    text = "\n".join(filter(None, (notice, render("build_warning", ctx.lang))))
     if recovered:
-        return await replies.private(it, render("old_screen", ctx.lang) + "\n" + render("build_warning", ctx.lang), prompt)
-    await replies.edit_private(it, render("build_warning", ctx.lang), prompt, clear_embed=True, fallback=True)
+        return await replies.private(it, render("old_screen", ctx.lang) + "\n" + text, prompt)
+    await replies.edit_private(it, text, prompt, clear_embed=True, fallback=True)

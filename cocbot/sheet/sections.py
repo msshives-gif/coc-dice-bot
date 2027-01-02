@@ -126,9 +126,12 @@ def sections(tx, inv, viewer, lang, weapons):
     add, remove = render("section_add", lang), render("b1_btn_remove", lang)
     back = ("back", render("b1_btn_back", lang), False)
     owner = getattr(viewer, "access", C.EDIT) == C.EDIT
-    notice = localize(edit_notice(inv), lang) if owner else ""
+    notice = (creation.draft_notice(tx, inv, lang) or localize(edit_notice(inv), lang)) if owner else ""
     armour = render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour)
-    common = dict(token=TOKEN, revision=inv.rev, empty=render("b1_weapons_none", lang))
+    # Reserve room for the bilingual join warning and armour, even before a mismatch.
+    refresh = owner and inv.status == STATUS_DRAFT and inv.creation_campaign_id
+    common = dict(token=TOKEN, revision=inv.rev, empty=render("b1_weapons_none", lang),
+                  form_intro_room=220 if refresh else 0)
     full = (render("b1_weapons_full", lang, max=sheet_edit.WEAPONS_MAX)
             if len(rest.weapons) >= sheet_edit.WEAPONS_MAX else "")
     result = [C.Section("weapons", render("b1_btn_weapons", lang), weapons, "weapons", add=add, remove=remove,
@@ -198,14 +201,15 @@ def key_loss_reminded(conn, investigator_id):
             and playing_campaign_id(conn, investigator_id) is not None)
 
 
-def _remove_question(inv, key, row, items):
+def _remove_question(tx, inv, key, row, items):
     """Count in card order for the reader. Keep the original row and revision for the writer."""
     title = {"weapons": "b1_btn_weapons", "talents": "pc_btn_talents"}.get(key, LABELS.get(key))
     for number, (identity, label) in enumerate(items, 1):
         if identity == row:
             prompt = Msg("section_remove", section=Msg(title), number=number,
                          item=limits.fit(escape_markdown(label), 300), name=escape_markdown(inv.name))
-            return Outcome("needs", need=Need(("remove",), prompt, {"section": key, "row": row, "rev": inv.rev}))
+            need = Need(("remove",), prompt, {"section": key, "row": row, "rev": inv.rev})
+            return Outcome("needs", need=need, detail=creation.draft_notice(tx, inv))
     return Outcome("refused", why="unavailable")
 
 
@@ -228,7 +232,7 @@ def make_change(call, change):
     if key == "weapons":
         if remove:
             if call.confirmed is None:
-                return _remove_question(inv, key, row, ((w.id, w.name) for w in sheet_values.load_weapons(tx, iid)))
+                return _remove_question(tx, inv, key, row, ((w.id, w.name) for w in sheet_values.load_weapons(tx, iid)))
             svc.remove_weapon(actor, iid, row, expect_rev=rev)
         else:
             target = _save_weapon(call, svc, row, fields, change, rev)
@@ -242,7 +246,7 @@ def make_change(call, change):
         lines = _lines(sheet_values.load(tx, iid))
         if remove:
             if call.confirmed is None:
-                return _remove_question(inv, key, row, _visible(lines))
+                return _remove_question(tx, inv, key, row, _visible(lines))
             del lines[row - 1]
         elif row:
             lines[row - 1] = fields[key]
@@ -257,7 +261,7 @@ def make_change(call, change):
         if remove:
             held = _held(inv)
             if call.confirmed is None:
-                return _remove_question(inv, key, row, ((i, talent_display(t)) for i, t in held.items()))
+                return _remove_question(tx, inv, key, row, ((i, talent_display(t)) for i, t in held.items()))
             service.remove_talent(actor, iid, held[row], expect_rev=rev)
         elif key == "choice":
             held = _choices(inv)[row]

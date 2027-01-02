@@ -9,6 +9,17 @@ from engine.text.i18n import render
 from engine.text.limits import MESSAGE, timestamp_boundary
 
 
+def table_notes(*cases):
+    """Render the applicable manual steps once, in display order, using the game's catalogue."""
+    return tuple(dict.fromkeys(render(key, **(args[0] if args else {}))
+                               for applies, key, *args in cases if applies))
+
+
+def changes(before, after, label):
+    """Show every value being confirmed, including the ones a rule leaves in place."""
+    return "\n".join(f"{label(key)} · {before[key]} → {value}" for key, value in after.items())
+
+
 def split_message(text: str, limit: int = MESSAGE) -> List[str]:
     """The parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
     single longer line is split inside it). Keep blank lines within a part, but skip parts

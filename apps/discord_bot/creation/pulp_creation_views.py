@@ -289,9 +289,9 @@ class TalentsStepView(step_layout.StepItems, StepView):
         from apps.discord_bot.creation.pulp_talent_choice import ChooseTalentView, Redraw
         await interaction.response.defer()          # this step's message stays the one the answer redraws
         send = replies.screen if builds.current.get() else replies.private
-        await send(interaction, render("hc_choose_ph", self.ctx.lang),
-                              view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
-                                  redraw=Redraw(self, interaction, self.selection, "talents", window=self.window)))
+        view = ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
+                                redraw=Redraw(self, interaction, self.selection, "talents", window=self.window))
+        await send(interaction, view.with_notice(render("hc_choose_ph", self.ctx.lang)), view=view)
 
     async def take(self, interaction, *, previous):
         await self.propose(interaction, previous.values["talents"])

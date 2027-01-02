@@ -23,7 +23,7 @@ from engine.storage import builds
 from engine.config import GAME
 from engine.discord.registry import PerGame
 from engine.errors import CharacterError
-from engine.discord import announcer, controls, delivery, replies, screen_tags, sheets, sheet_viewer, tick_menu
+from engine.discord import announcer, controls, delivery, form_drafts, replies, screen_tags, sheets, sheet_viewer, tick_menu
 from engine.text import limits, refusals
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
@@ -308,7 +308,7 @@ def _many_screen(it, character, spot, frame, picks, draft, dirty, notes, title, 
 
 
 def _card_screen(it, character, spot, frame, card, reason, title, lang, notes=()):
-    lines = [*notes, f"**{title}**", *card.lines, f"⚠️ {reason}" if reason else "", frame.full]
+    lines = [*notes, f"**{title}**", card.notice, *card.lines, f"⚠️ {reason}" if reason else "", frame.full]
     view = sheets.Controls(it)
     once = []       # this copy's Take, pressed and done: a second press of it is "used", not a second weapon
     def action(kind):
@@ -428,6 +428,7 @@ class SearchForm(announcer.Modal):
         self.words = self.add_text(limits.fit(render("browse_search_words", lang), limits.FORM_LABEL, separators=()), spot.words or None, required=True,
                                    max_length=100)
         if tag is not None:
+            self.words.custom_id = "again:search"
             tag(self)
 
     async def interaction_check(self, interaction):
@@ -490,8 +491,7 @@ async def restore(it, custom):
             notes.append(render("old_retry", lang))
         text, view = _draw(it, character, restore=(where, category, page, entry, values[0] if picked else None),
                            above=notes, lost=many and screen_tags.marked(custom, "d"))
-        if modal and GAME.sheet_editor:
-            from engine.discord import form_drafts
+        if modal and (GAME.sheet_editor or form_drafts.incoming(it)):
             button = next((b for b in getattr(view, "children", ())
                            if getattr(b, "label", "") == render("browse_search", lang)), None)
             return await form_drafts.give_back(it, form_drafts.incoming(it),

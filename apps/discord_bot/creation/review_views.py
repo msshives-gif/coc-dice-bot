@@ -115,7 +115,7 @@ def _lines(r: StepContext, found: Sequence[review.Finding]) -> List[str]:
 
 # --- the summary ----------------------------------------------------------------------------------------------
 
-def list_text(r: StepContext, f: review.Findings, room: int = limits.DESCRIPTION) -> str:
+def list_text(r: StepContext, f: review.Findings, room: int = limits.DESCRIPTION, *, mismatch=False) -> str:
     """What stops Finish, then what is worth knowing, then what is optional, in whole lines within room: a list
     cut short ends "… and N more"; the stopping items come first and are given the room first."""
     sections: List[Tuple[str, List[str]]] = []
@@ -123,7 +123,8 @@ def list_text(r: StepContext, f: review.Findings, room: int = limits.DESCRIPTION
         sections.append((r.t("u5_head_stops_1" if len(f.stops) == 1 else "u5_head_stops", n=len(f.stops)),
                          _lines(r, f.stops)))
     else:
-        sections.append((r.t("u5_head_ok_notes" if f.keeper_notes else "u5_head_ok"), []))
+        code = "u5_sheet_ok" if mismatch else "u5_head_ok"
+        sections.append((r.t(code + "_notes" if f.keeper_notes else code), []))
     if f.notes:
         sections.append((r.t("u5_head_notes"), _lines(r, f.notes)))
     if f.optional and not f.stops:
@@ -167,8 +168,43 @@ def _read(r):
     return check, found, terms
 
 
+def _changes(lang, previous, current):
+    """Use the numbers already quoted on these two cards, even if the campaign changes again."""
+    if lang == "both":
+        return "\n".join(_changes(column, previous, current) for column in ("en", "zh"))
+    before, after = previous["totals"], current["totals"]
+
+    def show(key, value):
+        if key == "campaign":
+            return " ".join(value.split()) or "—"
+        if key == "profile":
+            return render("cr_pulp" if value == "pulp" else "cr_7e", lang)
+        if key == "cap" and value is None:
+            return render("sw_k_val_skill_cap_0", lang)
+        if key in ("packages", "age", "mixed", "low"):
+            return render("cr_on" if value else "cr_off", lang)
+        if value is None:
+            return "—"
+        return value
+
+    lines = []
+    for key, code in (("cap", "finish_cap"), ("hp_max", "sw_k_kc_f_hp_max"), ("talents", "sw_k_rule_pulp_talents"),
+                      ("profile", "sw_k_rule_ruleset"), ("packages", "sw_k_rule_experience_packages"),
+                      ("age", "sw_k_rule_age_modifiers"), ("mixed", "sw_k_rule_allow_other_ruleset"),
+                      ("low", "sw_k_rule_pulp_low_hp"), ("campaign", "finish_campaign")):
+        if key in before and key in after and before[key] != after[key]:
+            if key == "profile" and not (before[key] and after[key]):
+                continue
+            if key == "low" and before.get("hp_max") != after.get("hp_max"):
+                continue  # the change in actual HP is more useful than the switch
+            lines.append(f"{render(code, lang)} {show(key, before[key])} → {show(key, after[key])}")
+    if previous["revision"] != current["revision"]:
+        lines.append(render("finish_sheet_changed", lang))
+    return "\n".join(lines) or render("finish_recheck", lang)
+
+
 def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int = 0,
-                quoted: Optional[str] = None, attaching=False) -> Tuple[discord.Embed, "ReviewStepView"]:
+                quoted: Optional[str] = None, recheck=None) -> Tuple[discord.Embed, "ReviewStepView"]:
     """The Review step (drawn for creation_views.render_step). ``quoted``: the terms an armed Review quoted before
     this redraw; when they differ from these, the screen leads (``view.lead``) with the second press's own recheck
     line and the totals now, from this same read."""
@@ -177,6 +213,11 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
     check, f, terms = _read(r)
     manual = r.svc.unreconciled(r.inv)
     e = base_embed(r, "review")
+    attaching = recheck is not None
+    if attaching:
+        previous, refused = recheck
+        if refused or previous != terms:
+            e.set_footer(text=_changes(r.lang, previous, terms))
     room_for_card = EMBED_ROOM - (JOIN_WARNING_ROOM if r.inv.creation_campaign_id else 0)
     fields = []
     if manual:
@@ -209,7 +250,10 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
         summary = blocks[0] if blocks else ""
     if quote:
         summary += "\n\n" + quote
-    findings = list_text(r, f, room - len(summary) - 2)
+    # A form can refresh just the join warning. Fit the longer heading up front so
+    # that this edit never removes a quoted note or changes the skills fields.
+    can_warn = bool(r.inv.creation_campaign_id and not f.stops)
+    findings = list_text(r, f, room - len(summary) - 2, mismatch=can_warn)
     overflow = f.finish_ok and "\n".join(terms["notes"]) not in findings
     e.description = summary + "\n\n" + findings
     for x in fields:
@@ -230,6 +274,9 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())],
                          imported=f.imported is not None, mpage=mpage, terms=terms, overflow=overflow, attaching=attaching)
     view.lead = ""
+    if can_warn:
+        suffix = "_notes" if f.keeper_notes else ""
+        view.join_heading = (r.t("u5_head_ok" + suffix), r.t("u5_sheet_ok" + suffix))
     if changed:
         view.lead = replies.error_text(ChoicesChanged(Msg("editor_recheck")), r.lang, r.ctx.db_path)
         if f.finish_ok:
@@ -364,15 +411,13 @@ class ReviewStepView(StepView):
             token = restoring_question.set(row)
             try:
                 embed, view = render_step(self.ctx, self.investigator_id, "review", confirm=True,
-                                          attaching=True, **self.pages(quoted=None))
+                                          recheck=(self.terms, changed), **self.pages(quoted=None))
             finally:
                 restoring_question.reset(token)
         except CharacterError as error:
             return await replies.reply_error(interaction, error, self.ctx.db_path)
         lines, fields = [], {}
         if isinstance(view, ReviewStepView):
-            if changed or view.terms != self.terms:
-                lines.append(self.t("editor_recheck"))
             if view.confirm:
                 lines.append(self.t("b16i_finish_confirm", n=sum(view.unspent)) if view.imported
                              else self.t("unspent_confirm"))
@@ -518,10 +563,10 @@ class ReviewStepView(StepView):
             from apps.discord_bot.creation.pulp_talent_choice import Redraw, TalentChoiceView, prompt_text
             await interaction.response.defer()            # this message stays the one the answer redraws
             send = replies.screen if builds.current.get() else replies.private
-            await send(interaction, prompt_text(where[1], self.ctx.lang),
-                                  view=TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
-                                      where[1], redraw=Redraw(self, interaction, self.choice_edition,
-                                                              "review", **self.pages())))
+            view = TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
+                                    where[1], redraw=Redraw(self, interaction, self.choice_edition,
+                                                            "review", **self.pages()))
+            await send(interaction, view.with_notice(prompt_text(where[1], self.ctx.lang)), view=view)
 
     async def _imported_alloc(self, interaction: discord.Interaction, convert: Optional[str], key: str = "") -> None:
         """An imported draft's points warning opens Skill points, which shows points; the values typed on
@@ -593,6 +638,8 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
         if at is None:
             return None, {}, None
         if at.fix is None:
+            if at.why == "u5_why_review" and join_warning(inv, creation_rules(svc.conn, inv).campaign):
+                return at.step, at.state, None
             return at.step, at.state, render(at.why, ctx.lang)
         fix = worded(r, at.fix)
     return at.step, at.state, render(at.why, ctx.lang, what=fix.button or fix.line.removeprefix("❌ "))

@@ -129,6 +129,26 @@ async def appearance(g, reply):
     await g.detail("hero", 2 if reply else 1)
 
 
+async def old_side(g, damage):
+    post = await g.r.opposed(g, "Brawl", 34, "Dodge", 55, weapon="Club")
+    if not damage:
+        await g.check("Spot Hidden", 41)
+    await g.restart()
+    copy = await g.dead(post, "damage_buttons.0" if damage else "side_luck_buttons.0", g.r.P, True, components=True)
+    reply, = g.line["messages"]
+    assert reply["private"] and not g.line["dice"], reply
+    if damage:
+        assert "Continue here for roll #1. Ignore the old button still on the post." in reply["content"], reply
+        assert any(b["label"] == "Roll damage: Club" for b in reply["controls"])
+        address = g.address(*copy.get("~Roll damage"))
+        await g.perform(g.r.P, dict(press=address, fail_public=True), (4, 1))
+        receipt, = [m for m in g.line["messages"] if m.get("post") == reply["post"]]
+        assert receipt["private"] and not receipt["controls"] and g.line["dice"]
+        assert receipt["content"].startswith("Damage rolled: 5. The channel post failed."), receipt
+    else:
+        assert "Luck can only be spent on the latest roll." in reply["content"], reply
+
+
 async def marks(g):
     r = g.r
     post = await r.opposed(g, "Brawl", 34, "Dodge", 55, weapon="Club")
@@ -279,7 +299,24 @@ async def fumble(g):
     await g.detail("hero", 1)
 
 
+async def archive_ended(g, restart=False):
+    from cases.departing_investigator import visible
+
+    await g.check("STR", 23, opposed=True)
+    await g.press(await g.keep("end", campaign=str(g.cid)), "confirm_button", g.r.K)
+    prompt = await g.cmd("character archive", g.name["hero"])
+    assert "invitation on roll #1" in visible(g, True), visible(g)
+    if restart:
+        await g.restart()
+        await g.dead(prompt, "~Confirm", g.r.P, True, components=True)
+    else:
+        await g.press(prompt, "~Confirm")
+    assert "archived" in visible(g, True), visible(g)
+
+
 def register(add):
+    add("archive_ended", archive_ended)
+    add("archive_ended.restart", archive_ended, True)
     add("membership", membership)
     add("late", late)
     add("held_swap", held_swap)
@@ -310,3 +347,5 @@ def register(add):
     add("response", appearance, True)
     add("held", held)
     add("marks", marks)
+    add("old_side.damage", old_side, True)
+    add("old_side.luck", old_side, False)

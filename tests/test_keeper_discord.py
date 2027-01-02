@@ -17,7 +17,7 @@ from engine.discord.controls import bare, stamped
 from engine.table import contracts
 
 if HAVE_DISCORD:
-    from engine.discord.bot import GameBot, register_commands
+    from engine.discord.bot import register_commands
 
 KEEPER, ASSIST, ALICE, BOB, EVE = 300000000000000001, 300000000000000002, 111111111111111111, \
     222222222222222222, 666666666666666666
@@ -60,10 +60,10 @@ class KeeperDiscordTests(unittest.TestCase):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.sheet.characters_cog import CharacterCog
 
-        from tests.helpers import prepared_db
+        from tests.helpers import play_bot, prepared_db
         self.db, self.ada_id = self.enterContext(prepared_db(_ada, in_memory=True))
         self.loop = asyncio.new_event_loop()
-        self.bot = GameBot(db_path=self.db)
+        self.bot = play_bot(self.db)
         self.characters = CharacterCog(self.bot, self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
         self.keeper_cog = KeeperCog(self.bot, self.db)
@@ -335,7 +335,8 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠", self.text_of(refused))
         options(self, it(KEEPER), critical_max=3)
         refreshed = press_rule(self, it(KEEPER), draft, "Save")
-        self.assertIn("You changed critical range on another copy of this screen", self.text_of(refreshed))
+        self.assertIn("You changed critical range on another copy.", self.text_of(refreshed))
+        self.assertIn("Your unsaved 5 was replaced by 3.", self.text_of(refreshed))
         self.assertIn("critical range: 3", self.text_of(refreshed))
         self.assertIn("creation log: Off", self.text_of(refreshed))
         from cocbot.campaigns.service import CampaignService
@@ -345,6 +346,34 @@ class KeeperDiscordTests(unittest.TestCase):
         with self.conn() as conn:
             version, rules = CampaignService(conn).channel_rules(cid)
             self.assertEqual((version, rules.critical_max, rules.creation_log), (3, 3, False))
+
+    def test_numbers_opens_on_the_first_press_after_another_copy_saves(self):
+        from engine.discord import campaign_rules
+        from engine.discord.campaign_screen import Context
+
+        cid = self.setup_campaign()
+        ctx = Context(self.db, KEEPER, GUILD, "zh", TABLE)
+        copies = []
+        for accepted in (False, True):
+            open_it = it(KEEPER)
+            open_it.client = self.bot
+            self.arun(campaign_rules.show(open_it, ctx, cid))
+            page = visible_reply(open_it)
+            box = press_rule(self, it(KEEPER), page, "数值…")[1][0]
+            set_input(box.raw, "大成功范围: 5" + ("" if accepted else "\n?"))
+            submit = it(KEEPER)
+            submit.client = self.bot
+            self.arun(box.on_submit(submit))
+            copies.append(visible_reply(submit) if accepted else page)
+
+        options(self, it(KEEPER), critical_max=3)
+        for page, value, notice in zip(copies, (5, 3), ("你填的 5 仍在「数值…」里", "未保存的 5 已被 3 替换")):
+            press = it(KEEPER)
+            kind, args, _ = press_rule(self, press, page, "数值…")
+            self.assertEqual(kind, "send_modal")
+            self.assertIn(f"大成功范围: {value}", args[0].raw.default)
+            self.assertIn(notice, press.edited[0]["content"])
+            self.assertIs(press.edited[0]["view"], args[0].page)
 
     def test_history_revert_with_confirmation(self):
         from engine.discord import decisions, history
@@ -1070,6 +1099,7 @@ class KeeperDiscordTests(unittest.TestCase):
         from apps.discord_bot.recovery import sheet_ids
         press = it(uid, channel)
         press.client, press.message = self.bot, message
+        press.type = discord.InteractionType.component
         press.data = {"component_type": 2, "custom_id": custom}
         self.assertTrue(self.arun(sheet_ids.answer(self.bot, press, custom.split(":"))))
         return press
@@ -1170,8 +1200,17 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertTrue(post.is_finished())
         self.assertFalse(edit["view"].is_finished())
         backstory = next(custom for custom, label in self.buttons(post) if label == "Backstory")
-        self.assertEqual(self.restored(ALICE, backstory, on_post).response.calls[0][0], "edit_message")
-        # anything else gets its answer privately, and the post is never edited
+        # The same stamped tab still belongs to the owner's post after a restart.
+        (kind, _, result), = self.restored(ALICE, backstory, on_post).response.calls
+        self.assertEqual((kind, result["embed"].title), ("edit_message", "Ada — Backstory"))
+        for who, channel in ((BOB, TABLE), (ALICE, LOUNGE)):
+            (kind, _, denial), = self.restored(who, backstory, on_post, channel).response.calls
+            self.assertEqual((kind, denial["ephemeral"]), ("send_message", True))
+            self.assertNotIn("embed", denial)
+        private = self.message(True, *self.buttons(post))
+        private.interaction_metadata = SimpleNamespace(user=user(BOB))
+        (kind, _, result), = self.restored(ALICE, backstory, private).response.calls
+        self.assertEqual((kind, result["ephemeral"]), ("send_message", True))
         sent = []
         for who, custom in ((KEEPER, f"screen:jtab:{TABLE}:{self.ada_id}:{KEEPER}.0.{cid}:abcd"),   # a Keeper's
                             (ALICE, f"screen:jtab:{TABLE}:{self.ada_id}:{ALICE}.1:abcd")):           # not on the post

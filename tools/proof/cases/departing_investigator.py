@@ -214,6 +214,11 @@ async def pushed(g, remove):
     await prompt.send(g, prompt.who)
     for private in (True, False):
         assert "Failed push #2" in visible(g, private), visible(g)
+        answer = visible(g, private)
+        if remove or not private:
+            assert "/keeper panel" in answer and "Settle any outstanding work by hand" in answer
+        else:
+            assert "Ask the Keeper" in answer and "/keeper panel" not in answer, answer
     await g.keep("panel")
     assert "pushed roll failed" not in visible(g)
 

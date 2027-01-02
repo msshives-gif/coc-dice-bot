@@ -134,6 +134,8 @@ def register(show):
 
     from cases.waiting import dismissed
     for zh in (False, True):
+        show("waiting.browse", dismissal, True, "engine.discord.waiting.press,custom=screen:jwait",
+             "查看已移除项（1）" if zh else "Show dismissed (1)", "waiting.browse", zh=zh)
         show("waiting.restore", dismissed, None, "engine.discord.waiting.press,custom=screen:jwhide",
              "恢复一项…" if zh else "Restore an item…", "waiting.restore", zh=zh)
         for undo, verb, caption in ((False, "hide", "移除一项…" if zh else "Dismiss an item…"),
@@ -157,6 +159,10 @@ def check(g, row, outcome, data):
     labels = [c.get("label") for c in controls(row)]
     body = str(row["messages"])
     assert not row["dice"] and not facts(row, "history")
+    if key == "browse":
+        assert ("恢复一项…" if g.lang == "zh" else "Restore an item…") in body
+        assert not facts(row, "dismissal")
+        return
     if key in ("hide", "show", "restore"):
         assert ("投掷 NPC 伤害" if g.lang == "zh" else "roll NPC damage") in body, body
         hidden = key == "hide"
@@ -167,7 +173,7 @@ def check(g, row, outcome, data):
         assert (change is not None) == hidden
         if hidden:
             assert ("已移除 1 项" if g.lang == "zh" else "1 dismissed") in body
-            assert ("查看已移除项…" if g.lang == "zh" else "Show dismissed…") in body
+            assert ("查看已移除项（1）" if g.lang == "zh" else "Show dismissed (1)") in labels
             assert ("撤销" if g.lang == "zh" else "Undo") in labels
         assert all(m["private"] for m in row["messages"] if m["kind"] != "defer")
         return

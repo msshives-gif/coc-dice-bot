@@ -91,7 +91,7 @@ async def exercise(g, what, mode, std):
         assert reply["private"] and reply["to"] == "hero" and reply["content"]
     if what == "form" and mode == "old":
         reply, = g.line["messages"]
-        assert reply["private"] and reply["to"] == "keeper" and "> Station clocks" in reply["content"]
+        assert reply["private"] and reply["to"] == "keeper" and "> Which phobia? · Station clocks" in reply["content"]
         assert "/keeper panel" in reply["content"] and "Add condition (Keeper)" in reply["content"]
     if what == "named" and mode != "expired" and any(isinstance(v, r.discord.ui.Modal) for v, _ in result.views):
         await g.submit(result, actor, line="Station clocks")

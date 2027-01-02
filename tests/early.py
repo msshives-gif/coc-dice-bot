@@ -43,8 +43,8 @@ import tempfile
 import threading
 import time
 
-# Few enough to leave the machine to the in-process tests; enough that every child is done long before its test.
-WORKERS = 6
+# Leave CPU for the foreground tests. Modules using these results run later in the suite.
+WORKERS = 2
 # After a child's own timeout: the kill, the wait for the killed child (KILLED_WAIT) and reading its two files.
 MARGIN = 30
 KILLED_WAIT = 10

@@ -183,6 +183,31 @@ class FinishTermsTests(unittest.TestCase):
                 self.accept_unchanged(post)
                 self.assertEqual(self.inv(iid).status, "ready")
 
+    def test_cap_change_at_confirm_is_visible_with_join_terms(self):
+        from cocbot.campaigns.service import CampaignService
+
+        iid = self.seven(credit=40)
+        with self.svc() as conn:
+            campaigns = CampaignService(conn)
+            cid = campaigns.create(base.BOB, "Night", channel_id=910, guild_id=GUILD).id
+            campaigns.set_creation_campaign(ALICE, iid, cid, guild_id=GUILD)
+        self.check_sheet_and_campaign_renames(iid, cid)
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
+        _, view = self.step(iid, "review", "both", confirm=True)
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, cid, skill_cap=75)
+        reply = self.click(view.finish_btn.callback)[2]
+        self.assertEqual(self.inv(iid).status, "draft")
+        self.assertTrue(reply["view"].confirm)
+        self.assertNotIn("Values changed", reply["content"])
+        footer = reply["embed"].footer.text
+        self.assertIn("Starting skill cap 80 → 75", footer)
+        self.assertIn("初始技能上限 80 → 75", footer)
+        self.assertIn("Join Day requires Pulp.", footer)
+        self.click(reply["view"].finish_btn.callback)
+        self.assertEqual(self.inv(iid).status, "ready")
+
     def test_unspent_finish_rechecks_the_campaign_below_the_skills(self):
         from cocbot.campaigns.service import CampaignService
         for recheck in (False, True):
@@ -204,6 +229,8 @@ class FinishTermsTests(unittest.TestCase):
                 self.assertEqual(self.inv(iid).status, "draft")
                 card, armed = reply["embed"], reply["view"]
                 self.assertTrue(armed.confirm and card.fields)
+                self.assertIn("Nothing on the sheet stops Finish.", card.description)
+                self.assertIn("角色卡本身没有阻止完成的问题。", card.description)
                 self.assertIn(f"Join {name} requires Pulp.\nOnly drafts can switch rulesets.\n"
                               "Switch before Finish or pick another campaign.", card.footer.text)
                 self.assertIn(f"加入「{name}」须用低俗。\n只有草稿能切换规则集。\n请在完成前切换或另选战役。", card.footer.text)
@@ -229,6 +256,7 @@ class FinishTermsTests(unittest.TestCase):
         self.assertIsNotNone(view.guard)
         self.assertGreater(len(card), 5600)
         self.assertFalse(card.footer.text)
+        self.assertIn("Nothing stops Finish.", card.description)
         with self.svc() as conn:
             CampaignService(conn).set_rules(base.BOB, cid, ruleset="pulp", allow_other_ruleset=False)
 
@@ -243,9 +271,26 @@ class FinishTermsTests(unittest.TestCase):
         (_, edit), = it.followup.edits
         self.assertIs(edit["view"], view)
         fresh = edit["embed"]
+        self.assertIn("Nothing on the sheet stops Finish.", fresh.description)
         self.assertIn("Join Lantern Nights requires Pulp.", fresh.footer.text)
         self.assertIn("加入「Lantern Nights」须用低俗。", fresh.footer.text)
         self.assertLessEqual(len(fresh), limits.EMBED_TOTAL)
+
+    def check_sheet_and_campaign_renames(self, iid, cid):
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage import campaigns
+
+        _, review = self.step(iid, "review", "both")
+        with self.svc() as conn:
+            InvestigatorService(conn).update_bio(ALICE, iid, name="Fern")
+        armed = self.click(review.finish_btn.callback)[2]
+        with self.subTest("sheet"):
+            self.assertEqual(armed["embed"].footer.text, "The sheet changed.\n角色卡已更改。")
+        with self.svc() as conn, conn:
+            campaigns.rename(conn, cid, "Day")
+        fresh = self.click(armed["view"].finish_btn.callback)[2]
+        self.assertEqual(self.inv(iid).status, "draft")
+        self.assertEqual(fresh["embed"].footer.text, "Campaign Night → Day\n战役 Night → Day")
 
     def test_plain_draft_routes(self):
         from apps.discord_bot.sheet.editor import render_panel
@@ -555,4 +600,5 @@ class FinishTermsTests(unittest.TestCase):
                 tail = "已变更"
                 fresh = self.click(reply["view"].finish_btn.callback)[2]
                 self.assertTrue(fresh["attachments"][0].fp.read().decode().endswith(tail))
+                self.assertIn("请重新核对后再确认。", fresh["embed"].footer.text)
                 self.assertEqual(self.inv(iid).status, "draft")

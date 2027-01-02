@@ -14,10 +14,55 @@ _TEMPLATES: dict = {}
 _real_mkdir = Path.mkdir
 
 
+@contextmanager
+def default_ruleset(value):
+    """Restore the one setting used by the fixture without rewriting the whole process environment."""
+    key = "COC_DEFAULT_RULESET"
+    before = os.environ.get(key)
+    os.environ[key] = value
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = before
+
+
+@lru_cache(maxsize=1)
+def _prepared_play_game():
+    from engine.discord.bot import prepare_game
+
+    return prepare_game()
+
+
+def play_bot(path):
+    """Share the standalone game's declaration checks only in ordinary play fixtures.
+
+    Each test still builds its own bot, commands, cogs and views. Explicit starts and
+    restarts use GameBot directly so changed declarations are validated there.
+    """
+    from unittest.mock import patch
+    from cocbot.coc import GAME
+    from engine import launch
+    from engine.discord import bot, recovery
+
+    if launch.current() is not GAME or launch._universal:
+        return bot.GameBot(db_path=path)
+    # Reinstall any routes that were reset between fixtures.
+    recovery.prepare_decisions()
+    prepared = _prepared_play_game()
+    with patch.object(bot, "prepare_game", lambda: prepared):
+        return bot.GameBot(db_path=path)
+
+
 def mkdir_unless_there(self, mode=0o777, parents=False, exist_ok=False):
     """Skip failed mkdir calls for existing folders, including in offline child processes."""
-    if exist_ok and mode == 0o777 and os.path.isdir(self):
-        return
+    if exist_ok and mode == 0o777:
+        # Named in-memory databases have "." as their parent. Windows keeps
+        # the current directory open, so it cannot disappear between calls.
+        if (os.name == "nt" and not self.parts) or os.path.isdir(self):
+            return
     _real_mkdir(self, mode, parents, exist_ok)
 
 
@@ -31,6 +76,7 @@ def shared_file_schema(path):
     """
     from threading import get_ident
     from unittest.mock import patch
+    from engine.storage.connection import _GameConnection
 
     name = str(Path(path).resolve())
     uri = Path(name).as_uri() + "?mode=rw&cache=shared"
@@ -38,7 +84,7 @@ def shared_file_schema(path):
     owner = get_ident()
     active = None
 
-    class CachedConnection(sqlite3.Connection):
+    class Cached:
         def deserialize(self, *args, **kwargs):
             raise AssertionError("Replacing a database image needs prepared_db(..., share_schema=False)")
 
@@ -48,11 +94,19 @@ def shared_file_schema(path):
             if active is self:
                 active = None
 
+    class CachedConnection(Cached, sqlite3.Connection):
+        pass
+
+    class CachedRequest(Cached, _GameConnection):
+        """Keep the engine's commit and context manager hooks on request connections."""
+
     def open_db(database, *args, **kwargs):
         nonlocal active
-        if (database == name and active is None and get_ident() == owner
-                and not args and kwargs.keys() <= {"timeout"}):
-            active = connect(uri, uri=True, factory=CachedConnection, **kwargs)
+        if (database == name and active is None and get_ident() == owner and not args
+                and kwargs.keys() <= {"timeout", "uri", "factory"} and not kwargs.get("uri")
+                and kwargs.get("factory", sqlite3.Connection) in (sqlite3.Connection, _GameConnection)):
+            factory = CachedRequest if kwargs.get("factory") is _GameConnection else CachedConnection
+            active = connect(uri, **dict(kwargs, uri=True, factory=factory))
             return active
         return connect(database, *args, **kwargs)
 

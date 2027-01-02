@@ -62,7 +62,14 @@ class Step:
     code: int | None = None  # stable across reordering and releases, zero is Review
     resume: bool = False  # optional stop to visit before the next required answer
 
+    stage: tuple[int, int] | None = None
+    numbered: bool = True
+
     def __post_init__(self):
+        if self.stage is not None:
+            number, count = self.stage
+            if not 1 <= number <= count:
+                raise ValueError("Invalid step number or count")
         if self.code is not None:
             _index(self.code, 1)
 
@@ -169,6 +176,7 @@ class Finding:
     reason: str = ""
     disabled: bool = False
     action: bool = False
+    missing: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.action and self.target:

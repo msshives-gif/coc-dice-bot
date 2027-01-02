@@ -37,6 +37,17 @@ words. Use null severity only for a terminal result with no recovery difficulty.
 Keep the skills, bands and qualities referenced by saved weapons installed.
 Active qualities require `activation`. Use `standard` for a fixed cost on success. Mark exceptions `miss_only`, `miss_price`, `size`, `repeat` or `manual` for table settlement (pp. 155–157). Omit this field on passive qualities.
 
+Use each automatic role at most once, on a passive quality. Ranked roles are
+`pierce`, `breach`, `vicious`, `accurate`, `inaccurate` and `cumbersome`.
+Use `stun_damage`, `superior` and `inferior` unranked. Missing roles default to `none`.
+An optional quality `notice` selects `autofire`, `uses`, `rounds`, `blast` or
+`ion` for the attack preview. It leaves activation prices alone.
+Weapon `notices` accepts `organic`, `minimum`, `unstable`, `tripod`, `cock`,
+`missile`, `timer`, `empty`, `hidden`, `bind`, `flame`, `hands` and `brawl`.
+A nonempty `unarmed` map adds the last reminder automatically.
+For optional card fields and paired profiles see the
+[weapon list](eote-setup.md#optional-weapon-list).
+
 The optional **recovery** object enables encounters, group cards, treatment and rest.
 Use the same stable keys as the skill and difficulty tables. Order does not matter.
 Supply the complete object if you use it. The descriptions below cover every field.
@@ -63,7 +74,7 @@ Add these three optional members independently. Use integers for amounts. A miss
 | `characteristic`, `characteristic_cap` | Multiplier for the new score and draft ceiling. Neither cap exceeds 5. |
 | `specialisation`, `outside`, `talents` | Multiplier for total paths after purchase, flat surcharge outside the career and five prices keyed by tree row strings `1` through `5`. Prices run from 1 to 9999. |
 | `gear.base`, `stat`, `affected`, `reduction` | Threshold constant, characteristic key, two penalised keys including that one, and worn discount (pp. 152, 168). |
-| Optional `gear.items` | Each object has `key`, `label`, `kind` (`item` or `armour`), `encumbrance`, `price` and `increase` to threshold. Armour also needs `soak` and `defence` for reminders. Enter zero for no cost or benefit (pp. 170–183). |
+| Optional `gear.items` | Each object has `key`, `label`, `kind` (`item` or `armour`), `encumbrance`, `price` and `increase` to threshold. Armour also needs `soak` and `defence` for Wear. Enter zero for no cost or benefit (pp. 170–183). Optional `notice` takes `shield`, `environment`, `plating` or `sealed` on armour or `cyber` on an item. |
 | `spending` | One object per option on pp. 206–207. Give a stable `key`, short original `label`, `side` (`good` or `bad`), ordinary `cost`, `special` alternative (0–2), boolean `repeat` and `role`. Zero excludes that currency. At least one price must be positive. |
 | `condition` | Required for each option. Use `any` for strain, `damage` for criticals and `attack` for qualities. For story and reminder rows use `any`, `attack`, `target` (attack with recorded target), `ranged`, `close`, `hit` (success), `damage` (past soak) or `manual` for facts the bot cannot establish. |
 | Roles | Only `recover_strain` and `suffer_strain` repeat. Use `critical` and `quality` for weapon pricing, `reminder` or `story` for other options. |

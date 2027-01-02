@@ -49,8 +49,14 @@ async def restore(it, custom):
     except ValueError:
         return await replies.refuse(it, "gone", ctx.db_path)
     if it.type == discord.InteractionType.modal_submit:
-        await form_drafts.give_back(it, form_drafts.incoming(it), reopen=False)
+        await _return_numbers(it, ctx.lang, form_drafts.incoming(it), recovery=True,
+                              header=render("form_again", ctx.lang, control=render("cr_numbers", ctx.lang)))
     return await show(it, ctx, cid, recovered=bool(version), fresh=True)
+
+
+async def _return_numbers(it, lang, values, **options):
+    return await form_drafts.give_back(it, values, reopen=False, lang=lang,
+                                       labels=[render("cr_line", lang)], **options)
 
 
 def _number_text(numbers, values, lang):
@@ -265,12 +271,13 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
                recovered=False, fresh=False):
     path, lang = ctx.db_path, ctx.lang
     raw = submitted.text if submitted else None
+    opening_numbers = action == "numbers"
     about = audience.About(actor=ctx.owner_id, campaign=cid, channel=ctx.channel_id, private=True)
     if not await replies.admit(it, audience.ACTOR_IF_GM, about, path, channel=True):
         return
     if page and page.edition.claimed:
         if raw is not None:
-            return await form_drafts.give_back(it, (raw,), reopen=False)
+            return await _return_numbers(it, lang, (raw,))
         return await page.edition.old(it, path)
     spec = model.rules()
     leave_notice = page.leave_notice if page else "cr_discarded"
@@ -298,7 +305,7 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
                     page.leave_notice = leave_notice
                     return await replies.private(it, "\n".join([render("cr_nothing_saved", lang), *errors, *notes,
                                                                 render("cr_retry", lang)]))
-                if action == "numbers" and page.draft.version == draft.version:
+                if opening_numbers and page.draft.version == draft.version:
                     return await it.response.send_modal(Numbers(page))
             if page:
                 page.edition.claim()
@@ -356,9 +363,14 @@ async def show(it, ctx, cid, page=None, action="open", edits=None, *, submitted=
         lost_input = action == "refresh" and any(draft.values[k] != v for k, v in (edits or {}).items())
         if fresh:
             return await replies.private(it, text, view)
+        if opening_numbers and writable and view.numbers:
+            # The modal must be the first response. Bind it to the merged draft and
+            # update the host too, so closing without submitting leaves the notice visible.
+            await it.response.send_modal(Numbers(view))
+            return await replies.edit_private(it, text, view, embed=None, fallback=True)
         sent = await replies.in_place(it, text, view, embed=None)
         if raw is not None and (not writable or lost_input):
-            await form_drafts.give_back(it, (raw,), errors=errors, reopen=False)
+            await _return_numbers(it, lang, (raw,), errors=errors)
         return sent
     except CharacterError as error:
         return await replies.reply_error(it, error, path)

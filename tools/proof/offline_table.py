@@ -337,8 +337,18 @@ def find(view, key):
         raise ValueError(f"two controls captioned {key!r}")
     if exact:
         return exact[0]
-    if key.startswith("~"):
+    if key.startswith("~Edit ") and hasattr(view, "kinds"):
+        matches = [x for x in items if re.fullmatch(r"[0-9]+\. " + re.escape(key[1:]), caption(x))]
+    elif key == "~Next" and hasattr(view, "kinds"):
+        matches = [x for x in items if view.kinds.get(x) == "next" and caption(x).startswith("Next: ")]
+    elif key.startswith("~"):
         return next((x for x in items if key[1:] in caption(x)), None)
+    else:
+        return None
+    if len(matches) > 1:
+        raise ValueError(f"ambiguous step control {key!r}")
+    if matches:
+        return matches[0]
     return None
 
 

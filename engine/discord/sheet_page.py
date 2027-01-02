@@ -52,6 +52,12 @@ def checked(page):
             or len({s.key for s in page.sections}) != len(page.sections) or len(page.sections) > 10):
         raise TypeError("Malformed sheet_view page")
     rows = [row for section in page.sections for row in section.rows]
+    for row in rows:
+        if choice := row.choice:
+            if (not isinstance(choice, contracts.RowChoice) or not _text((choice.label, choice.preview))
+                    or not isinstance(choice.options, tuple) or not 2 <= len(choice.options) < limits.CONTROLS
+                    or not all(len(pair) == 2 and _text(pair) for pair in choice.options)):
+                raise TypeError("Invalid row alternatives")
     content = (page.title, *page.lines, page.footer, *(v for pair in page.fields for v in pair))
     pairs = [pair for s in page.sections for pair in (*s.edits, *s.buttons)]
     texts = (*content, *page.pages,

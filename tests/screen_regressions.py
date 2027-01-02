@@ -349,7 +349,7 @@ async def exit_to_editor(bot, number):
 async def renew(bot, number):
     with game("step_journeys:panel"):
         _, first = await enter(bot, number)
-        card = await j.path(bot, first, "Review", "Next", "Edit Edge", "Open", "Show card")
+        card = await j.path(bot, first, "Review", "Next", "11. Edit Edge", "Open", "Show card")
         link = steps.EditorLink(card.place._replace(editor=Target("editor")), kit.CHANNEL)
         with get_conn(kit.DB) as tx, tx:
             tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (number,))
@@ -540,7 +540,7 @@ async def failed_exit(bot, number):
     with sample_game(creation_steps="step_journeys:order", step_view="screen_regressions:bad_after",
                      step_valid="step_journeys:valid"):
         _, first = await enter(bot, number)
-        edge = await j.path(bot, first, "Review", "Next", "Edit Edge")
+        edge = await j.path(bot, first, "Review", "Next", "11. Edit Edge")
         text, result = await kit.press(bot, edge, "To pin")
         assert "no longer available" in text and result.place.step == "review" and result.place.page == 1, text
 
@@ -560,11 +560,21 @@ async def link_return(bot, number):
             creation_steps="step_journeys:order", step_view="screen_regressions:linked",
             step_valid="step_journeys:valid", pick_list="__main__:shelf", pick_card="__main__:label"):
         _, first = await enter(bot, number)
-        edge = await j.path(bot, first, "Review", "Next", "Edit Edge")
+        edge = await j.path(bot, first, "Review", "Next", "11. Edit Edge")
         ticks = await j.path(bot, edge, "Threads")
         _, ticks = await loom.tick(bot, ticks, "reel-1")
         page = await j.path(bot, ticks, "Next")
         _, page = await loom.tick(bot, page, "reel-30")
+        form = await kit.press(bot, page, "Search")
+        form.to_dict()
+        expired = kit.interaction(bot)
+        expired.type = kit.discord.InteractionType.modal_submit
+        expired.data = {"custom_id": form.custom_id, "components": [{"components": [
+            {"custom_id": form.words.custom_id, "value": "linen"}]}]}
+        await steps.restore(expired, kit.bare(form.custom_id))
+        text, back = kit.answer(expired)
+        assert "Unsaved ticks" in text and back.place == edge.place
+        assert text.count("> Words to find (each must match) · linen") == 1, text
         text, restored = await kit.stale(bot, kit.button(page, "Wind").custom_id)
         assert "Unsaved ticks" in text and restored.place == edge.place
         assert (await j.path(bot, page, "Wind")).place == edge.place

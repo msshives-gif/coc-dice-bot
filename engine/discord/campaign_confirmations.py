@@ -251,17 +251,19 @@ def _leave(call):
     private = screen().leave_receipt(tx, cid, presser, lang)
     svc.leave(presser, cid)
     gm = gm_mention(tx, cid)
-    carries = screen().leave_line(tx, p.character_id, cid, lang) if p else None
+    public_line, player_line = screen().leave_lines(tx, p.character_id, cid, lang) if p else (None, None)
     if not p and (line := getattr(screen(), "seatless_line", None)):
-        carries = line(tx, cid, lang)
+        public_line = player_line = line(tx, cid, lang)
     user = mention(presser)
     post = (text("post_left", lang, name=name, user=user, campaign=camp.name, gm=gm) if name
             else text("post_left_none", lang, user=user, campaign=camp.name, gm=gm))
     reply = text("left", lang, campaign=camp.name)
     if private:
         reply += "\n" + private
-    if carries:
-        post, reply = f"{post}\n{carries}", f"{reply}\n{carries}"
+    if public_line:
+        post += "\n" + public_line
+    if player_line:
+        reply += "\n" + player_line
     return decision_types.Outcome(reply, (Post(post, cid),), stored="leave", after_commit=cleanup)
 
 

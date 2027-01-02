@@ -505,6 +505,10 @@ class JoinedView(announcer.View):
             if not self._items:
                 self.stop()
 
+    def without_group(self, item):
+        """Resolve a single choice and its alternatives, leaving independent questions live."""
+        return self._redraw(expired=self._part_of[id(item)])
+
     def without(self, item):
         """Draft the removal of one independent control while its old receiver is still live."""
         return self._redraw(removed=item)

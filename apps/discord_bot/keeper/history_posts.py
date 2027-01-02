@@ -268,6 +268,9 @@ async def _post(it, path, ask, lang, text, view, quiet):
                 subject = RevertedLoss(ask.campaign, roll)
     status = await announcer.post(it, text, view, receipt=receipt, check=check, fallback=fallback, gm_subject=subject)
     if status is delivery.Status.DELIVERED:
+        if subject:
+            from apps.discord_bot.play.sanity.sanity_loss_views import refresh_loss
+            await refresh_loss(it, path, subject.roll, check)
         await show_revert(path, ask.event, it, check=check)
     return status
 

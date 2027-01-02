@@ -1,6 +1,12 @@
 """Common sheet controls and transfer receipts."""
 
 ENGLISH = {
+    "sheets_draft": "draft",
+    "join_offer": "Join {campaign}",
+    "join_hint": "To play, use /campaign join with sheet #{id}.",
+    "waiting_channel": "channel",
+    "waiting_person": "person",
+    "waiting_role": "role",
     "archive_done": "Archived #{n}. Selections, offers and pending joins cleared. Restore from Archived.",
     "retire_lines": "{lines}",
     "retire_question": "Unrecognized {kind} question #{number}. Settle it where it was asked or ask the host.",
@@ -141,6 +147,12 @@ ENGLISH = {
 }
 
 CHINESE = {
+    "sheets_draft": "草稿",
+    "join_offer": "加入{campaign}",
+    "join_hint": "使用 /campaign join，选择角色卡 #{id} 加入游戏。",
+    "waiting_channel": "频道",
+    "waiting_person": "成员",
+    "waiting_role": "身份组",
     "archive_done": "已归档 #{n}，取消了选择、转让和加入申请。可从已归档列表恢复。",
     "retire_lines": "{lines}",
     "retire_question": "无法识别的 {kind} 问题 #{number}。请在原处处理，或联系维护者。",

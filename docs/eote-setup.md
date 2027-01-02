@@ -115,6 +115,32 @@ connect to the top by some route. Leave the start implicit. Prices come from
 including archived sheets. Missing keys stop startup. If a correction changes a
 box's talent, the sheet shows both names for the GM to settle.
 
+### Optional weapon list
+
+For a priced picker, add a `weapons` array under `combat`. Omit it or use
+an empty array for typed entry only. Each row needs all ten fields.
+
+- Give each row a unique `key` (a lowercase letter then up to 29 lowercase
+  letters, digits or underscores, all ASCII) and a unique `label` of up to 45 characters.
+- Use installed combat keys for `skill` and `band`. Close skills use band order zero.
+- Use integers for `damage` (0–9999), `rating` (0–99, zero for a dash),
+  `encumbrance` and `price` (each 0–999999999). The boolean `adds` can be
+  true only for a close skill.
+- Map quality keys to ranks in `qualities`. Use 1–99 for ranked qualities,
+  zero for unranked, or an empty object for none. The comma-separated keys
+  with ranks must fit the 180-character editor, including any added stun quality.
+- Both weapon and gear rows accept optional `page` (positive integer),
+  `rarity` and `hp` (nonnegative integers), and `restricted` (boolean).
+  Missing numbers stay off the card. Missing flags mean false.
+- On a weapon, `stun_setting` requires a separate quality with role `stun_damage`.
+  Use `stun_no_pierce` only for a setting that loses Pierce (p. 166).
+  Set `stun_half` for eligible paired profiles only. For Brawl give `unarmed`
+  the same rank format as `qualities`. The higher rank wins for each key.
+  Weapon `notices` is an optional list of catalogue selectors stored on purchase.
+  The [table guide](eote-tables.md) lists automatic roles and reminders.
+
+For invented examples see `tests/eote_fixture.json`.
+
 ### Optional creation tables
 
 To offer guidance, install `creation` alongside `trees` and `advancement`. See the
@@ -266,13 +292,16 @@ By default the owner presses privately. The channel sees the name, public rolls 
 at Apply and Finish, including Obligation. Pick a name you can share.
 
 For group creation add `open_build:True` to that guided command in a **private
-server channel**. Anyone there can edit, finish or delete the draft. The card
+server channel**. Read the private warning, then choose **Open build here**
+to share. **Cancel** keeps the draft private. Anyone in the channel can
+edit, finish or delete a shared draft. The card
 names the last person to press. Shared roll posts and summaries name the
 roller or confirmer. The log records who made each change, including purchases
 and edits in sheet sections. Treat every entry as public, including notes.
-Only the owner has **Stop sharing** on the private reply. Use it before setting
-a secret Motivation. After a timeout or restart the owner can reopen by sheet
-number in the original channel for new buttons. Finishing, deleting or switching
+Only the owner can **Stop sharing**. Use it before setting a secret Motivation.
+After a restart the owner can press the shared card for **Post it again** or
+**Stop sharing**. Reopening by sheet number in the original channel also
+reposts a shared draft. Finishing, deleting or switching
 to typed entry also ends sharing.
 
 1. Think about your background. It changes no numbers (pp. 34–38). Add it in Notes later.
@@ -305,7 +334,7 @@ to typed entry also ends sharing.
    Review outside grants with the GM and adjust in **Skills** if needed. To take your
    free ranks from a purchased specialisation instead, agree with the GM and
    correct **Skills** after Apply (p. 35).
-6. Use **Review** to revisit a choice. Changing career clears the tree and its
+6. Use **Review** to revisit a choice. Confirming a career change clears the tree and its
    picks, career picks and outside grants. Keep the species' own short-list choice.
    Changing just the tree clears bonus and outside picks. A new species replaces
    the old form and species picks. Earlier career and bonus picks stay up to
@@ -325,18 +354,17 @@ to typed entry also ends sharing.
    to buy from the list or see held ranks in **Talents**. Unspent XP carries over.
 8. **Save thresholds** after spending. Review flags a later change to Brawn or
    Willpower. Save again or keep the numbers and check effects by hand (p. 94).
-   Use Edit after Finish for armour, talents and species effects.
+   Use **Wear** for listed armour. Edit typed protection, talent and species effects after Finish.
 9. Roll **Motivation** or choose or invent one with GM permission (pp. 94–97).
    For a pair, choose two different categories, one at a time. The second
    selection rolls both entries. **Keep secret** before rolling for privacy.
    With permission, roll a **False front** too. Both rolls stay private.
    Tell the GM the real result and share the cover story yourself. Returning
    to public rolls removes the cover. Previous channel posts remain.
-10. In **Gear**, use **Pick from list → Add and pay** to spend credits.
-    **Add item**, **Edit** and **Add without paying** leave credits unchanged.
-    **Weapons** records profiles when combat is installed. Reserve weapon
-    and unlisted item costs by hand. After Finish, deduct outstanding costs
-    in **Edit → Experience and credits**. Check restricted items with the GM and handle
+10. For listed gear and weapons use **Pick from list → Add and pay**.
+    **Add free**, typed entries and edits leave credits unchanged. Without a
+    weapon list use **Add weapon**. Deduct typed costs with **Adjust credits**
+    on **Weapons** before Finish. Check restricted items with the GM and handle
     sundries yourselves (pp. 97–98). **Name and details** reserves space for
     the guided lines. Edit background, appearance and personality here.
     Agree a starting ship together. A group proposing its own needs GM
@@ -347,10 +375,12 @@ to typed entry also ends sharing.
     Finish also rolls pocket money publicly, adding it to unspent credits for
     play (p. 98). No advance spending of this roll.
 
-Reopen by number to resume. Resubmit interrupted forms. Confirmation buttons
+Use the Join button after Finish if offered, or use `/campaign join`.
+Reopen by number to resume. Copy interrupted entries from the private reply. Confirmation buttons
 survive a restart. Open the applied foundation via Review or Back from XP.
 **Undo foundation**
-previews clearing scores, training, talents, thresholds and gear. Confirm to
+previews clearing scores, training, talents, thresholds, armour protection, all gear and both
+profiles of paid weapons. Confirm to
 return to Apply. Your answers, name and personal notes stay. Reapplying
 restores the starting totals, including anything spent on removed purchases.
 
@@ -407,7 +437,29 @@ in **Details**. Separate multiple names with commas.
   For a name outside the list on a second tree, choose the paid rank or free entry.
   Without advancement prices the bot cannot quote purchases.
 
-Without gear rules, load is recorded only. Supply penalties manually. With gear rules, in **Gear** type a row with per-unit load and carrying bonus, or **Pick from list** and **Add and pay** or **Add without paying**. Select to edit quantity, mark worn armour or remove it. Enter armour separately in **Soak and defence**. **Remove item** asks first and gives no refund. Agree any resale price and edit credits.
+Without gear rules, supply load penalties manually. In **Gear**, enter per-unit load
+and carrying bonus or **Pick from list** and **Add and pay** or **Add free**.
+During creation the restricted warning asks you to get GM permission (p. 97).
+**Remove item** asks first and gives no refund. Agree any resale price and edit credits.
+
+For listed armour, **Wear** and **Take off** preview the change in soak and both
+defences. Load drops by three per worn piece,
+down to zero (pp. 152, 168). Unlisted armour gets only this load adjustment.
+
+The sheet and Gear show how Brawn, worn listed armour and other soak add up.
+Use **Edit → Soak and defence** for other protection, including unlisted armour.
+If you previously counted a listed suit by hand, remove that amount once from
+your typed entries. Loading the sheet leaves them alone. Each defence uses the
+higher of its typed value and the best worn rating, capped at four. If an increase
+should apply on top, include it in a typed total or add missing setbacks at the table.
+Check those increases again after changing suits.
+
+Each listed code counts once (p. 207). For different suits the table decides
+whether they count separately. **Add soak** sums them. **Keep the better soak**
+takes the highest. Where the totals differ, Gear shows both. Select worn armour
+to switch. A copy keeps the choice. Without a recorded choice, including on
+older sheets, the sheet starts with the best suit. The current list supplies
+protection each time you open a sheet, export it or start an attack.
 
 ### Opposition, competition, help and fear
 
@@ -469,7 +521,8 @@ If a sheet or a seat changes, review the new preview or run the command again.
    `/gm assistant` for another GM. An assistant can invite, review, remove, sign and roll.
 2. Use `/gm invite` or have the player request entry with `/campaign join sheet`. The GM
    opens `/gm panel`, picks the application and approves or denies it. Only finished sheets
-   can join. `/gm sheet` gives a private read without notes. In a linked place, use `/cast adjust`
+   can join. `/gm sheet` includes the public Obligation line when available.
+   Notes and secret Motivation stay private. In a linked place, use `/cast adjust`
    for a signed change to wounds, strain, credits or available experience. Review privately, then confirm to notify the owner.
    The sheet keeps the signed entry and shows threshold warnings.
 3. Check Obligation by hand. Confirm `/gm session` to roll in player order, post the pip totals
@@ -517,13 +570,16 @@ check, then edit strain on the card.
 
 ### Fighting
 
-1. Open **Weapons** on your sheet. Choose **Add weapon** or select a row to edit or remove.
+1. Open **Weapons** on your sheet. Use **Pick from list** if available or select
+   a row to edit or remove. For manual entry choose **Add weapon**.
    Type its name and combat skill. In the next box enter damage, critical rating and reach,
    separated by spaces. For example, with the invented tables, `+4 2 nes` adds the close
    damage characteristic and `6 2 rid 3` has fixed damage and optional encumbrance 3. Use the nearest band for close
    attacks. Separate qualities with commas and put a space before a required rank.
    The note appears on the public post. Find full words and abbreviations in **Fights**
-   in `/help`. A key also works.
+   in `/help`. A key also works. A listed purchase keeps its special reminders
+   on both profiles, including after editing or copying. Earlier purchases and
+   typed rows need your own reminders in the note.
 2. A GM can create a rival, nemesis or minion group with `/cast card` in a linked channel. The maker
    edits, finishes, copies and deletes it like a sheet. Cards stay with the campaign,
    outside the character limit and the cast. Its GMs can roll them on `/test`,
@@ -540,6 +596,10 @@ check, then edit strain on the card.
    Destiny or a reason as on a check. Review the pool privately and confirm for a public
    throw. A changed sheet or table requires a new preview. Without a target, resolve
    defence, soak, damage and criticals at the table.
+   Read the weapon notes before confirming and on the result. The GM checks
+   firing requirements, valid targets, premature explosions and affected areas.
+   Decline an inapplicable hit and pass its critical. Decline a result below a
+   stated injury minimum and apply that minimum manually (pp. 160–165).
 4. The target player or a GM here can **Apply hit** or **Decline hit**. A card needs a
    campaign GM. If a card or sheet changed, review the fresh result and press again.
    Use `/rolls` to reopen it. The original damage stands. Wounds stop at twice
@@ -608,25 +668,40 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
 
 - For unarmed Brawl enter `+0 5 engaged`, with Disorient 1 and Knockdown. Add
   the Brawl weapon's bonus and qualities to that profile, keeping the better
-  rank for duplicate qualities. Choose the basic or weapon critical rating.
+  rank for duplicate qualities. Listed Brawl profiles include those qualities
+  when the list supplies `unarmed`. Use the weapon rating or edit it to 5.
   For soaked strain instead of wounds, add a second weapon row with the passive
   Stun Damage quality. Choose the row when you attack (pp. 157, 211).
-- For a switchable stun setting, make a second row with Stun Damage and cap
-  reach at short. Switching is free. A permanent strain profile keeps its printed
-  reach. The separate active Stun quality costs symbols and adds strain manually
-  without soak (pp. 157, 207).
+- Buying a listed switchable weapon adds a **· stun** row. The first row
+  carries the load and price. Choose the row in `/attack`. Switching is an
+  incidental (errata for p. 157). The second row deals soaked strain and
+  reaches at most Short. Close weapons stay close. The p. 166 exception drops
+  Pierce. Edit and remove each profile separately. For typed weapons enter the
+  second row yourself. A permanent strain profile keeps its printed reach.
+  Apply active Stun separately as unsoaked strain (pp. 157, 160–161, 207).
+- For the eligible stun-only versions on p. 160, agree half price with the GM.
+  Use **Add free**, put the load on the stun row, remove the other profile and
+  use **Adjust credits** in guided Weapons or **Edit → Experience and credits**
+  otherwise. The offer excludes heavy blasters.
 - Enter `-` for a missing numeric critical rating, for example `6 - short`.
   Advantage buys no triggers. A triumph can still pay for a trigger on a penetrating
   hit under the general rule. Check any weapon exception first. Pass and settle
   by hand if the weapon rules preclude it (pp. 158, 160–161, 205–206).
-- Check ammunition, reload and preparation manoeuvres. Mark uses yourself.
-  Enter `1 dif` for Auto-fire and another difficulty die per point short of the
-  Cumbersome requirement. For several targets account for the hardest check and
-  highest defence. Add boost or setback per Accurate or Inaccurate rank. Put
-  Superior's +1 or Inferior's −1 in the base damage. Include the automatic advantage
-  or threat respectively in cancellation by hand. If that changes the allowed
-  purchases, pass and settle them manually. For Cortosis armour use an alternate
-  row without Pierce or Breach. These exceptions need your input (pp. 154–158).
+- With the corresponding roles installed, Accurate adds a boost per rank and
+  Inaccurate adds a setback per rank. Cumbersome adds one difficulty per point
+  of missing Brawn. Superior adds one damage and one advantage. Inferior
+  subtracts one damage and adds one threat. The damage floor of zero applies
+  after including the characteristic. Automatic symbols enter before cancellation,
+  so spending and critical offers use the adjusted balance (pp. 23, 154–157, 211).
+  On older installations supply only missing adjustments (`boo`, `set`, `dif`).
+  If damage or symbols are missing, settle changed hits and spends by hand.
+- Track ammunition, setup and recharge. Auto-fire is optional. If using it,
+  name targets first and add `1 dif`. Target the highest difficulty and defence
+  first. The GM decides if these differ or tie (p. 155).
+  Resolve extra hits, Blast damage and ongoing effects yourselves. For Cortosis
+  armour use a profile without Pierce or Breach. Check readied Defensive or
+  Deflection increases with the target and add missing setbacks up to defence
+  four (pp. 155–157 and errata for pp. 206–207).
 - Stay within two manoeuvres per turn. Check the cost on the encounter receipt (p. 200).
 
 ## How we read the rules
@@ -717,7 +792,7 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
   pass the purchase and resolve the redirected shot by hand (pp. 21–22, 204–205,
   208, 210–212). A GM using a card spends dark. Its target
   determines whose reserved response applies under the target setting (pp. 27–28).
-- Enter final melee and ranged defence separately. Apply general defence to both,
+- Check the computed melee and ranged defence separately. Apply general defence to both,
   choosing the best applicable source and adding explicit increases, up to four.
   Each point supplies a setback. For the first hit add the indicated characteristic
   only for a plus profile, then add net successes. Subtract soak once, reducing
@@ -790,7 +865,7 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
   each pair. The special effects survive, even together. A tie on success fails. Resource
   pips stay separate (pp. 12–14, 23–24, 27).
 - After starting purchases, set wound threshold from species and Brawn, strain threshold from species and Willpower. Check soak before Finish (p. 94). Later score changes affect soak, leaving
-  thresholds alone. Enter armour and talent soak as extra. Both defence fields start at 0
+  thresholds alone. Typed extra excludes worn listed protection. Both defence fields start at 0
   (p. 31) and end at 4 under the [publisher's correction to p. 206](https://cdn.svc.asmodee.net/production-edge/uploads/2021/09/eote_errata_v20.pdf).
 - Before each session the GM checks Obligation (p. 41). On a trigger, lower each strain
   threshold by 1 for this session, or by 2 for the affected character instead. On doubles
@@ -823,6 +898,20 @@ an injury, then optionally choose a second in the preview for a triumph. A termi
   with a public reason. The bot flips a point. The table decides the consequences (p. 316).
 
 ## Manual steps and accepted limits
+
+- For defence increases, type the total including the best source and update it when you change armour. Taking a suit off leaves that entry in place.
+- Reopen any Superior or Inferior attack preview left open across the equipment upgrade. Confirming the old preview misses both the ±1 damage adjustment and the automatic symbol.
+
+The GM decides access to restricted purchases and whether the wearer’s despair
+drains a shield. Use **Take off** while depleted. Load counts as carried until
+**Wear** restores protection (pp. 97, 170). Check environmental conditions,
+coverage, concealment and recharge at the table (pp. 169–170). Players pay strain
+for lost free manoeuvres (p. 152). Add item dice in **Adjustments** and agree
+cybernetic changes with the GM before editing ratings. Count replacements
+against the implant limit of Brawn, or six for droids (pp. 47, 173). Track attachments and
+hard points by hand. Edit affected profiles and notes, including both modes
+of a switchable weapon (pp. 173, 187–195). Check readiness, activation costs,
+extra hits and durations at the table. The GM handles area damage and rounds.
 
 For typed drafts, supply the species, starting totals, first tree and free ranks yourself (pp. 34–35).
 Use **Edit** for talent effects on ratings, thresholds, protection and pools. Track limited

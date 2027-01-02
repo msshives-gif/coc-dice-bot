@@ -4,10 +4,57 @@ import json
 from engine.storage.channel_links import linked_channel
 from engine.table import housekeeping
 from engine.text.i18n import render
-from engine.text.post_text import escape_typed
-from eotebot import cards, checks, sheet, sheet_rows, weapons
+from engine.text.post_text import escape_typed, table_notes
+from eotebot import cards, checks, gear, sheet, sheet_rows, weapons
 from eotebot.campaigns import Roster
 from eotebot.content import content
+
+
+AUTOMATIC = {"superior": "advantage", "inferior": "threat"}
+
+
+def automatic(attack):
+    # Earlier readings adjusted damage alone. Their saved symbol totals stay valid.
+    if not attack or "combined" not in attack:
+        return ()
+    return tuple((symbol, 1) for role, symbol in AUTOMATIC.items() if role in attack["tags"])
+
+
+def equipment(attack, book, strength, values, notes):
+    """pp. 154–157. Keep the original profile and the effective base separately."""
+    weapon, tags = attack["weapon"], attack["tags"]
+    dice, uses, reminders = [], [], set()
+    for key, rank in json.loads(weapon["qualities"]).items():
+        quality = book.qualities[key]
+        role = quality["role"]
+        if role in ("accurate", "inaccurate", "cumbersome"):
+            count = max(0, rank - strength) if role == "cumbersome" else rank
+            if count:
+                dice.append((role, count, quality["label"]))
+        if role in AUTOMATIC:
+            notes.append(render("fight_auto_symbol", quality=quality["label"], symbol=render("symbol_" + AUTOMATIC[role])))
+        notice = quality.get("notice")
+        if notice == "uses":
+            uses.append(quality["label"])
+        elif notice:
+            reminders.add(notice)
+    if dice:
+        values["weapon_dice"] = attack["dice"] = dice
+    if "superior" in tags or "inferior" in tags:
+        base = weapon["damage"] + attack["bonus"]
+        attack["combined"] = max(0, base + tags.get("superior", 0) - tags.get("inferior", 0))
+        notes.append(render("fight_base", old=base, new=attack["combined"]))
+    notes.extend(render("fight_row_" + key) for key in json.loads(weapon["notices"]))
+    installed = {q["role"] for q in book.qualities.values()}
+    notes.extend(table_notes(
+        ("none" in tags and not {"accurate", "inaccurate", "cumbersome", *AUTOMATIC} <= installed, "fight_missing_roles"),
+        ("autofire" in reminders, "fight_autofire"),
+        (uses, "fight_uses", dict(quality=", ".join(uses))),
+        (attack["target"], "fight_target_gear"),
+        ("pierce" in tags or "breach" in tags, "fight_cortosis"),
+        ("rounds" in reminders, "fight_rounds"),
+        ("blast" in reminders, "fight_blast"),
+        ("ion" in reminders, "fight_ion")))
 
 
 def prepare(call, group, options, values):
@@ -51,7 +98,8 @@ def prepare(call, group, options, values):
     actor = sheet.sheet(tx, n)
     group.revisions.update(combat=book.digest, actor_revision=actor["revision"])
     group.notes.extend((weapons.describe(weapon), render("fight_distance", band=band["label"])))
-    bonus = sheet.scores(tx, n)[book.damage] if weapon["adds"] else 0
+    strength = sheet.scores(tx, n)[book.damage]
+    bonus = strength if weapon["adds"] else 0
     tags = {book.qualities[k]["role"]: v or 1 for k, v in json.loads(weapon["qualities"]).items()}
     attack = dict(weapon=weapon, bonus=bonus, stat=data.characteristics[book.damage], target=target,
                   tags=tags, ranged=skill["kind"] == "ranged", distance=band["key"], card=actor["variant"] in cards.KINDS)
@@ -80,14 +128,18 @@ def prepare(call, group, options, values):
             group.revisions["target_seat"] = roster.membership_revision(cid, player)
         group.revisions["target_revision"] = row["revision"]
         defence = "melee" if skill["kind"] == "close" else "ranged"
-        values["defence"] = row[defence]
+        protection = gear.current(tx, row)
+        if data.gear:
+            group.revisions["target_gear"] = data.gear["digest"]
+        values["defence"] = protection[defence]
         attack.update(place=str(linked_channel(tx, call.channel)[1]), target_name=row["name"],
-                      variant=row["variant"], base=sheet.scores(tx, target)[data.soak], extra=row["soak_extra"],
-                      defence=defence, setbacks=row[defence])
+                      variant=row["variant"], base=sheet.scores(tx, target)[data.soak], extra=protection["soak_extra"],
+                      defence=defence, setbacks=protection[defence])
         group.notes.append(render("fight_aim", name=escape_typed(row["name"]), n=target,
-                                  defence=sheet.label(defence), count=row[defence]))
+                                  defence=sheet.label(defence), count=protection[defence]))
         if not attack["card"]:
             group.target = None  # Player responses bind to the roller's seat.
+    equipment(attack, book, strength, values, group.notes)
     return attack
 
 
@@ -97,11 +149,13 @@ def resolve(record, attack):
     hits = net["result"]
     lines = []
     if hits > 0:
-        raw = attack["weapon"]["damage"] + attack["bonus"] + hits
+        damage = attack.get("combined", attack["weapon"]["damage"])
+        bonus = 0 if "combined" in attack else attack["bonus"]
+        raw = damage + bonus + hits
         if attack["ranged"] and net.get("despair"):
             lines.append(render("fight_redirect"))
-        lines.append(render("fight_raw" if attack["bonus"] else "fight_flat", damage=attack["weapon"]["damage"], stat=attack["stat"],
-                            bonus=attack["bonus"], successes=hits, total=raw))
+        lines.append(render("fight_raw" if bonus else "fight_flat", damage=damage, stat=attack["stat"],
+                            bonus=bonus, successes=hits, total=raw))
         if attack["target"]:
             pierce, breach = tags.get("pierce", 0), tags.get("breach", 0)
             soak = max(0, attack["base"] + attack["extra"] - pierce - 10 * breach)

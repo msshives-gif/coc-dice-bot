@@ -102,6 +102,22 @@
   "combat": {
     "damage": "drift",
     "close": "ripple",
+    "weapons": [
+      {"key": "sky_bell", "label": "Sky bell", "skill": "wind_riding", "damage": 6, "adds": false,
+       "rating": 2, "band": "ridge", "qualities": {"crater": 1, "sleep_dust": 0}, "encumbrance": 1, "price": 29},
+      {"key": "kite_stick", "label": "Kite stick", "skill": "kite_mending", "damage": 2, "adds": true,
+       "rating": 0, "band": "nest", "qualities": {"dust": 4}, "encumbrance": 2, "price": 12,
+       "unarmed": {"dust": 2, "flare": 0}, "notices": ["organic", "minimum"]},
+      {"key": "petal_bow", "label": "Petal bow", "skill": "wind_riding", "damage": 8, "adds": false,
+       "rating": 3, "band": "field", "qualities": {}, "encumbrance": 2, "price": 43, "stun_setting": true,
+       "stun_half": true, "page": 63, "restricted": true, "rarity": 7, "hp": 5},
+      {"key": "fern", "label": "Fern", "skill": "kite_mending", "damage": 4, "adds": true,
+       "rating": 2, "band": "nest", "qualities": {"needle": 3}, "encumbrance": 1, "price": 11,
+       "stun_setting": true, "stun_no_pierce": true},
+      {"key": "storm_jar", "label": "Storm jar", "skill": "wind_riding", "damage": 7, "adds": false,
+       "rating": 4, "band": "field", "qualities": {}, "encumbrance": 3, "price": 51,
+       "stun_setting": true, "notices": ["unstable", "tripod"]}
+    ],
     "skills": [
       {
         "key": "kite_mending",
@@ -207,7 +223,17 @@
         "cost": 3,
         "ranked": false,
         "role": "none"
-      }
+      },
+      {"key": "gleam", "label": "Gleam", "ranked": true, "active": false, "cost": null, "role": "accurate"},
+      {"key": "fog", "label": "Fog", "ranked": true, "active": false, "cost": null, "role": "inaccurate"},
+      {"key": "oak", "label": "Oak", "ranked": true, "active": false, "cost": null, "role": "cumbersome"},
+      {"key": "gold", "label": "Gold", "ranked": false, "active": false, "cost": null, "role": "superior"},
+      {"key": "rust", "label": "Rust", "ranked": false, "active": false, "cost": null, "role": "inferior"},
+      {"key": "dew", "label": "Dew", "ranked": false, "active": false, "cost": null, "role": "none", "notice": "ion"},
+      {"key": "mist", "label": "Mist", "ranked": true, "active": false, "cost": null, "role": "none", "notice": "uses"},
+      {"key": "rain", "label": "Rain", "ranked": false, "active": true, "cost": 3, "role": "none", "activation": "manual", "notice": "autofire"},
+      {"key": "dust", "label": "Dust", "ranked": true, "active": true, "cost": 1, "role": "none", "activation": "standard", "notice": "rounds"},
+      {"key": "frost", "label": "Frost", "ranked": true, "active": true, "cost": 4, "role": "none", "activation": "miss_price", "notice": "blast"}
     ],
     "injuries": [
       {
@@ -341,6 +367,7 @@
       {
         "key": "veil",
         "label": "Dew veil",
+        "notice": "environment",
         "kind": "armour",
         "encumbrance": 1,
         "price": 41,
@@ -355,7 +382,12 @@
         "encumbrance": 0,
         "price": 13,
         "increase": 3
-      }
+      },
+      {"key": "wrap", "label": "Rain wrap", "kind": "armour", "encumbrance": 3, "price": 17, "increase": 0,
+       "soak": 3, "defence": 2, "restricted": true, "rarity": 8, "hp": 6, "page": 42},
+      {"key": "twig", "label": "Twig toe", "kind": "item", "encumbrance": 0, "price": 73, "increase": 0, "notice": "cyber"},
+      {"key": "halo", "label": "Halo", "kind": "armour", "encumbrance": 2, "price": 31, "increase": 0,
+       "soak": 0, "defence": 3, "notice": "shield"}
     ]
   },
   "spending": [

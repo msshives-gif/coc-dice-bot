@@ -76,6 +76,8 @@ def register(add):
     control("edit", weapon, "Edit")
     control("edit.form", weapon, "Edit", values=("Wing", "kit", "7 2 nes", "", ""))
     control("remove", weapon, "Remove weapon")
+    for label in ("Confirm", "Cancel"):
+        control("remove." + label, then(weapon, "Remove weapon"), label)
     control("tracks", then(rival, "Edit", GM), "Wounds", GM)
     control("tracks.form", then(rival, "Edit", GM), "Wounds", GM, ("5", "0"))
     control("injuries", draft, "Injuries")

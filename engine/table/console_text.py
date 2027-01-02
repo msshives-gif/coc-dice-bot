@@ -27,6 +27,10 @@ class Waiting:
     link_label: str = "↗"
     key: str = ""
     source_event: int | None = None
+    # Presentation only. Neither alternative menu wording nor passenger names are dismissal terms.
+    menu_text: str = ""
+    menu_people: tuple[str, ...] = ()
+    joint: str = ""  # Alternative answers on one post, grouped only after viewer admission.
 
 
 def entry_key(item: Waiting) -> str:

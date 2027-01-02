@@ -362,7 +362,15 @@ async def exercise(g, opener, kind, mode):
             await g.restart()
             post = await g.dead(answer.posts, answer.key, who, True, components=True)
         else:
-            post = await g.restart(answer.posts, answer.key, who)
+            if kind == "loss":
+                fields = dict(loss="1/1D6", creature="Paper star")
+                await g.restart()
+                post = await g.dead(answer.posts, answer.key, who, True, components=True, fields=fields)
+                receipt, = g.line["messages"]
+                assert receipt["private"] and receipt["to"] == "keeper" and post.has("~Reopen")
+                assert "0/1D6 · 1/1D6" in receipt["content"] and "Creature (optional) · Paper star" in receipt["content"]
+            else:
+                post = await g.restart(answer.posts, answer.key, who)
         if kind == "join.offer":
             assert "Request sent. A Keeper of **Masks**" in str(g.line["messages"])
             assert not post.has("join_button")
@@ -375,8 +383,14 @@ async def exercise(g, opener, kind, mode):
             assert "Your request is already waiting for a Keeper of **Masks**." in receipt["content"]
             await g.keep("panel")
             return
-        if kind in ("sheet.resources", "sheet.skill", "sheet.characteristics"):
-            button = {"sheet.resources": "resources", "sheet.skill": "skill", "sheet.characteristics": "chars1"}[kind]
+        if kind == "sheet.characteristics":
+            assert post.has("~STR, CON, SIZ, DEX, APP") and post.has("bio_button")
+            assert g.line["messages"][-1]["embeds"]
+            step = await g.press(post, "characteristics_button", who)
+            assert all(step.has(key) for key in ("roll_button", "arrange_button", "point_buy_button", "edit_select"))
+            post = await g.press(step, "edit_select", who, "chars1")
+        elif kind in ("sheet.resources", "sheet.skill"):
+            button = {"sheet.resources": "resources", "sheet.skill": "skill"}[kind]
             post = await g.r.edit_form(g, post, button)
         elif kind in ("campaign.end", "campaign.remove", "campaign.leave", "tick"):
             # The first press already acted. Press the original button again for the settled reply.

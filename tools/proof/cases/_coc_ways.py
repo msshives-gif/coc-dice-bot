@@ -237,7 +237,19 @@ async def run(g, source, step, checks, way):
                        for m in g.line["messages"] for c in m.get("controls", ()))
     saved = []
     for action, label, owner, effect, fields, feed, other, alternate in checks:
+        # Keep Check from before the revert, then bind Enter to the new edition.
+        if source == "reverted" and saved:
+            if g.lang == "zh":
+                keeper = g.r.K
+                history = await g.press(await g.panel(), "~记录", keeper)
+                ask = await g.option(history, "revert_select", who=keeper)
+                await g.press(ask, "confirm_button", keeper)
+            else:
+                await rejoin_day.revert_newest(g)
         target = locate(g, action, label)
+        if source == "reverted" and saved:
+            old = saved[0][0]["press"]
+            assert target[0] == old["post"] and target[1] > old["edition"] and displayed(g, target)
         assert target[3] == owner or (target[3] == "!hero" and owner == "peer"), (label, target, owner)
         data = answer(g, target, fields)
         if "HealPickView._picked" in action:
@@ -249,17 +261,6 @@ async def run(g, source, step, checks, way):
         uid = str(g.uid(g.game.actor(g.r, roller)))
         hero = g.reader.ids.get("hero", g.iid.get(roller))
         saved.append((data, owner, feed, other, alternate, (effect, label, uid, hero, bind(g, label, data, effect))))
-
-    if source == "reverted":
-        # The offer is already on the post when loss is entered. Only a real
-        # reversal makes it actionable. Keep its original address.
-        if g.lang == "zh":
-            keeper = g.r.K
-            history = await g.press(await g.panel(), "~记录", keeper)
-            ask = await g.option(history, "revert_select", who=keeper)
-            await g.press(ask, "confirm_button", keeper)
-        else:
-            await rejoin_day.revert_newest(g)
 
     if way == "alternate":
         for data, owner, feed, other, alternate, expected in saved:
@@ -277,6 +278,7 @@ async def run(g, source, step, checks, way):
         return
 
     if way in ("used", "copies"):
+        loss_forms = []
         for data, owner, feed, other, _, expected in saved:
             g.require_player(other)
             assert other != owner
@@ -287,7 +289,17 @@ async def run(g, source, step, checks, way):
             effects.check(first, *expected)
             repeat = await send(g, data, owner, feed)
             effects.inert(repeat)
-            await require(g, first, repeat, way)
+            if source == "reverted":
+                effects.check(repeat, *expected)
+            if source == "reverted" and way == "copies":
+                # Both editions open the same loss. Obtain all copies before
+                # submitting any, then allow only one application across them.
+                loss_forms.extend((first, repeat))
+            else:
+                await require(g, first, repeat, way)
+        if loss_forms:
+            from cases._coc_again import follow_offers
+            await follow_offers(g, loss_forms, set())
         if way == "copies":
             return
 
@@ -306,6 +318,8 @@ async def run(g, source, step, checks, way):
             public_cleanup(result)
         if way == "used":
             effects.inert(result)
+            if source == "reverted":
+                effects.check(result, *expected)
             if g.scenario == "witness_play.combat.roll_damage_club.std.used":
                 receipt, = result["messages"]
                 assert receipt["private"] and "already rolled" in receipt["content"]
@@ -411,8 +425,9 @@ async def finish(g, row, original, owner, feed, expected):
         return
 
     names = {label}
-    if label.startswith(("Check SAN loss", "查看理智损失")):
-        names.update(("Sanity loss (Keeper)", "理智损失（守秘人）"))
+    if label.startswith(("Check SAN loss", "查看理智损失（", "Enter Sanity loss", "输入理智损失（")):
+        assert [m["kind"] for m in row["messages"]] == ["send_modal"]
+        return effects.check(row, *expected)
     if not label:
         names.add("Spend Luck on a roll…")
     if " · #" in label:

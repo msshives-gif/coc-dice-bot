@@ -7,7 +7,7 @@ from functools import partial
 from engine.config import settings
 from engine.storage import builds, campaigns, history, questions
 from engine.table.campaigns import Membership
-from engine.table import attack_prompts, contracts, prompts, recovery, results, shown_ids
+from engine.table import attack_prompts, contracts, prompts, recovery, results
 from engine.table.journal import Line
 from engine.table.records import Need, Outcome, Post
 from engine.text.i18n import Msg, localize, render
@@ -206,19 +206,22 @@ def inspect(tx, n, owner, now, policy=None, *, retiring=False, deleting=False):
                 block(item)
         else:
             errors.append(Msg("give_block", kind="sealed", number=number))
-    for number, until, created, first in tx.execute("""
-        SELECT c.contest_id,c.until,t.created_at,c.first_test_id FROM contests c JOIN tests t ON t.test_id=c.first_test_id
+    for number, until, created, first, shown in tx.execute("""
+        SELECT c.contest_id,c.until,t.created_at,c.first_test_id,coalesce(t.shown_id,t.test_id)
+        FROM contests c JOIN tests t ON t.test_id=c.first_test_id
         WHERE c.state='open' AND (t.character_id=? OR c.may LIKE ?)
     """, (n, f"%:sheet:{n}")):
+        if recovery.forfeited(tx, first):
+            continue
         if deleting:
-            shared.append(Closure(f"contest:{number}", Msg("retire_contest", number=shown_ids.shown(tx, first)), stays=True))
+            shared.append(Closure(f"contest:{number}", Msg("retire_contest", number=shown), stays=True))
             continue
         if until is None and policy.imported_contest_until:
             until = policy.imported_contest_until(created)
         if until is None:
-            errors.append(Msg("give_block", kind="contest", number=number))
+            errors.append(Msg("give_block", kind="contest", number=shown))
             continue
-        block(recovery.Item("contest", number, until, "wait", "expiry", "give_match", details=dict(number=number)))
+        block(recovery.Item("contest", number, until, "wait", "expiry", "give_match", details=dict(number=shown)))
     rows = tx.execute("""
         SELECT q.question_id,q.kind,q.audience,q.snapshot,q.character_id,t.character_id,q.test_id,q.user_id,coalesce(q.campaign_id,t.campaign_id),q.channel_id
         FROM question_records q LEFT JOIN tests t ON t.test_id=q.test_id

@@ -149,6 +149,11 @@ async def open_page(g, source, step):
             return await g.press(page, "build_open_button")
         if name in ("chars1", "chars2", "bio", "resources", "skill"):
             return await g.r.edit_form(g, page, name)
+    elif route == "rita":
+        # Review now reopens its whole-gear form directly. Exercise Add from the actual gear list.
+        await prepare(g, "witness_play.creation.gearForm." + name + ".used", step)
+        page = await g.edit("Rita")
+        name = "gear"
     elif source in ("connection", "people", "mind", "body") or route == "box":
         page = await g.edit()
         if source in ("mind", "body"):

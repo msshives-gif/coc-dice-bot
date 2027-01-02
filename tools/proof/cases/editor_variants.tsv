@@ -406,10 +406,10 @@ gear	witness_play.creation.gearForm.pulp_zh.used	9	pulp_zh	Rita	engine.discord.s
 gear	witness_play.creation.gearForm.std_zh.used	9	std_zh	Rita	engine.discord.sheet_editor.EditorForm	装备 — Rita
 review	witness_play.creation.weapons.pulp_zh.used	9	pulp_zh	Rita	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	返回
 review	witness_play.creation.weapons.std_zh.used	9	std_zh	Rita	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	返回
-gear	witness_play.editor.gear.std.4.fresh	11	std	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Rita
-gear	witness_play.editor.gear.std_zh.4.fresh	13	std_zh	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Rita
-gear	witness_play.editor.gear.pulp.4.fresh	11	pulp	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Rita
-gear	witness_play.editor.gear.pulp_zh.4.fresh	13	pulp_zh	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Rita
+gear	rita.std	7	std	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Rita
+gear	rita.std_zh	9	std_zh	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Rita
+gear	rita.pulp	7	pulp	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	Gear — Rita
+gear	rita.pulp_zh	9	pulp_zh	Rita	engine.discord.sheets.SheetForm,form_key=gear,section=gear	装备 — Rita
 review	witness_play.creation.weapons.pulp.used	29	pulp	Morgan	apps.discord_bot.sheet.weapon_list_views._review,section=weapons	Back
 cancel	ask.Gear	1	std	seat	engine.discord.confirm.cancel,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Cancel
 removeGear	ask.Gear	1	std	seat	engine.discord.interactions.perform,asker=section_remove,kind=remove,question=section_remove/remove//remove/False/change:gear,section=gear	Confirm
@@ -473,3 +473,19 @@ catalogue	return.card	0	pulp_both	seat	engine.discord.picker.show	Back to the li
 reverse	return.next	0	pulp_both	seat	engine.discord.picker._moved	Previous / 上一页
 body	return.chars1	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Ada / 属性 — Ada
 mind	return.chars2	0	pulp_both	seat	engine.discord.sheet_editor.EditorForm	Characteristics — Ada / 属性 — Ada
+charForm	witness_play.editor.body.std.fresh	5	std	seat	engine.discord.sheet_editor.EditorView.press	STR, CON, SIZ, DEX, APP
+charForm	witness_play.editor.mind.std.fresh	5	std	seat	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU
+charForm	witness_play.editor.mind.std.2.fresh	12	std	Morgan	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU, Luck
+gearForm	witness_play.editor.gear.std.fresh	25	std	Morgan	engine.discord.sheet_editor.EditorView.press	Gear list
+charForm	witness_play.editor.body.pulp.fresh	5	pulp	seat	engine.discord.sheet_editor.EditorView.press	STR, CON, SIZ, DEX, APP
+charForm	witness_play.editor.mind.pulp.fresh	5	pulp	seat	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU
+charForm	witness_play.editor.mind.pulp.2.fresh	19	pulp	Morgan	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU, Luck
+gearForm	witness_play.editor.gear.pulp.fresh	30	pulp	Morgan	engine.discord.sheet_editor.EditorView.press	Gear list
+charForm	witness_play.editor.body.std_zh.fresh	5	std_zh	seat	engine.discord.sheet_editor.EditorView.press	STR, CON, SIZ, DEX, APP
+charForm	witness_play.editor.mind.std_zh.fresh	5	std_zh	seat	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU
+charForm	witness_play.editor.mind.std_zh.2.fresh	12	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU, 幸运
+gearForm	witness_play.editor.gear.std_zh.fresh	25	std_zh	Morgan	engine.discord.sheet_editor.EditorView.press	装备清单
+charForm	witness_play.editor.body.pulp_zh.fresh	5	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	STR, CON, SIZ, DEX, APP
+charForm	witness_play.editor.mind.pulp_zh.fresh	5	pulp_zh	seat	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU
+charForm	witness_play.editor.mind.pulp_zh.2.fresh	19	pulp_zh	Morgan	engine.discord.sheet_editor.EditorView.press	INT, POW, EDU, 幸运
+gearForm	witness_play.editor.gear.pulp_zh.fresh	30	pulp_zh	Morgan	engine.discord.sheet_editor.EditorView.press	装备清单

@@ -163,7 +163,8 @@ def waiting(tx, cid, user):
         name = escape_typed(shot.get("target_name", ""))
         text = f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
         # Settling an injury can bring the highest open part back down to an earlier value.
-        yield waiting_feed.on_roll(tx, test, text, key=f"hit:{test.id}:{test.history[-1].version}")
+        menu = render("fight_menu", roll=test.shown, target=name, sheet=shot["target"], channel=test.channel)
+        yield waiting_feed.on_roll(tx, test, text, key=f"hit:{test.id}:{test.history[-1].version}", menu_text=menu)
 
 
 def offers(tx, state):

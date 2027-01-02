@@ -124,7 +124,9 @@ class Button:
     def shown(cls, parts: Confirmation) -> Button:
         action = parts.action
         target = action.contest if isinstance(action.contest, int) else action.test or action.character
-        return cls(action.kind, target, action.offer, action.number,
+        # Campaign actions use dotted journal kinds. The button grammar permits a single word.
+        kind = "join" if action.kind == "campaign.join" else action.kind
+        return cls(kind, target, action.offer, action.number,
                    parts.actor, parts.channel, parts.until, fingerprint(parts), parts.prompt)
 
     def encode(self) -> str:

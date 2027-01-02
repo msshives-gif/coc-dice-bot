@@ -9,7 +9,7 @@ import discord
 from engine.discord.post_views import hold
 from apps.discord_bot.play.sanity.bout_gate import ask_bout, bout_running
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView
-from engine.discord import announcer, replies
+from engine.discord import announcer, decision_posts, delivery, post_views, replies, roll_address, sheet_receipts
 from engine.text import limits
 from apps.discord_bot.posts.questions import QuestionModal, Receipt
 
@@ -24,7 +24,7 @@ from cocbot.db import question_records
 from cocbot.db import repo_investigators as repo
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.text.i18n import label, localize, render
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp.rules import halve_sanity_loss
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
@@ -174,8 +174,9 @@ class SanityLossModal(QuestionModal):
         if bout is not None:
             await bout._close(interaction, "fx13z_bout_over_closed")
         await announcer.post(interaction, "\n".join(filter(None, (said, text))), view)
-        if self.roll_message is not None and self.refresh is not None:
-            from engine.discord import delivery
+        if self.refresh is None:
+            await refresh_loss(interaction, self.db_path, self.roll_id)
+        elif self.roll_message is not None:
             async with delivery.edit_lock(self.db_path, interaction.channel_id, getattr(self.roll_message, "id", None)):
                 try:
                     view = self.refresh()
@@ -186,6 +187,42 @@ class SanityLossModal(QuestionModal):
                 except Exception:
                     log.exception("Could not update the roll message after its Sanity loss")
                     await replies.delivery_problem(interaction, self.roll_id, partial=True, path=self.db_path)
+
+
+async def refresh_loss(it, path, number, check=None):
+    """A History change or a live re-entry changes only the original roll's loss caption."""
+    try:
+        with get_conn(path) as tx:
+            post = roll_address.original(it, tx, number)
+        if not post:
+            return
+        async with delivery.edit_lock(path, it.channel_id, post.id):
+            message = await roll_address.read_for_edit(post, it.channel_id)
+            if not message:
+                return
+            if check:
+                check(message)
+            with get_conn(path) as tx:
+                roll = SL._roll(tx, number)
+                if not roll or not SL.can_offer(tx, roll):
+                    return
+                current = roll_address.original(it, tx, number)
+                if not current or current.id != post.id:
+                    return
+                code = "san_loss_check" if SL.standing_loss(tx, number) else "san_loss_enter"
+            view = post_views.held(post.id)
+            if not view or view.is_finished():
+                view = decision_posts.serialized(message)
+            if view:
+                for button in view.children:
+                    for lang in ("en", "zh", "both"):
+                        if getattr(button, "label", None) in (label(key, lang, 80) for key in
+                                                             ("san_loss_check", "san_loss_enter", "rs3_btn_loss")):
+                            button.label = label(code, lang, 80)
+                            await message.edit(view=view)
+                            return
+    except (discord.HTTPException, OSError, LookupError, sheet_receipts.DestinationChanged):
+        log.warning("Could not refresh loss control on roll %s", number)
 
 
 def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str, *, bout=None, question=None, interaction=None):
@@ -209,6 +246,8 @@ def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creatur
         halve = reducible and rec.failed and SL._halving_on(conn, rec)
         if halve:
             luck = CampaignService(conn).participant(rec.campaign_id, rec.investigator_id).luck
+    if interaction is not None:
+        delivery.record(interaction).outcome = Msg("recovery_sanity", total=rec.lost)
     view = ReduceView(db_path, rec, lang) if reducible else None
     # the day's total, any insanity, and Roll INT for the player (sanity_day_views)
     from apps.discord_bot.play.sanity.sanity_day_views import follow, with_lines

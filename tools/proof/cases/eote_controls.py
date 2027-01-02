@@ -45,9 +45,19 @@ async def draft(g):
     return await g.cmd("sheet", name="Pip")
 
 
+def listed_draft(g):
+    number = scalar(g, "SELECT character_id FROM characters WHERE name='Pip'")
+    return f"#{number} Pip · draft"
+
+
 async def listing(g):
     await draft(g)
-    return await g.cmd("sheet")
+    await enter(g, name="Leaf")
+    page = await g.cmd("sheet")
+    finished = scalar(g, "SELECT character_id FROM characters WHERE name='Leaf'")
+    assert page.has(listed_draft(g))
+    assert page.has(f"#{finished} Leaf") and not page.has(f"#{finished} Leaf · draft")
+    return page
 
 
 async def help_card(g):
@@ -137,7 +147,7 @@ def register(add):
     first = then(help_card, None)
     review = then(panel, None, GM)
     control("listing", draft, "Your sheets")
-    control("listed", listing, lambda g: f"#{scalar(g, 'SELECT character_id FROM characters')} Pip")
+    control("listed", listing, listed_draft)
     control("details", editor, "View sheet")
     control("editor", draft, "Edit")
     control("delete", draft, "Delete")

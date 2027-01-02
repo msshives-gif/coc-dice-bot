@@ -35,6 +35,10 @@ def _entries(tx, viewer):
         def entry(key, name, variant):
             # A record its maker answers for (a card) says so wherever records are listed.
             mark = f" · {render(game.variants[variant], viewer.lang)}" if contracts.made(variant) else ""
+            # Archived answers can belong to an older format. Only live sheets can resume.
+            if (not mark and key not in archived and game.creation_state
+                    and contracts.creation_state(tx, int(key)).next is not None):
+                mark = " · " + render("sheets_draft", lang)
             label = f"#{key} {name}{mark}"
             if not game.housekeeping or contracts.made(variant):
                 return contracts.SheetEntry(key, label, category="live")

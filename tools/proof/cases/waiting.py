@@ -1,4 +1,5 @@
 """Waiting list range controls and sources the viewer cannot open."""
+import re
 
 
 async def seven(g):
@@ -107,7 +108,68 @@ async def hide(g):
 
 async def dismissed(g, _step=None):
     page, _ = await abandoned(g, True)
-    await g.option(page, menu(page, g.lang == "zh"), who=g.r.K)
+    await g.press(page, "=查看已移除项（1）" if g.lang == "zh" else "=Show dismissed (1)", g.r.K)
+
+
+async def invitations(g):
+    k = g.r.K
+    # Put the public counter behind the row IDs. Read the actual post footers
+    # before the recorder replaces any numbers with handles.
+    await g.keep("check", g.name[g.r.P], "STR", feed=g.r.dice(45))
+    numbers = []
+    for face in (23, 25):
+        await g.check("STR", face, opposed=True)
+        footer = g.line["messages"][0]["embeds"][0]["footer"]["text"]
+        numbers.append(re.search(r"#\d+", footer)[0])
+    assert numbers == ["#1", "#2"]
+    assert g.db.execute("SELECT max(test_id) FROM tests").fetchone()[0] == 3
+    page = await g.keep("panel")
+    pick = menu(page)
+    one, two = page.get(pick)[2].options
+    assert [re.findall(r"#\d+", opt.label) for opt in (one, two)] == [[n] for n in numbers]
+    assert "Roll against" in two.label
+    hidden = await g.option(page, pick, 1, who=k)
+    assert re.findall(r"#\d+", g.line["messages"][0]["content"]) == numbers[1:]
+    browse = await g.press(hidden, "=Show dismissed (1)", k)
+    restore, = [i for view, _ in browse.views for i, c in enumerate(view.children)
+                if getattr(c, "placeholder", "") == "Restore an item…"]
+    assert re.findall(r"#\d+", browse.get(restore)[2].options[0].label) == numbers[1:]
+    await g.option(browse, restore, who=k)
+    assert re.findall(r"#\d+", g.line["messages"][0]["content"]) == numbers[1:]
+    hidden = await g.option(g.posts, menu(g.posts), 1, who=k)
+    await g.press(hidden, "=Undo", k)
+    assert re.findall(r"#\d+", g.line["messages"][0]["content"]) == numbers[1:]
+
+
+async def paired(g, restart=False):
+    k = g.r.K
+    post = await g.r.opposed(g, "Brawl", 34, "45", 4, k, weapon="Club")
+    page = await g.keep("panel")
+    pick = menu(page)
+    choice, = page.get(pick)[2].options
+    assert all(word in choice.label for word in ("switch the attacker?", "dodge or fight back?", "#1"))
+    if restart:
+        await g.restart()
+        hidden = await g.dead(page, pick, k, True, value=choice.value)
+        assert "Waiting on you (0) · 1 dismissed" in str(g.line["messages"])
+        await g.restart()
+        browse = await g.dead(hidden, "=Show dismissed (1)", k, True)
+        restore, = [i for view, _ in browse.views for i, c in enumerate(view.children)
+                    if getattr(c, "placeholder", "") == "Restore an item…"]
+        option, = [o for o in browse.get(restore)[2].options if o.value != "back"]
+        assert all(word in option.label for word in ("switch the attacker?", "dodge or fight back?", "#1"))
+        await g.restart()
+        await g.dead(browse, restore, k, True, value=option.value)
+        assert "Waiting on you (1)" in str(g.line["messages"])
+        assert not g.db.execute("SELECT 1 FROM waiting_hidden").fetchone()
+        return
+    hidden = await g.option(page, pick, who=k)
+    assert "Waiting on you (0) · 1 dismissed" in str(g.line["messages"])
+    await g.press(hidden, "=Undo", k)
+    assert "Waiting on you (1)" in str(g.line["messages"])
+    await g.press(post, 1, k)
+    await g.keep("panel")
+    assert "dodge or fight back?" not in str(g.line["messages"])
 
 
 async def renewed(g, roll):
@@ -177,6 +239,9 @@ async def psychic(g):
 
 
 def register(add):
+    add("invitations", invitations)
+    add("paired", paired)
+    add("paired.restart", paired, True)
     add("renewed.pass", renewed, 21)
     add("renewed.fail", renewed, 90)
     add("revived", revived)

@@ -81,16 +81,20 @@ def _form_route(message, items, lang):
     content = getattr(message, "content", "") or ""
     for loc in ("en", "zh", "both"):
         if label("hc_btn_type", loc, 80) in captions:
-            return render("hc_reopen", lang)
+            return render("hc_reopen", lang), ""
         if label("nt_btn_condition", loc, 80) in captions:
-            return render("nt_manual_mark", lang) + " → " + label("kp_btn_add_condition", lang, 80)
+            route = render("nt_manual_mark", lang) + " → " + label("kp_btn_add_condition", lang, 80)
+            caption = next((label("nt_pick_" + pick, lang, 45) for pick in ("phobia", "mania")
+                            if label("sw_s_btn_roll_" + pick, loc, 80) in captions), "")
+            return route, caption
         if label("kp_btn_add_condition", loc, 80) in captions:
-            return render("screen_console", lang)
+            return render("screen_console", lang), ""
         empty = render("b15a_empty_ask", loc, weapon="{}").split("{}")[-1]
         if empty and content.endswith(empty):
-            return " → ".join(("`/character edit`", label("b1_btn_weapons", lang, 80),
-                               label("b15a_btn_sheet_reload", lang, 80)))
-    return render("restart_legacy_form", lang)
+            route = " → ".join(("`/character edit`", label("b1_btn_weapons", lang, 80),
+                                label("b15a_btn_sheet_reload", lang, 80)))
+            return route, label("b15a_size_field", lang, 45)
+    return render("restart_legacy_form", lang), ""
 
 
 async def _retire(it, lang):
@@ -294,9 +298,11 @@ async def reply(client, interaction, *, at=None) -> None:
             and (len(custom) == 1 or custom[0] == "concealed")):
         # Sanity loss has no stored question until someone opens its form.
         number = _roll_number(message)
-        loss_button = pressed and any(
+        reentry = pressed and any(getattr(pressed, "label", None) == label(code, loc, 80)
+                                  for code in ("san_loss_check", "san_loss_enter") for loc in ("en", "zh", "both"))
+        loss_button = reentry or pressed and any(
                 getattr(pressed, "label", None) == label(code, loc, 80)
-                for code in ("rs3_btn_loss", "tr2_loss_receipt", "san_loss_check") for loc in ("en", "zh", "both"))
+                for code in ("rs3_btn_loss", "tr2_loss_receipt") for loc in ("en", "zh", "both"))
         if number and len(number) <= 18 and (loss_button or (not items and len(custom) == 1)):
             with get_conn(client.db_path) as conn:
                 key = shown_ids.resolve(conn, number)
@@ -314,6 +320,8 @@ async def reply(client, interaction, *, at=None) -> None:
                     else:
                         line = loss_notice(conn, client.db_path, interaction.user.id, roll.id, lang)
                         loss_answer = bool(line)
+            if view and reentry:
+                return await view.sanity_button.callback(interaction)
         if not number and private and contest_ids.unbound_menu(pressed):
             # No old menu's caption is evidence of which weapon was chosen.
             with get_conn(client.db_path) as conn:
@@ -372,7 +380,8 @@ async def reply(client, interaction, *, at=None) -> None:
                 line = render("screen_unsaved", lang) + "\n" + line
     elif why == "b16b_dead_form" and len(custom) == 1 and interaction.data.get("components"):
         from apps.discord_bot.recovery.screen_recovery import return_entries
-        return await return_entries(interaction, _form_route(message, items, lang), {})
+        route, caption = _form_route(message, items, lang)
+        return await return_entries(interaction, route, {}, caption=caption)
 
     def specific(keeper) -> str:
         if opposed and isinstance(line, Receipt):
@@ -433,6 +442,13 @@ async def reply(client, interaction, *, at=None) -> None:
         body = render("join_again", lang)
     elif (view or controls) and not any(render("old_screen", loc) in body for loc in ("en", "zh")):
         body = render("old_screen", lang) + "\n" + body
+    if (view and question and question["kind"] == "loss"
+            and interaction.type is discord.InteractionType.modal_submit):
+        from engine.discord import form_drafts
+        captions = [label(key, lang, 45) for key in ("rs3_field", "in_field_creature")]
+        return await form_drafts.give_back(interaction, form_drafts.incoming(interaction), labels=captions,
+                                           header=body.removeprefix(render("old_screen", lang)).strip(),
+                                           recovery=True, lang=lang, **controls)
     await replies.private(interaction, body, **controls)
 
 

@@ -31,7 +31,8 @@ async def resume(it, question, view, line, items, pressed, lang):
                 sibling, _ = recover(path, it.user.id, it.channel_id, lang, custom=other)
                 if isinstance(sibling, JoinOfferView) and sibling.investigator_id == iid:
                     offers.append(sibling)
-        await JoinOfferView(ctx, iid, []).reopen(it, offers, notice=line)
+        await JoinOfferView(ctx, iid, []).reopen(it, offers, notice="")
+        await replies.private(it, line)
         return True
 
     # A posted caption may only identify an exit. Never authorize Confirm or an edit by caption.

@@ -159,6 +159,9 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     can put back replaces that screen. Otherwise it is a new private message. Its terms are stored first, so a press
     after a restart reads the same ones."""
     prompt = localize(result.need.text, lang)
+    # A contextual notice on a private question is independent of the terms of the write.
+    if isinstance(result.detail, Msg):
+        prompt = localize(result.detail, lang) + "\n" + prompt
     fields = {"embed": None}
     if ask and ask.terms.get("attach_report"):
         prompt = fit_report(prompt, fields, limits.MESSAGE - 160)
@@ -266,7 +269,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             if redraw is None:
                 return status  # a command: the post is its answer
             posted = True
-        text = (_saved(path, result, lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
+        text = (render("box_previous", lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
                 else _lines(it, result, viewer, "private", lang))
         if unlinked:
             text += "\n" + campaign_screen.text("change_unlinked", lang)
@@ -402,7 +405,10 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         else:
             viewer = _viewer(path, request.actor, action.character)
             body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
-        if form_id and (draft := delivery.record(it).draft):
+        if draft := delivery.record(it).draft:
+            if result.why == "not_yours":
+                await replies.refuse(it, "not_yours", hidden=True)
+                return result
             if result.why == "out_of_date":
                 await draft.current(it, body)
             else:

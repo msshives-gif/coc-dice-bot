@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from cocbot import specializations
 from cocbot.campaigns import questions
-from cocbot.campaigns.creation import (choosable_campaigns, creation_rules, hp_in_force, join_warning,
+from cocbot.campaigns.creation import (choosable_campaigns, creation_rules, draft_notice, hp_in_force, join_warning,
                                        low_hp_in_force, talents_in_force)
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience, sheet_edit, sheet_values
@@ -380,6 +380,8 @@ def decide(call, change):
             if key == "finish" and inv.imported_sheet and (line := mark_line(call.tx, inv, lang, shown)):
                 lines.append(line)
         if key == "roll":
+            if notice := draft_notice(call.tx, inv, lang):
+                lines.insert(0, notice)
             shown.update(inv.characteristics)
             lines.append(" · ".join(f"{stat} {v if v is not None else '—'}" for stat, v in inv.characteristics.items()))
         if key == "archive":
@@ -397,7 +399,8 @@ def decide(call, change):
         body = "\n".join(lines)
         if key not in ("finish", "archive"):
             body = limits.fit(body, limits.MESSAGE - 160)
-        return Outcome("needs", need=Need((key,), body, shown))
+        notice = draft_notice(call.tx, inv) if key == "archive" else None
+        return Outcome("needs", need=Need((key,), body, shown), detail=notice)
     posts = []
     tags = ("editor", f"edit:{inv.id}")
     if key == "roll":

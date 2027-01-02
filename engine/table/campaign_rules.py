@@ -184,11 +184,14 @@ class Draft:
         for s in spec.switches:
             k = s.key
             if k in touched and k not in skipped:
-                code = "cr_newer_self" if str(touched[k]) == str(viewer) else "cr_newer"
-                notes.append(render(code, lang, user=mention(touched[k]),
-                                    switch=s.label(lang), value=s.value(current.before[k], lang)))
+                replaced = s.kind == "number" and self.values[k] not in (self.before[k], current.before[k])
+                code = "cr_replaced" if replaced else "cr_newer"
+                if str(touched[k]) == str(viewer):
+                    code += "_self"
+                notes.append(render(code, lang, user=mention(touched[k]), switch=Msg(s.name),
+                                    old=self.values[k], value=s.value(current.before[k], lang)))
                 if k in typed and typed[k] != current.before[k]:
-                    notes.append(render("cr_typed", lang, value=typed[k]))
+                    notes.append(render("cr_typed", lang, value=typed[k], button=Msg("cr_numbers"), save=Msg("cr_save")))
         notes.extend(hidden)
         return merged
 

@@ -37,6 +37,12 @@ def dice():
 
 FINDER = not Path("apps/discord_bot/creation/archetype_points_views.py").exists()
 ONE_PRESS = Path("apps/discord_bot/recovery/private_buttons.py").is_file()
+# The worker imports the receiving checkout. A released reader ignores even a
+# newer form's field captions and uses its original retry direction.
+LABELLED = False
+if ONE_PRESS:
+    from engine.discord import form_drafts
+    LABELLED = hasattr(form_drafts, "field_label")
 LEAD = "This screen timed out or the bot restarted. Nothing was saved by this press."
 OWNER = "Ask the owner to check /character edit. If archived, the owner can use /character restore."
 OPENERS = {
@@ -46,7 +52,8 @@ OPENERS = {
     "edit one": "Edit one skill… → Accounting", "points edit": "Type occupation points", "box": "Type occupation points",
 }
 NAME_FORMS = {"group name": "Pilot", "second family": "Lore", "interest name": "Survival"}
-RETURNED = {*OPENERS, "sheet.characteristics", "open form", "editor pages", "catalogue"}
+RETURNED = {*OPENERS, "sheet.characteristics", "open form", "editor pages", "catalogue", "start"}
+START = ("Morgan", "Surveyor", "30", "Boston", "Leeds")
 
 
 # Address kind and detail, visible action (button or menu), then distinguishing text.
@@ -141,6 +148,16 @@ def sequences():
         yield case, case[6:] not in ("archetype", "preview", "roll now", "roll overwrite", "roll moved", "switch back",
                                     "talents", "talents second", "talent form", "options", "archetype points",
                                     "package", *OLD, *ROWS, "sections", "catalogue", "editor pages"), False
+
+
+async def lore_form(g, page):
+    # Replace the fixture's previous physical picks. Take needs a changed selection.
+    cleared = await g.press(page, 0, value=())
+    lore = await g.press(cleared, 1, value=D.ticked(cleared, 1, "Lore"))
+    g.pending_talent = lore.has("take_button")
+    if g.pending_talent:
+        lore = await g.press(lore, "take_button")
+    return await g.press(lore, D.emoji(lore, "✏️"))
 
 
 async def prepare(g, kind):
@@ -325,12 +342,7 @@ async def prepare(g, kind):
         first = await g.press(page, "talents_button")
         return g.mark(await g.press(first, "later_button"), "earlier_button")
     if kind == "talent form":
-        cleared = await g.press(await g.press(page, "talents_button"), 0, value=())
-        lore = await g.press(cleared, 1, value=D.ticked(cleared, 1, "Lore"))
-        g.pending_talent = lore.has("take_button")
-        if g.pending_talent:
-            lore = await g.press(lore, "take_button")
-        return g.mark(await g.press(lore, D.emoji(lore, "✏️")), "form")
+        return g.mark(await lore_form(g, await g.press(page, "talents_button")), "form")
     if kind == "typed card":
         return g.mark(await g.cmd("character occupation", "Accountant", D.HERO), "take_button")
     if kind in ("age", "split", "bio undo", "bio keep", "undo confirm", "age apply", "occupation", "search", "list",
@@ -531,19 +543,33 @@ def returned_form(form, body):
     """Compare the submitted fields, including empty-on-open inputs, with the private answer."""
     from engine.text.post_text import escape_lines
     assert body.startswith(LEAD + "\n") and body.count(LEAD) == 1, body
+    expected = []
     for field in fields(form):
         if field["type"] == 4:
-            assert field["value"] and "> " + escape_lines(field["value"]).replace("\n", "\n> ") in body, body
-        elif field["type"] == 21:
-            assert field["options"][0]["label"] in body, body
+            value = field["value"]
+        else:
+            assert field["type"] == 21
+            value = field["options"][0]["label"]
+        assert value
+        caption = D.bare_id(field["custom_id"]).partition("|")[2] if LABELLED else ""
+        expected.append((caption + " · " if caption else "") + value)
+    # Preserve order and multiplicity, including both zeros in Edit one skill.
+    quoted = [line for line in body.splitlines() if line.startswith("> ")]
+    assert quoted == ["> " + line for line in escape_lines("\n".join(expected)).splitlines()], body
 
 
 def tagged(form):
     return any(D.bare_id(f["custom_id"]).startswith("again:") for f in fields(form))
 
 
+def retry_direction(path):
+    if LABELLED:
+        return f"Open **{path}** and enter the values again."
+    return f"Open **{path}** and enter your text again."
+
+
 def retry_path(page, body, path):
-    assert body.startswith(LEAD + f"\nOpen **{path}** and enter your text again.\n"), body
+    assert body.splitlines()[:2] == [LEAD, retry_direction(path)], body
     opener, *steps = path.split(" → ")
     item = page.get(action(page, opener))[2]
     assert not item.disabled
@@ -799,8 +825,12 @@ def issued(g, kind):
     kind = kind[6:]
     if kind in RETURNED:
         for form in g.forms.values():
+            if kind == "start":
+                assert len(list(fields(form))) == len(START)
             for i, field in enumerate(fields(form)):
-                if field["type"] == 4 and not field.get("value"):
+                if kind == "start":
+                    field["value"] = START[i]
+                elif field["type"] == 4 and not field.get("value"):
                     field["value"] = f"Ink{i}"[:field.get("max_length") or 4]
                 if field["type"] == 21:
                     field["values"] = [field["options"][0]["value"]]
@@ -1003,6 +1033,11 @@ async def check(g, kind, recovery):
                         if ONE_PRESS:
                             if marked_form:
                                 retry_path(page, body, OPENERS[kind])
+                                if kind == "talent form":
+                                    assert "Start again on Talents." in body.splitlines()
+                                    opened = await lore_form(g, page)
+                                    assert opened.form()[0].title == "Lore" and state(g) == before
+                                    assert not g.line["dice"]
                             else:
                                 assert body.startswith(LEAD + "\nEnter it again.\n")
                                 assert f"/character edit investigator:{draft(g)['investigator_id']}" in body
@@ -1058,9 +1093,11 @@ async def check(g, kind, recovery):
                     if D.PHONE and kind in ("sheet.roll", "sheet.characteristics"):
                         assert page.has("characteristics_button")
                         if ONE_PRESS:
-                            direction = ("Open **Characteristics** and enter your text again." if modal
-                                         else "Please start again.\nOpen **Characteristics**.")
-                            assert body.startswith(LEAD + "\n" + direction) and "**Edit**" not in body
+                            if modal:
+                                retry_path(page, body, "Characteristics")
+                            else:
+                                assert body.startswith(LEAD + "\nPlease start again.\nOpen **Characteristics**.")
+                            assert "**Edit**" not in body
                         else:
                             assert "**Edit** → **Characteristics**" in body
                     if modal:
@@ -1096,7 +1133,15 @@ async def check(g, kind, recovery):
                     else:
                         assert "expired. Ask the owner" in body
                 elif kind == "start":
-                    assert raw.startswith(f"screen:create:{g.ch}:0::") and "/character create" in body
+                    assert raw.startswith(f"screen:create:{g.ch}:0::")
+                    if ONE_PRESS and tagged(recovery.saved["forms"][cid]):
+                        retry_path(page, body, "Create privately")
+                        opened = await g.press(page, action(page, "Create privately"))
+                        form, _ = opened.form()
+                        assert (form.title, form.ruleset, form.campaign_id) == ("New investigator", "coc7e", None)
+                        assert not form.sharing and not g.line["dice"] and state(g) == before
+                    else:
+                        assert "/character create" in body
                 else:
                     editor(g, kind, label, raw, page, modal, body)
                     if ONE_PRESS and modal and kind == "editor pages":
@@ -1194,7 +1239,7 @@ def editor(g, kind, label, raw, page, modal, body):
     assert re.fullmatch(fr"screen:{tag}:{g.ch}:{g.iid[D.P]}:{hint}:[a-f0-9]+", raw), raw
     assert page.has(button), (label, body)
     if modal and ONE_PRESS and kind == "catalogue":
-        assert body.startswith(LEAD + "\nOpen **Search** and enter your text again.\n")
+        retry_path(page, body, "Search")
     elif modal:
         assert "not applied" in body if kind == "catalogue" else "Nothing was saved" in body
 

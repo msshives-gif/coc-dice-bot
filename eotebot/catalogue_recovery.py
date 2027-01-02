@@ -83,6 +83,7 @@ RECOVERY = {
     "care_pending": "Healing #{n} is still pending. The patient’s owner or eligible GM must apply or decline it first. Use /rolls pending:true in the original campaign or open /rolls #{n} in the original channel.",
     "care_pending_elsewhere": "This patient has pending healing in another room. Ask the owner or eligible GM to find it with /rolls pending:true in the original campaign and apply or decline it first.",
     "care_listed": "Healing #{n} · patient #{patient} · open /rolls #{n} in <#{channel}>. The patient’s owner or eligible GM can apply or decline.",
+    "care_menu": "Healing #{n} · patient #{patient} · <#{channel}>",
     "care_level": "Drop difficulty. The patient or selected injury sets it.",
     "care_against": "Drop against to heal a patient, or drop target for opposition.",
     "care_card": "Only a GM of the linked campaign can treat a card. Ask one to roll.",

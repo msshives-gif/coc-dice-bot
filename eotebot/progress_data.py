@@ -8,6 +8,8 @@ PRICES = "skill extra characteristic skill_cap characteristic_cap specialisation
 LOAD = "base stat affected reduction".split()
 ITEM = "key label kind encumbrance price increase".split()
 ARMOUR = ("soak", "defence")
+DETAILS = ("page", "restricted", "rarity", "hp")
+EXTRA = (*ARMOUR, *DETAILS, "notice")
 CHOICE = "key label side cost special repeat role condition".split()
 ROLES = ("recover_strain", "suffer_strain", "critical", "quality", "reminder", "story")
 CONDITIONS = ("any", "attack", "target", "ranged", "close", "hit", "damage", "manual")
@@ -17,7 +19,7 @@ MEMBERS = ("advancement", "gear", "spending")
 
 def known(where, key):
     return key in {"root.advancement": PRICES, "root.advancement.talents": TIERS,
-                   "root.gear": (*LOAD, "items"), "root.gear.items": (*ITEM, *ARMOUR),
+                   "root.gear": (*LOAD, "items"), "root.gear.items": (*ITEM, *EXTRA),
                    "root.spending": CHOICE}.get(where.split("[")[0], ())
 
 
@@ -47,6 +49,13 @@ def named(rows, path, fields, extra=()):
         yield at, code, row
 
 
+def details(item, at):
+    for field in ("page", "rarity", "hp"):
+        if field in item:
+            c.integer(item[field], at + "." + field, int(field == "page"), 999999999)
+    c.boolean(item.get("restricted", False), at + ".restricted")
+
+
 def gear(row, stats):
     path = "root.gear"
     c.fields(row, (*LOAD, "items"), path, required=LOAD, indexed=True)
@@ -58,10 +67,15 @@ def gear(row, stats):
         c.reference(key, stats, path + ".affected", "unknown characteristic")
     c.require(len(set(keys)) == 2 and row["stat"] in keys, path + ".affected", "expected two including stat")
     items = {}
-    for at, code, item in named(row.get("items", []), path + ".items", ITEM, ARMOUR):
+    for at, code, item in named(row.get("items", []), path + ".items", ITEM, EXTRA):
         kind = c.reference(item["kind"], ("item", "armour"), at + ".kind", "expected item or armour")
         fields = ITEM + (list(ARMOUR) if kind == "armour" else [])
-        c.fields(item, fields, at, required=fields, indexed=True)
+        c.fields(item, (*fields, *DETAILS, "notice"), at, required=fields, indexed=True)
+        details(item, at)
+        if "notice" in item:
+            c.require(item["notice"] in (("shield", "environment", "plating", "sealed") if kind == "armour"
+                                          else ("cyber",)),
+                      at + ".notice", "unknown item notice")
         for field in fields[3:]:
             c.integer(item[field], at + "." + field, 0, 999999999)
         items[code] = item

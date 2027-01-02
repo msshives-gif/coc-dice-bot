@@ -1,19 +1,27 @@
 """Private tables for personal combat. All references use keys, including the engaged modifiers."""
 from dataclasses import dataclass
+import re
+from engine.text.names import fold
 from engine.storage import content as checks
 from engine.storage.content import check_saved, reference, require
 from eotebot.dice import digest, short_name
+from eotebot.progress_data import DETAILS, details, named
 
 
 FIELDS = {
+    "weapons": "key label skill damage adds rating band qualities encumbrance price",
     "skills": "key kind short engaged",
     "bands": "key label order difficulty short",
-    "qualities": "key label ranked active cost role short activation",
+    "qualities": "key label ranked active cost role short activation notice",
     "injuries": "key label low high severity kind effect",
 }
 ACTIVATIONS = ("standard", "miss_only", "miss_price", "size", "repeat", "manual")
 MEMBERS = (*FIELDS, "close", "damage")
-ROLES = ("pierce", "breach", "vicious", "stun_damage", "none")
+WEAPON_OPTIONS = (*DETAILS, "stun_setting", "stun_no_pierce", "stun_half", "notices", "unarmed")
+WEAPON_NOTICES = ("organic", "minimum", "unstable", "tripod", "cock", "missile", "timer", "empty",
+                  "hidden", "bind", "flame", "hands", "brawl")
+UNRANKED = ("stun_damage", "superior", "inferior")
+ROLES = ("pierce", "breach", "vicious", "accurate", "inaccurate", "cumbersome", *UNRANKED, "none")
 
 
 @dataclass(frozen=True)
@@ -25,6 +33,7 @@ class Combat:
     close: str
     damage: str
     digest: str
+    weapons: dict
 
 
 def spelling(names, path, key, label, short=None, problem="ambiguous abbreviation"):
@@ -32,20 +41,25 @@ def spelling(names, path, key, label, short=None, problem="ambiguous abbreviatio
     require(isinstance(short, str) and len(short) == 3 and short.isalpha() and short == short.casefold(),
             path + ".label", "expected three letters")
     for word in (key, key.replace("_", " "), label.casefold(), short):
-        require(names.setdefault(word, key) == key, path + ".label", problem)
+        alias = fold(word)
+        require(alias and names.setdefault(alias, key) == key, path + ".label", problem)
 
 
 def known(where, key):
     if where == "root.combat":
         return key in MEMBERS
     member = where.split(".")[2].split("[")[0]
+    if member == "weapons" and where.endswith((".qualities", ".unarmed")):
+        return True  # Dynamic keys checked against the installed qualities.
+    if member == "weapons" and key in WEAPON_OPTIONS:
+        return True
     return key in FIELDS.get(member, "").split()
 
 
 def rows(raw, name, cap):
     path = "root.combat." + name
     fields = FIELDS[name].split()
-    required = [field for field in fields if name == "skills" or field not in ("short", "activation")]
+    required = [field for field in fields if name == "skills" or field not in ("short", "activation", "notice", "role")]
     names = {}
     for i, row in enumerate(checks.entries(raw[name], path, cap=cap)):
         here = f"{path}[{i}]"
@@ -62,10 +76,22 @@ def rows(raw, name, cap):
                 spelling(names, here, key, label, row.get("short"))
         yield here, key, row
 
+    if name in ("bands", "qualities"):
+        # Check after all rows, since the shorter name might occur last.
+        ranked = {r["key"] for r in raw[name] if r.get("ranked")}
+        for alias in names:
+            base, _, digits = alias.rpartition(" ")
+            if base in names:
+                if name == "bands":
+                    ambiguous = re.fullmatch(r"[0-9]{1,9}", digits)
+                else:
+                    ambiguous = names[base] in ranked and re.fullmatch(r"[1-9][0-9]?", digits)
+                require(not ambiguous, path, "ambiguous numeric suffix")
+
 
 def validate(raw, skills, levels, stats, soak):
     path = "root.combat"
-    checks.fields(raw, MEMBERS, path, required=MEMBERS, indexed=True)
+    checks.fields(raw, MEMBERS, path, required=set(MEMBERS) - {"weapons"}, indexed=True)
     ordinary = {k: v for k, v in levels.items() if not v["impossible"] and "fear" not in v}
 
     def level(key, where):
@@ -97,6 +123,7 @@ def validate(raw, skills, levels, stats, soak):
             "expected close and ranged skills")
     qualities, roles = {}, set()
     for here, key, row in rows(raw, "qualities", 40):
+        row = {"role": "none", **row}
         role = reference(row["role"], ROLES, here + ".role", "unknown quality role")
         active = checks.boolean(row["active"], here + ".active")
         ranked = checks.boolean(row["ranked"], here + ".ranked")
@@ -107,8 +134,11 @@ def validate(raw, skills, levels, stats, soak):
         else:
             require("activation" not in row, here + ".activation", "passive quality with activation")
             require(row["cost"] is None, here, "passive quality with cost")
+        if "notice" in row:
+            reference(row["notice"], ("autofire", "uses", "rounds", "blast", "ion"),
+                      here + ".notice", "unknown quality notice")
         if role != "none":
-            require(not active and ranked == (role != "stun_damage") and role not in roles,
+            require(not active and ranked == (role not in UNRANKED) and role not in roles,
                     here, "invalid or repeated automatic quality")
             roles.add(role)
         qualities[key] = row
@@ -127,7 +157,56 @@ def validate(raw, skills, levels, stats, soak):
             all(a["high"] == b["low"] - 1 for a, b in zip(injuries, injuries[1:])),
             path + ".injuries", "expected continuous totals from one with an open last interval")
     return Combat(selected, bands, qualities, tuple(injuries), close, stat,
-                  digest([raw, skills, ordinary, stats, soak]))
+                  digest([raw, skills, ordinary, stats, soak]),
+                  weapon_list(raw.get("weapons", []), selected, bands, qualities))
+
+
+def weapon_list(items, skills, bands, qualities):
+    result = {}
+    path = "root.combat.weapons"
+    checks.entries(items, path, empty=True)
+    for here, code, row in named(items, path, FIELDS["weapons"].split(), WEAPON_OPTIONS):
+        details(row, here)
+        stun = checks.boolean(row.get("stun_setting", False), here + ".stun_setting")
+        omit = checks.boolean(row.get("stun_no_pierce", False), here + ".stun_no_pierce")
+        half = checks.boolean(row.get("stun_half", False), here + ".stun_half")
+        require(not (half or omit) or stun, here, "expected stun setting")
+        notices = checks.entries(row.get("notices", []), here + ".notices", empty=True)
+        for i, key in enumerate(notices):
+            reference(key, WEAPON_NOTICES, f"{here}.notices[{i}]", "unknown weapon notice")
+        checks.text(row["label"], here + ".label", 45, forbidden="@*`|<>")
+        skill = reference(row["skill"], skills, here + ".skill", "unknown combat skill")
+        band = reference(row["band"], bands, here + ".band", "unknown band")
+        adds = checks.boolean(row["adds"], here + ".adds")
+        close = skills[skill]["kind"] == "close"
+        require(not adds or close, here, "unexpected damage bonus")
+        require(not close or bands[band]["order"] == 0, here, "expected close range")
+        checks.integer(row["damage"], here + ".damage", 0, 9999)
+        checks.integer(row["rating"], here + ".rating", 0, 99)
+        for key in ("encumbrance", "price"):
+            checks.integer(row[key], here + "." + key, 0, 999999999)
+        tags = {}
+        for field in ("qualities", "unarmed"):
+            ranks = row.get(field, {})
+            require(isinstance(ranks, dict), here + "." + field, "expected ranks by key")
+            for index, (key, rank) in enumerate(ranks.items()):
+                at = f"{here}.{field}[{index}]"
+                reference(key, qualities, at, "unknown quality")
+                ranked = qualities[key]["ranked"]
+                checks.integer(rank, at, 1 if ranked else 0, 99 if ranked else 0)
+                tags[key] = max(rank, tags.get(key, 0))
+        if row.get("unarmed"):
+            require(close, here, "expected close skill")
+            notices = [*notices, "brawl"]
+        row = dict(row, qualities=tags, notices=list(dict.fromkeys(notices)))
+        if stun:
+            key = next((k for k, q in qualities.items() if q["role"] == "stun_damage"), None)
+            require(key and key not in tags, here, "expected separate stun damage quality")
+            tags = {**tags, key: 0}
+        require(len(", ".join(k + (f" {v}" if v else "") for k, v in tags.items())) <= 180,
+                here + ".qualities", "too long for editor")
+        result[code] = row
+    return result
 
 
 def saved(conn, path, data):

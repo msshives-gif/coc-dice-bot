@@ -319,6 +319,9 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
     private = getattr(getattr(pressed, "flags", None), "ephemeral", False)
     with get_conn(p.db_path) as tx:
         prior, lower, prompt = _previous(p, it, tx, out, source)
+        # Under the publication lock, before _draw asks either alternative. Even
+        # an in-place correction on the same post replaces the decision IDs.
+        opposed.supersede_rulings(tx, out.first.id)
     close_first = decision and (kind != "tie" or private) and pressed is not None
     missing = False
     if close_first:

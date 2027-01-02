@@ -169,7 +169,9 @@ async def five(g, check, way):
         quiet(restored)
         assert g.posts.has(button("back")) and g.posts.get(button("save"))[2].disabled
         if step == "submit":
-            assert line in text(restored)
+            field_label, opener = ("每行一个数值", "数值…") if g.lang == "zh" else ("One value per line", "Numbers…")
+            assert f"> {field_label} · {line}" in text(restored)
+            assert opener in text(restored) and not g.posts.get("=" + opener)[2].disabled
         if way == "fresh":
             page = g.posts
             if step == "open":

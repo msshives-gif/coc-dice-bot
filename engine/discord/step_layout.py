@@ -44,9 +44,10 @@ def kind(panel, control, game):
     return control.kind
 
 
-def colours(visible, kinds, unfinished):
+def colours(visible, kinds, unfinished, *, fallback=False):
     """Highlight the outstanding action, or the next step once the work is done."""
     forward = []
+    onward = []
     committing = False
     for item in visible:
         if not isinstance(item, discord.ui.Button):
@@ -62,6 +63,10 @@ def colours(visible, kinds, unfinished):
             item.style = discord.ButtonStyle.secondary
         if role == ("step" if unfinished else "next") and not item.disabled:
             forward.append(item)
+        if role == "next" and not item.disabled:
+            onward.append(item)
+    if fallback and unfinished and not forward:
+        forward = onward
     if not committing and len(forward) == 1:
         forward[0].style = discord.ButtonStyle.primary
 
@@ -295,20 +300,25 @@ def review(tx, at, display, findings, go, action, lang):
         go(caption, at._replace(page=to, window=0), key, disabled, row=row)
 
     findings_turns(turn, page, pages, lang, row=2)
+    if any(entry.missing for entry in entries[start:stop]):
+        yield render("steps_missing", lang)
     for i, entry in enumerate(entries[start:stop], start):
         row = (i-start)//5
         title = localize(entry.title, lang)
-        if findings is None:
-            yield f"{i+1}. **{title}** · {localize(entry.summary, lang)}"
-            yield from (localize(m, lang) for m in entry.missing)
-            destination = Place(at.character, step=entry.key, fixing=True, review_page=page if entry.code else None)
-            go(render("steps_fix", lang, title=title), destination, "fix", not entry.available, row=row)
-            continue
-        yield f"{i+1}. **{title}**"
-        if entry.reason:
+        step = entry if findings is None else next((s for s in display if entry.target and s.key == entry.target.step), None)
+        number = step.stage[0] if step and step.stage else i+1
+        label = f"{number}. " + render("steps_fix", lang, title=title)
+        line = f"{number}. **{title}**"
+        if findings is None and entry.summary:
+            line += " · " + localize(entry.summary, lang)
+        yield line
+        if findings is not None and entry.reason:
             yield localize(entry.reason, lang)
-        label = f"{i+1}. "+render("steps_fix", lang, title=title)
-        if entry.action:
+        yield from ("• " + localize(m, lang) for m in entry.missing)
+        if findings is None:
+            destination = Place(at.character, step=entry.key, fixing=True, review_page=page if entry.code else None)
+            go(label, destination, "fix", not entry.available, row=row)
+        elif entry.action:
             action(label, entry.key, entry.disabled, row)
         elif target := entry.target:
             issue = step_place.problem(tx, at.character, display, target)

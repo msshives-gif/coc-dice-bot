@@ -349,6 +349,14 @@ KNOWN = (("bug_reports", "report_id", "report"),
 
 class Handles(journal.Handles):
     KNOWN = KNOWN
+    join_offers = frozenset()
+
+    def get(self, group, value):
+        # An optional Finish offer must not consume a later call's question handle.
+        if group == "question" and str(value).isdecimal() and int(value) in self.join_offers:
+            group = "join_offer"
+        return super().get(group, value)
+
     NUMBER = re.compile(r"(#|report-|code:|ship:|card:|roll:|number:|sheet:|campaign:)([0-9a-f]{6}\b|\d{4,})")
     ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
     JSON_LINKS = journal.Handles.JSON_LINKS | {"profit_test": "roll", "enemy": "sheet", "seal_event": "event", "open_event": "event", "hit_test": "roll", "partner": "roll", "helper": "sheet", "hirer": "sheet", "attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
@@ -392,6 +400,11 @@ class Handles(journal.Handles):
 
 
 class Reader(journal.Reader):
+    def identify(self):
+        self.ids.join_offers = {n for n, in self.db.execute(
+            "SELECT question_id FROM question_records WHERE kind='confirm' AND json_extract(snapshot,'$.asker')='join_offer'")}
+        super().identify()
+
     def __init__(self, db, r, game, layout):
         super().__init__(db, r, game, layout, Handles(), LINKS, SCHEMA)
 

@@ -96,7 +96,7 @@ async def check(bot, number):
         edge = await path(bot, first, "To edge")
         assert edge.place.step == "trim"
         assert (await path(bot, edge, "Old card")).place.step == "fringe"
-        card = await path(bot, edge, "Review", "Next", "Edit Edge", "Open", "Show card")
+        card = await path(bot, edge, "Review", "Next", "11. Edit Edge", "Open", "Show card")
         menu, = [m for m in card.children if getattr(m, "placeholder", "") == "Type"]
         assert menu.max_values == 5 and len(menu.options) == 6
         it = kit.interaction(bot)
@@ -122,7 +122,7 @@ async def check(bot, number):
         assert parent.place.detail == BOX and parent.place.fixing
         review = await path(bot, parent, "Back", "Back")
         assert review.place.step == "review" and review.place.page == 1
-        review = await path(bot, review, "Edit Edge", "Open", "Show card", "Check")
+        review = await path(bot, review, "11. Edit Edge", "Open", "Show card", "Check")
         assert review.place.step == "review" and review.place.page == 1
         assert (await path(bot, review, "Back")).place.step == "trim"
     await previews(bot, number)
@@ -464,7 +464,7 @@ async def ticks(bot, number):
 
         # Queue both callbacks before either gets the message. The tick wins, even
         # though the sheet revision alone still authorizes the old Next.
-        menu, onward = menus(saved)[0], kit.button(saved, "Next")
+        menu, onward = menus(saved)[0], kit.button(saved, "Next: Edge")
         assert not onward.disabled
         menu._values = ["e:2", "e:4"]
         one, two = (kit.on_private_button(kit.interaction(bot), c) for c in (menu, onward))

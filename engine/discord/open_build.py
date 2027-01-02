@@ -49,6 +49,11 @@ def reserve(tx, it, character, *, revision=None, reopen=False):
     return builds.start(tx, character, it.user.id, it.guild_id, it.channel_id, it.id, reopen=reopen)
 
 
+def private_address(build, action):
+    marker = action + f"{int(build.run):016x}" if GAME.uses("step_entry") and build.run.isdecimal() else ""
+    return screen_tags._tagged(PREFIX, uuid4().hex, marker)
+
+
 def escape(it, build, lang):
     """The private way out needs neither a working post nor access to the original channel."""
     if str(it.user.id) != build.owner:
@@ -56,41 +61,49 @@ def escape(it, build, lang):
     from engine.discord.announcer import View  # announcer dispatches these controls
     view = View(timeout=900)
     button = discord.ui.Button(label=words("build_stop", lang))
-    button.custom_id = PREFIX + uuid4().hex
+    # The run distinguishes two shares by one owner here. Only a current owner can stop it.
+    button.custom_id = private_address(build, "e0")
 
-    async def stop(interaction):
-        if str(interaction.user.id) != build.owner:
-            return await replies.refuse(interaction, "not_yours", audience="owner")
-        await replies.defer_private(interaction)
-        try:
-            with get_conn(interaction.client.db_path) as conn, one_tx(conn) as tx:
-                active = builds.read(tx, build.character)
-                if not active or (active.owner, active.run) != (str(interaction.user.id), build.run):
-                    raise builds.Expired
-                check_draft(tx, build.character, interaction.user.id)
-                tx.execute("DELETE FROM open_builds WHERE character_id=? AND run=?", (build.character, build.run))
-        except (builds.Expired, CharacterError):
-            return await expired(interaction, build=build)
-        except sqlite3.OperationalError as exc:
-            if not busy(exc):
-                raise
-            return await notice(interaction, "build_busy", id=build.character)
-        text = words("build_stopped", lang, id=build.character)
-        if not await retire(interaction, active, text):
-            text += "\n" + words("build_old_buttons", lang)
-        await pointer(interaction, text)
+    async def end(interaction):
+        await stop(interaction, build, lang)
 
-    button.callback = stop
+    button.callback = end
     view.add_item(button)
     return view
 
 
-async def elsewhere(it, build):
+async def stop(interaction, build, lang):
+    if str(interaction.user.id) != build.owner:
+        return await replies.refuse(interaction, "not_yours", audience="owner")
+    await replies.defer_private(interaction)
+    try:
+        with get_conn(interaction.client.db_path) as conn, one_tx(conn) as tx:
+            active = builds.read(tx, build.character)
+            if not active or (active.owner, active.run) != (str(interaction.user.id), build.run):
+                raise builds.Expired
+            check_draft(tx, build.character, interaction.user.id)
+            tx.execute("DELETE FROM open_builds WHERE character_id=? AND run=?", (build.character, build.run))
+    except (builds.Expired, CharacterError):
+        return await expired(interaction, build=build)
+    except sqlite3.OperationalError as exc:
+        if not busy(exc):
+            raise
+        return await notice(interaction, "build_busy", id=build.character)
+    text = words("build_stopped", lang, id=build.character)
+    public = words("build_end", lang) if GAME.uses("step_entry") else text
+    if not await retire(interaction, active, public):
+        text += "\n" + words("build_old_buttons", lang)
+    await pointer(interaction, text)
+
+
+async def elsewhere(it, build, *, recovered=False):
     lang = replies.presser_language(None, it)
     if str(it.user.id) != build.owner:
         return await replies.refuse(it, "not_yours", audience="owner")
-    return await replies.private(it, words("build_elsewhere", lang, channel=build.channel, id=build.character),
-                                 escape(it, build, lang), allowed_mentions=discord.AllowedMentions.none())
+    text = words("build_elsewhere", lang, channel=build.channel, id=build.character)
+    if recovered:
+        text = render("old_screen", lang) + "\n" + text
+    return await replies.private(it, text, escape(it, build, lang), allowed_mentions=discord.AllowedMentions.none())
 
 
 async def expired(it, custom=None, *, build=None, receipt="", refused_form=None):
@@ -99,18 +112,20 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
     draft = delivery.record(it).draft
     press = builds.current.get()
     if not (press and (press.saved or press.receipt)):
-        if draft:
+        if draft and not build:
             return await form_drafts.unavailable(it, words("build_expired", lang))
-        if form_drafts.returned(it) or (custom and it.type is discord.InteractionType.modal_submit):
+        if not draft and custom and it.type is discord.InteractionType.modal_submit:
             saved = form_drafts.shared_saved(it)
-            if custom and not saved and launch.current().sheet_editor:
+            if not saved and launch.current().sheet_editor:
                 return await form_drafts.give_back(it, form_drafts.incoming(it), header=words("build_expired", lang),
                                                    recovery=True, lang=lang, reopen=False)
             return await form_drafts.expired(it, saved_before=saved)
     if not build:
+        if (custom and GAME.uses("step_entry") and it.type is discord.InteractionType.component
+                and await recover_shared(it, custom, lang)):
+            return
         if menu_reset.is_menu(it) and menu_reset.live_host(it) is not None:
             return await notice(it, "screen_menu_redrawn")
-        lang = replies.presser_language(None, it)
         return await replies.private(it, render("old_screen", lang) + "\n" + words("build_expired", lang))
     try:
         with get_conn(it.client.db_path) as tx:
@@ -141,9 +156,67 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
         text = press.receipt + "\n" + text
     elif press and press.saved:
         text = (receipt or render("action_saved", lang)) + "\n" + text
+    elif draft:
+        return await form_drafts.unavailable(it, text)
     elif text == words("build_expired", lang):
         text = render("old_screen", lang) + "\n" + text
     return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
+
+
+async def recover_shared(it, custom, lang):
+    """A stale public address can only offer the owner a fresh screen."""
+    from engine.discord import recovery
+
+    action = None
+    if it.data.get("component_type") == 2:
+        action = next((key for key in ("e0", "e1") if screen_tags.marked(custom, key)), None)
+    # A private exit may outlive the card and its components. The stored run and
+    # owner, rechecked under the write lock by stop(), identify the only target.
+    if action and not recovery.only_you(it):
+        return False
+    with get_conn(it.client.db_path) as tx:
+        if action:
+            # A private exit may be issued in a different channel. Never infer a public
+            # destination from this interaction or let the run alone authorize a write.
+            try:
+                run = str(int(custom.rsplit(":", 1)[1][2:18], 16))
+            except ValueError:
+                return False
+            row = tx.execute("SELECT character_id FROM open_builds JOIN live_characters USING(character_id) "
+                             "WHERE run=? AND owner=?", (run, str(it.user.id))).fetchone()
+        else:
+            source = getattr(it, "message", None)
+            row = tx.execute("SELECT character_id FROM open_builds WHERE guild=? AND channel=? AND message=?",
+                             (str(it.guild_id), str(it.channel_id), str(getattr(source, "id", None)))).fetchone()
+        build = builds.read(tx, row[0]) if row else None
+    if not build:
+        return False
+    if build.owner != str(it.user.id):
+        await replies.private(it, render("old_screen", lang) + "\n" + words("build_other", lang))
+    elif action == "e0":
+        await stop(it, build, lang)
+    elif action == "e1":
+        await elsewhere(it, build, recovered=True)
+    else:
+        async def repost(interaction):
+            if (str(interaction.user.id), str(interaction.guild_id), str(interaction.channel_id)) != (
+                    build.owner, build.guild, build.channel):
+                return await replies.refuse(interaction, "not_yours", audience="owner")
+            from engine.discord import sheets
+
+            def draw():
+                text, page = sheets.draw(interaction, build.character)
+                return text, None, page
+
+            return await _resume(interaction, build, draw, interaction.client.db_path)
+
+        view = escape(it, build, lang)
+        button = discord.ui.Button(label=words("build_repost", lang), style=discord.ButtonStyle.success,
+                                   custom_id=private_address(build, "e1"))
+        button.callback = repost
+        view.add_item(button)
+        await replies.private(it, render("old_screen", lang) + "\n" + words("build_dead", lang, id=build.character), view)
+    return True
 
 
 async def retire(it, old, text):
@@ -194,6 +267,12 @@ async def resume(it, character, draw, *, path=None, validate=None):
         old = builds.read(conn, character)
     if not old:
         return False
+    return await _resume(it, old, draw, path, validate)
+
+
+async def _resume(it, old, draw, path, validate=None):
+    """Reserve only the exact run seen on the card or selected via /sheet."""
+    character = old.character
     if (old.guild, old.channel, old.owner) != (str(it.guild_id), str(it.channel_id), str(it.user.id)):
         await elsewhere(it, old)
         return True
@@ -215,33 +294,64 @@ async def resume(it, character, draw, *, path=None, validate=None):
         await retire(it, old, words("build_retired", replies.language(path, it)))
         try:
             text, embed, view = draw()
-            await publish(it, build, view, text=text, embed=embed)
+            await publish(it, build, view, text=text, embed=embed, repost=True)
         except (builds.Expired, CharacterError, sqlite3.OperationalError):
             # The old card is gone. Give the owner the new run's private exit.
             await Card(build, replies.presser_language(None, it)).failed(it, None)
     return True
 
 
+def offer(prompt, yes, no, enable, cancel, *, commit=True):
+    """The host keeps its own admission checks, return destination and recovery tags."""
+    for label, callback in ((yes, enable), (no, cancel)):
+        style = discord.ButtonStyle.success if commit and callback is enable else discord.ButtonStyle.secondary
+        button = discord.ui.Button(label=label, style=style)
+        button.callback = callback
+        prompt.add_item(button)
+    return prompt
+
+
 async def start_steps(it, result):
-    """Publish only a newly committed guided draft in the original server channel."""
+    """The owner must accept before a newly committed draft becomes a public card."""
     from engine.discord import sheets
     n = result.made.character
-    try:
-        with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
-            build = reserve(tx, it, n)
-    except builds.Expired:
-        return await notice(it, "build_failed", id=n)
-    except sqlite3.OperationalError as exc:
-        if not busy(exc):
-            raise
-        return await notice(it, "build_busy", id=n)
-    text, view = sheets.draw(it, n)
-    await publish(it, build, view, text=text)
+    lang = replies.presser_language(None, it)
+    prompt = sheets.Controls(it)
+    with get_conn(it.client.db_path) as tx:
+        revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (n,)).fetchone()
+
+    async def enable(interaction):
+        await replies.defer_private(interaction)
+        if prompt.is_finished():
+            return await notice(interaction, "build_closed")
+        try:
+            with get_conn(interaction.client.db_path) as conn, one_tx(conn) as tx:
+                build = reserve(tx, interaction, n, revision=revision)
+        except (builds.Expired, CharacterError):
+            return await notice(interaction, "build_failed", id=n)
+        except sqlite3.OperationalError as exc:
+            if not busy(exc):
+                raise
+            return await notice(interaction, "build_busy", id=n)
+        prompt.stop()
+        text, view = sheets.draw(interaction, n)
+        await publish(interaction, build, view, text=text)
+
+    async def cancel(interaction):
+        with get_conn(interaction.client.db_path) as tx:
+            if prompt.is_finished() or builds.read(tx, n):
+                return await notice(interaction, "build_failed", id=n)
+        prompt.stop()
+        await pointer(interaction, words("build_cancelled", lang))
+
+    offer(prompt, words("build_start", lang), render("action_cancel", lang), enable, cancel)
+    screen_tags.tag(prompt, "jbegin", detail=str(it.user.id), ctx=it)
+    await pointer(it, words("build_warning", lang), prompt)
 
 
-async def publish(it, build, view, *, text="", embed=None):
+async def publish(it, build, view, *, text="", embed=None, repost=False):
     live = Card(build, replies.language(it.client.db_path, it))
-    await live.draw(it, text, view, embed=embed, first=True)
+    await live.draw(it, text, view, embed=embed, first=True, repost=repost)
 
 
 async def pointer(it, text, view=None):
@@ -299,7 +409,7 @@ class Card:
             return await pointer(it, message, escape(it, self.build, lang))
         return await replies.private(it, message, allowed_mentions=discord.AllowedMentions.none())
 
-    async def draw(self, it, text, view, *, first=False, **fields):
+    async def draw(self, it, text, view, *, first=False, repost=False, **fields):
         from engine.discord import sheet_receipts, interactions, post_views  # dispatch and delivery use this adapter
         path = it.client.db_path
         press = builds.current.get()
@@ -378,7 +488,9 @@ class Card:
                     delivery.record(it).build = target
             if first:
                 stop = escape(it, build, self.lang) if GAME.uses("step_entry") else None
-                await pointer(it, words("build_posted", self.lang), stop)
+                note = (words("build_reposted", self.lang, id=build.character) if repost and stop
+                        else words("build_posted", self.lang))
+                await pointer(it, note, stop)
             return sent
         except builds.Expired:
             if press:
@@ -416,7 +528,7 @@ async def dispatch(it, view, callback, args, kwargs):
     rec = delivery.record(it)
     private = getattr(view, "private_retry", False)
     if getattr(view, "build_user", it.user.id) != it.user.id:
-        return await replies.refuse(it, "not_yours")
+        return await replies.refuse(it, "not_yours", foreign=True)
     if private and not modal:
         rec.draft = view.draft
     if ((str(it.guild_id), str(it.channel_id)) != (b.guild, b.channel)

@@ -4,9 +4,9 @@ from engine.game import Commands, ExceptionTexts, FreeRoll, Game, Reports, Schem
 
 class Edge(Game):
     def confirmation_kind(self, action, need):
-        if "end" in need.reasons or action.kind == "pay":
+        if "end" in need.reasons:
             return "discard"
-        if {"award", "advance"} & set(need.reasons) or action.kind == "take" and "gear" in need.reasons:
+        if {"award", "advance"} & set(need.reasons) or "gear" in need.reasons and action.kind != "remove":
             return "commit"
         return super().confirmation_kind(action, need)
 
@@ -49,7 +49,7 @@ GAME = Edge(
     waiting_host="apps.eote_bot.combat:waiting_host",
     sheet_starts=("eote", None, "build_name", "build_start", "build_entry"),
     step_commits=("take", "apply", "finish"),
-    step_discards=("restart", "undo", "typed", "reset_species", "reset_career", "reset_spec"),
+    step_discards=("restart", "undo", "typed"),
     creation_steps="eotebot.creation:creation_steps", step_view="eotebot.creation:step_view",
     step_valid="eotebot.creation:step_valid",
     step_ticks="eotebot.creation:step_ticks",

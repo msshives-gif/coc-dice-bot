@@ -510,7 +510,9 @@ class DeadButtonTests(unittest.TestCase):
         self.t.arun(reply(self.bot, press))
         (kind, args, options), = press.response.calls
         self.assertEqual("edit_message", kind)
-        self.assertEqual(render("fxcc_ended", "en"), options["content"])
+        (answer, sent), = press.followup.calls
+        self.assertTrue(sent["ephemeral"])
+        self.assertEqual(render("fxcc_ended", "en"), answer[0])
         self.assertEqual(["Join New"], [b.label for b in options["view"].children
                                         if getattr(b, "label", "").startswith("Join ")])
 

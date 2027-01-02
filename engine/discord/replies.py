@@ -172,12 +172,15 @@ def on_private_control(interaction) -> bool:
 
 
 async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLike | None = None, *,
-                 audience: str | None = None, name: str | None = None, hidden: bool = False, **facts):
+                 audience: str | None = None, name: str | None = None, hidden: bool = False,
+                 foreign: bool = False, **facts):
     """The one answer for a press that goes no further: its own private message (never an edit of the pressed
     screen), marked once, in the presser's language (saved choice, then Discord's). A typed reason of
     engine/text/refusals.py; ``not_yours`` is worded by the ``audience`` the presser is not in, naming who can act
     when ``name`` is given, and saying only who can use such a control when ``hidden``."""
     words = refusal(reason, presser_language(db_path, interaction), audience, name=name, private=hidden, **facts)
+    if foreign:  # A known different recipient, even on an expired form with no live draft.
+        return await private(interaction, f"⚠️ {words}")
     from engine.discord import form_drafts
     return await form_drafts.unavailable(interaction, f"⚠️ {words}")
 
@@ -194,7 +197,8 @@ async def admit(interaction: discord.Interaction, rule: str, about: audience.Abo
     if why is None:
         return True
     hidden = about.private or on_private_control(interaction)
-    await refuse(interaction, why, db, audience=words or rule, name=None if hidden else about.name, hidden=hidden)
+    await refuse(interaction, why, db, audience=words or rule, name=None if hidden else about.name, hidden=hidden,
+                 foreign=rule == audience.ACTOR and why == audience.NOT_YOURS)
     return False
 
 

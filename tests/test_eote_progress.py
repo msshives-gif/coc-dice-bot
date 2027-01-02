@@ -48,3 +48,12 @@ def test_upgrade_keeps_carried_rows_and_group_damage():
         db.execute("INSERT INTO eote_talents VALUES(NULL,7,'Moss','Spindle',1,0)")
         db.executescript((schema / "104_eote_talent_boxes.sql").read_text("utf8"))
         assert db.execute("SELECT name,paid,code,spec,box FROM eote_talents").fetchone() == ("Moss", 0, None, None, None)
+        db.executescript((schema / "105_eote_creation.sql").read_text("utf8"))
+        db.execute("UPDATE eote_sheets SET soak_extra=7,ranged=2,melee=3")
+        db.execute("INSERT INTO eote_gear VALUES(NULL,7,'veil','Dew veil',1,1,1,0,0)")
+        before = db.total_changes
+        db.executescript((schema / "106_eote_equipment.sql").read_text("utf8"))
+        assert db.total_changes == before
+        assert db.execute("SELECT soak_extra,ranged,melee,armour_add FROM eote_sheets").fetchone() == (7, 2, 3, 0)
+        assert db.execute("SELECT name,notices FROM eote_weapons").fetchone() == ("Cord", "[]")
+        assert db.execute("SELECT worn FROM eote_gear").fetchone() == (1,)

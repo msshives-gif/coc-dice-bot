@@ -53,7 +53,7 @@ def _card(card):
         card = contracts.Card(card)
     kinds = [kind for kind, _ in card.actions] if isinstance(card, contracts.Card) and isinstance(card.actions, tuple) \
         and all(isinstance(pair, tuple) and len(pair) == 2 and _texts(*pair) for pair in card.actions) else None
-    if (kinds is None or not isinstance(card.lines, tuple) or not _texts(*card.lines)
+    if (kinds is None or not isinstance(card.lines, tuple) or not _texts(card.notice, *card.lines)
             or not all(kinds) or len(set(kinds)) != len(kinds) or len(kinds) > 5
             or not all(label for kind, label in card.actions if kind != "take")
             or not all(isinstance(group, tuple) and _texts(*group) and set(group) <= set(kinds)
@@ -149,6 +149,6 @@ def card_actions(view, card, lang, callback, *, blocked=False):
     """Draw the actions this card has, including those it cannot use right now."""
     for kind, name in card.actions:
         greyed = kind in card.greyed or (kind == "take" and blocked)
-        style = discord.ButtonStyle.success if kind == "take" else discord.ButtonStyle.secondary
+        style = discord.ButtonStyle.success if kind in card.commit else discord.ButtonStyle.secondary
         view.add(localize(name, lang) or render("browse_take", lang), callback(kind), disabled=greyed,
                  style=discord.ButtonStyle.danger if kind in card.danger else style)

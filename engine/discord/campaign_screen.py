@@ -194,6 +194,11 @@ class Screen:
     def leave_line(self, tx, character, campaign, lang):
         return ""
 
+    def leave_lines(self, tx, character, campaign, lang):
+        """Public departure notice and the departing player's private copy."""
+        line = self.leave_line(tx, character, campaign, lang)
+        return line, line
+
     def leave_cleanup(self, call, character):
         """Capture public controls to retire after this character leaves or is removed."""
         return None

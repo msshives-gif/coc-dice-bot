@@ -149,7 +149,7 @@ including its header. Review registration changes as in section 6.
 - For several picks use `Control.choices` with `many=ticks.Many(most, ticked=saved)`. Register the `step_ticks` operation and callback, and `take` in `step_commits`.
   Use `exact=True` on `Many` when Finish requires the full count. A partial Take can still be allowed.
   The verdict supplies live guidance in place of saved progress. Recheck it and every group under lock with `steps.checked_ticks` before saving together.
-- Declare a forward button with `Control.kind="step"`, a safe save with `"commit"` and a loss with `"discard"`. The default is `"plain"`. The frame recognises `Panel.finish` and preview saves. The frame uses the menu's completion check. Blue goes to the single enabled step action while work remains, then to the onward control (`"next"`). An enabled commit suppresses blue while the step has pending work, including unsaved ticks or a commit awaiting confirmation. A green shortcut or an already accepted save leaves the forward action blue. Custom screens declare their onward control explicitly, including a return to Review.
+- Declare a forward button with `Control.kind="step"`, a safe save with `"commit"` and a loss with `"discard"`. The default is `"plain"`. The frame recognises `Panel.finish` and preview saves. The frame uses the menu's completion check. Blue goes to the single enabled step action while work remains. With no enabled step action or when done, blue goes to the onward control (`"next"`). An enabled commit suppresses blue while the step has pending work, including unsaved ticks or a commit awaiting confirmation. A green shortcut or an already accepted save leaves the forward action blue. Custom screens declare their onward control explicitly, including a return to Review.
 - Register keys for confirmed saves in `Game.step_commits` and irreversible actions in `Game.step_discards`. A discard that asks first has a grey opener and a red confirmation. Use `Game.confirmation_kind(action, need)` for other game-specific consequences. An undeclared confirmation stays blue unless the caller already marks it dangerous. Keep presentation separate from the checks on late answers.
 - Leave `Panel.jumps` empty for the ordered steps plus Review. Above 25 entries, each menu page holds up to 23 destinations and arrows. An allow-list restricts links to available steps. Bound previews keep their guarded exits. For different name prompts, use a pair of captions in `Game.sheet_starts`, guided first.
 - For GM cards, set `Game.made_variants`, `made_campaign` and `made_requires_gm` in the game description (`engine/game.py`).
@@ -542,8 +542,8 @@ Use these design goals for new games and when revising an existing flow.
   must come first, take the player there. After a restart, reopen privately or explain
   how to resume and whether the last answer was saved.
 - **Colour.** Reserve blue for one forward action at most. Equal alternatives, navigation
-  and reversible edits stay grey. Use green for safe commits and red for discards,
-  replacement rolls and permanent costs. A finished sheet needs no blue button.
+  and reversible edits stay grey. Use green for commits, including purchases with credits or XP. Reserve red for permanent loss,
+  including discards and replacement rolls. A finished sheet needs no blue button.
 - **Spending goal.** Aim for one typed box per pool of points, money or experience.
   Start with current entries, use lists to find and add lines, then preview before
   saving. Reuse the box form and the line reader in `engine/table/typed_box.py`. Keep costs in the game.

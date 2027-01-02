@@ -74,6 +74,10 @@ async def retry_numbers(client):
             kind, _, fields = await submit(box, f"{first}: 3\n{second}: 0")
             assert kind == "edit_message" and fields["view"].draft.values[first] == 3
             new = next(b for b in fields["view"].children if getattr(b, "label", None) == "Numbers…")
+            # Another submission from the old edition must hand the unused text back privately.
+            kind, args, fields = await submit(box, f"{first}: 4")
+            assert kind == "send_message" and fields["ephemeral"]
+            assert args[0].replace(r"\_", "_").count(f"> One value per line · {first}: 4") == 1, args[0]
             assert "abc" not in (await open_box(new)).raw.default
 
 

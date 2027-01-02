@@ -396,7 +396,46 @@ async def refusals(g):
     assert state(g) == dict(light=1, dark=1)
 
 
+async def two_offers(g):
+    from cases.eote_guidance import ready
+    await g.cmd("campaign create", name="Quay", who=GM)
+    await g.cmd("gm invite", who=GM, player=person(g))
+    await g.cmd("gm channel", link=False, who=GM)
+    await g.cmd("campaign create", name="Bay", who="peer")
+    page = await g.press(await g.press(await ready(g), "Finish"), "Confirm", feed=[3, 2])
+    original = page.get("Join Quay")[2].custom_id
+    remaining = await g.restart(page, "Join Bay")
+    assert not remaining.has("Join Bay")
+    assert remaining.get("Join Quay")[2].custom_id == original
+    joined = await g.press(remaining, "Join Quay")
+    assert not joined.has("Join Bay") and not joined.has("Join Quay")
+    assert scalar(g, "SELECT count(*) FROM campaign_cast WHERE status='active'") == 1
+
+
+async def offered(g):
+    from cases.eote_guidance import ready
+    await g.cmd("campaign create", name="Quay", who=GM)
+    await g.cmd("gm invite", who=GM, player=person(g))
+    review = await ready(g)
+    listing = await g.cmd("sheet")
+    assert listing.has("~· draft")
+    page = await g.press(await g.press(review, "Finish"), "Confirm", feed=[3, 2])
+    assert page.get("Join Quay")[2].style.name == "success"
+    await g.restart(page, "Join Quay")
+    assert scalar(g, "SELECT count(*) FROM campaign_cast WHERE status='active'") == 1
+    events = scalar(g, "SELECT count(*) FROM events")
+    await g.restart(page, "Join Quay")
+    assert scalar(g, "SELECT count(*) FROM events") == events
+    assert "Nothing was saved by this press" in messages(g) and "/sheet" in messages(g)
+    assert scalar(g, "SELECT count(*) FROM campaign_cast WHERE status='active'") == 1
+    assert g.line["messages"] and all(m["private"] for m in g.line["messages"])
+    await g.cmd("gm sheet", who=GM, sheet=str(scalar(g, "SELECT character_id FROM characters")))
+    assert "Fog 11" in messages(g) and "Foam" not in messages(g)
+
+
 def register(add):
+    add("two_offers", two_offers)
+    add("offered", offered)
     add("rule_release", rule_release)
     for step in ("Rules", "ticks", "Save", "Back", "Confirm", "return"):
         for fresh in (False, True):

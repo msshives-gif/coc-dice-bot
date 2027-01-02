@@ -117,6 +117,29 @@ class SectionTests(weapons.SheetControlsBase):
         self.inv.set_characteristics(ALICE, iid, PULP_FULL)
         return cs, cid, iid
 
+    def test_draft_replacement_questions_keep_the_join_warning(self):
+        cs, cid, iid = self.moon_draft(False)
+        self.language("both")
+        gun = self.svc.add_weapon(ALICE, iid, name="Ruby", skill="Handgun")
+        self.svc.set_gear(ALICE, iid, "Torch")
+        for key, row, item in (("weapons", gun.id, "Ruby"), ("gear", 1, "Torch"), ("", 0, "Fern")):
+            with self.subTest(item):
+                cs.set_rules(KEEPER, cid, ruleset="coc7e", allow_other_ruleset=False)
+                page = self.page(key, row, iid=iid) if key else sheets.draw(self.it(), iid, "edit")[1]
+                text, question, _ = self.said(self.press(page, "Remove" if key else "Archive"))
+                self.assertIn(item, text)
+                self.assertTrue(text.startswith("⚠️ Join Moon requires Standard 7e.\n"
+                                                "Switch rulesets or pick another campaign.\n"), text)
+                self.assertIn("⚠️ 加入「Moon」须用标准七版。\n请切换规则集或另选战役。", text)
+                self.assertEqual(question.children[0].style.name, "danger")
+                # A change to just this notice must not change the terms of the question.
+                cs.set_rules(KEEPER, cid, allow_other_ruleset=True)
+                self.answer(question)
+                if key:
+                    self.assertFalse(getattr(sheet_values.load(self.reader, iid), key))
+                else:
+                    self.assertTrue(self.inv.get(ALICE, iid).is_archived)
+
     def test_finish_rechecks_the_campaign_totals_on_restart(self):
         cs, cid, iid = self.moon_draft(False)
         panel = sheets.draw(self.it(), iid, "edit")[1]
@@ -214,7 +237,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.arun(review.finish_btn.callback(it))
         self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
         text, refreshed, _ = self.said(it)
-        self.assertIn("Values changed", text)
+        self.assertIn("Starting skill cap 80 → 70", visible_reply(it)[2]["embed"].footer.text)
         self.assertIn("capped at 70", visible_reply(it)[2]["embed"].description)
         self.assertIn(money, visible_reply(it)[2]["embed"].description)
         self.assertTrue(refreshed.confirm)
@@ -223,7 +246,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.arun(refreshed.finish_btn.callback(missing))
         text, current, _ = self.said(missing)
         self.assertIn("capped at 70", visible_reply(missing)[2]["embed"].description)
-        self.assertNotIn("Values changed", text)
+        self.assertFalse(visible_reply(missing)[2]["embed"].footer.text)
         self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
         self.arun(current.finish_btn.callback(self.it()))
         self.assertEqual(self.inv.get(ALICE, iid).status, "ready")
@@ -310,7 +333,7 @@ class SectionTests(weapons.SheetControlsBase):
         for retry in (self.restore(bio, modal=True), self.send(bio, "Birch")):
             self.assertNotEqual(retry.id, first.id)
             text, current, _ = self.said(retry)
-            self.assertIn("Saved", text)
+            self.assertIn("This form was already saved. This copy made no further changes.", text)
             self.assertIn("Ash", current.card.title)
         self.assertEqual(self.inv.get(ALICE, other.id).rev, now.rev)
         other_form = self.opened(current, "Bio")
@@ -332,7 +355,7 @@ class SectionTests(weapons.SheetControlsBase):
                 self.send(self.edit_form(first, label), "Blue jacket")
                 for press in (self.send(form), self.restore(form, modal=True)):
                     text, page, _ = self.said(press)
-                    self.assertIn("Saved.", text)
+                    self.assertIn("This form was already saved. This copy made no further changes.", text)
                     self.assertEqual(page.index, index)
                     self.assertIn("Blue jacket", str(page.card.to_dict()))
 

@@ -97,6 +97,10 @@ def sections(tx, row):
                     empty=render("advance_empty"), remove=render("advance_remove"))
 
 
+def raise_price(book, score):
+    return book["characteristic"] * (score + 1)
+
+
 def training(book, rank, career):
     return book["skill"] * (rank + 1) + (0 if career else book["extra"])
 
@@ -327,7 +331,7 @@ def change(call, change):
         if not current:
             return refuse("advance_score")
         label, cap = content().characteristics[code], book["characteristic_cap"]
-        price = book["characteristic"] * (current + 1)
+        price = raise_price(book, current)
     elif kind == "specialise":
         terms = special_terms(tx, row, data, state)
         if isinstance(terms, Outcome):

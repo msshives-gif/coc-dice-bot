@@ -99,6 +99,8 @@ def pick_count(count):
 
 def summary(a, key):
     if key == "obligation":
+        if a.get("value") and not f.labels(a):
+            return word("starting", value=a["value"])
         return "\n".join(filter(None, (escape(f.debt(a)), f.obligation_limit(a))))
     if key == "extras":
         totals = f.costs(a)
@@ -108,7 +110,7 @@ def summary(a, key):
     if key in ("species", "career", "spec"):
         return (getattr(f, key)(a) or {}).get("label", "")
     if key == "apply":
-        return ""
+        return word("not_applied")
     return "\n".join(f.names(a[k]) for k, _, _ in groups(a, key) if a.get(k))
 
 
@@ -116,13 +118,15 @@ def order(a):
     if a is None:
         return ()
     if not a:
-        return (Step("paused", word("paused"), "", (word("changed"),), code=15),)
+        return (Step("paused", word("paused"), "", (word("changed"),), code=15, numbered=False),)
     available = True
     steps = []
-    for key in ("obligation", "extras", "species", "career", "spec", *rank_steps(a), "apply"):
+    early = ("obligation", "extras", "species", "career", "spec")
+    for key in (*early, *rank_steps(a), "apply"):
+        number = early.index(key)+1 if key in early else 7 if key == "apply" else 6
         need = tuple(missing(a, key)) if available else ()
-        steps.append(Step(key, word(key), summary(a, key) if available else "", need, available,
-                          resume=key == "apply" and bool(a.get("undone"))))
+        steps.append(Step(key, word(key), summary(a, key) if available or key == "apply" else "", need, available,
+                          stage=(number, 11), resume=key == "apply" and bool(a.get("undone"))))
         available = available and not need
     return tuple(steps)
 
@@ -139,7 +143,7 @@ def step_valid(tx, character, key, detail, page):
     from eotebot import creation_later as later
     if key == "editor":
         return later.editor_valid(tx, character, detail)
-    return not detail or key == "species" and detail == "swap"
+    return not detail or key in ("species", "career", "spec") and detail == "swap"
 
 
 def obligation_panel(a):
@@ -151,11 +155,10 @@ def obligation_panel(a):
         party = size + ("+" if row is table["party"][-1] else "")
         title = word("solo" if party == "1" else "party_row", party=party, value=row["value"])
         entries.append(c.Entry(size, title, ""))
-        lines.append(title)
     lines.extend((word("agree"), word("permission")))
     lines.extend(readings(a))
     controls = [button("party", choices=tuple(entries)), menu("type", table["types"]),
-                button("roll", kind="discard" if f.labels(a) else "step")]
+                button("roll", word("reroll")) if f.labels(a) else button("roll", kind="step")]
     for key, field, limit in (("agreed", "value", 3), ("own", "label", 40)):
         controls.append(button(key, fields=(c.FormField(field, "", maximum=limit, required=True, caption=word(field)),)))
     if f.odd(a):
@@ -188,7 +191,10 @@ def extras_panel(a):
         label = word("remove", label=row["label"]) if taken else row["label"]
         lines.append(text + (" · " + word("full") if blocked else ""))
         controls.append(button("extra_" + row["key"], label))
-    return panel([*controls, button("none")], *lines, word("shared"))
+    none = a.get("extras") == []
+    if none:
+        lines.insert(0, word("no_extras"))
+    return panel([*controls, button("none", disabled=none)], *lines, word("shared"))
 
 
 def species_panel(a, swapping=False):
@@ -218,25 +224,28 @@ def species_panel(a, swapping=False):
             picks(a, key, keys, count, controls, lines)
     if free := f.talents(a):
         lines.append(word("talents", talents=", ".join(free)))
-    return panel([*controls, Control("reset_species", word("reset_species"), detail="swap")], *lines, word("abilities", page=row["page"]),
-                 word("species_warning"))
+    return panel([*controls, Control("reset_species", word("reset_species"), detail="swap")], *lines, word("abilities", page=row["page"]))
 
 
-def tree_panel(a, key):
+def tree_panel(a, key, swapping=False):
     is_spec = key == "spec"
     row = f.spec(a) if is_spec else f.career(a)
-    if not row:
+    if not row or swapping:
         rows = ([r for r in content().trees["specialisations"].values() if r["career"] == a["career"]]
                 if is_spec else list(content().trees["careers"].values()))
-        note = " · " + word("free") if is_spec else ""
-        return panel([menu(key, rows)], *(r["label"] + note + " · " + f.names(r["skills"]) for r in rows))
+        choice = menu(key, rows)
+        if swapping:
+            choice = replace(choice, after=Target(key))
+        lines = [word("first_spec")] if is_spec else []
+        return panel([choice], *lines, *(r["label"] + " · " + f.names(r["skills"]) for r in rows))
     counts = f.allowances(a)
-    lines = [f.names(row["skills"]), pick_count(counts["specialisation" if is_spec else "career"])]
+    lines = [f.names(row["skills"]), pick_count(counts["specialisation"]) if is_spec
+             else word("career_ranks", count=counts["career"])]
     if is_spec:
         state = trees.Sheet(content(), dict(career=f.career(a)["label"], specialisations=row["label"],
                                             experience=f.funds(a)[0]), {})
-        lines.append(state.summary(a["spec"]))
-    return panel([button("reset_" + key)], *lines, word(key + "_warning"))
+        lines.extend((state.summary(a["spec"], title=row["label"]), word("spec_warning")))
+    return panel([Control("reset_" + key, word("reset_" + key), detail="swap")], *lines)
 
 
 def picks(a, key, keys, count, controls, lines):
@@ -310,6 +319,6 @@ def step_view(tx, character, key, detail):
     a = f.draft(tx, character)
     if a and a.get("applied"):
         return later.view(tx, character, a, key)
-    if key == "species" and detail == "swap" and a and f.species(a):
-        return species_panel(a, swapping=True)
+    if detail == "swap" and a and key in ("species", "career", "spec") and a.get(key):
+        return species_panel(a, swapping=True) if key == "species" else tree_panel(a, key, swapping=True)
     return view(a, key) if not detail else panel([])

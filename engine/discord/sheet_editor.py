@@ -73,6 +73,7 @@ class EditorView(sheets.Controls):
         if model.refresh_on_form:
             self.form_fields = self._refresh_card
         kinds = {}
+        self.retry_forms = model.retry_forms
         self.form_buttons = {}
         for item in model.buttons:
             press = partial(self.press, item=item, model=model)
@@ -106,6 +107,18 @@ class EditorView(sheets.Controls):
         self.back = back
         if back is not None:
             back.attach(self)
+
+    def retry_form(self, custom):
+        """Use the original form marker only to select a normal, freshly checked editor opener."""
+        matches = [b for b in self.retry_forms if screen_tags.marked(custom, box_marker(b.key))]
+        if len(matches) != 1:
+            return ""
+        item, = matches
+        button = self.add(item.title, partial(self.press, item=item, model=None), row=item.row)
+        self.form_buttons[item.key] = button
+        # The other controls are already tagged. A second restart can offer this shortcut again.
+        _tag(self, self.viewer, "jedit", self.index, marker=box_marker(item.key))
+        return item.key
 
     def _refresh_card(self, message):
         with get_conn(self.path) as tx:

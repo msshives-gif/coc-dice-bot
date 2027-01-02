@@ -19,6 +19,7 @@ from contextlib import nullcontext
 from typing import List, Optional, Sequence
 
 from engine.storage import builds
+from cocbot.campaigns.creation import draft_notice
 from cocbot.characters.models import STATUS_READY
 from cocbot.characters.service import InvestigatorService
 from engine.discord import announcer, delivery, menu_reset, replies, tick_menu
@@ -99,6 +100,14 @@ class _Owned(announcer.View):
             back = discord.ui.Button(label=label("browse_back", lang, 80), row=2)
             back.callback = self._back
             self.add_item(back)
+
+    def with_notice(self, text):
+        if self.redraw is None:  # an award outside creation
+            return text
+        with get_conn(self.db_path) as tx:
+            inv = InvestigatorService(tx).get(self.owner_id, self.investigator_id)
+            notice = draft_notice(tx, inv, self.lang)
+        return "\n".join(filter(None, (notice, text)))
 
     def tag(self):
         # Recovery can be unbound. The write still belongs to the originating revision.
@@ -322,8 +331,9 @@ class ChooseTalentView(_Owned):
         if talent_rules.choice_kind(key) == "text":
             await interaction.response.send_modal(TalentChoiceModal(view))
             return
+        text = self.with_notice(prompt_text(key, self.lang))
         if builds.current.get():
-            return await replies.screen(interaction, prompt_text(key, self.lang), view=view)
+            return await replies.screen(interaction, text, view=view)
         if replies.on_private_screen(interaction):     # never a public post (/pulp talents is private everywhere)
             # The prompt is a new message, so this one would keep the pick under the same ID, and a client sends
             # nothing when that talent is picked again to change its choice: the menu is drawn again as new first.
@@ -335,7 +345,7 @@ class ChooseTalentView(_Owned):
                 delivery.not_an_answer(interaction)
             except (discord.HTTPException, discord.InteractionResponded, OSError):
                 log.warning("Interaction %s: the talent menu could not be drawn again", interaction.id, exc_info=True)
-        await replies.private(interaction, prompt_text(key, self.lang), view=view)
+        await replies.private(interaction, text, view=view)
 
 
 def restore_award(ctx, iid, key, submission, *, pending=None):

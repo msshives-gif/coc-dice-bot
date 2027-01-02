@@ -16,11 +16,11 @@ from unittest import mock
 from engine.rolling import dice
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
 from tests.rules_screen import options
-from tests.helpers import SeqRandom, prepared_db
+from tests.helpers import SeqRandom, default_ruleset, play_bot, prepared_db
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, visible_reply, with_edits
 
 if HAVE_DISCORD:
-    from engine.discord.bot import GameBot, check_default_variant, register_commands
+    from engine.discord.bot import check_default_variant, register_commands
 
 KEEPER, ALICE, BOB = 300000000000000001, 111111111111111111, 222222222222222222
 GUILD, TABLE, LOUNGE = 900000000000000001, 700000000000000001, 700000000000000099
@@ -91,11 +91,11 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
         from apps.discord_bot.play.luck.pulp_cog import PulpCog
 
-        self.enterContext(mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": ""}))
+        self.enterContext(default_ruleset(""))
         self.db, ids = self.enterContext(prepared_db(seed, in_memory=not getattr(self, "real_file", False)))
         self.ada_id, self.bob_id, *self.campaign_ids = ids
         self.loop = asyncio.new_event_loop()
-        self.bot = GameBot(db_path=self.db)
+        self.bot = play_bot(self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)
         self.keeper_cog = KeeperCog(self.bot, self.db)
         self.pulp = PulpCog(self.bot, self.db)

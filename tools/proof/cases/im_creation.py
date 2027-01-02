@@ -37,10 +37,10 @@ async def build(g):
     # A correction to the first award leaves the later three intact (core pp. 50, 52, 55, 74).
     await g.cmd("test", sheet=n, subject="Spark", feed=(3, 2))
     assert g.shows("Continue to editor")
-    scores = await g.press(await g.press(review, "Edit Characteristics"), "Redo")
+    scores = await g.press(await g.press(review, "~Edit Characteristics"), "Redo")
     review = await g.fill(await g.press(scores, "Arrange · 14 XP"), score_lines(29, 29))
     assert g.shows("97 XP") and g.shows("Review")
-    stage = await g.press(await g.press(review, "Edit Faction or duty"), "Reset picks")
+    stage = await g.press(await g.press(review, "~Edit Faction or duty"), "Reset picks")
     review = await g.press(await g.pick(stage, "reed-cutter"), "Apply grants")
     assert g.shows("97 XP") and g.has("im_steps", character_id=n, step="role", complete=1)
     page = await g.press(review, "Continue to editor")
@@ -124,7 +124,7 @@ async def complete(g, leave=False):
     kit = await g.pick(kit, "e:gear:kettle:9:Dear")
     await g.pick(kit, "e:weapons:pinwheel:41:Dear")
     assert g.shows("already bought")
-    await g.press(await g.press(await g.press(kit, "Review"), "Edit Faction or duty"), "Redo")
+    await g.press(await g.press(await g.press(kit, "Review"), "~Edit Faction or duty"), "Redo")
     assert g.shows("starting money")
     kit = await g.cmd("sheet", sheet=n)
     for _ in range(2):
@@ -176,7 +176,7 @@ async def complete(g, leave=False):
     assert not any(m.get("to") == "everyone" and m.get("post") for m in g.line["messages"]), str(g.line["messages"])[:400]
     await g.again("hero", same=True)
     assert g.has("im_sheets", character_id=n, xp_spent=7, xp_earned=87)
-    await g.press(await g.press(await g.press(paid, "Review"), "Edit Role"), "Redo")
+    await g.press(await g.press(await g.press(paid, "Review"), "~Edit Role"), "Redo")
     assert g.shows("Reverse Creation XP")
     paid = await g.cmd("sheet", sheet=n)
     paid = await g.press(await g.fill(await g.press(paid, "Price talent"), "Deep Pockets", "", ""), "Save")
@@ -194,7 +194,7 @@ async def complete(g, leave=False):
     assert g.shows("Provisional totals") and paid.get("Price advance")[2].disabled
     pending = await g.press(paid, "XP ready")
     assert pending.get("Finish")[2].disabled and pending.get("Continue to editor")[2].disabled
-    xp = await g.press(await g.press(pending, "Edit Creation XP"), "Redo")
+    xp = await g.press(await g.press(pending, "~Edit Creation XP"), "Redo")
     terms = await g.fill(await g.press(xp, "Price talent"), "Pebble", "", "")
     paid = await g.press(terms, "Save")
     assert not any(m.get("to") == "everyone" and m.get("post") for m in g.line["messages"])
@@ -205,7 +205,7 @@ async def complete(g, leave=False):
         assert page.has("Edit") and g.has("im_creation", character_id=n, handed=1)
         assert g.has("im_sheets", character_id=n, finished=0)
         return
-    xp = await g.press(await g.press(pending, "Edit Creation XP"), "Redo")
+    xp = await g.press(await g.press(pending, "~Edit Creation XP"), "Redo")
     for field, spec in (("Bl", ""), ("Whistling", "Lilt")):
         terms = await g.fill(await g.press(xp, "Price advance"), field, spec, "", "", "")
         xp = await g.press(terms, "Save")
@@ -241,7 +241,7 @@ async def equipment(g):
 
 async def return_gear(g):
     page = await g.pick(await equipment(g), "e:gear:kettle:9:Dear")
-    return await g.press(await g.press(await g.press(page, "Review"), "Edit Faction or duty"), "Redo")
+    return await g.press(await g.press(await g.press(page, "Review"), "~Edit Faction or duty"), "Redo")
 
 
 async def gear(g):
@@ -256,7 +256,7 @@ async def gear(g):
 async def cascade_prompt(g):
     g.fixture("creation_options", "held")
     page = await equipment(g)
-    panel = await g.press(await g.press(page, "Review"), "Edit Faction or duty")
+    panel = await g.press(await g.press(page, "Review"), "~Edit Faction or duty")
     assert panel.get("Reset picks")[2].style.name == "secondary"
     prompt = await g.press(panel, "Reset picks")
     assert prompt.get("Confirm")[2].style.name == "danger"
@@ -284,7 +284,7 @@ async def price(g):
 
 async def pending_price(g):
     page = await price(g)
-    page = await g.press(await g.press(page, "Review"), "Edit Origin")
+    page = await g.press(await g.press(page, "Review"), "~Edit Origin")
     prompt = await g.press(page, "Redo")
     assert g.shows("Deep Pockets")
     await g.press(prompt, "Confirm")
@@ -293,7 +293,7 @@ async def pending_price(g):
 
 async def return_xp(g):
     page = await g.press(await price(g), "Save")
-    panel = await g.press(await g.press(page, "Review"), "Edit Origin")
+    panel = await g.press(await g.press(page, "Review"), "~Edit Origin")
     assert panel.get("Redo")[2].style.name == "secondary"
     return await g.press(panel, "Redo")
 
@@ -333,7 +333,7 @@ async def limits(g):
     n = g.number("Ray")
     assert g.has("im_skills", character_id=n, name="Kiting", advances=4)
     assert "Kiting" in latest(g.db, n)[1]
-    panel = await g.press(await g.press(page, "Review"), "Edit Faction or duty")
+    panel = await g.press(await g.press(page, "Review"), "~Edit Faction or duty")
     again = await g.press(panel, "Reset picks")
     await g.press(await g.pick(again, "reed-cutter"), "Apply grants")
     assert g.has("im_steps", character_id=n, step="faction", complete=1)
@@ -365,7 +365,7 @@ async def access(g):
     assert g.has("im_specialisations", character_id=g.number("Bay"), subject="Sky")
     assert g.has("im_details", character_id=g.number("Bay"), section="access.role", field="piping:tune:sky")
     assert "Sky" in latest(g.db, g.number("Bay"))[1]
-    panel = await g.press(await g.press(page, "Review"), "Edit Role")
+    panel = await g.press(await g.press(page, "Review"), "~Edit Role")
     again = await g.press(panel, "Redo")
     await g.press(await g.pick(again, "rover"), "Apply grants")
     assert g.has("im_steps", character_id=g.number("Bay"), step="role", complete=1)
@@ -418,7 +418,7 @@ async def replace_pool(g):
     page = await g.press(await pool(g), "Confirm")
     n = g.number("Ray")
     assert "Point buy" in latest(g.db, n)[1]
-    old = await g.press(await g.press(page, "Review"), "Edit Characteristics")
+    old = await g.press(await g.press(page, "Review"), "~Edit Characteristics")
     panel = await g.restart(old, "Redo", legacy="old_redo")
     assert g.shows("Screen reopened") and g.shows("wasn’t applied") and panel.has("Redo")
     assert g.has("im_steps", character_id=n, step="scores", method="buy")

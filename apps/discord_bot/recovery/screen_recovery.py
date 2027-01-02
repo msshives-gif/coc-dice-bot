@@ -239,30 +239,35 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
         return render("screen_gone", lang), {}
 
 
-async def return_entries(it, line, controls):
+async def return_entries(it, line, controls, *, caption=""):
     """Return only the submitter's own text and still offered choices. Never apply it."""
     view = controls.get("view")
     offered = {value: name for part in getattr(view, "texts", {}).values()
                for name, value in part.get("options", ())}
-    values = []
-    for row in it.data.get("components", ()):
-        for item in row.get("components", ()) or (row.get("component", {}),):
-            if item.get("type") == 4 and isinstance(item.get("value"), str):
-                values.append(item["value"])
-            else:
-                selected = item.get("values") or (item.get("value"),)
-                if isinstance(selected, str):
-                    selected = (selected,)
-                values.extend(offered[key] for key in selected if key in offered)
+    values, labels = [], []
+    for item in form_drafts.components(it):
+        if item.get("type") == 4 and isinstance(item.get("value"), str):
+            values.append(item["value"])
+            labels.append(form_drafts.field_label(item))
+        else:
+            selected = item.get("values") or (item.get("value"),)
+            if isinstance(selected, str):
+                selected = (selected,)
+            for key in selected:
+                if key in offered:
+                    values.append(offered[key])
+                    labels.append(form_drafts.field_label(item))
     lang = replies.presser_language(None, it)
     key = form_drafts.retry_key(it)
+    if labels == [""] and caption:
+        labels = [caption]
     route = _opener(view, key, lang)
     if route and not getattr(view, "question_kind", None) and not hasattr(view, "expect_note"):
         # The player is already here. Don't send them to a different step via a slash command.
         line = render("pc_tal_expired", lang) if key.startswith("talent:") and hasattr(view, "take_button") else ""
     line = (line or "").removeprefix(render("old_screen", lang)).lstrip()
     return await form_drafts.give_back(it, values, header=route, screen=line or "", reopen=False,
-                                       recovery=True, lang=lang, **controls)
+                                       recovery=True, lang=lang, labels=labels, **controls)
 
 
 def _opener(view, key, lang):

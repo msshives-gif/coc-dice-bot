@@ -23,7 +23,7 @@ def compact_layout(it, section, *, choose=None):
     return key in getattr(it.client, "compact_sections", ())
 
 
-def tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):
+def tag(view, it, key, character, index, place=None, campaign=None, *, opened=None, marker=""):
     """A section screen carries its place's code instead of an index, its window and the selected row; a GM's page
     the campaign it was opened for. An oversized hint expires instead of reopening as the owner."""
     if not 0 <= index < 10**8:
@@ -45,7 +45,7 @@ def tag(view, it, key, character, index, place=None, campaign=None, *, opened=No
         # Never lose a read-only scope. A hint too long even without the row expires privately.
         detail = next((text for text in hints if screen_tags.fits("j" + key, it.channel_id, character, text)), "")
     return screen_tags.tag(view, "j" + key, character, detail, ctx=it,
-                           marker=(EDITOR_ORIGIN if place.editor else place.origin) if place else "")
+                           marker=marker or ((EDITOR_ORIGIN if place.editor else place.origin) if place else ""))
 
 
 def _row_line(row, marker=""):

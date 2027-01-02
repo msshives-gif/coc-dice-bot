@@ -25,7 +25,7 @@ from engine.discord import game_free, menu_reset, open_build, tasks
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, delivery, help, history, picker, replies, roll_posts, rolls,
-    campaign_rules, sheet_editor, sheet_open, sheets, step_place, steps, waiting,
+    campaign_rules, join_offer, sheet_editor, sheet_open, sheets, step_place, steps, waiting,
 )
 from engine.game import SCREENS, resolve
 from engine.storage.connection import busy, get_conn
@@ -38,16 +38,17 @@ log = logging.getLogger(__name__)
 
 
 def only_you(it) -> bool:
-    """A component on an ephemeral card or one-to-one DM with no known different reader."""
+    """A button or form from an ephemeral card or one-to-one DM with no known different reader."""
     message = getattr(it, "message", None)
-    if getattr(it, "type", None) is not discord.InteractionType.component or message is None:
+    if getattr(it, "type", None) not in _BOTH or message is None:
         return False
     channel = getattr(message, "channel", None) or getattr(it, "channel", None)
     kind = getattr(channel, "type", None)
     if kind == discord.ChannelType.group:
         return False
     direct = kind == discord.ChannelType.private
-    if not direct and not replies.on_private_control(it):
+    # A submission is private even when the card that opened it is public. Check the card itself.
+    if not direct and getattr(getattr(message, "flags", None), "ephemeral", False) is not True:
         return False
     for attr in ("interaction_metadata", "interaction"):
         meta = getattr(message, attr, None)
@@ -182,6 +183,12 @@ async def _decision(it, custom):
     except prompts.Unreadable:
         return await _newer(it)
     cancelling = custom.startswith("x:")
+    if asked and asked.asker == "join_offer":
+        lang = replies.language(path, it)
+        if not (only_you(it) and controls.on_message(it, button.encode())):
+            return await join_offer.unavailable(it, lang, render("action_gone", lang))
+        if asked.status != "open":
+            return await join_offer.unavailable(it, lang, confirm.settled(asked.status, asked.ended, lang))
     if asked is None or asked.status != "open":
         with get_conn(path) as tx:
             saved = answered(tx, button)
@@ -218,6 +225,7 @@ def recover(it, callback, *args):
 
 async def _recover(it, callback, *args):
     try:
+        delivery.record(it).leave_source = not only_you(it)
         await announcer.run(it, callback, it, *args, control=True)
     except Exception as error:
         if launch._universal and isinstance(error, launch.NoGame):

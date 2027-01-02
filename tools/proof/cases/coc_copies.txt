@@ -357,6 +357,8 @@ waiting.adjust.pulp
 waiting.adjust.pulp_zh
 waiting.adjust.std
 waiting.adjust.std_zh
+waiting.browse.pulp
+waiting.browse.pulp_zh
 waiting.campaign.pulp
 waiting.campaign.pulp_zh
 waiting.campaign.std

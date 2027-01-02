@@ -314,7 +314,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     # A private screen's recipient also owns its forms. Check before draft capture,
     # deferral or claiming the panel. Shared cards authorize through open_build.
     if wrong_recipient(source_view, it):
-        return await replies.refuse(it, "not_yours", hidden=True)
+        return await replies.refuse(it, "not_yours", hidden=True, foreign=True)
+    delivery.bind_continuation(it, source_view)
     if (retry := getattr(source_view, "draft", None)) and isinstance(retry, form_drafts.Draft) and retry.user == it.user.id:
         rec.draft = retry
     if getattr(source_view, "keep_draft", False) and rec.draft is None:
@@ -367,6 +368,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             settle = True
             return result
         except (discord.HTTPException, PermissionError) as exc:
+            if rec.continuation:
+                rec.continuation.failed = True
             if not in_thread():
                 # A command error handler still needs to fill its own private reservation.
                 settle = isinstance(exc, discord.HTTPException) and not rec.reserved
@@ -374,6 +377,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             # A locked thread can refuse a public response but still accept a private one.
             await replies.reply_error(it, exc, req.path)
         except Exception as exc:
+            if rec.continuation:
+                rec.continuation.failed = True
             if busy(exc) or isinstance(exc, launch.WorkerBusy):
                 # Reply while the request still knows whether a write committed.
                 req.private_only = True
@@ -413,6 +418,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 else:
                     log.exception("Sheet delivery failed. Keeping pending rows for retry")
             try:
+                if rec.continuation:
+                    await delivery.finish_continuation(it, req)
                 if rec.pings and (warning := notifications.warning(it, replies.language(req.path, it))):
                     await replies.private(it, warning, allowed_mentions=discord.AllowedMentions.none())
                 if settle and (control or rec.reserved):
@@ -553,7 +560,7 @@ class View(discord.ui.View):
 class Modal(discord.ui.Modal):
     async def _scheduled_task(self, interaction, *args, **kwargs):
         if wrong_recipient(self, interaction):
-            return await replies.refuse(interaction, "not_yours", hidden=True)
+            return await replies.refuse(interaction, "not_yours", hidden=True, foreign=True)
         # discord.py refreshes the same TextInputs before interaction_check. Never let
         # a second delivery replace a shared form's fields during its acknowledgement.
         if not (getattr(self, "build_card", None) or getattr(self, "sharing", False)):
@@ -567,6 +574,7 @@ class Modal(discord.ui.Modal):
             self._submitting = False
 
     def to_dict(self):
+        form_drafts.mark_labels(self)
         controls.prepare(self, form=True)
         return super().to_dict()
 

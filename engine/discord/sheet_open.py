@@ -63,7 +63,14 @@ async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, 
     if builds.current.get():
         return await replies.screen(it, *draw())
     where = _where(it)
-    if where == "private" or where == "public" and on_message(it):
+    # A tab is navigation. The reader and sheet were checked above or at restore.
+    # Only the exact stamped control on the owner's public sheet can turn that post.
+    public_tab = where == "public" and campaign is None and on_message(it)
+    if restored and not public_tab:
+        from engine.discord import recovery
+        if not recovery.only_you(it):
+            return await replies.private(it, *draw())
+    if where == "private" or public_tab:
         text, view = draw(public=where == "public")
         if view is None:
             return await replies.private(it, text)
@@ -171,14 +178,14 @@ async def restore(it, custom):
                 if place and place.defer_private:
                     await replies.defer_private(it)
             with get_conn(it.client.db_path) as conn, one_tx(conn, dry=True) as tx:
-                saved = receipts.editor_saved(tx, it.id, custom if screen == "form" else None)
+                saved = receipts.editor_saved(tx, it.id, custom if screen == "form" or screen_tags.marked(custom, "f") else None)
             if saved:
-                if screen == "form" and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
-                    return await form_drafts.expired(it, *sheets.draw(it, character), saved_before=True)
                 again = (partial(sheets._redraw_rows, character=character, restore=hint, opened=opened) if screen == "rows"
                          else partial(sheets.redraw, character=character, editor_index=index))
+                if form_drafts.returned(it):
+                    return await form_drafts.expired(it, *again(it, saved), saved_before=True)
                 return await present(it, saved, character, redraw=again)
-        answer = form_drafts.unavailable if modal and screen == "form" else None
+        answer = form_drafts.unavailable if modal else None
         if modal and launch.current().sheet_editor:
             async def answer(it, reason):
                 # Admission and duplicate-receipt checks ran above. Never fetch a draft or redraw here.
@@ -189,7 +196,9 @@ async def restore(it, custom):
         if screen == "tab":     # it names its page: opened as the live tab opens it
             return await turn(it, character, index=index, campaign=campaign, restored=True)
         text, view = sheets.draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
-        if modal and screen == "form" and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
+        shortcut = (view.retry_form(custom) if view and screen in ("form", "edit")
+                    and launch.current().sheet_editor else "")
+        if modal and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
             return await form_drafts.expired(it, text, view)
         if modal and launch.current().sheet_editor:
             key = form_drafts.retry_key(it)
@@ -197,6 +206,7 @@ async def restore(it, custom):
             if view:
                 buttons = getattr(view, "form_buttons", {})
                 if screen == "form":
+                    key = shortcut or key
                     menu = getattr(view, "edit_select", None)
                     if not key:
                         # A fieldless submission can still carry a navigation hint.
@@ -204,7 +214,7 @@ async def restore(it, custom):
                         matches = [k for k in choices if screen_tags.marked(custom, sheet_fields.box_marker(k))]
                         if len(matches) == 1:
                             key = matches[0]
-                    if menu and (option := next((o for o in menu.options if o.value == key), None)):
+                    if not shortcut and menu and (option := next((o for o in menu.options if o.value == key), None)):
                         direction = form_drafts.direction(lang, menu, option.label)
                 item = buttons.get(key)
                 if not direction and item in view.children:
@@ -227,6 +237,8 @@ async def restore(it, custom):
                 marked = screen_tags.marked(custom, sheet_fields.box_marker(form.key))
                 if marked or caption in dict(form.replaces).values():
                     return await sheets.edit(it, character, form.key, index=index, fresh=True)
+        if screen in ("edit", "rows") and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
+            return await form_drafts.reopen_form(it, text, view, lang)
         if screen == "page" and campaign and view and launch.current().texts.exceptions and screen_tags.marked(custom, "ac"):
             text = render(launch.current().texts.exceptions.retry, lang) + "\n" + text
         elif modal and view is not None:

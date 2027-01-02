@@ -84,7 +84,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         display = talent_display(conn, roll)
         eligible = quoted.get("luck")
         sanity = can_offer(conn, roll) and not closed_unentered(conn, roll)          # a participant's Sanity check, its loss not yet entered
+        from cocbot.campaigns.sanity_loss import latest_reverted_loss_event
         recorded = sanity and standing_loss(conn, roll.id) is not None
+        reopened = sanity and not recorded and latest_reverted_loss_event(conn, roll.id) is not None
         from apps.discord_bot.play.sanity.bout_roll import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         pow_check = available(conn, roll)
@@ -106,9 +108,9 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
                           push=push, fumble=fumble, heal=heal, bout=bout, psychic=psychic, tick=tick, treat=treat,
                           psy_fumble=psyf, damage=damage, fatal=fatal, injury=injury)
     view.recovery = recovery
-    if recorded and view.sanity_button:
+    if (recorded or reopened) and view.sanity_button:
         # Keep the Keeper's route to re-entry after a History reversal.
-        view.sanity_button.label = label("san_loss_check", lang, 80)
+        view.sanity_button.label = label("san_loss_check" if recorded else "san_loss_enter", lang, 80)
         view.sanity_button.style = discord.ButtonStyle.secondary
     if casting:
         from apps.discord_bot.play.rolls.failed_casting import casting_button

@@ -3,6 +3,7 @@ from functools import partial
 
 import discord
 
+from engine.discord import delivery, sheet_fields
 from engine.discord import announcer, confirm, pick_controls, replies, sections, sheet_navigation, sheets
 from engine.storage import builds
 from engine.storage.connection import get_conn
@@ -58,7 +59,22 @@ async def choose(it, kind, *, character, place, revision, row):
     async def selected(interaction, key):
         await submit(interaction, kind, character, place, revision, code=key)
 
-    options = [(k, label, "") for k, label in content().characteristics.items()]
+    with get_conn(it.client.db_path) as tx:
+        if not owns_revision(tx, it, character, revision):
+            return await replies.private(it, render("advance_stale"))
+        scores = sheet.scores(tx, character)
+    options = []
+    for k, label in content().characteristics.items():
+        score = scores.get(k)
+        detail = ""
+        if score:
+            book = content().advancement
+            if score >= book["characteristic_cap"]:
+                detail = render("advance_at_cap", score=score)
+            else:
+                detail = render("advance_raise_price", score=score, next=score+1,
+                                price=advancement.raise_price(book, score))
+        options.append((k, label, detail))
     view.choose_keys(options, "", render("advance_raise"), selected)
     await offer(it, render("advance_score"), view, character, revision)
 
@@ -71,9 +87,13 @@ async def offer(it, text, view, character, revision):
     await replies.private(it, text, view)
 
 
+def owns_revision(tx, it, character, revision):
+    return tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=? AND revision=?",
+                      (character, str(builds.owner(it.user.id, character)), revision)).fetchone() is not None
+
+
 def current(tx, it, character, revision):
-    if tx.execute("SELECT 1 FROM live_characters WHERE character_id=? AND owner=? AND revision=?",
-                  (character, str(builds.owner(it.user.id, character)), revision)).fetchone():
+    if content().trees and owns_revision(tx, it, character, revision):
         return advancement.model(tx, sheet.sheet(tx, character))
 
 
@@ -177,6 +197,9 @@ class Selection:
 
 
 class Purchase(announcer.Modal):
+    keep_draft = True
+    capture_submission = sheet_fields.capture
+    retry_view = sheets.Controls
     LABELS = True
 
     def __init__(self, it, kind, character, place, revision):
@@ -191,26 +214,42 @@ class Purchase(announcer.Modal):
         else:
             self.fields["career"] = self.add_text(render("advance_career"), required=True, max_length=1)
 
+        self.tag_retry(it, self)
+
+    def tag_retry(self, it, view):
+        sheets.tag(view, it, "rows", self.character, 0, self.place, marker=sheet_fields.box_marker(self.kind))
+
+    def current(self, it, previous):
+        return sheets.draw(it, self.character, "rows", place=self.place, opened=self.revision)
+
+    async def retry(self, it, draft):
+        with get_conn(it.client.db_path) as tx:
+            if not owns_revision(tx, it, self.character, self.revision) or self.shown != advancement.stamps(content()):
+                return await draft.current(it, render("advance_stale"))
+        form = Purchase(it, self.kind, self.character, self.place, self.revision)
+        for field, text in zip(form.fields.values(), draft.values, strict=True):
+            field.default = text
+        await it.response.send_modal(form)
+
     async def on_submit(self, it):
         if not await replies.admit(it, audience.ACTOR, self.about, channel=True):
             return
+        draft = delivery.record(it).draft
         if self.shown != advancement.stamps(content()):
-            return await replies.private(it, render("tree_changed"))
-        data = {k: item.value.strip() for k, item in self.fields.items()}
+            return await draft.current(it, render("tree_changed"))
+        data = {k: sheet_fields.submitted(it, item).strip() for k, item in self.fields.items()}
         data.update(self.shown)
         if self.kind == "talent":
             with get_conn(it.client.db_path) as tx:
-                if str(builds.owner(it.user.id, self.character)) not in dict(tx.execute(
-                        "SELECT owner,revision FROM live_characters WHERE character_id=? AND revision=?",
-                        (self.character, self.revision))):
+                if not owns_revision(tx, it, self.character, self.revision):
                     terms = None
                 else:
                     row = sheet.sheet(tx, self.character)
                     terms = advancement.talent_terms(tx, row, data)
             if not terms:
-                return await replies.private(it, render("advance_stale"))
+                return await draft.current(it, render("advance_stale"))
             if isinstance(terms, Outcome):
-                return await replies.private(it, str(terms.why))
+                return await draft.blocked(it, header=str(terms.why))
             if content().trees:
                 data["tree_row"] = next(i for i, name in enumerate(trees.names(row), 1)
                                         if name.casefold() == data["tree"].casefold())

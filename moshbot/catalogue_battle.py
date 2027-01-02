@@ -137,6 +137,7 @@ BATTLE = {
     "battle_post": "Hit waiting for a Warden.",
     "battle_note": "Apply hit",
     "battle_pending": "Apply hit #{roll}",
+    "battle_hit_menu": "{hit} · {card} · {amount} MDMG · {summary}",
     "battle_bypass": "Failure bypasses Hull",
     "battle_combine": "Failure through Hull",
     "battle_ignore": "Skip automatic failure",

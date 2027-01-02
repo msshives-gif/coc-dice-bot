@@ -104,7 +104,7 @@ def register(add):
         control("picker" + str(index), picker, label)
     item = then(picker, None)
     control("back", item, "Back to the list")
-    for key, label in (("pay", "Add and pay"), ("take", "Add without paying")):
+    for key, label in (("pay", "Add and pay"), ("take", "Add free")):
         control(key, item, label)
         prompts[key] = then(item, label)
     control("good", benefit, GOOD)

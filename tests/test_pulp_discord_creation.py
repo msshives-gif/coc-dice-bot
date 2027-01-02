@@ -13,11 +13,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.helpers import SeqRandom
+from tests.helpers import SeqRandom, default_ruleset, play_bot
 from tests.fakes import HAVE_DISCORD, visible_reply, as_discord, fake_interaction, set_input
-
-if HAVE_DISCORD:
-    from engine.discord.bot import GameBot, register_commands
 
 ALICE, BOB = 111111111111111111, 222222222222222222
 GUILD = 900000000000000001
@@ -61,17 +58,14 @@ def check_embed_limits(tc, embed):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PulpDiscordTests(unittest.TestCase):
     def setUp(self):
-        self.env = mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "coc7e"})
-        self.env.start()
-        self.addCleanup(self.env.stop)     # also when set-up fails after this line
+        self.enterContext(default_ruleset("coc7e"))
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         from tests.helpers import prepared_db
         self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
-        self.bot = GameBot(db_path=self.db)
+        self.bot = play_bot(self.db)
         self.cog = CharacterCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.cog))
-        register_commands(self.bot)
 
     def tearDown(self):
         try:

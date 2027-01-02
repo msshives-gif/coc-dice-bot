@@ -127,7 +127,7 @@ def consequence_lines(entries, lang, *, end=False):
             for (_, name), labels in groups.items()]
 
 
-def departure_work(tx, campaign, n):
+def departure_work(tx, campaign, n, *, player=False):
     """Capture the sheet's live Console entries before releasing its seat."""
     from cocbot.campaigns.waiting import keeper_waiting
     keeper, = tx.execute("SELECT created_by FROM campaigns WHERE campaign_id=?", (campaign,)).fetchone()
@@ -152,7 +152,7 @@ def departure_work(tx, campaign, n):
             label = Msg("seat_roll", what=label, number=shown_ids.shown(tx, item.roll_id))
         choices.append(label)
     if choices:
-        return Msg("seat_open", choices=tuple(choices))
+        return Msg("seat_open_player" if player else "seat_open", choices=tuple(choices))
 
 
 def _delete_held(n, entries, tx, actor, why, call):
@@ -342,6 +342,21 @@ def _forfeit(n, item, tx, actor, why, call):
 
 
 def retire(n, tx, item, deleting):
+    if item.kind == "contest":
+        first, = tx.execute("SELECT first_test_id FROM contests WHERE contest_id=?", (item.record,)).fetchone()
+        roll = RollService(tx)._get(first)
+        ended = roll and tx.execute("SELECT 1 FROM campaign_records WHERE campaign_id=? AND status='archived'",
+                                     (roll.campaign_id,)).fetchone()
+        if roll and (ended or roll.investigator_id == n and standing.refusal(tx, standing.roll_campaign(roll), n)):
+            # Nobody can answer for this seat. Keep the original post and record
+            # the closure on its opening roll, even if the sheet later rejoins.
+            item = replace(item, record=first)
+            label = Msg("archive_contest", number=roll.shown)
+            if roll.investigator_id != n:
+                label = Msg("archive_invited", number=roll.shown, name=roll.investigator_name or f"<@{roll.user_id}>")
+            return retire_reading(tx, n, item, label,
+                                  public=False, finish=partial(_forfeit, n, item))
+        return
     if item.kind not in ("push", "luck", "tick", "cost", "talent", "damage"):
         return
     roll = RollService(tx)._get(item.record)

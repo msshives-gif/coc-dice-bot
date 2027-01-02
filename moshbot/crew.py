@@ -286,11 +286,19 @@ def passenger_names(saved):
 
 
 def status_lines(tx, test, effect, *, history=False, only_open=False):
-    states = dict(tx.execute("SELECT character_id,status FROM mosh_offers WHERE test_id=? AND slot=?",
-                             (test.id, effect["slot"])))
     active = results.active(tx, test.campaign)
     if not history:
         yield description(effect)
+    for _, line in passenger_lines(tx, test, effect, active, only_open=only_open):
+        yield line
+    if active and not history and effect["panic"] and linked_to_campaign(tx, test.channel, test.campaign):
+        yield render("ship_calls")
+
+
+def passenger_lines(tx, test, effect, active, *, only_open=False):
+    """Keep names separate for the short menu, including names containing the line separator."""
+    states = dict(tx.execute("SELECT character_id,status FROM mosh_offers WHERE test_id=? AND slot=?",
+                             (test.id, effect["slot"])))
     for n, name in passenger_names(test.history[0].record):
         status = states.get(n)
         if only_open and (not active or status != "open" or not campaigns.player(tx, test.campaign, n)):
@@ -321,9 +329,7 @@ def status_lines(tx, test, effect, *, history=False, only_open=False):
             note = render("ship_expired")
             if effect["panic"]:
                 note += render("ship_expired_panic")
-        yield f"#{n} {name} · {note}"
-    if active and not history and effect["panic"] and linked_to_campaign(tx, test.channel, test.campaign):
-        yield render("ship_calls")
+        yield name, f"#{n} {name} · {note}"
 
 
 def collective(effect):

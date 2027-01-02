@@ -261,7 +261,7 @@ def start_test(call, subject, options, contest, replaces):
         return Outcome("needs", need=need)
     test = call.journal.reserve("secret" if secret else subject.key, render("secret_title") if secret else subject.label,
                                 visibility="concealed" if secret else "public")
-    record = dice.roll(call, data, plan, labels)
+    record = dice.roll(call, data, plan, labels, attacks.automatic(attack))
     cost = 0
     if attack:
         attacks.resolve(record, attack)
@@ -353,7 +353,8 @@ def read_result(tx, record, now, sides):
             hits.validate(record)
     check = record.character is not None or dice.has_verdict(reading.dice, reading.kinds)
     passed = reading.net["result"] > 0
-    if (reading.rules_version != VERSION or reading.rules != dice.RULES or reading.fixed
+    if (reading.rules_version != VERSION or reading.rules != dice.RULES
+            or reading.fixed != attacks.automatic(reading.labels.get("attack"))
             or (check and reading.outcome["passed"] is not passed)
             or (not check and reading.outcome["passed"] not in (False, None))):
         raise ValueError("Inconsistent saved check")

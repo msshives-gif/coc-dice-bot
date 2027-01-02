@@ -207,13 +207,14 @@ def waiting_steps(tx, campaign):
         if not campaigns.player(tx, campaign, row["character_id"]):
             continue
         latest = row["duration_event"] or row["loss_event"]
+        due = steps_due(tx, row, moves)
         if original_link(tx, row):
-            text = render("death_due_here", due=steps_due(tx, row, moves),
-                          sheet=row["character_id"], channel=row["channel"])
+            text = render("death_due_here", due=due, sheet=row["character_id"], channel=row["channel"])
         else:
             text = manual(tx, row, moves, ended=False)
         yield waiting_feed.on_event(tx, latest or row["seal_event"], text, "remaining" if latest else "revealed",
-                                    key=f"death:{row['event_id']}:steps")
+                                    key=f"death:{row['event_id']}:steps",
+                                    menu_text=render("death_due_menu", due=due, channel=row["channel"]))
 
 
 def warning(tx, campaign, leaving):

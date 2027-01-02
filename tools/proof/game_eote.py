@@ -44,7 +44,10 @@ QUESTIONS = (
              "sheet/box//advance/False/change:trees", "sheet/box//advance/False/change:advancement",
              "sheet/talent//advance/False/change:trees", "sheet/mark//advance/False/change:advancement",
              "sheet/remove//gear/False/change:gear",
+             *(f"sheet/{kind}//gear/False/change:gear" for kind in ("wear", "take_off", "wear_add", "wear_best")),
+             "sheet/remove//discard/False/change:weapons",
              "sheet/remove//advance/False/change:talents", "sheet/place//advance/False/change:talents",
+             *(f"sheet/{kind}//gear/False/change:weapons" for kind in ("pay", "take")),
              *(f"sheet/{kind}//gear/False/change:gear" for kind in ("pay", "take")),
              *(f"sheet/{kind}//advance/False/change:advancement" for kind in ("talent", "specialise", "raise_stat")),
              *(f"sheet/{k}//recovery/False/change:recovery" for k in ("stim", "patch", "day", "night", "week")),
@@ -177,7 +180,7 @@ def older_attack_writer():
         record["labels"].pop("combat_check")
         attack.pop("activation", None)
 
-    rolls.attacks = SimpleNamespace(prepare=current.prepare, resolve=earlier_attack)
+    rolls.attacks = SimpleNamespace(prepare=current.prepare, resolve=earlier_attack, automatic=current.automatic)
 
 
 def prepare(g, instructions):
@@ -273,7 +276,14 @@ def prepare(g, instructions):
                 g.r.CONTENT.write_text(g.r.fixture, encoding="utf-8")
         elif op in ("single_dose", "without_items", "without_prices", "without_recovery", "rename", "restore",
                     "no_menus", "reprice", "unusual", "without_trees", "correct_box", "tree_price",
-                    "without_creation", "new_budget", "overlapping_skills", "replace_tree", "reorder_scores"):
+                    "without_creation", "new_budget", "overlapping_skills", "replace_tree", "reorder_scores", "new_suit", "no_roles"):
+            if op == "new_suit":
+                data["gear"]["items"][1].update(soak=8, defence=3)
+            if op == "no_roles":
+                for q in data["combat"]["qualities"]:
+                    if q["role"] in ("accurate", "inaccurate", "cumbersome", "inferior", "superior"):
+                        q["role"] = "none"
+                    q.pop("notice", None)
             if op == "replace_tree":
                 data["trees"]["specialisations"][0].update(key="wheel", label="Wheel")
             if op == "reorder_scores":
@@ -302,6 +312,7 @@ def prepare(g, instructions):
                 data["recovery"]["first"] = 5
             if op == "without_items":
                 del data["gear"]["items"]
+                data["combat"].pop("weapons", None)
             if op == "without_prices":
                 del data["advancement"]
             if op == "without_recovery":
@@ -318,10 +329,10 @@ def prepare(g, instructions):
 
 SCHEMA = journal.SCHEMA | {
     "eote_cards": ("card", "character_id campaign_id"),
-    "eote_weapons": ("weapon", "weapon_id character_id name skill damage adds rating band qualities note encumbrance"),
+    "eote_weapons": ("weapon", "weapon_id character_id name skill damage adds rating band qualities note encumbrance notices"),
     "eote_injuries": ("injury", "injury_id character_id total code severity label effect test_id version"),
     "eote_sheets": ("sheet", "character_id finished species career specialisations wound_threshold wounds "
-                    "strain_threshold strain soak_extra ranged melee notes members stims patches earned experience credits"),
+                    "strain_threshold strain soak_extra ranged melee notes members stims patches earned experience credits armour_add"),
     "eote_creation": ("creation", "character_id revision version answers stage"),
     "eote_talents": ("talent", "talent_id character_id name tree tier paid code spec box granted"),
     "eote_gear": ("gear", "gear_id character_id code name encumbrance quantity worn increase paid"),
@@ -376,7 +387,8 @@ class Handles(journal.Handles):
         if isinstance(obj, dict) and obj.get("row") and obj.get("section") == "skills":
             obj = dict(obj, row=self.get("skill", obj["row"]))
         if isinstance(obj, dict) and obj.get("row"):
-            if obj.get("key") in ("weapon_name", "weapon_skill", "profile", "qualities", "weapon_note"):
+            if obj.get("section") == "weapons" or obj.get("key") in (
+                    "weapon_name", "weapon_skill", "profile", "qualities", "weapon_note"):
                 obj = dict(obj, row=self.get("weapon", obj["row"]))
             if obj.get("section") == "gear" or obj.get("key") in ("gear_name", "encumbrance", "quantity", "worn", "increase"):
                 obj = dict(obj, row=self.get("gear", obj["row"]))
@@ -393,7 +405,10 @@ class Handles(journal.Handles):
             return self.get("sheet", obj)
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("skill", "rank", "career_skill"):
             obj = dict(obj, row=self.get("skill", obj["row"]))
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:start|edit|archive|step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|box|place|mark|remove|award|pay|take|spend|encounter|stim|patch|day|night|week)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(
+                r"c:(?:start|edit|archive|step|delete|finish|start_test|counts|gm|train|raise_stat|specialise|talent|"
+                r"box|place|mark|remove|award|pay|take|wear|wear_best|wear_add|take_off|spend|encounter|stim|patch|"
+                r"day|night|week)::\S+", obj):
             return "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
@@ -468,17 +483,34 @@ def inventory(root, tree, r):
 
 
 class Balances(journal.Balances):
-    groups = ("sheet/", "score/")
+    groups = ("sheet/", "score/", "gear/")
 
     def __init__(self, seed, report=None):
         super().__init__(seed, report)
         path = Path(__file__).resolve().parents[2] / "tests/eote_fixture.json"
-        stats = json.loads(path.read_text(encoding="utf-8"))["characteristics"]
+        fixture = json.loads(path.read_text(encoding="utf-8"))
+        stats = fixture["characteristics"]
+        self.armour = {i["key"]: i for i in fixture["gear"]["items"] if i["kind"] == "armour"}
+        self.original_veil = self.armour["veil"]
         self.scores = {s["label"]: s["key"] for s in stats}
         self.base = next(s["key"] for s in stats if s["soak"])
 
+    def check(self, row):
+        if ["restore"] in row["input"].get("setup", ()):
+            self.armour["veil"] = self.original_veil
+        if ["new_suit"] in row["input"].get("setup", ()):
+            self.armour["veil"] = dict(self.original_veil, soak=8, defence=3)
+        super().check(row)
+
     def page(self, handle, text):
         row = self.state[f'sheet/["{handle}"]']
+        codes = {v["code"] for k, v in self.state.items()
+                 if k.startswith("gear/") and v["character"] == handle and v["worn"]}
+        suits = [self.armour[k] for k in codes if k in self.armour]
+        defence = max([0] + [s["defence"] for s in suits])
+        soak = (sum if row.get("armourAdd") else max)([0] + [s["soak"] for s in suits])
+        row = dict(row, soakExtra=row["soakExtra"] + soak,
+                   **{k: min(4, max(row[k], defence)) for k in ("ranged", "melee")})
         for label, code in self.scores.items():
             if match := re.search(rf"^{re.escape(label)} · (\d+)$", text, re.M):
                 self.count[code] += 1
@@ -489,8 +521,8 @@ class Balances(journal.Balances):
                            ("Ranged defence", "ranged"), ("Melee defence", "melee")):
             if match := re.search(rf"^{label} · (\d+)$", text, re.M):
                 self.match(key, int(match[1]), row[journal.field_name(key, "eote_sheets")])
-        if match := re.search(r"^Soak · .* = (\d+)$", text, re.M):
+        if match := re.search(r"^Soak (?:· .* = (\d+)$|(\d+) · )", text, re.M):
             self.count["soak"] += 1
             base = self.state[f'score/["{handle}","{self.base}"]']["score"]
-            if int(match[1]) != base + row["soakExtra"]:
+            if int(match[1] or match[2]) != base + row["soakExtra"]:
                 raise ValueError("Soak disagrees with sheet")

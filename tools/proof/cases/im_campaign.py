@@ -883,7 +883,10 @@ async def order(g, way):
 
 
 async def talent_control(g, key):
+    request = None
+
     async def reach(g):
+        nonlocal request
         if g.has("im_talents", entry="lantern_keeper"):
             log = await g.section(g.number("Amber"), "XP log", 2)
             await g.press(await g.press(log, "Take back"), "Confirm")
@@ -891,9 +894,15 @@ async def talent_control(g, key):
         if key == "Withdraw":
             return await g.cmd("xp requests")
         card = await g.cmd("gm talents", who=GM)
+        request = g.line["messages"][-1]["post"]
         return await g.press(card, "Refuse", who=GM) if key == "form" else card
     if key == "form":
         await five_forms(g, reach, ("",), owner=GM)
+        receipt, notice = g.line["messages"]
+        assert receipt["kind"] == "edit_message" and receipt["post"] == request
+        assert receipt["private"] and receipt["to"] == GM and not receipt["controls"]
+        assert receipt["content"] == "Refused · Lantern Keeper. No XP spent."
+        assert not notice["private"] and notice["content"].endswith(receipt["content"])
     else:
         await five(g, reach, key, owner="hero" if key == "Withdraw" else GM)
 

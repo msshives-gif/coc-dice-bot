@@ -27,7 +27,7 @@ from engine.table.confirmation import OfferButton
 from engine.table.records import About, Viewer
 from engine.text.i18n import localize, render
 from engine.discord.roll_layout import _rows, _private_text, _viewer, invitation, _windows
-from engine.discord.roll_address import public_address, remember
+from engine.discord.roll_address import public_address, remember, visible_channel
 
 log = logger(__name__)
 PUBLIC = Viewer("")
@@ -316,16 +316,7 @@ class Posts:
         row = tx.execute("SELECT channel FROM tests WHERE test_id=?", (number,)).fetchone()
         if not row or not row[0] or row[0] == self.channel or not results.readable(tx, number, self.user, "private"):
             return False
-        guild = getattr(self.it, "guild", None)
-        find = getattr(guild, "get_channel_or_thread", None)
-        channel = find(int(row[0])) if find and row[0].isdecimal() else None
-        if not channel or isinstance(channel, discord.Thread) and not channel.parent:
-            return False
-        permissions = channel.permissions_for(self.it.user)
-        if isinstance(channel, discord.Thread) and channel.is_private() and not permissions.manage_threads:
-            if channel.get_member(self.it.user.id) is None:
-                return False
-        return permissions.view_channel and permissions.read_message_history
+        return row[0].isdecimal() and visible_channel(self.it, int(row[0]), history=True) is not None
 
     async def recent(self):
         with get_conn(self.path) as tx, one_tx(tx, dry=True):

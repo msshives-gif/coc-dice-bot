@@ -46,11 +46,74 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
     def hero(self, name):
         return next(i for i in self.heroes() if i.name == name)
 
+    def check_fresh_sections(self, it, iid):
+        from apps.discord_bot.sheet import weapon_list_views as weapons
+        from engine.discord import picker, sheets
+
+        warning = "⚠️ Join Night requires Standard 7e.\nSwitch rulesets or pick another campaign."
+        for place in (weapons.REVIEW, *(weapons.EDITOR._replace(section=s) for s in ("weapons", "gear", "talents"))):
+            with self.subTest(place=place):
+                _, view = self.build(lambda: sheets.draw(it, iid, "rows", place=place))
+                self.assertTrue(view.card.description.startswith(warning), view.card.description)
+        for entry in ("", "shuriken"):
+            with self.subTest(entry=entry):
+                spot = picker.Spot("weapons_review", entry=entry)
+                text, _ = self.build(lambda: picker._draw(it, iid, spot))
+                self.assertIn(warning, text)
+
+    def test_draft_sections_and_weapon_picker_keep_the_join_warning(self):
+        from apps.discord_bot.sheet import weapon_list_views as weapons
+        from cocbot.characters import sheet_values
+        from cocbot.characters.sheet_edit import SheetRestService
+        from engine.discord import picker, sheets
+        from tests.fakes import on_private_button
+        from tests.test_menu_reset import EditingFollowup
+
+        cid = self.campaign("Night", 7001, ruleset="pulp")
+        iid = ha.DiscordTests.draft(self, cid, "pulp")
+        with self.conn() as db:
+            rest = SheetRestService(db)
+            gun = rest.add_weapon(ha.D_ALICE, iid, name="Ruby", skill="Handgun")
+            rest.set_gear(ha.D_ALICE, iid, "Torch")
+        host = ha.interaction(ha.D_ALICE)
+        host.client = self.bot
+        pages = []
+        for key, row in (("weapons", gun.id), ("gear", 1)):
+            place = weapons.EDITOR._replace(section=key, row=row)
+            pages.append(self.build(lambda: sheets.draw(host, iid, "rows", place=place))[1])
+        spot = picker.Spot("weapons_review", entry="shuriken")
+        _, picker_view = self.build(lambda: picker._draw(host, iid, spot))
+        with self.conn() as db:
+            ha.CampaignService(db).set_rules(ha.D_KEEPER, cid, ruleset="coc7e", allow_other_ruleset=False)
+        self.check_fresh_sections(host, iid)
+        for post, (view, key) in enumerate(zip(pages, ("weapons", "gear")), 720):
+            with self.subTest(key):
+                button = view.form_buttons["add:" + key]
+                it = on_private_button(ha.interaction(ha.D_ALICE), button)
+                it.message.id, it.message.embeds = post, [view.card]
+                it.client, it.followup = self.bot, EditingFollowup()
+                self.build(lambda: self.bot._connection._view_store.add_view(view, post))
+                self.addCleanup(view.stop)
+                self.arun(button.callback(it))
+                self.assertEqual(it.response.calls[0][0], "send_modal")
+                self.assertEqual(len(it.followup.edits), 1)
+                (message, edit), = it.followup.edits
+                self.assertEqual(message, post)
+                self.assertTrue(edit["embed"].description.startswith("⚠️ Join Night requires Standard 7e."))
+                self.assertTrue(edit["embed"].description.endswith(view.card.description))
+                self.assertTrue(view.children[0].options[0].default)
+        take = picker_view.children[0]
+        it = on_private_button(ha.interaction(ha.D_ALICE), take)
+        it.client = self.bot
+        self.arun(take.callback(it))
+        with self.conn() as db:
+            self.assertEqual(len(sheet_values.load_weapons(db, iid)), 2)
+
     def test_join_warning_on_the_first_form_press_and_each_step_until_resolved(self):
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
         from apps.discord_bot.creation.pulp_options import render_ruleset
-        from apps.discord_bot.sheet.editor import render_panel, render_story
+        from apps.discord_bot.sheet.editor import render_panel, render_story, sharing
         from tests.fakes import on_private_button
         from tests.test_menu_reset import EditingFollowup
 
@@ -92,6 +155,20 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
         _, _, prompt = ha.DiscordTests.click(self, talents.propose, ("lore",))
         self.assertTrue(prompt["content"].startswith(warning))
         self.assertIsNone(prompt["embed"])
+        _, review = self.build(lambda: render_step(ctx, one, "review"))
+        _, args, fields = ha.DiscordTests.click(self, review.go, ("choice", "lore"))
+        self.assertTrue((args[0] if args else fields["content"]).startswith(warning))
+        it = on_private_button(ha.interaction(ha.D_ALICE), editor.build_open_button)
+        it.client = self.bot
+        self.arun(editor.build_open_button.callback(it))
+        self.assertTrue(ha.visible_reply(it)[2]["content"].startswith(warning))
+        reopened = ha.interaction(ha.D_ALICE)
+        reopened.client = self.bot
+        self.arun(sharing(reopened, ctx, two, self.hero("Bea").rev, recovered=True))
+        (_, args, options), = reopened.response.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn(warning, args[0])
+        self.assertIn("Everyone here can see personal details", args[0])
         for step in ("allocation", "review", "occupation", "characteristics", "archetype", "talents", "choices"):
             _, _, fields = ha.DiscordTests.click(self, view._goto(step))
             self.assertTrue(fields["embed"].description.startswith(warning), step)

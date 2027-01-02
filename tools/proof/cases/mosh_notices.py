@@ -187,9 +187,12 @@ async def empty_archive(g):
         assert reply["private"] and "members" in reply["content"] and "linked" not in reply["content"], reply
 
 
+TYPED_NAME = r"A_B\C <@951234567890123456> <@&873> @everyone @here <#965>"
+
+
 async def typed(g):
     """Names match raw input. Only the rendered text breaks Discord syntax."""
-    name = r"A_B\C <@951234567890123456> <@&873> @everyone @here <#965>"
+    name = TYPED_NAME
     shown = "A\\_B\\\\C <@\u200b951234567890123456> <@\u200b&873> @\u200beveryone @\u200bhere <#\u200b965>"
 
     def check():

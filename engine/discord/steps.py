@@ -32,6 +32,7 @@ def starts(it, view, lang, config):
     for key, label in (("guided", guided), ("ordinary", ordinary)):
         title = render(label, lang)
         button = view.add(title, partial(begin, key=key, config=config, lang=lang))
+        view.form_buttons[key] = button
         screen_tags.tag_item(button, "jbegin", detail=str(it.user.id), ctx=it)
     return view
 
@@ -43,27 +44,7 @@ async def begin(it, *, key, config, lang, share=False):
     if isinstance(caption, tuple):
         caption = caption[0 if key == "guided" else 1]
     title = render(guided if key == "guided" else ordinary, lang)
-    await it.response.send_modal(Name(it, title, render(caption, lang), variant, limit, key, share=share))
-
-
-class Name(announcer.Modal):
-    def __init__(self, it, title, caption, variant, limit, key, *, share=False):
-        super().__init__(title=title)
-        self.owner, self.channel = it.user.id, it.channel_id
-        self.variant, self.limit, self.form_key = variant, limit, key
-        self.share = share
-        self.name = self.add_text(caption, required=True, max_length=70)
-        screen_tags.tag(self, "jbegin", detail=str(it.user.id), ctx=it)
-
-    async def interaction_check(self, interaction):
-        sheet_fields.capture(self, interaction)
-        return await sheet_viewer.allowed(interaction, self.owner, self.channel)
-
-    async def on_submit(self, interaction):
-        name = sheet_fields.submitted(interaction, self.name)
-        await replies.defer_private(interaction)
-        await sheets.start(interaction, name, self.variant, limit=self.limit, form_id=self.custom_id,
-                           data={"guided": True} if self.form_key == "guided" else None, share=self.share)
+    await it.response.send_modal(sheet_fields.Name(it, title, render(caption, lang), variant, limit, key, share=share))
 
 
 async def expired_start(it, custom):
@@ -72,8 +53,14 @@ async def expired_start(it, custom):
         return await replies.refuse(it, "gone", it.client.db_path)
     if await sheet_viewer.allowed(it, int(m[2]), int(m[1])):
         lang = replies.language(it.client.db_path, it)
-        hint = render("sheets_unsaved", lang)+" " if it.type is discord.InteractionType.modal_submit else ""
-        await replies.private(it, hint+render("steps_open", lang))
+        _, view = sheets.draw(it, key="list")
+        hint_open = "" if view else render("steps_open", lang)
+        if it.type is discord.InteractionType.modal_submit and screen_tags.marked(custom, "f"):
+            with get_conn(it.client.db_path) as tx:
+                saved = form_drafts.saved(tx, it, custom)
+            return await form_drafts.expired(it, hint_open, view, saved_before=saved)
+        hint = "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "old_screen"
+        await replies.private(it, "\n".join(filter(None, (render(hint, lang), hint_open))), view)
 
 
 class Frame(step_layout.StepItems, step_layout.StepControls):
@@ -88,7 +75,7 @@ class Frame(step_layout.StepItems, step_layout.StepControls):
             if window != self.place.window:
                 self.notice = "action_gone"
                 self.place = self.place._replace(window=window)
-            step_layout.colours(visible, self.kinds, unfinished)
+            step_layout.colours(visible, self.kinds, unfinished, fallback=True)
             if self.selection:
                 self.selection.bind(visible)
 
@@ -188,7 +175,10 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
         i = keys.index(at.step)
         step = order[i]
         number = display.index(step)
-        lines.append("**" + step_layout.heading(name, localize(step.title, lang), number+1, len(order), lang) + "**")
+        stage = step.stage or (number+1, len(order))
+        title = localize(step.title, lang)
+        heading = step_layout.heading(name, title, *stage, lang) if step.numbered else f"{name} · {title}"
+        lines.append(f"**{heading}**")
         lines.append("" if selection else localize(step.summary, lang))
         needed = [localize(m, lang) for m in step.missing]
         unfinished = bool(needed or step.resume or pending or selection and selection.dirty)
@@ -205,16 +195,19 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
                 parent = at._replace(detail="", page=0, window=0)
             lines.extend(session.draw(view, panel, at, parent, back, lang, leaving))
         else:
+            if selection:
+                selection.button(view, panel, lang, partial(take, at=at))
             go(back, parent, "back", not (previous or at.detail or at.fixing or panel and panel.parent))
-            if not at.fixing:
-                caption = render("sheets_next", lang)
-                if panel and any(not a.many and len(a.choices) > limits.OPTIONS for a in panel.actions()):
-                    destination = localize(order[i+1].title, lang) if i+1 < len(order) else review
-                    caption += " · "+destination
-                go(caption, Place(at.character, step=following), "next",
+            if at.fixing:
+                following = next((s.key for s in order if s.available and s.missing and s != step), "")
+            elif step.missing and i+1 < len(order):
+                following = order[i+1].key
+            if following:
+                title = review if following == "review" else localize(order[keys.index(following)].title, lang)
+                go(render("steps_next_to", lang, title=title), Place(at.character, step=following), "next",
                    bool(step.missing or selection and selection.dirty))
             go(review, at.route(steps.Target("review")), "review")
-    if not pending and launch.current().uses("step_delete"):
+    if at.step == "review" and not pending and launch.current().uses("step_delete"):
         view.add(render("sheets_delete", lang), partial(discard, at=at), row=4)
     if panel:
         if page := panel.page:
@@ -259,8 +252,13 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
                     lines.extend(rows)
                 continue
             else:
-                view.add(label, partial(press, at=at, key=control.key, control=control), row=row,
-                         disabled=control.disabled)
+                origin = delivery.record(it).continuation
+                completed = (saved and not unfinished and kind == "commit"
+                             and origin is not None and origin.action == label)
+                button = view.add(label, partial(press, at=at, key=control.key, control=control), row=row,
+                                  disabled=control.disabled or completed)
+                if control.fields:
+                    view.form_buttons[control.key] = button
             # A commit awaiting confirmation can have all its inputs without being saved yet.
             if kind == "commit" and control.confirm and not control.disabled:
                 unfinished = True
@@ -269,7 +267,6 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving, menu
         lines.extend(selection.lines)
         # The game's saved progress can contradict the live counts before Take.
         needed = [] if selection.dirty else [m for m in needed if m not in selection.lines]
-        selection.button(view, panel, lang, partial(take, at=at))
     if host := commands.step_host:
         start = len(view.children)
         resolve(host)(it, view, panel, lang)
@@ -573,7 +570,7 @@ async def press(it, keys=None, *, at, key, control):
     elif control.fields:
         if not _fresh(it, at):
             return await _stale(it, at)
-        await it.response.send_modal(Inputs(it, at, control, subset=keys is not None))
+        await it.response.send_modal(Inputs(it, at, control))
     else:
         await change_step(it, at, key, after=control.after)
 
@@ -600,14 +597,14 @@ class Inputs(announcer.Modal):
     async def check_build(self, it):
         return await _admit(it, self.at, self.channel)
 
-    def __init__(self, it, at, control, *, subset=False):
+    def __init__(self, it, at, control):
         lang = replies.language(it.client.db_path, it)
         super().__init__(title=limits.fit(localize(control.label, lang), 45))
         self.at, self.form_key, self.channel = at, control.key, it.channel_id
         self.control = control
         self.parts = [(f, sheet_fields.add_field(self, f, lang)) for f in control.fields]
-        self.keep_draft = subset or bool(control.fields[0].ordered)
-        self.marker = sheet_fields.box_marker(control.key) if self.keep_draft else ""
+        self.keep_draft = True
+        self.marker = sheet_fields.box_marker(control.key)
         _tag(self, it, at, marker=self.marker)
 
     def retry_view(self, it):
@@ -625,7 +622,7 @@ class Inputs(announcer.Modal):
         if not _fresh(it, self.at):
             return await draft.current(it, render("steps_stale", replies.language(it.client.db_path, it)))
         fields = tuple(replace(f, initial=v) for (f, _), v in zip(self.parts, draft.values, strict=True))
-        await it.response.send_modal(Inputs(it, self.at, replace(self.control, fields=fields), subset=True))
+        await it.response.send_modal(Inputs(it, self.at, replace(self.control, fields=fields)))
 
     async def interaction_check(self, interaction):
         self.capture_submission(interaction)
@@ -688,7 +685,15 @@ async def restore(it, custom):
             if getattr(view, "place", None) == at:
                 if control := sheet_fields.fresh_control(view.boxes, custom, lang):
                     return await it.response.send_modal(Inputs(it, at, control))
-            return await replies.private(it, render("old_screen", lang) + "\n" + render("box_fresh", lang) + "\n" + text, view)
+            return await form_drafts.reopen_form(it, text, view, lang)
         await _update(it)
         notice = step_place.reopened(at, custom, it.type is discord.InteractionType.modal_submit)
+        if it.type is discord.InteractionType.modal_submit and form_drafts.retry_key(it) == "search":
+            lang = replies.language(it.client.db_path, it)
+            text, view = _screen(it, at._replace(live=False))
+            hint = render("form_search", lang)
+            if notice == "ticks_return":
+                hint = render(notice, lang).removeprefix(render("old_screen", lang)).strip()
+            return await form_drafts.give_back(it, form_drafts.incoming(it), header=hint, screen=text,
+                                               view=view, recovery=True, lang=lang)
         await _show(it, at._replace(live=False), notice)

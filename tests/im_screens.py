@@ -164,7 +164,13 @@ async def make_sheet(bot, name, user):
         form = reply(await press(bot, menu, label, user))
         if label == "Fate" and user == A:
             typo = reply(await submit(bot, form, "nine", "9", "6", user=user))["body"]
-            assert typo == "Check Fate total and try again. Nothing on this form was saved.", typo
+            # During an upgrade the old sender still uses its own refusal wording.
+            from engine.text import box_text
+            if mixed and "box_refused" not in box_text.ENGLISH:
+                assert typo == "Check Fate total and try again. Nothing on this form was saved.", typo
+            else:
+                assert "Check Fate total" in typo and "> Fate total · nine" in typo, typo
+                assert "Nothing on this form was saved." in typo and "Nothing was saved." not in typo, typo
         await submit(bot, form, *inputs, user=user)
         page = reply(await command(bot, "sheet", user, sheet=1 if user == A else 2))
         menu = reply(await press(bot, page, "Edit", user))
@@ -784,7 +790,8 @@ async def replay_deleted_form(bot):
     recovered = await click(bot, bare(form.custom_id), modal=True)
     for retry in (live, defaults, recovered):
         page = reply(retry)
-        assert "Saved." in page["body"] and "Ada" in page["body"], page
+        assert page["body"].startswith("This form was already saved. This copy made no further changes."), page
+        assert "Ada" in page["body"], page
         assert not retry.sent and "Edit" in names(page)
     assert events == query("SELECT event_id FROM events") and pool(number) == (9, 9, 6)
     page = reply(await command(bot, "sheet", sheet=number))

@@ -214,12 +214,14 @@ class CombinedRollTests(rs.KeeperAdjustBase):
 
     def test_recent_and_numbered_rolls_keep_the_roller_after_deletion(self):
         import re
+        import time
         from cocbot.campaigns.checks import plan_check
         from cocbot.campaigns.concealed import concealed_check
         from cocbot.pulp.roll_talent_service import RollTalentService
         from cocbot.rolls import opposed, push
         from cocbot.rolls.service import RollService
         from engine.errors import InvalidState
+        from engine.table import housekeeping
         from engine.text.preferences import set_language
         from tests.test_keeper_adjust import ERIN, GUILD
 
@@ -254,10 +256,9 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.assertEqual([r.id for r in svc._recent(TABLE, 4, by_channel=True)], [14, 12, 11, 10])
         CampaignService(c).leave(ALICE, self.cid)
         heroes = InvestigatorService(c)
-        from tests.helpers import archive_after_windows
-        with self.assertRaisesRegex(InvalidState, "contest"):
-            heroes.archive(ALICE, self.ada_id)
-        archive_after_windows(heroes, ALICE, self.ada_id)
+        work = housekeeping.retirement(c, self.ada_id, str(ALICE), int(time.time()))
+        self.assertIn("Contest invitation on roll #12", work.warning())
+        self.assertTrue(heroes.archive(ALICE, self.ada_id).is_archived)
         heroes.delete(ALICE, self.ada_id)
 
         codes = dict(c.execute("SELECT test_id, shown_id FROM tests WHERE shown_id IS NOT NULL"))

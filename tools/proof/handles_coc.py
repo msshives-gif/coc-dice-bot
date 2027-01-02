@@ -25,6 +25,11 @@ HELD = re.compile(r"(?:Held until [^\n]+ returns|以下事项保留至 [^\n]+ �
                   r"以下后果不会结算|resolve them by hand\.|请守秘人手动结算。)(?:\n- [^\n]+)+")
 HELD_NUMBER = re.compile(r"([（(]#)(\d+)(?=[)）](?:\n|$))")
 TEXT = [
+    # Waiting options, submitted choices and their receipts share the caption.
+    # Only the hash-prefixed field is a roll. The leading list position stays literal.
+    ("roll", r"(?:^\d+ · |Dismissed from your list: |Back on your list: |已从你的列表移除：|已放回你的列表：)"
+             r"(?:[^\n]{1,40}? · )?#(?=\d+ · )"),
+    ("roll", r"#(?=\d+ · [^\n]+ · (?:Already dismissed from your list|已从你的列表移除，该项仍待处理))"),
     ("hero", r"(?:Shared draft|共享草稿) #"),
     ("roll", r"(?:Dodge succeeds|Dodge fails|End of fight|闪避成功|闪避失败|战斗结束) · #(?=\d+ )"),
     ("decision", r"(?:Question|问题|confirmation|检定确认|确认问题|attack choice|攻击选择) #"),

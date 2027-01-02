@@ -104,6 +104,8 @@ SHIPS = {
     "ship_remaining": "Still open · {sheets}. Press {button} on the offer, pick the sheet, then a Stat or Save.",
     "ship_choices": "Only excess choices remain. Press {button} on the offer, pick the sheet, then a Stat or Save.",
     "ship_wait_group": "All {n} pending shares",
+    "ship_wait_menu": "Ship offer #{roll} · <#{channel}>",
+    "ship_wait_group_menu": "All {n} shares · #{roll} · <#{channel}>",
     "ship_wait": "Open ship offer · <#{channel}> · reopen there with /rolls number:{roll}.",
     "ship_contractors": "Contractors · {roster}",
     "ship_signed": "Ship #{ship} · <@{actor}> · <t:{when}:f>\n{body}",

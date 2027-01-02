@@ -6,6 +6,28 @@ import discord
 from engine.table import results
 
 
+def visible_channel(it, number, *, history=False):
+    """Return a cached channel only on positive evidence for this viewer."""
+    guild = getattr(it, "guild", None)
+    find = getattr(guild, "get_channel_or_thread", None) or getattr(guild, "get_channel", None)
+    channel = find(number) if find else None
+    if not channel or getattr(getattr(channel, "guild", None), "id", it.guild_id) != it.guild_id:
+        return None
+    thread = isinstance(channel, discord.Thread)
+    if thread and not channel.parent:
+        return None
+    try:
+        permissions = channel.permissions_for(it.user)
+        if permissions.view_channel is not True or history and not permissions.read_message_history:
+            return None
+        if thread and channel.is_private() and permissions.manage_threads is not True:
+            if not any(member.id == it.user.id for member in channel.members):
+                return None
+    except (AttributeError, TypeError, ValueError, discord.DiscordException):
+        return None
+    return channel
+
+
 def original(it, tx, number):
     """Only the public address in this channel can ever become an edit target."""
     dest = str(it.channel_id)

@@ -1117,7 +1117,7 @@ async def check():
     assert "seam" in answer(live)[0]
     view.stop()
     _, listing = await command(bot, "folds")
-    _, view = await press(bot, listing, "#1 Batiste")
+    _, view = await press(bot, listing, "#1 Batiste · draft")
     _, second = await press(bot, view, "Next")
     # the full game's page; the game that only shows its sheets draws Previous and Tucks alone (view_check)
     assert [b.label for b in second.children] == ["Previous", "Tucks", "Edit", "Finish", "Delete", "Your sheets"]
@@ -1160,7 +1160,8 @@ async def check():
     _, edited = await submit(bot, form, "burlap", "")
     assert "burlap" in (await submit(bot, form, "flax", "tuft", submit_id))[0]
     current, controls = await submit(bot, form, "reset", "")
-    assert "Saved." in current and "burlap" in current and controls
+    previous = "This form was already saved. This copy made no further changes."
+    assert current.startswith(previous) and "burlap" in current and controls
     new = saved()
     assert new[0] == [(1, "burlap", "tuft", 0, 2)]
     text, fresh = await press(bot, decision, "Confirm")
@@ -1185,7 +1186,7 @@ async def check():
         text, restored_view = await stale(bot, control.children[0].custom_id)
         assert word in text and restored_view and restored[-1] == expected
     retry, page = await stale(bot, form.custom_id, modal=True)
-    assert retry.startswith("Saved.") and "burlap" in retry and page
+    assert retry.startswith(previous) and "burlap" in retry and page
     assert "Nothing was saved by this press." in (await stale(bot, unsubmitted.custom_id, modal=True))[0]
     assert restored[-1] == ("form", 1, "0")
     # A Cancel is kept across the restart: its Confirm still says so, and writes nothing.
@@ -1319,12 +1320,12 @@ async def guided(bot):
     mine = number - 1
     text, first = sheets.draw(interaction(bot), mine)
     assert "Step 1 of 11" in text and button(first, "Back").disabled
-    assert button(first, "Delete")
+    assert not any(getattr(item, "label", None) == "Delete" for item in first.children)
     menus = [m for m in first.children if isinstance(m, discord.ui.Select)]
     assert [m.disabled for m in menus] == [True, True, False]
     assert menus[-1].placeholder == "Go to another step…" and not any(o.default for o in menus[-1].options)
     assert [b.label for b in first.children if getattr(b, "style", None) == discord.ButtonStyle.primary] == ["Sew"]
-    assert button(first, "Next · Pin 0").disabled
+    assert button(first, "Next: Pin 0").disabled
     assert not button(first, "Next").disabled
     _, listing = sheets.draw(interaction(bot), key="list")
     assert bare(button(listing, "Tucked").custom_id).startswith("screen:jbegin:")
@@ -1342,8 +1343,8 @@ async def guided(bot):
     assert "Add trim" not in text and button(review, "Finish").disabled
     text, review = await press(restart, review, "Next")
     assert "Add trim" in text and button(review, "Finish").disabled
-    _, fix = await press(restart, review, "Edit Edge")
-    assert button((await press(restart, fix, "Back"))[1], "Edit Edge")
+    _, fix = await press(restart, review, "11. Edit Edge")
+    assert button((await press(restart, fix, "Back"))[1], "11. Edit Edge")
     text, page = await press(restart, fix, "Next")
     direct = "see its card" not in text
     text, fix = await chosen(restart, page, "e:25")
@@ -1355,15 +1356,15 @@ async def guided(bot):
     assert button(sample, "Cancel") and button(sample, "Edit again")
     _, sample = await stale(restart, button(sample, "Save").custom_id)
     _, parent = await press(restart, sample, "Back")
-    assert button((await press(restart, parent, "Back"))[1], "Edit Edge")
+    assert button((await press(restart, parent, "Back"))[1], "11. Edit Edge")
     text, ready = await press(restart, sample, "Save")
     assert "Review" in text and not button(ready, "Finish").disabled
     assert (direct, stayed, "11. **Edge**" in text) == (True, True, True)
     _, earlier = await press(restart, ready, "Previous")
-    assert not button(earlier, "Finish").disabled and button(earlier, "Edit Ends")
+    assert not button(earlier, "Finish").disabled and button(earlier, "1. Edit Ends")
     assert query(f"SELECT trim FROM hems WHERE owner={number}") == [("",)]
-    hint, _ = await stale(restart, button(listing, "Tucked").custom_id, modal=True)
-    assert "/sheet" in hint and "Nothing was saved" in hint
+    hint, reopened = await stale(restart, button(listing, "Tucked").custom_id, modal=True)
+    assert "/sheet" not in hint and "Nothing was saved" in hint and not button(reopened, "Tucked").disabled
     with get_conn(DB) as tx, tx:
         tx.execute("DELETE FROM characters WHERE character_id=?", (mine,))
     assert "/sheet" in (await press(restart, ready, "Finish"))[0]

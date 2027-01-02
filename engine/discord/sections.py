@@ -3,7 +3,8 @@ from functools import partial
 
 from engine import launch
 from engine.storage import builds
-from engine.discord import controls, sheet_page, sheets, sheet_navigation, sheet_viewer
+from engine.storage.connection import get_conn
+from engine.discord import controls, replies, sheet_page, sheets, sheet_navigation, sheet_viewer
 from engine.discord.registry import PerGame
 from engine.game import PICKERS
 from engine.table import audience, contracts
@@ -25,6 +26,29 @@ def link(key, open_screen):
     if not key or key in links and not controls.same_callback(links[key], open_screen):
         raise ValueError(f"Invalid or duplicate section link {key!r}")
     links[key] = open_screen
+
+
+def _refresh_intro(message, *, path, viewer, place, revision, card, rows):
+    """Keep the exact window and selection belonging to these controls."""
+    with get_conn(path) as tx:
+        page = sheet_page.checked(contracts.sheet_view(tx, viewer.character, place.page, viewer,
+                                                      sheet_viewer._place(viewer)))[0]
+    current = next((s for s in page.sections if s.key == place.section), None)
+    if not current or current.revision != revision or not current.form_intro_room:
+        return {}
+    fresh = sheet_page.card(card, [line for line in (current.intro, *rows) if line])
+    return {"embed": fresh} if fresh != message.embeds[0] else {}
+
+
+async def compare(it, *, choice, character, place, submit, back, lang):
+    """Keep alternatives grey. The selected change owns the final confirmation and revision check."""
+    view = sheets.Controls(it)
+    for kind, title in choice.options:
+        change = contracts.Change(kind, character, (), "", {"section": place.section, "row": place.row})
+        view.add(localize(title, lang), partial(submit, change=change))
+    view.add(render("action_cancel", lang), back)
+    sheet_navigation.tag(view, it, "sec", character, 0, place)
+    await replies.screen(it, localize(choice.preview, lang), view)
 
 
 def draw(tx, it, viewer, place, lang, opened=None):
@@ -60,7 +84,8 @@ def draw(tx, it, viewer, place, lang, opened=None):
         numbers = {row.id: i for i, row in enumerate(rows, 1)}
         numbered = {row.id: f"{numbers[row.id]}. {row.line or row.label}" for row in rows}
         # Charge a newline per row, credit the first one when there is no intro.
-        room = sheet_page.layout(card)[-1] - len(section.intro) + int(not section.intro)
+        intro = max(section.form_intro_room, len(section.intro))
+        room = sheet_page.layout(card)[-1] - intro + int(not intro)
         windows = limits.pages(rows, limits.OPTIONS, measure=lambda row: 1 + len(numbered[row.id]), limit=room)
     else:
         windows = limits.pages(rows, limits.OPTIONS)
@@ -83,6 +108,9 @@ def draw(tx, it, viewer, place, lang, opened=None):
         if not shown:
             body.append(section.empty)
         view.card = sheet_page.card(card, [line for line in body if line])
+        if forms and section.form_intro_room and section.token:
+            view.form_fields = partial(_refresh_intro, path=it.client.db_path, viewer=viewer, place=here,
+                                       revision=revision, card=card, rows=body[1:])
     elif (alternate and here.compact or
           section.step_return and not section.layouts and selected and selected.compact):
         lines = [page.title, lines[0], *selected.compact]
@@ -147,6 +175,9 @@ def draw(tx, it, viewer, place, lang, opened=None):
             # The number may name something else by now, so the write holds only for what was shown.
             view.add(localize(title, lang), partial(submit, change=act),
                      disabled=kind in selected.greyed)
+        if choice := selected.choice:
+            view.add(localize(choice.label, lang), partial(compare, choice=choice, character=character,
+                     place=here, submit=submit, back=partial(move, place=here), lang=lang))
     if section.blocked:
         for item in view.children:
             if hasattr(item, "label"):

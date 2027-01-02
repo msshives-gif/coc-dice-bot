@@ -169,7 +169,9 @@ def used(panel, row, first, data, user, hero, name):
         return
     assert "/rolls" not in body
     if "fields" in data:
-        if body in ("Saved.", "已保存。", "Saved. / 已保存。"):
+        en = "This form was already saved. This copy made no further changes."
+        zh = "此表单已保存。这次提交没有再次更改内容。"
+        if body in (en, zh, en + "\n" + zh):
             assert effects.facts(first, "hero") and name in str(last["embeds"])
         else:
             lost(panel, row)

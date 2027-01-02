@@ -71,6 +71,11 @@ def restore(db_path, interaction, custom, lang):
             return None, Receipt(render("opposed_weapon_resume", lang, id=roll.shown)) if can_answer(svc, roll, user) else closed
         view = recover_control(conn, db_path, roll, user, channel, lang,
                                action=action, message=interaction.message, bot=getattr(interaction, "client", None))
+        if not view and action == "opposed_luck" and svc.luck_status(user, roll.id).reason == "luck_not_latest":
+            return None, render("luck_not_latest", lang)
+        if view and action == "opposed_damage":
+            from apps.discord_bot.recovery.roll_controls import continuation
+            return view, continuation(interaction, roll, lang)
         # A replacement may have gone out before anyone pressed the stale invitation.
         if (roll.luck_spent and not roll.opposed_by and roll.opposed_of == roll.id
                 and (view or action == "opposed_luck" and roll.user_id == str(user))):

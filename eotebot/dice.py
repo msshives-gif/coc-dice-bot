@@ -15,6 +15,7 @@ RULES = (
     ("cancel", "advantage", "threat", "effects"),
 )
 LIMIT = 20
+WEAPON_DICE = dict(accurate="boost", inaccurate="setback", cumbersome="difficulty")
 ADJUSTMENTS = {
     "add_difficulty": "dif", "boost": "boo", "setback": "set",
     "upgrade_ability": "upa", "upgrade_difficulty": "upd",
@@ -97,6 +98,8 @@ def build(data, subject, options, upgrades=()):
         plan.add(kinds["difficulty"], level["count"], level["label"])
     if n := options.get("add_difficulty"):
         plan.add(kinds["difficulty"], n, render("why_difficulty"))
+    for role, count, label in options.get("weapon_dice", ()):
+        plan.add(kinds[WEAPON_DICE[role]], count, label)
     if n := options.get("defence"):
         plan.add(kinds["setback"], n, render("fight_defence"))
     if n := options.get("load"):
@@ -186,11 +189,11 @@ def labels_for(data, plan, subject, difficulty, reason):
                 spending=render("pool_spend" if check else "pool_pips"))
 
 
-def roll(call, data, plan, labels):
+def roll(call, data, plan, labels, fixed=()):
     from engine.text.i18n import render
 
     dice = pool.throw(plan, data.kinds, call.dice)
-    raw, net = pool.combine(dice, (), data.rules)
+    raw, net = pool.combine(dice, fixed, data.rules)
     if "result" in labels["totals"]:
         passed = net["result"] > 0
         key = "pool_pass" if passed else "pool_fail"
@@ -198,4 +201,4 @@ def roll(call, data, plan, labels):
     else:
         outcome = dict(passed=None, key=None, word="")
     return pool.to_record(pool.Reading(data.digest, call.rules.version, data.kinds, tuple(plan.trace),
-                                       dice, (), data.rules.steps, raw, net, outcome, labels))
+                                       dice, fixed, data.rules.steps, raw, net, outcome, labels))

@@ -6,8 +6,8 @@ from cases.eote_trees import accept, select
 
 
 BACK = "Back to guided creation"
-FINDINGS = ("1. Edit Apply", "2. Edit XP and purchases", "3. Edit Thresholds",
-            "4. Edit Motivation", "5. Edit Gear and details")
+FINDINGS = ("7. Edit Apply", "8. Edit XP and purchases", "9. Edit Thresholds",
+            "10. Edit Motivation", "11. Edit Gear and details")
 
 
 async def applied(g):
@@ -16,7 +16,7 @@ async def applied(g):
 
 async def motives(g):
     page = await applied(g)
-    for label in ("Next", "Save thresholds", "Next"):
+    for label in ("~Next", "Save thresholds", "~Next"):
         page = await g.press(page, label)
     return page
 
@@ -35,7 +35,7 @@ async def pair(g):
 
 async def shopping(g):
     page = await g.press(await motives(g), "Roll Motivation", feed=[2, 14])
-    return await g.press(page, "Next")
+    return await g.press(page, "~Next")
 
 
 async def ready(g):
@@ -48,11 +48,14 @@ async def finish(g):
 
 async def raise_root(g, page):
     stats = await g.press(await g.press(page, "Advancement"), "Raise characteristic")
+    assert "now 2 → 3 · 18 XP" in stats.get(g.r.MENU)[2].options[0].description
     return await accept(g, await g.option(stats, g.r.MENU, 0))
 
 
 async def buy(g, page):
+    assert page.get("~Next")[2].style.name == "primary"
     skills = await g.press(page, "Skills")
+    assert "XP left" in messages(g)
     selected = await g.option(skills, g.r.MENU, 1)
     prompt = await g.press(selected, "Train")
     section = await accept(g, prompt)
@@ -68,11 +71,11 @@ async def buy(g, page):
     preview = await select(g, await g.press(drawing, "Buy talent here"), "Row 1 · column 1")
     page = await g.press(await accept(g, preview), BACK)
     assert scalar(g, "SELECT experience FROM eote_sheets") == 53
-    page = await g.press(await g.press(page, "Next"), "Save thresholds")
+    page = await g.press(await g.press(page, "~Next"), "Save thresholds")
     assert tuple(g.db.execute("SELECT wound_threshold,strain_threshold FROM eote_sheets").fetchone()) == (12, 13)
-    page = await g.press(await g.press(page, "Next"), "Roll Motivation", feed=[1, 77])
+    page = await g.press(await g.press(page, "~Next"), "Roll Motivation", feed=[1, 77])
     assert any("Foam" in str(m) for m in g.line["messages"] if m["to"] == "everyone")
-    page = await g.press(page, "Next")
+    page = await g.press(page, "~Next")
     section = await g.press(page, "Gear")
     item = await g.option(await g.press(section, "Pick from list"), g.r.MENU)
     receipt = await accept(g, await g.press(item, "Add and pay"))
@@ -135,7 +138,7 @@ async def warning(g):
     section = await raise_root(g, xp)
     assert section.has(BACK)
     page = await g.press(section, BACK)
-    assert page.has("Next")
+    assert page.has("~Next")
     await g.press(old, "Confirm")
     assert not scalar(g, "SELECT finished FROM eote_sheets")
     review = await g.press(page, "Review")
@@ -214,10 +217,10 @@ async def replaced(g):
     xp = await applied(g)
     page = await g.press(await raise_root(g, xp), BACK)
     setup(g, "reorder_scores")
-    page = await g.press(await g.press(page, "Next"), "Save thresholds")
+    page = await g.press(await g.press(page, "~Next"), "Save thresholds")
     assert tuple(g.db.execute("SELECT wound_threshold,strain_threshold FROM eote_sheets").fetchone()) == (12, 13)
-    page = await g.press(await g.press(page, "Next"), "Roll Motivation", feed=[1, 77])
-    form = await g.press(await g.press(page, "Next"), "Name and details")
+    page = await g.press(await g.press(page, "~Next"), "Roll Motivation", feed=[1, 77])
+    form = await g.press(await g.press(page, "~Next"), "Name and details")
     page = await g.fill(form, "Lake", "Keep me")
     setup(g, "replace_tree")
     assert (await reopen(g)).has("Continue typed"), messages(g)
@@ -241,19 +244,17 @@ async def manual(g):
     assert scalar(g, "SELECT rank FROM eote_skills WHERE code='star_sewing'") == 1
     page = await g.fill(await g.press(skills, "Edit"), "2", "1")
     assert scalar(g, "SELECT rank FROM eote_skills WHERE code='star_sewing'") == 2
-    page = await g.press(await g.press(await g.press(page, BACK), "Next"), "Save thresholds")
-    page = await g.press(await g.press(page, "Next"), "Roll Motivation", feed=[1, 50])
-    form = await g.press(await g.press(await g.press(page, "Next"), "Weapons"), "Add weapon")
+    page = await g.press(await g.press(await g.press(page, BACK), "~Next"), "Save thresholds")
+    page = await g.press(await g.press(page, "~Next"), "Roll Motivation", feed=[1, 50])
+    form = await g.press(await g.press(await g.press(page, "~Next"), "Weapons"), "Add weapon")
     page = await g.fill(form, "Flute", "kit", "+4 2 nes 3", "", "")
     assert scalar(g, "SELECT count(*) FROM eote_weapons") == 1
     gear = await g.press(await g.press(page, BACK), "Gear")
     item = await g.option(await g.press(gear, "Pick from list"), g.r.MENU)
-    page = await accept(g, await g.press(item, "Add without paying"))
+    page = await accept(g, await g.press(item, "Add free"))
     page = await g.press(await g.press(page, BACK), "Review")
-    for action, note, duplicate in (("Finish", "Reserve weapon", "Weapon entries"),
-                                    ("Cancel", "Weapon entries", "Reserve weapon")):
-        assert all(s in messages(g) for s in ("Skill corrections", "Gear corrections", note)), messages(g)
-        assert duplicate not in messages(g), messages(g)
+    for action in ("Finish", "Cancel"):
+        assert all(s in messages(g) for s in ("Skill corrections", "Gear corrections", "Adjust credits")), messages(g)
         page = await g.press(page, action)
     assert tuple(g.db.execute("SELECT experience,credits FROM eote_sheets").fetchone()) == (79, 440)
 
@@ -280,7 +281,7 @@ def register(add):
     control(then(applied, "Talent trees"), "Talents")
     control(then(applied, "Back"), "Undo foundation")
     control(then(applied, "Skills"), BACK)
-    control(then(applied, "Next"), "Save thresholds")
+    control(then(applied, "~Next"), "Save thresholds")
     control(motives, "Roll Motivation", feed=(1, 20))
     control(motives, "Own Motivation", "Keep secret")
     control(motives, "Own Motivation", values=("Stars",))

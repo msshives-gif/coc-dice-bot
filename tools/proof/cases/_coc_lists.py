@@ -102,7 +102,7 @@ def register(show):
             offer(key, key, "decisions._live,custom=jd:sheet.give",
                   "Confirm transfer" if key == "confirm" else key.title(), key != "withdraw")
     for zh in (False, True):
-        show("lists.stop", exit_card, None, "engine.discord.open_build.escape.<locals>.stop",
+        show("lists.stop", exit_card, None, "engine.discord.open_build.escape.<locals>.end",
              "停止共享" if zh else "Stop sharing", "lists.stop", who="hero", std=True, zh=zh)
 
 

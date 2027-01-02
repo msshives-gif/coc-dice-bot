@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import tokenize
 
 from cocbot.catalogue import CATALOG
 from engine.text import neutral
@@ -62,12 +63,16 @@ def scan():
 
     reads, rolls, bases, captions = [], [], [], set()
     unkeyed = []
+    vocabulary, wording = {}, set()
     for folder in ("engine", "apps", *RULES):
         for path in (ROOT / folder).rglob("*.py"):
             name = path.relative_to(ROOT).as_posix()
             text = path.read_text(encoding="utf-8-sig")
             tree = indexed[name] if name in indexed else ast.parse(text, filename=name)
             nodes = list(ast.walk(tree))
+            if folder == "engine":
+                vocabulary[name] = engine_vocabulary(path, nodes)
+                wording.update(wording_keys(nodes))
             if "Waiting(" in text or "WaitingQuestion(" in text or "waiting_feed.on_" in text:
                 for node in nodes:
                     if isinstance(node, ast.Call) and ast.unparse(node.func) in (
@@ -88,8 +93,41 @@ def scan():
             if folder == "apps" or path.parent == ROOT / "engine/discord" or name == "cocbot/rolls/offers.py":
                 captions.update(caption_keys(nodes))
     return dict(reads=reads, rolls=rolls, bases=bases, captions=sorted(captions), unkeyed=unkeyed,
+                vocabulary=vocabulary, wording=list(wording),
                 forbidden={code: violations(code) for code in forbidden},
                 allowed={code: violations(code) for code in allowed})
+
+
+def engine_vocabulary(path, nodes):
+    """Keep every name and literal with its location. The layer test owns the checks."""
+    with path.open("rb") as stream:
+        names = [(token.start, token.string) for token in tokenize.tokenize(stream.readline)
+                 if token.type == tokenize.NAME]
+    docstrings = {
+        item.body[0].value for item in nodes
+        if isinstance(item, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and ast.get_docstring(item, clean=False) is not None
+    }
+    reserved = set()
+    if path == ROOT / "engine/launch.py":
+        for item in nodes:
+            if isinstance(item, ast.AnnAssign) and ast.unparse(item.target) == "packages":
+                reserved.update(item.value.elts)
+    strings = [(node.lineno, node.value, node in reserved, node in docstrings)
+               for node in nodes if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+    return names, strings
+
+
+def wording_keys(nodes):
+    for node in nodes:
+        if isinstance(node, ast.Call) and node.args:
+            name = ast.unparse(node.func).split(".")[-1]
+            if name in ("render", "label", "Msg") and isinstance(node.args[0], ast.Constant):
+                yield node.args[0].value
+        if isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
+            if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "render"
+                   and n.args and ast.unparse(n.args[0]) == ast.unparse(node.target) for n in ast.walk(node)):
+                yield from (n.value for n in node.iter.elts if isinstance(n, ast.Constant))
 
 
 def private_reads(nodes, engine, classes):

@@ -328,6 +328,15 @@ def answer_check(conn, first_id, user, guild, channel_id, args, lang):
                  declare=args.declare)
 
 
+def supersede_rulings(conn, first_id):
+    """Retire the comparison's old alternatives together, leaving any answered ruling intact."""
+    from engine.storage import questions
+    with one_tx(conn):
+        questions.close_matching(conn, "stale",
+            "SELECT question_id FROM questions WHERE roll_id=:roll AND kind IN ('swap','defence')",
+            dict(roll=first_id), answer="replaced")
+
+
 def judge_terms(out, kind, offer=None):
     """The question snapshot and its pressing audience, independent of who saw the comparison."""
     rid, cid = out.first.id, out.first.campaign_id
@@ -412,10 +421,19 @@ def _expired(svc, first):
 def invitation_refusal(conn, first, user):
     """Check the active table before offering a form and again inside the answer transaction."""
     from engine.storage.channel_links import linked_channel
+    from engine.table import recovery
     link = linked_channel(conn, first.channel_id)
     campaign = link[0] if link else None
     if campaign is not None and not audience.may(conn, audience.MEMBER, audience.About(campaign=campaign), user):
         return refusals.message(audience.NOT_YOURS, audience.MEMBER)
+    if recovery.forfeited(conn, first.id):
+        archived = conn.execute(
+            "SELECT e.character_id, c.name FROM events e LEFT JOIN characters c ON c.character_id=e.character_id "
+            "WHERE e.kind='sheet.forfeit' AND e.ref=? AND e.campaign_id IS NULL "
+            "AND json_extract(e.lines,'$[0].key')='contest' LIMIT 1", (first.id,)).fetchone()
+        if archived:
+            return Msg("archive_opposed", name=archived[1] or f"#{archived[0]}")
+        return Msg("archive_ended")
     if campaign != first.campaign_id:
         return Msg("opposed_moved")
 

@@ -17,6 +17,7 @@ import discord
 from engine.config import GAME
 from engine.launch import logger
 from engine.discord import announcer, decisions, replies
+from engine.discord.roll_address import visible_channel
 from engine.errors import CharacterError
 from engine.game import resolve
 from engine.storage import waiting_hidden
@@ -69,11 +70,104 @@ def _admitted(tx, items, campaign, viewer, lang):
         yield item, phrase
 
 
-def _caption(item, phrase, *, notice=False):
-    name = limits.fit(_plain(item.name), 32, separators=())
-    if notice:
-        name = escape_typed(name)
-    return " · ".join(filter(None, (name, _plain(phrase))))
+_TAG = re.compile(r"<([@#])(\u200b?)([!&]?)([0-9]+)>")
+_ESCAPE = re.compile(r"\\([\\*_~\x60|\[])")
+
+
+def _mention(match, it, lang):
+    """Resolve a list mention from this interaction only. Typed tags stay inert."""
+    marker, escaped, modifier, digits = match.groups()
+    channel = marker == "#"
+    role = modifier == "&"
+    fallback = render("waiting_channel" if channel else "waiting_role" if role else "waiting_person", lang)
+    if escaped or not it or not _id(digits):
+        return fallback
+    number = int(digits)
+    if channel:
+        found = visible_channel(it, number)
+        return "#" + found.name if getattr(found, "name", None) else fallback
+    lookup = getattr(getattr(it, "guild", None), "get_role" if role else "get_member", None)
+    if not role and number == it.user.id:
+        found = it.user
+    else:
+        found = lookup(number) if lookup else None
+    return getattr(found, "name" if role else "display_name", None) or fallback
+
+
+def _plain_name(text, lang):
+    # Never resolve a tag inside a name, including a cached display name.
+    return " ".join(_TAG.sub(lambda m: _mention(m, None, lang), text or "").split())
+
+
+def _fit_fields(names, rooms):
+    """Prefer all the endings when starts collide, including the last name in the group."""
+    starts = [limits.fit(name, size, separators=()) for name, size in zip(names, rooms)]
+    if len(set(starts)) == len(set(zip(starts, names))):
+        return starts
+    if len(set(rooms)) == 1:
+        return limits.distinct(names, rooms[0], keep="end", separators=())
+    return limits.apart(names, rooms, keep="end", separators=())
+
+
+def _passengers(names, available):
+    count = len(names) if len(", ".join(names)) <= available else min(len(names), max(1, available // 9))
+    more = f" +{len(names) - count}" if len(names) > count else ""
+    space = available - len(more) - 2 * (count - 1)
+    names = names[:count]
+    sizes = [0] * count
+    for left, i in enumerate(sorted(range(count), key=lambda i: len(names[i]))):
+        sizes[i] = min(len(names[i]), space // (count - left))
+        space -= sizes[i]
+    return ", ".join(_fit_fields(names, sizes)) + more
+
+
+def _option(item, phrase, it, lang, room, name, subject):
+    """Keep people and roll references ahead of long instructions."""
+    def resolve_tag(match):
+        # A shorter caption must not introduce a person missing from the visible list line.
+        source = it if match[1] == "#" or match[0] in phrase else None
+        return _plain_name(_mention(match, source, lang), lang)
+
+    text = item.menu_text or phrase
+    words = _plain_name(_TAG.sub(resolve_tag, _ESCAPE.sub(r"\1", text)), lang)
+    if item.menu_people:
+        names = [_plain_name(_ESCAPE.sub(r"\1", person), lang) for person in item.menu_people]
+        people = _passengers(names, room - min(len(words), 28) - 3)
+        return f"{people} · {words}"
+    parts = [name, f"#{item.number}" if item.number else "", subject]
+    if len(words) > room:
+        person = next((resolve_tag(m) for m in _TAG.finditer(text)
+                       if m[1] == "@" and not m[2] and m[3] != "&"), "")
+        if person and person not in words[:room]:
+            parts.append(person)
+    return " · ".join(filter(None, (*parts, words)))
+
+
+def _captions(entries, it, lang, room):
+    """Use the same identifying fields in both menus and the private receipt."""
+    names = _fit_fields([_plain_name(i.name, lang) for i, _ in entries], [40] * len(entries))
+    subjects = _fit_fields([_plain_name(i.subject, lang) for i, _ in entries], [28] * len(entries))
+    texts = [_option(item, phrase, it, lang, room, name, subject)
+             for (item, phrase), name, subject in zip(entries, names, subjects)]
+    fitted = limits.distinct(texts, room, separators=())
+    for index, caption in enumerate(fitted):
+        if caption in fitted[:index]:
+            for n in range(2, len(fitted) + 2):
+                tag = f" ({n})"
+                option = limits.fit(caption, room - len(tag), separators=()) + tag
+                if option not in fitted:
+                    fitted[index] = option
+                    break
+    return fitted
+
+
+def _labels(entries, it, lang):
+    if not entries:
+        return []
+    prefixes = [f"{n} · " for n, _, _ in entries]
+    room = limits.OPTION_TEXT - max(map(len, prefixes))
+    captions = _captions([(i, phrase) for _, i, phrase in entries], it, lang, room)
+    return [prefix + caption for prefix, caption in zip(prefixes, captions)]
 
 
 def _digest(value):
@@ -103,6 +197,7 @@ class Change:
     snapshot: str = ""
     dismissed: dict = field(default_factory=dict)
     players: int = 0
+    interaction: discord.Interaction | None = None
 
     def apply(self, tx, campaign, viewer, lang, entries, versions):
         if self.undo:
@@ -114,23 +209,53 @@ class Change:
             code = "waiting_shown"
         else:
             key = self.pick
-            if key in self.dismissed:
-                self.saved = self.dismissed[key]
-                self.notice = render("waiting_already", lang)
-                return
             if key not in versions:
                 self.notice = render("waiting_hide_gone", lang)
                 return
-            if self.expected and self.expected != self.snapshot:
+            if key in self.dismissed:
+                self.saved = self.dismissed[key]
+                code = "waiting_already"
+            elif self.expected and self.expected != self.snapshot:
                 self.notice = render("action_changed", lang)
                 return
-            self.saved = waiting_hidden.hide(tx, campaign, viewer, key, versions[key])
-            self.dismissed[key] = self.saved
-            code = "waiting_hidden"
-        self.applied = True
-        item, phrase = next(pair for pair in entries if entry_key(pair[0]) == key)
-        caption = limits.fit(_caption(item, phrase, notice=True), 200).rstrip(".。")
-        self.notice = render(code, lang, item=caption)
+            else:
+                self.saved = waiting_hidden.hide(tx, campaign, viewer, key, versions[key])
+                self.dismissed[key] = self.saved
+                code = "waiting_hidden"
+        self.applied = code != "waiting_already"
+        index = next(i for i, (item, _) in enumerate(entries) if entry_key(item) == key)
+        caption = _captions(entries, self.interaction, lang, 200)[index].rstrip(".。?？")
+        text = escape_typed(caption)
+        self.notice = render(code, lang, item=text) if self.applied else text + " · " + render(code, lang)
+
+
+def _joint_entries(entries, change):
+    """Combine admitted alternatives. Older menus could dismiss each one separately."""
+    groups = {}
+    for item, phrase in entries:
+        if item.joint and (key := entry_key(item)):
+            groups.setdefault(item.joint, {})[key] = phrase
+    words, omitted, restore = {}, set(), set()
+    for choices in groups.values():
+        if len(choices) < 2:
+            continue
+        hidden = [k for k in choices if k in change.dismissed]
+        undo = next((k for k in hidden if change.dismissed[k] == change.undo), None)
+        # Keep a previous preference, including its Undo address. One Restore
+        # clears both if the viewer had already dismissed both alternatives.
+        primary = undo or (hidden[0] if hidden else next(iter(choices)))
+        if undo:
+            restore.update(set(hidden) - {primary})
+        if change.pick in choices:
+            change.pick = primary
+        omitted.update(choices.keys() - {primary})
+        words[primary] = " / ".join(dict.fromkeys(choices.values()))
+    for key in omitted:
+        change.dismissed.pop(key, None)
+    if omitted:
+        entries = [(item, words.get(entry_key(item), phrase))
+                   for item, phrase in entries if entry_key(item) not in omitted]
+    return entries, restore
 
 
 def rows(tx, feed, campaign, character, viewer, lang, change=None, *, read_only=False):
@@ -167,8 +292,11 @@ def rows(tx, feed, campaign, character, viewer, lang, change=None, *, read_only=
                 return None
             waiting_hidden.forget(tx, campaign, viewer, missing | changed)
     change.dismissed = dismissed
+    entries, restore = _joint_entries(entries, change)
     if change.undo or change.pick:
         change.apply(tx, campaign, viewer, lang, entries, versions)
+        if change.applied and restore:
+            waiting_hidden.forget(tx, campaign, viewer, restore)
     change.players = sum(1 for item, _ in entries if item.player_roll and entry_key(item) in change.dismissed)
     change.browse = change.browse and bool(change.dismissed)
     return [(item, phrase) for item, phrase in entries if (entry_key(item) in change.dismissed) == change.browse]
@@ -285,7 +413,7 @@ def _pages(tx, entries, guild):
                 yield page
                 page, size, actions = [], 0, set()
             actions.update(codes)
-            page.append((number, item, line, phrase))
+            page.append((number, item, line, part))
             size += len(line) + 1
     if page:
         yield page
@@ -316,14 +444,17 @@ def listing(it, campaign, start, feed, *, title, empty, action=None, change=None
     return panel(discord.Embed(title=render(title)), announcer.View(timeout=900),
                  path=it.client.db_path, viewer=it.user.id, channel=it.channel_id, campaign=campaign,
                  lang=replies.language(it.client.db_path, it), feed=feed, row=4, start=start,
-                 guild=it.guild_id, standalone=True, empty=empty, action=action, change=change)
+                 guild=it.guild_id, standalone=True, empty=empty, action=action, change=change, interaction=it)
 
 
 def panel(embed, view, *, path, viewer, channel, lang, campaign, character=None, start=0, feed, row,
-          guild=None, standalone=False, empty=None, action=None, change=None):
+          guild=None, standalone=False, empty=None, action=None, change=None, interaction=None):
     """Attach a list to a private screen or fill a standalone embed."""
     turn = None
     change = change or Change()
+    if interaction and str(interaction.user.id) != str(viewer):
+        interaction = None
+    change.interaction = interaction
     try:
         with get_conn(path) as conn, _draw(conn, feed, campaign, character, viewer, lang, change) as (tx, items):
             if any(not isinstance(item.player_roll, bool) for item, _ in items):
@@ -336,8 +467,6 @@ def panel(embed, view, *, path, viewer, channel, lang, campaign, character=None,
             if count:
                 suffix = render("waiting_count", lang, n=count)
                 embed.title = suffix if change.browse else f"{embed.title} ({len(items)}) · {suffix}"
-                if not items:
-                    heading = render("waiting_browse", lang)
         else:
             groups = [[pair for pair in items if pair[0].player_roll == player] for player in (False, True)]
             longest = max(map(len, groups))
@@ -347,7 +476,7 @@ def panel(embed, view, *, path, viewer, channel, lang, campaign, character=None,
             heading = "\n".join(filter(None, (
                 group(part, lang, start, channel=channel, player=bool(i), dismissed=counts[i], browse=change.browse)
                 for i, part in enumerate(groups))))
-            visible = [(n, item, phrase) for n, (item, phrase) in enumerate(
+            visible = [(n, item, limits.fit(phrase, 108, separators=())) for n, (item, phrase) in enumerate(
                 (pair for part in groups for pair in part[start:start + PAGE]), start + 1)]
             if longest > PAGE:
                 target = start + PAGE if start + PAGE < longest else 0
@@ -376,16 +505,22 @@ def panel(embed, view, *, path, viewer, channel, lang, campaign, character=None,
             key, lang, limits.BUTTON_LABEL, first=first, last=last))
         button.callback = partial(press, custom=address)
         view.add_item(button)
-    options = {}
+    entries = {}
     for n, item, phrase in visible:
-        key = entry_key(item)
-        if key and key not in options:
-            text = limits.fit(f"{n} · {_caption(item, phrase)}", limits.OPTION_TEXT, separators=())
-            value = f"undo:{change.dismissed[key]:x}" if change.browse else key
-            options[key] = discord.SelectOption(label=text, value=value)
-    if change.dismissed:
-        code, value = ("waiting_return", "back") if change.browse else ("waiting_browse", "dismissed")
-        options[value] = discord.SelectOption(label=render(code, lang), value=value)
+        if key := entry_key(item):
+            entries.setdefault(key, (n, item, phrase))
+    options = {}
+    for key, text in zip(entries, _labels(entries.values(), interaction, lang)):
+        value = f"undo:{change.dismissed[key]:x}" if change.browse else key
+        options[key] = discord.SelectOption(label=text, value=value)
+    if change.browse and change.dismissed:
+        options["back"] = discord.SelectOption(label=render("waiting_return", lang), value="back")
+    elif change.dismissed:
+        address = PREFIX + "x" + scope + ":0"
+        browse = discord.ui.Button(row=4, custom_id=address, style=discord.ButtonStyle.secondary,
+                                   label=label("waiting_browse", lang, limits.BUTTON_LABEL, n=count))
+        browse.callback = partial(press, custom=address)
+        view.add_item(browse)
     if options:
         # The gateway can suppress picking the same value on the same menu after Undo.
         place = urlsafe_b64encode(struct.pack(">5Q", *numbers, start)).decode().rstrip("=")

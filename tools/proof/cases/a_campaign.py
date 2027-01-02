@@ -227,14 +227,13 @@ async def retry_after_change(g, other):
     if other:
         hand_over(False)
     page = await g.press(page, "=Numbers…", k)
-    msg = g.line["messages"][0]["content"]
+    msg = g.line["messages"][-1]["content"]
     actor = f"<@{writer}> changed critical range." if other else "You changed critical range on another copy"
     assert actor in msg and "Kept the saved value of 4" in msg and f"<@{k}>" not in msg, msg
-    assert "Numbers kept" not in msg, msg
-    box = await g.press(page, "=Numbers…", k)
-    reopened = box.form()[0].raw.default
+    assert "is still in Numbers…" not in msg, msg
+    reopened = page.form()[0].raw.default
     assert reopened == text.replace("critical range: 01", "critical range: 4"), reopened
-    page = await g.submit(box, who=k, raw=reopened.replace(cap + "21", cap + "50"))
+    page = await g.submit(page, who=k, raw=reopened.replace(cap + "21", cap + "50"))
     await g.press(page, "=Save", k)
     _, saved = g.r.CampaignService(g.db).channel_rules(g.cid)
     assert saved.critical_max == 4 and saved.skill_cap == 50
@@ -255,12 +254,11 @@ async def retry_edited_range(g, attempted, final):
     await g.r.campaign_options(g, critical_max=4)
     page = await g.press(page, "=Numbers…", k)
     assert page.get(0)[0].draft.values["critical_max"] == 4
-    msg = g.line["messages"][0]["content"]
+    msg = g.line["messages"][-1]["content"]
     assert "Kept the saved value of 4" in msg
-    assert ("Numbers kept 5. Submit and Save to use it." in msg) == (attempted == 5), msg
-    box = await g.press(page, "=Numbers…", k)
-    assert box.form()[0].raw.default == text
-    page = await g.submit(box, who=k, raw=f"critical range: {final}\nskill_cap: 50")
+    assert ("Your 5 is still in Numbers…" in msg) == (attempted == 5), msg
+    assert page.form()[0].raw.default == text
+    page = await g.submit(page, who=k, raw=f"critical range: {final}\nskill_cap: 50")
     await g.press(page, "=Save", k)
     assert "discarded" not in str(g.line["messages"])
     _, saved = g.r.CampaignService(g.db).channel_rules(g.cid)
@@ -319,10 +317,10 @@ async def retry_switch_two_copies(g, switch_first):
     await g.r.campaign_options(g, pulp_talents=1)
     page = (await g.press(page, "=Numbers…", k) if switch_first else
             await g.press(page, 0, k, "coc7e"))
-    msg = g.line["messages"][0]["content"]
+    msg = g.line["messages"][-1]["content"]
     assert "Not used with these rules · talents per hero" in msg, msg
-    assert "Numbers kept" not in msg and "changed talents per hero" not in msg, msg
-    box = await g.press(page, "=Numbers…", k)
+    assert "is still in Numbers…" not in msg and "changed talents per hero" not in msg, msg
+    box = page if switch_first else await g.press(page, "=Numbers…", k)
     assert box.form()[0].raw.default == text
     page = await g.submit(box, who=k, raw=text.replace("21", "50"))
     values = page.get(0)[0].draft.values
@@ -385,7 +383,7 @@ async def control(g, step, fresh):
     def verify(result, text):
         if step in ("choice", "ticks", "submit"):
             assert ("你在另一个窗口更改了" if zh else "You changed Starting skill cap") in text and "65" in text, text
-            assert (zh or "on another copy of this screen" in text) and f"<@{k}>" not in text, text
+            assert (zh or "on another copy" in text) and f"<@{k}>" not in text, text
             assert result.get(0)[0].draft.values["skill_cap"] == 65
             values = result.get(0)[0].draft.values
             if step == "choice":
@@ -395,6 +393,7 @@ async def control(g, step, fresh):
                 if step == "ticks":
                     assert values["modern_game"]
                 if step == "submit":
+                    assert ("未保存的 70 已被 65 替换。" if zh else "Your unsaved 70 was replaced by 65.") in text, text
                     assert any(m["private"] and line + "\n> " + limit in m.get("content", "")
                                for m in g.line["messages"]), text
         if step == "Back":

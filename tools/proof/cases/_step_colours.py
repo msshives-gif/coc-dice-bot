@@ -2,10 +2,10 @@
 
 
 def focus(page, expected=None, key="Next"):
-    view, _, forward = page.get(key)
+    view, _, forward = page.get("~Next" if key == "Next" else key)
     blue = [b for b in view.children if getattr(getattr(b, "style", None), "value", None) == 1]
     assert forward.style.name == ("primary" if expected == key else "secondary")
-    assert blue == ([page.get(expected)[2]] if expected else []), (expected, blue)
+    assert blue == ([forward if expected == key else page.get(expected)[2]] if expected else []), (expected, blue)
     assert not any(b.disabled for b in blue)
 
 
@@ -38,15 +38,43 @@ def buttons(page, blue=None, *, menu=MENU, key=None, terminal=False):
     return page
 
 
+async def onward(g, page, source, destination):
+    """A live press advances. An expired Next reopens its source without advancing."""
+    before = page.get(MENU)[0].place
+    await g.press(page, "~Next", who="peer")
+    replies = [m for m in g.line["messages"] if m["kind"] != "defer"]
+    assert replies and all(m["private"] and not m.get("controls") for m in replies), replies
+
+    for repeat in (False, True):
+        reached = await g.press(page, "~Next")
+        if repeat and page.has("Take"):
+            # Leaving a tick selection retires that copy, even when no ticks changed.
+            assert "Use the latest screen" in str(g.line["messages"]) and not reached.has(MENU)
+            continue
+        at = reached.get(MENU)[0].place
+        assert (at.character, at.revision, at.step) == (before.character, before.revision, destination), at
+
+    # The recovered edition is a fresh copy, with no prior press on its Next.
+    for _ in range(2):
+        page = await g.restart(page, "~Next")
+        buttons(page, "Next", key=source)
+        at = page.get(MENU)[0].place
+        assert (at.character, at.revision) == (before.character, before.revision)
+    return page
+
+
 async def revisit(g, page, order, *, pending=()):
     """Assert the entire declared order, so a new step needs an expectation."""
     menu = page.get(MENU)[2]
     assert tuple(o.value for o in menu.options) == (*order, "review"), [o.value for o in menu.options]
-    for key in (*order, "review"):
+    route = (*order, "review")
+    for index, key in enumerate(route):
         terminal = key == "review"
         blue = None if terminal or key in pending else "Next"
         page = await g.press(page, MENU, value=key)
         buttons(page, blue, key=key, terminal=terminal)
         page = await g.restart(page, MENU)
         buttons(page, blue, key=key, terminal=terminal)
+        if blue:
+            page = await onward(g, page, key, route[index+1])
     return page

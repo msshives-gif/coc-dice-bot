@@ -5,7 +5,7 @@ from engine.table import pings
 from engine.table import signed
 from engine.table.exceptions_log import Flag, warning
 from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
-from engine.table.contracts import revise
+from engine.table.contracts import Bounds, revise
 from engine.table.journal import Line
 from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done, typed_copy
 from engine.table.records import Need, Outcome
@@ -138,7 +138,12 @@ def edit(call, change):
     if form == "gear":
         from eotebot import gear
         return gear.edit(call, change.fields)
-    form, allowed = sheet.score_box().resolve(form, sheet.forms())
+    if form == "adjust_credits":
+        if not (foundation.draft(tx, character) or {}).get("applied"):
+            return refuse("build_blocked")
+        form, allowed = "funds", ("credits",)
+    else:
+        form, allowed = sheet.score_box().resolve(form, sheet.forms())
     row = sheet.sheet(tx, character)
     numbers = sheet.scores(tx, character)
     if form == "funds" and row["variant"] != "eote":
@@ -181,12 +186,18 @@ def edit(call, change):
                     continue
                 return refuse("sheet_missing", fields=sheet.label(key))
         else:
-            limits = sheet.bounds(key, creating=not row["finished"] and row["variant"] == "eote")
+            if change.data.get("form") == "adjust_credits":
+                limits = Bounds(0, row["credits"])
+            elif key == "rank":
+                limits = sheet.rank_bounds(row, foundation.draft(tx, character))
+            else:
+                limits = sheet.bounds(key, creating=not row["finished"] and row["variant"] == "eote")
+            label = sheet.edit_label(key)
             try:
                 value = counter_edit(field, limits, numbers.get(key[6:]) if key.startswith("score:") else None,
-                                     absolute=True, warnings=warnings, label=sheet.label(key))
+                                     absolute=True, warnings=warnings, label=label)
             except InvalidEdit:
-                return refuse("sheet_bounds", field=sheet.label(key), low=limits.low, high=limits.high)
+                return refuse("sheet_bounds", field=label, low=limits.low, high=limits.high)
         dest, column = (numbers, key[6:]) if key.startswith("score:") else (skill or row, key)
         if value != dest.get(column):
             lines.append(Line(key, dest.get(column), value, row=field.row))
@@ -195,8 +206,6 @@ def edit(call, change):
         if not row["share"]:
             return refuse("sheet_invalid")
         row["wound_threshold"] = row["members"] * row["share"]
-    if skill and not row["finished"] and skill["rank"] > 2 and foundation.draft(tx, character):
-        return refuse("sheet_bounds", field=sheet.label("rank"), low=0, high=2)
     if row["wounds"] > wound_limit(row):
         return refuse("sheet_wounds", high=wound_limit(row))
     if issue := warning(call, warnings):
@@ -235,10 +244,11 @@ def make_change(call, change):
         return creation_changes.make(call, change)
     draft = foundation.draft(tx, character)
     if draft is not None:
+        from eotebot.gear import WEAR
         section = change.data.get("section")
-        allowed = (change.data.get("form") in ("skill", "gear", "weapon") if change.kind == "edit" else
+        allowed = (change.data.get("form") in ("skill", "gear", "weapon", "adjust_credits") if change.kind == "edit" else
                    (section in ("skills", "gear", "advancement", "talents", "trees", "weapons") and
-                    change.kind in ("train", "remove", "pay", "take", "raise_stat", "specialise", "talent",
+                    change.kind in (*WEAR, "train", "remove", "pay", "take", "raise_stat", "specialise", "talent",
                                     "box", "place", "mark")))
         if not draft.get("applied") or not allowed:
             return refuse("build_blocked")
@@ -260,6 +270,8 @@ def section_change(call, change):
     section = change.data.get("section")
     if section == "gear":
         return gear.change(call, change)
+    if section == "weapons" and change.kind in ("pay", "take"):
+        return weapons.change(call, change)
     if section in ("advancement", "talents", "trees") or change.kind == "train":
         return advancement.change(call, change)
     if change.kind == "remove" and section in ("weapons", "injuries"):

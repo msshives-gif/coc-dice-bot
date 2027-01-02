@@ -59,12 +59,12 @@ async def check():
         assert "Only" in (await kit.press(bot, first, "Review", user=412))[0]
         assert kit.saved() == before
         _, review = await kit.press(bot, first, "Review")
-        assert kit.button(review, "Edit Ends")
+        assert kit.button(review, "1. Edit Ends")
         assert not {"Delete", "Finish"}.intersection(getattr(b, "label", None) for b in review.children)
         _, first = await kit.stale(bot, kit.button(review, "Back").custom_id)
-        _, fix = await kit.press(bot, first, "Edit Ends")
+        _, fix = await kit.press(bot, first, "1. Edit Ends")
         _, updated = await kit.press(bot, fix, "Sew")
-        assert kit.button(updated, "Edit Ends")
+        assert kit.button(updated, "1. Edit Ends")
         assert "Step 11" in (await enter(bot, number))[0]
         assert "changed" in (await kit.press(bot, fix, "Sew"))[0]
         await shared(bot, number)
@@ -295,7 +295,7 @@ async def shared(bot, number):
     await post.press("Create")
     assert "Step 11" in post.text and post.view.place.character == number
     await post.press("Review")
-    assert "build_banner 412" in post.text and kit.button(post.view, "Edit Ends")
+    assert "build_banner 412" in post.text and kit.button(post.view, "1. Edit Ends")
     await post.press("Back")
     assert "Step 11" in post.text and kit.saved() == before
     form = kit.answer(await post.press("Type"))
@@ -306,13 +306,16 @@ async def shared(bot, number):
         text, view = await kit.stale(bot, form.custom_id, modal=True)
         assert view is None and text.startswith(lead + "\nEnter it again.") and "Reopen" in text, text
     form.at = form.at._replace(character=other)
-    assert kit.answer(await post.press("wrong", form=form))[0] == "build_elsewhere"
+    returned = kit.answer(await post.press("wrong", form=form))[0]
+    assert "build_elsewhere" in returned and "> Fringe · wrong" in returned
     form = kit.answer(await post.press("Type"))
     form.at = form.at._replace(revision=form.at.revision + 1)
-    assert kit.answer(await post.press("wrong", form=form))[0] == "build_elsewhere"
+    returned = kit.answer(await post.press("wrong", form=form))[0]
+    assert "build_elsewhere" in returned and "> Fringe · wrong" in returned
     old = kit.answer(await post.press("Type"))
     await post.press("Review")
-    assert kit.answer(await post.press("late", form=old))[0] == "build_elsewhere"
+    returned = kit.answer(await post.press("late", form=old))[0]
+    assert "build_elsewhere" in returned and "> Fringe · late" in returned
     assert kit.saved() == before
     await post.press("Back")
     form = kit.answer(await post.press("Type"))

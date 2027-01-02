@@ -1,11 +1,10 @@
 """Offline checks for the shared controls and their installation requirements."""
-import ast
 from pathlib import Path
 from string import Formatter
 import sys
 
 from engine.text import i18n, neutral
-from tests import early
+from tests import early, source_scan
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,18 +31,9 @@ def _params(template):
     return {name for _, name, _, _ in Formatter().parse(template) if name is not None}
 
 
+@early.ahead(source_scan.start)
 def test_engine_wording():
-    keys = set()
-    for path in (ROOT / "engine").rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_bytes())):
-            if isinstance(node, ast.Call) and node.args:
-                name = ast.unparse(node.func).split(".")[-1]
-                if name in ("render", "label", "Msg") and isinstance(node.args[0], ast.Constant):
-                    keys.add(node.args[0].value)
-            if isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
-                if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "render"
-                       and n.args and ast.unparse(n.args[0]) == ast.unparse(node.target) for n in ast.walk(node)):
-                    keys.update(n.value for n in node.iter.elts if isinstance(n, ast.Constant))
+    keys = set(source_scan.start().result()["wording"])
     assert not keys - neutral.ENGLISH.keys()
     # Every shared key in every language the engine speaks, with the same parameters; a game's override keeps them.
     assert set(neutral.CATALOGUES) == {"en", "zh"}

@@ -24,7 +24,7 @@ from cocbot.characters.creation_log import log_enabled
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from engine.text import limits, refusals
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, localize
 from engine.text.post_text import escape_typed
 from engine.storage import campaigns
 from engine.errors import NotFound
@@ -163,6 +163,14 @@ def join_warning(inv, camp, *, finishing=False, plain=False):
                    campaign=name if plain else escape_typed(name),
                    rules=Msg("cr_pulp" if camp.ruleset == PULP else "cr_7e"))
     return None
+
+
+def draft_notice(conn, inv, lang=None):
+    """The same two lines on the sheet, its sections and their pickers."""
+    if inv.status == STATUS_DRAFT and inv.creation_campaign_id:
+        if warning := join_warning(inv, creation_rules(conn, inv).campaign):
+            return localize(warning, lang) if lang else warning
+    return ""
 
 
 def _creation_rules(inv, camp):

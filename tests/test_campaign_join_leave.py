@@ -44,6 +44,14 @@ class CampaignJoinLeaveTests(unittest.TestCase):
         with self.assertRaises(NotFound) as missing:
             join_id(BOB, "Pulp Run (#999999)")
         self.assertEqual(str(wrong.exception), str(missing.exception))
+        with self.assertRaises(NotFound) as unknown:
+            join_id(BOB, "Pulp Run")
+        self.assertEqual(str(wrong.exception), str(unknown.exception))
+        from engine.text.i18n import localize
+        for lang, required in (("en", "need the campaign number"), ("zh", "需要团号")):
+            answer = localize(unknown.exception.args[0], lang)
+            self.assertIn(required, answer)
+            self.assertIn("/keeper panel", answer)
         other = self.camps.create(KEEPER, f"Pulp Run (#{camp})").id
         self.camps.invite(KEEPER, other, ALICE)
         with self.assertRaises(NotFound):

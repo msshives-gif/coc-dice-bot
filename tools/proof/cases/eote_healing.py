@@ -366,7 +366,11 @@ async def pending_care(g):
 async def dismissed_care(g):
     page = await pending_care(g)
     hidden = await g.option(page, g.r.MENU, who=GM)
-    return await g.option(hidden, g.r.MENU, who=GM)
+    page = await g.press(hidden, "Show dismissed (1)", who=GM)
+    private(g)
+    assert page.has("Restore an item…")
+    assert scalar(g, "SELECT count(*) FROM waiting_hidden") == 1
+    return page
 
 
 async def remaining_hit(g):
@@ -390,6 +394,7 @@ def register(add):
     for fresh in (True, False):
         add(f"restore.{fresh}", attempt(dismissed_care, None, GM, fresh, None))
         add(f"hide.{fresh}", attempt(pending_care, None, GM, fresh, None))
+        add(f"browse.{fresh}", attempt(then(pending_care, None, GM), "Show dismissed (1)", GM, fresh, None))
         add(f"undo.{fresh}", attempt(then(pending_care, None, GM), "Undo", GM, fresh, None))
 
     add("single_dose", single_dose)

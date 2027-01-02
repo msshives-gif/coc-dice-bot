@@ -212,9 +212,11 @@ apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=
 apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=psychic.pay	Pay the cost (enter MP)	pulp-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._next.<locals>.cb,stored=therapy.recorded	Treat Fin	7e-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Check SAN loss (Keeper)	7e-en pulp-en
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Enter Sanity loss (Keeper)	7e-en pulp-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	Sanity loss (Keeper)	7e-en pulp-en
 apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	查看理智损失（守秘人）	pulp-zh
 apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	理智损失（守秘人）	pulp-zh
+apps.discord_bot.play.rolls.roll_views.RollActionsView._sanity	输入理智损失（守秘人）	pulp-zh
 apps.discord_bot.play.sanity.belief_views.ConfirmBelief.confirm_button,stored=belief	Become a believer	7e-en pulp-en
 apps.discord_bot.play.sanity.belief_views.ConfirmBelief.confirm_button,stored=belief	成为信徒	7e-zh pulp-zh
 apps.discord_bot.play.sanity.belief_views.convert,stored=belief.luck	Convert now (Keeper)	pulp-en

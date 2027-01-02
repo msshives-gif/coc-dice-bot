@@ -35,10 +35,19 @@ async def after_restart(g, posts, key, owner, value):
 async def five_forms(g, reach, values, *, other="peer", owner="hero", feed=()):
     form = await reach(g)
     await g.fill(form, *values, who=other, feed=feed)
+    gear = g.scenario == "im_controls.gear.typed.submit"
+    if gear:
+        refusal, = g.line["messages"]
+        assert refusal["private"] and refusal["content"] == "⚠️ Only the person who opened this can use it."
+        assert not refusal["controls"]
     await g.fill(form, *values, who=owner, feed=feed)
     await g.fill(form, *values, who=owner, feed=feed)
+    if gear:
+        assert g.shows("This form was already saved. This copy made no further changes.")
     answers = {f"#{i}": v for i, v in enumerate(values)}
-    await g.restart(form, "form", who=owner, fields=answers)
+    saved = await g.restart(form, "form", who=owner, fields=answers)
+    if gear:
+        assert saved.has("Type an item") and saved.has("Edit") and saved.has("Remove")
     fresh = await reach(g)
     await g.restart(fresh, "form", who=owner, fields=answers)
 
@@ -684,7 +693,7 @@ def guided_controls(add):
 
     typed("start", opening, "Guided creation", "Flute")
     typed("ordinary", opening, "Enter a finished sheet", "Chime")
-    path("delete", guided, "Delete")
+    path("delete", press_then(guided, "Review"), "Delete")
     path("review", guided, "Review")
     typed("buy", guided, "Point buy · 0 XP", "7 7 7 7 7 7 7 7 7")
     async def wrong(g):
@@ -700,7 +709,7 @@ def guided_controls(add):
     origin = path("keep", rolled, "Keep · 31 XP")
     path("jump", origin, "Go to another step…", "scores")
     back = path("back", origin, "Back")
-    path("next", back, "Next")
+    path("next", back, "~Next")
     path("redo", back, "Redo")
     rolled_origin = path("roll-core", origin, "Roll · Core · 13 XP")
     path("reuse", press_then(rolled_origin, "Redo"), "Use saved roll")
@@ -738,7 +747,7 @@ def guided_controls(add):
     equipment = press_then(press_then(role, "Choose", value="rover"), "Apply grants")
     review = press_then(equipment, "Review")
     for title in ("Characteristics", "Origin", "Faction or duty", "Role"):
-        path("edit-"+title.lower().split()[0], review, "Edit "+title)
+        path("edit-"+title.lower().split()[0], review, "~Edit "+title)
     path("continue", review, "Continue to editor")
     path("random", review, "Roll random talent", feed=(61,))
     path("ideas", guided, "Suggest")
@@ -749,7 +758,7 @@ def guided_controls(add):
     path("return", bought, "Redo")
     funded = press_then(press_then(patron, "Patron’s choice", value="rover"), "Apply grants")
     story = path("kit-ready", funded, "Equipment ready")
-    path("to-story", press_then(story, "Back"), "Next · Adding detail")
+    path("to-story", press_then(story, "Back"), "Next: Adding detail")
     path("appearance-roll", story, "Roll a detail", "1")
     answers = path("personal", story, "Accept step")
     end = path("questions", answers, "Accept step")
@@ -757,7 +766,7 @@ def guided_controls(add):
     path("choose-chart", end, "Pick a Divination", "e:1")
     handed = path("hand", end, "Dominant hand", "right")
     xp = path("touches", handed, "Accept step")
-    path("to-xp", press_then(xp, "Back"), "Next · Creation XP")
+    path("to-xp", press_then(xp, "Back"), "Next: Creation XP")
 
     def submit(slug, reach, title, *values):
         opened = path(slug, reach, title)
@@ -782,7 +791,7 @@ def guided_controls(add):
     path("undo", saved, "Redo")
     ready = path("ready", xp, "XP ready")
     for i, title in enumerate(("Equipment", "Adding detail", "Questions", "Finishing touches", "Creation XP")):
-        path(f"fix-{i}", ready, "Edit "+title)
+        path(f"fix-{i}", ready, "~Edit "+title)
     path("finish", ready, "Finish")
 
 

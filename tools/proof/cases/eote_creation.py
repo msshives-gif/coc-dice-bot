@@ -25,16 +25,16 @@ async def steps(g, *actions):
     return page
 
 
-EXTRAS = (("Party size", 0), ("Choose type", 0), "Next")
-SPECIES = (*EXTRAS, "Spark", "Nest", "Next")
-BURR = (*SPECIES, ("Species", 2), "Next")
-TREE = (*BURR, ("Career", 0), "Next")
-PICKS = (*TREE, ("Specialisation", 0), "Next")
+EXTRAS = (("Party size", 0), ("Choose type", 0), "~Next")
+SPECIES = (*EXTRAS, "Spark", "Nest", "~Next")
+BURR = (*SPECIES, ("Species", 2), "~Next")
+TREE = (*BURR, ("Career", 0), "~Next")
+PICKS = (*TREE, ("Specialisation", 0), "~Next")
 BASIC = ("Career", (0, 1, 2, 3, 4, 5))
 EXTRA = ("Bonus", (0, 1, 2))
-READY = (*PICKS, BASIC, EXTRA, "Take", "Next")
-OUTSIDE = (*SPECIES, ("Species", 1), "Next", ("Career", 0), "Next", ("Specialisation", 0),
-           "Next", ("Career", (0, 1, 2)), "Take", "Next", ("Bonus", (0, 1)), "Take", "Next")
+READY = (*PICKS, BASIC, EXTRA, "Take", "~Next")
+OUTSIDE = (*SPECIES, ("Species", 1), "~Next", ("Career", 0), "~Next", ("Specialisation", 0),
+           "~Next", ("Career", (0, 1, 2)), "Take", "~Next", ("Bonus", (0, 1)), "Take", "~Next")
 
 
 async def applied(g):
@@ -78,24 +78,24 @@ async def forms(g):
     assert "value" not in answers(g)
     page = await g.fill(await g.press(page, "Agreed value"), "7")
     page = await g.fill(await g.press(page, "Own type"), "*Drizzle*")
-    page = await g.press(page, "Next")
+    page = await g.press(page, "~Next")
     page = await g.press(page, "Spark")
     assert not page.get("Crest")[2].disabled
     page = await g.press(page, "Remove Spark")
     page = await g.press(page, "Crest")
     page = await g.press(page, "Remove Crest")
-    page = await g.press(page, "None")
-    page = await g.option(await g.press(page, "Next"), "Species", 3)
+    assert page.get("None")[2].disabled
+    page = await g.option(await g.press(page, "~Next"), "Species", 3)
     page = await g.press(page, "Tufted +13")
-    page = await g.option(await g.press(page, "Next"), "Career", 0)
-    page = await g.option(await g.press(page, "Next"), "Specialisation", 0)
-    page = await g.press(page, "Next")
+    page = await g.option(await g.press(page, "~Next"), "Career", 0)
+    page = await g.option(await g.press(page, "~Next"), "Specialisation", 0)
+    page = await g.press(page, "~Next")
     first = await g.option(page, "Career", 0)
     conflict = await g.option(first, "Bonus", 0)
     assert conflict.get("Take")[2].disabled and "Rank 2 limit (p. 92) · Kite Mending" in messages(g)
     assert "basic" not in answers(g)
     page = await g.press(await g.option(conflict, "Bonus", ()), "Take")
-    assert answers(g)["basic"] == ["kite_mending"] and page.get("Next")[2].disabled
+    assert answers(g)["basic"] == ["kite_mending"] and page.get("~Next")[2].disabled
     assert "Kite Mending" not in [o.label for o in page.get("Bonus")[2].options]
     page = await g.option(page, "Career", (1, 2))
     assert "Kite Mending" in [o.label for o in page.get("Bonus")[2].options]
@@ -104,7 +104,7 @@ async def forms(g):
     page = await g.option(page, "Bonus", ())
     page = await g.option(page, "Career", (0, 1, 2))
     page = await g.option(page, "Bonus", (1, 2))
-    for key in ("Take", "Next", "Apply", "Confirm"):
+    for key in ("Take", "~Next", "Apply", "Confirm"):
         page = await g.press(page, key)
     assert tuple(g.db.execute("SELECT species,experience,earned,credits FROM eote_sheets").fetchone()) == (
         "Plume", 70, 70, 317)
@@ -112,7 +112,7 @@ async def forms(g):
     assert scalar(g, "SELECT sum(rank) FROM eote_skills") == 6
     page = await g.press(page, "Review")
     assert "Form" not in scalar(g, "SELECT notes FROM eote_sheets")
-    page = await g.press(page, "5. Edit Gear and details")
+    page = await g.press(page, "11. Edit Gear and details")
     assert "2d8" in messages(g)
     await accept(g, await g.press(await g.press(page, "Review"), "Continue typed"))
     assert scalar(g, "SELECT notes FROM eote_sheets").startswith("Obligation · *Drizzle* 7")
@@ -135,13 +135,15 @@ async def rolls(g):
     assert "Fog 3, Tide 3" in messages(g)
     page = await g.option(page, "Party size", 2)
     assert "minimum of 5" in messages(g)
-    page = await g.press(page, "Roll d100", feed=[55])
+    prompt = await g.press(page, "Roll again")
+    assert prompt.get("Confirm")[2].style.name == "danger" and "Tide" in messages(g)
+    page = await g.press(prompt, "Confirm", feed=[55])
     assert answers(g)["types"] == ["ash"]
     for i in range(4):
         page = await g.option(page, "Choose type", i)
     for i in range(3):
         page = await g.option(page, "Party size", i)
-    page = await g.press(page, "Next")
+    page = await g.press(page, "~Next")
     page = await g.press(page, "Spark")
     assert not page.get("Nest")[2].disabled
     prompt = await g.press(page, "Nest")
@@ -149,7 +151,7 @@ async def rolls(g):
     page = await g.restart(prompt, "Confirm")
     assert answers(g)["extras"] == ["spark", "nest"]
     assert "minimum of 5" not in messages(g)
-    await g.press(await g.press(page, "Delete"), "Confirm")
+    await g.press(await g.press(await g.press(page, "Review"), "Delete"), "Confirm")
     assert not scalar(g, "SELECT count(*) FROM eote_creation")
 
 
@@ -161,25 +163,36 @@ async def changes(g):
     assert answers(g)["grant0"] == ["river_tuning"]
     page = await g.option(page, "Species", 0)
     page = await g.press(await g.option(page, "Species", 0), "Take")
-    page = await g.option(await g.press(page, "Next"), "Career", 0)
-    page = await g.option(await g.press(page, "Next"), "Specialisation", 1)
+    page = await g.option(await g.press(page, "~Next"), "Career", 0)
+    page = await g.option(await g.press(page, "~Next"), "Specialisation", 1)
+    before = answers(g)
     page = await g.press(page, "Change specialisation")
-    page = await g.option(page, "Specialisation", 0)
-    page = await g.press(await g.option(await g.press(page, "Next"), "Career"), "Take")
-    page = await g.press(await g.press(page, "Review"), "Edit Career")
+    assert before == answers(g)
+    page = await accept(g, await g.option(page, "Specialisation", 0))
+    page = await g.press(await g.option(await g.press(page, "~Next"), "Career"), "Take")
+    page = await g.press(await g.press(page, "Review"), "~Edit Career")
+    before = answers(g)
     page = await g.press(page, "Change career")
+    prompt = await g.option(page, "Career", 1)
+    assert prompt.get("Confirm")[2].style.name == "danger" and answers(g) == before
+    page = await g.press(prompt, "Cancel")
+    assert answers(g) == before
+    if page.has("Change career"):
+        page = await g.press(page, "Change career")
+    page = await accept(g, await g.option(page, "Career", 1))
     assert not {"spec", "basic", "bonus"}.intersection(answers(g))
     assert answers(g)["grant0"] == ["kite_mending"]
     assert "Cleared" in messages(g) and "Spindle" in messages(g)
-    page = await g.option(page, "Career", 1)
-    page = await g.press(await g.press(page, "Review"), "Edit Specialisation")
+    page = await g.press(page, "Next: Specialisation")
     for i in (0, 1):
         page = await g.option(page, "Specialisation", i)
+        if i:
+            page = await accept(g, page)
         page = await g.press(page, "Change specialisation")
 
 
 async def revisit(g, page, title):
-    return await g.press(await g.press(page, "Review"), "Edit " + title)
+    return await g.press(await g.press(page, "Review"), "~Edit " + title)
 
 
 async def river_bonus(g, fresh):
@@ -223,7 +236,7 @@ async def river_bonus(g, fresh):
 async def overlap(g):
     setup(g, "overlapping_skills")
     page = await steps(g, *PICKS, ("Career", (0, 6)), ("Bonus", (0, 1)), "Take",
-                       ("Career", (0, 1, 2, 3, 4, 6)), EXTRA, "Take", "Next")
+                       ("Career", (0, 1, 2, 3, 4, 6)), EXTRA, "Take", "~Next")
     assert not page.get("Apply")[2].disabled
     page = await g.press(await revisit(g, page, "Species"), "Change species")
     page = await g.option(page, "Species", 0)
@@ -249,6 +262,7 @@ async def species_loss(g):
     prompt = await g.option(choose, "Species", 3)
     assert all(name in messages(g) for name in ("Plume", "Cloud Painting", "Dew Tasting",
                                                 "Frost Calling", "bonus · Kite Mending"))
+    assert prompt.get("Confirm")[2].style.name == "danger"
     assert before == answers(g) and revision == scalar(g, "SELECT revision FROM eote_creation")
     return prompt
 
@@ -285,7 +299,7 @@ async def species_walk(g):
                 page = await g.press(page, "Take")
         page = await g.press(page, "Review")
         assert not page.get("Apply")[2].disabled, (species, answers(g))
-        page = await g.press(page, "Edit Apply")
+        page = await g.press(page, "~Edit Apply")
 
 
 async def lower(g):
@@ -299,7 +313,7 @@ async def lower(g):
     page = await accept(g, page)
     page = await g.fill(await g.press(await revisit(g, page, "Obligation"), "Agreed value"), "1")
     page = await accept(g, page)
-    page = await g.press(page, "Roll d100", feed=[97, 13, 30])
+    page = await g.press(await g.press(page, "Roll again"), "Confirm", feed=[97, 13, 30])
     assert "would be zero" in messages(g) and not page.has("Larger half · Fog")
     preview = await g.press(await g.press(page, "Review"), "Apply")
     assert "would be zero" in messages(g) and "edit Notes" in messages(g)
@@ -323,7 +337,7 @@ async def high(g):
 
 
 async def convert(g):
-    page = await steps(g, *OUTSIDE, ("Species", (0, 1)), "Take", "Next")
+    page = await steps(g, *OUTSIDE, ("Species", (0, 1)), "Take", "~Next")
     await accept(g, await g.press(page, "Apply"))
     query = "SELECT count(*) FROM eote_skills WHERE NOT career_skill AND rank=1"
     prompt = await select(g, await menu(g, "Buy specialisation"), "Bobbin")
@@ -342,9 +356,9 @@ async def outside(g):
     page = await g.press(await g.option(page, "Species", (1, 21)), "Take")
     assert set(answers(g)["grant0"]) == {"root_binding", "spark_tending"}
     page = await g.press(await g.option(page, "Species", (1,)), "Take")
-    assert page.get("Next")[2].disabled
+    assert page.get("~Next")[2].disabled
     page = await g.press(await g.option(page, "Species", (1, 21)), "Take")
-    await accept(g, await g.press(await g.press(page, "Next"), "Apply"))
+    await accept(g, await g.press(await g.press(page, "~Next"), "Apply"))
     assert scalar(g, "SELECT count(*) FROM eote_skills WHERE NOT career_skill AND rank=1") == 2
 
 
@@ -356,7 +370,7 @@ async def stale(g):
     assert not scalar(g, "SELECT count(*) FROM eote_scores")
     setup(g, "restore")
     preview = await g.press(await reopen(g), "Apply")
-    other = await g.press(await reopen(g), "Edit Free ranks")
+    other = await g.press(await reopen(g), "~Edit Free ranks")
     await g.press(await g.option(other, "Bonus", (0, 1)), "Take")
     await g.press(preview, "Confirm")
     assert not scalar(g, "SELECT count(*) FROM eote_scores") and len(answers(g)["bonus"]) == 2
@@ -443,7 +457,16 @@ async def restart_guided(g):
 
 
 async def agreed(g):
-    page = await g.fill(await g.press(await start(g), "Agreed value"), "101")
+    form = await g.press(await start(g), "Agreed value")
+    reply = await g.fill(form, "lots")
+    assert reply.has("Edit again") and "> Starting Obligation (input 1–999) · lots" in messages(g)
+    retry = await g.press(reply, "Edit again")
+    assert retry.form()[0].children[0].default == "lots"
+    await g.restart(retry, fields={"#0": "bad"})
+    assert "> Starting Obligation (input 1–999) · bad" in messages(g) and "Nothing was saved" in messages(g)
+    again = await g.restart(reply, "Edit again")
+    assert "Nothing was saved" in messages(g) and "Open **Agreed value**" in messages(g)
+    page = await g.fill(await g.press(again, "Agreed value"), "101")
     assert "101" in messages(g) and "5–100" in messages(g) and "p. 43" in messages(g)
     await g.restart(page, "Confirm")
     assert answers(g)["value"] == 101
@@ -524,7 +547,22 @@ async def beyond(g):
     return page
 
 
+async def texts(g):
+    page = await steps(g, *EXTRAS, "None")
+    assert "No extras taken." in messages(g) and page.get("None")[2].disabled
+    for item in ("~Next", ("Species", 2), "~Next", ("Career", 0), "~Next"):
+        page = await g.option(page, *item) if isinstance(item, tuple) else await g.press(page, item)
+    assert "comes with the career" in messages(g) and "paying" not in messages(g)
+    for item in READY[len(TREE):] + ("Apply", "Confirm", "Skills"):
+        page = await g.option(page, *item) if isinstance(item, tuple) else await g.press(page, item)
+    row = await g.option(page, g.r.MENU, 1)
+    for rank in ("lots", "99", "3"):
+        await g.fill(await g.press(row, "Edit"), rank, "1")
+        assert "0 to 2" in messages(g)
+
+
 def register(add):
+    add("texts", texts)
     from cases._warnings import attempts
     add("restart_guided", restart_guided)
     add("restart_applied", restart_applied)
@@ -558,7 +596,8 @@ def register(add):
     for key, value in (("Agreed value", "7"), ("Own type", "Flake")):
         control(start, key)
         control(start, key, values=(value,))
-    control(start, "Review", "Delete")
+    control(start, "Review")
+    control(then(start, "Review"), "Delete")
     control(start, "Roll d100", feed=(13,))
     control(split, "Larger half · Fog", "Larger half · Tide")
     for i, (path, name) in enumerate((((), "Party size"), ((), "Choose type"), (SPECIES, "Species"),
@@ -567,7 +606,7 @@ def register(add):
         for fresh in (False, True):
             add(f"menu{i}.{int(fresh)}", menu_attempt, route(*path), name, fresh)
     control(route(*SPECIES), "Back")
-    control(route(*EXTRAS, "None"), "Next")
+    control(route(*EXTRAS, "None"), "~Next")
     control(route(*EXTRAS), "Spark", "Nest", "Crest", "None")
     for key in ("Spark", "Nest", "Crest"):
         control(route(*EXTRAS, key), "Remove " + key)
@@ -587,9 +626,9 @@ def register(add):
     control(then(start, "Review"), "Continue typed")
     for source in (route(*READY, "Apply"), route(*SPECIES, "Not listed · continue typed")):
         control(source, "Confirm", "Cancel")
-    control(route(*READY, "Review"), *("Edit " + name for name in
+    control(route(*READY, "Review"), *("~Edit " + name for name in
             ("Obligation", "Extra Obligation", "Species", "Career", "Specialisation", "Free ranks", "Apply")))
-    control(route(*OUTSIDE, "Review"), "Edit Career ranks", "Edit Specialisation ranks", "Edit Species ranks")
+    control(route(*OUTSIDE, "Review"), "~Edit Career ranks", "~Edit Specialisation ranks", "~Edit Species ranks")
 
 
 async def old_press(g, path, group):

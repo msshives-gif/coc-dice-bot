@@ -247,6 +247,15 @@ class ProofTests(unittest.TestCase):
         ids.get("history", 3001)
         self.assertEqual(ids.text("#14038 · CON 11/55"), "#⟨r1⟩ · CON 11/55")
         self.assertEqual(ids.text("investigator:8042"), "investigator:⟨h2⟩")
+        # Only the roll field of a Waiting caption follows the post. Its place
+        # in the list and the amount stay literal, even when all three coincide.
+        ids.get("shown", "2")
+        self.assertEqual(ids.text("2 · Ada · #2 · pay 2"), "2 · Ada · #⟨shown-1⟩ · pay 2")
+        self.assertEqual(ids.text("已放回你的列表：Ada · #2 · 输入理智损失。"),
+                         "已放回你的列表：Ada · #⟨shown-1⟩ · 输入理智损失。")
+        self.assertEqual(ids.text("#14038 · roll NPC damage · Already dismissed from your list"),
+                         "#⟨r1⟩ · roll NPC damage · Already dismissed from your list")
+        self.assertEqual(ids.text("#14038 · <t:20:R>"), "#⟨e2⟩ · <t:20:R>")
 
     def test_arrangement_link_follows_the_campaign_but_keeps_the_discord_address(self):
         ids = handles_coc.Handles()

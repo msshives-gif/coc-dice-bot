@@ -199,6 +199,7 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
         from apps.discord_bot.creation.pulp_creation_views import PULP_STEPS
         builder.update(PULP_STEPS)
     embed, view = builder[step](r, **state)
+    state.pop("recheck", None)  # the previous quote is only for this edit, never for a later redraw
     if switch:
         embed.description = r.t(switch) + "\n" + (embed.description or "")
     show_join_notice(embed, view, svc.conn, inv, ctx, finishing=step == "review" and view.guard is not None)
@@ -227,10 +228,13 @@ def show_join_notice(embed, view, conn, inv, ctx, *, finishing=False):
         camp = creation_rules(conn, inv).campaign
         warning = join_notice(inv, camp, ctx.lang, finishing=finishing, plain=finishing)
         if not warning:
+            if headings := getattr(view, "join_heading", None):
+                plain, qualified = headings
+                embed.description = embed.description.replace(qualified, plain, 1)
             return
         if finishing:
             # The skills fields can fill a phone screen between the description and Finish.
-            embed.set_footer(text=warning)
+            embed.set_footer(text="\n".join(filter(None, (embed.footer.text, warning))))
             return
         body = embed.description or ""
         if len(body) + len(warning) + 1 > limits.DESCRIPTION:
@@ -521,11 +525,11 @@ def _choices_step(r: StepContext, **state) -> Tuple[discord.Embed, discord.ui.Vi
 # --- step: review -------------------------------------------------------------------------
 
 def _review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int = 0,
-                 quoted: Optional[str] = None, attaching=False) -> Tuple[discord.Embed, discord.ui.View]:
+                 quoted: Optional[str] = None, recheck=None) -> Tuple[discord.Embed, discord.ui.View]:
     """Review (apps/discord_bot/creation/review_views.py): the summary, what stops Finish and a button to each fix,
     on its page of fixes and of hand-entered values."""
     from apps.discord_bot.creation.review_views import review_step
-    return review_step(r, confirm, page, mpage, quoted, attaching)
+    return review_step(r, confirm, page, mpage, quoted, recheck)
 
 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,

@@ -133,10 +133,13 @@ def waiting(tx, cid):
         label = engagements.summary(tx, row)
         if test := row["test_id"]:
             name = render("battle_pending", roll=shown_ids.shown(tx, test))
+            target = row["character_id"]
+            card = render("battle_own_enemy" if target == row["enemy_id"] else "battle_own_ship", ship=target)
+            menu = render("battle_hit_menu", hit=name, card=card, amount=row["amount"], summary=label)
             if row["kind"] == "own":
-                target = row["character_id"]
-                card = render("battle_own_enemy" if target == row["enemy_id"] else "battle_own_ship", ship=target)
-                label += " · " + render("battle_own_target", card=card, amount=row["amount"])
+                own = render("battle_own_target", card=card, amount=row["amount"])
+                menu = f"{name} · {own}"
+                label += " · " + own
                 scope = row["open_event"], row["character_id"]
                 if scope not in corrections:
                     corrections[scope] = None
@@ -154,7 +157,7 @@ def waiting(tx, cid):
             action = "end" if row["end_event"] else "hit"
             actions.append((name, f"ship:fight:{action}:{test}"))
             yield waiting_feed.on_roll(tx, results.recorded_test(tx, test), label + " · " + name,
-                                       key=f"hit:{test}", actions=tuple(actions))
+                                       key=f"hit:{test}", actions=tuple(actions), menu_text=menu)
         else:
             move = engagements.movement(tx, row)
             label += " · " + engagements.next_step(tx, row, move, "wait")

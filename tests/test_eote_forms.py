@@ -101,6 +101,19 @@ async def exercise():
         assert all(sheet.sheet(g.db, n)[k] == sheet.sheet(g.db, other)[k] for k in sheet.COLUMNS if k != "notes")
         assert not sheet.sheet(g.db, other)["notes"]
 
+        # Both exports and the GM's sheet should follow listed protection, preserving higher typed defence.
+        from cases.eote_equipment import apply_row
+        from cases.eote_gear import pick
+        for index, item in enumerate((3, 5)):
+            await g.press(await pick(g, item), "Confirm")
+            await apply_row(g, "Wear", index)
+        for viewer in (owner, gm):
+            values = character_pdf.values(g.db, n, viewer)[1]
+            assert (values["Padding"], values["Far"], values["Near"]) == ("11", "3", "4")
+        page = sheet.sheet_view(g.db, n, "", gm, "private")
+        assert ("Ranged defence", "3") in page.fields
+        assert sheet.sheet(g.db, n)["soak_extra"] == 5
+
     async def invalid(g):
         setup(g, "form")
         await g.cmd("pdf import", file=file(g, b"plain text"))

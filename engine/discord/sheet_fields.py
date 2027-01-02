@@ -4,7 +4,7 @@ from zlib import crc32
 
 import discord
 
-from engine.discord import form_drafts, screen_tags
+from engine.discord import announcer, form_drafts, screen_tags
 from engine.table import contracts, typed_box
 from engine.text import limits
 from engine.text.i18n import localize, render
@@ -66,7 +66,8 @@ def fresh_control(boxes, custom, lang):
     for control in boxes:
         if screen_tags.marked(custom, box_marker(control.key)):
             field, = control.fields
-            return replace(control, fields=(replace(field, caption=render("box_fresh", lang)),))
+            return replace(control, fields=(replace(field, caption=render("box_fresh", lang),
+                                                    what_blank_does=render("box_fresh", lang)),))
 
 
 class Box:
@@ -102,3 +103,44 @@ def subset(control, keys):
     fields = tuple(f for f in control.fields if f.key in keys)
     if 0 < len(keys) == len(fields) <= limits.FORM_FIELDS:
         return replace(control, fields=fields)
+
+
+class Name(announcer.Modal):
+    keep_draft = True
+    capture_submission = capture
+
+    def __init__(self, it, title, caption, variant, limit, key, *, share=False):
+        super().__init__(title=title)
+        self.owner, self.channel = it.user.id, it.channel_id
+        self.variant, self.limit, self.form_key = variant, limit, key
+        self.share = share
+        self.caption = caption
+        self.name = self.add_text(caption, required=True, max_length=70)
+        screen_tags.tag(self, "jbegin", detail=str(it.user.id), ctx=it, marker=box_marker(key))
+
+    async def interaction_check(self, interaction):
+        from engine.discord import sheet_viewer
+        capture(self, interaction)
+        return await sheet_viewer.allowed(interaction, self.owner, self.channel)
+
+    async def on_submit(self, interaction):
+        from engine.discord import replies, sheets
+        name = submitted(interaction, self.name)
+        await replies.defer_private(interaction)
+        await sheets.start(interaction, name, self.variant, limit=self.limit, form_id=self.custom_id,
+                           data={"guided": True} if self.form_key == "guided" else None, share=self.share)
+
+    def retry_view(self, it):
+        from engine.discord import sheets
+        return sheets.Controls(it)
+
+    def tag_retry(self, it, view):
+        screen_tags.tag(view, "jbegin", detail=str(self.owner), ctx=it)
+
+    def current(self, it, previous):
+        return render("steps_open"), None
+
+    async def retry(self, it, draft):
+        form = Name(it, self.title, self.caption, self.variant, self.limit, self.form_key, share=self.share)
+        form.name.default = draft.values[0]
+        await it.response.send_modal(form)

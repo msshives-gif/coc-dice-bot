@@ -11,7 +11,9 @@ async def by_hand(g):
     await unlinked_save(g)
     hidden = await g.option(g.posts, PICK, who=WARDEN)
     assert "original post is unchanged" in str(g.line["messages"])
-    await g.option(hidden, PICK, who=WARDEN)
+    assert hidden.has("Undo") and hidden.has("Show dismissed (1)")
+    assert g.db.execute("SELECT count(*) FROM waiting_hidden").fetchone()[0] == 1
+    await g.press(hidden, "Show dismissed (1)", who=WARDEN)
 
 
 async def movement(g):
@@ -66,9 +68,10 @@ def register(add):
     for case in (movement, followup, passengers):
         add(case.__name__, case)
     show = screens(add)
+    show(by_hand, PICK, at=2, who=WARDEN)
     show(by_hand, "Restore an item…", who=WARDEN)
-    show(by_hand, "Dismiss an item…", at=2, who="third")
-    show(by_hand, "Undo", who="third")
+    show(by_hand, "Show dismissed (1)", who=WARDEN)
+    show(by_hand, "Undo", who=WARDEN)
     show(battle.corrections, "Show item 7", who="third")
     show(battle.corrections, "Show items 7–8", who="third")
     show(battle.corrections, "Show items 1–6", who="third")

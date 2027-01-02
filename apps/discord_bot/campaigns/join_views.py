@@ -25,20 +25,11 @@ from engine.table import audience, contracts
 def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Investigator):
     """Check each Finish destination independently. Joining rechecks under the write lock."""
     svc = CampaignService(conn)
-    here = svc.campaign_for_channel(channel_id)
+    from engine.table.roster import join_offers as destinations
     if playing_campaign(conn, inv.id) is not None:
         return
-    found = []
-    made_for = svc.campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
-    if made_for and made_for.status == "active":
-        found.append(made_for)
-    else:
-        invited = svc.list_for(user_id, statuses=("invited",))
-        if len(invited) == 1 and len(InvestigatorService(conn).list(user_id)) == 1:
-            found.append(invited[0][0])
-    if here and all(c.id != here.id for c in found):
-        found.append(here)
-    for camp in found:
+    for camp in destinations(svc, user_id, channel_id, made_for=inv.creation_campaign_id,
+                             only_sheet=len(InvestigatorService(conn).list(user_id)) == 1):
         if audience.is_gm(conn, camp.id, user_id):
             yield camp, Msg("keepers_do_not_join")
             continue

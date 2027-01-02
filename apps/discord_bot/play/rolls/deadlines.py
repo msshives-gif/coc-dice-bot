@@ -51,7 +51,8 @@ def _retired(item, roll, lang):
         return key.startswith(f"against:{roll.id}:")
     if sanity_loss.is_sanity_roll(roll):
         return getattr(item, "label", None) in {label(k, lang, 80) for k in
-                                                ("rs3_btn_loss", "tr2_near_fail", "tr2_loss_receipt", "san_loss_check")}
+                                                ("rs3_btn_loss", "tr2_near_fail", "tr2_loss_receipt", "san_loss_check",
+                                                 "san_loss_enter")}
     return key.startswith(f"jg:c:test:{roll.id}:") and ":tick:" in key
 
 

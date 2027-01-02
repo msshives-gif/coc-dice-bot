@@ -274,8 +274,8 @@ engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/edi
 engine.discord.interactions.perform,asker=editor,kind=editor,question=editor/editor//archive/False/archive	确认	7e-zh pulp-zh
 engine.discord.interactions.perform,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	Confirm	7e-en pulp-en
 engine.discord.interactions.perform,asker=sheet,kind=delete,question=sheet/delete//delete/False/delete:	确认	7e-zh pulp-zh
-engine.discord.open_build.escape.<locals>.stop	Stop sharing	7e-en
-engine.discord.open_build.escape.<locals>.stop	停止共享	7e-zh
+engine.discord.open_build.escape.<locals>.end	Stop sharing	7e-en
+engine.discord.open_build.escape.<locals>.end	停止共享	7e-zh
 engine.discord.sheet_editor.EditorView.press	Archive	7e-en pulp-en
 engine.discord.sheet_editor.EditorView.press	归档	7e-zh pulp-zh
 engine.discord.sheet_editor.write,key=archive	Archive	7e-en pulp-en
@@ -314,9 +314,11 @@ engine.discord.waiting.press,custom=screen:jwhide	Restore an item…	pulp-en
 engine.discord.waiting.press,custom=screen:jwhide	恢复一项…	pulp-zh
 engine.discord.waiting.press,custom=screen:jwshow	Undo	pulp-en
 engine.discord.waiting.press,custom=screen:jwshow	撤销	pulp-zh
+engine.discord.waiting.press,custom=screen:jwait	Show dismissed (1)	pulp-en
 engine.discord.waiting.press,custom=screen:jwait	Show items 1–6	pulp-en
 engine.discord.waiting.press,custom=screen:jwait	Show items 7–7	pulp-en
 engine.discord.waiting.press,custom=screen:jwait	Show items 7–8	pulp-en
+engine.discord.waiting.press,custom=screen:jwait	查看已移除项（1）	pulp-zh
 engine.discord.waiting.press,custom=screen:jwait	查看第 1–6 项	pulp-zh
 engine.discord.waiting.press,custom=screen:jwait	查看第 7–7 项	pulp-zh
 engine.discord.waiting.press,custom=screen:jwait	查看第 7–8 项	pulp-zh

@@ -7,7 +7,7 @@ from engine.table.steps import Control, Finding, Panel, Step, Subpage, Target
 from engine.text.i18n import render
 from engine.text.post_text import escape_lines, escape_typed as escape
 
-from eotebot import creation_undo, foundation as f, motivation, sheet, sheet_rows
+from eotebot import creation_undo, foundation as f, gear, motivation, sheet, sheet_rows
 from eotebot.content import content
 from eotebot.creation import button, panel, typed, word
 
@@ -29,7 +29,7 @@ def link(index, label):
     return Control(SECTIONS[index], render(label), to=Target("editor", Subpage(index)))
 
 
-def sections(parts):
+def sections(parts, row):
     for part in parts:
         if part.key in SECTIONS.values():
             step = "shopping" if part.key in ("gear", "weapons") else "xp_step"
@@ -43,9 +43,14 @@ def sections(parts):
             elif part.key == "talents":
                 part = replace(part, intro=word("talents_hint"), empty=render("advance_empty"))
             elif part.key == "gear":
-                part = replace(part, intro=word("gear_hint" if part.pick else "cost_edit") + "\n" + word("armour_note"))
+                part = replace(part, intro="\n".join((word("gear_hint" if part.pick else "cost_edit"),
+                                                     word("armour_note"), render("fight_attach"))))
             elif part.key == "weapons":
-                part = replace(part, intro=word("cost_edit") + "\n" + part.intro)
+                part = replace(part, intro=word("weapon_cost") + "\n" + part.intro,
+                               buttons=(*part.buttons, ("form:adjust_credits", render("form_adjust_credits"))))
+            if part.key != "talents":
+                balance = word("credits_left", credits=row["credits"]) if step == "shopping" else word("xp_left", xp=row["experience"])
+                part = replace(part, intro="\n".join(filter(None, (balance, part.intro))))
         yield part
 
 
@@ -65,7 +70,7 @@ def thresholds_changed(tx, n, a, row):
     return thresholds(a, sheet.scores(tx, n)) != (row["wound_threshold"], row["strain_threshold"])
 
 
-def threshold_lines(a, row, numbers):
+def threshold_lines(tx, a, row, numbers):
     species = f.species(a)
     book = content()
     for field, key, total in zip(("wound", "strain"), sources(),
@@ -73,7 +78,7 @@ def threshold_lines(a, row, numbers):
         yield word("formula", label=sheet.label(field + "_threshold"), base=species[field],
                    stat=book.characteristics[key], score=numbers[key], total=total,
                    saved=row[field + "_threshold"] or "—")
-    yield word("protection", base=numbers[book.soak], extra=row["soak_extra"], ranged=row["ranged"], melee=row["melee"])
+    yield word("protection", base=numbers[book.soak], **gear.current(tx, row))
     yield word("effects", page=species["page"])
 
 
@@ -95,7 +100,7 @@ def order(tx, n, a):
     row = sheet.sheet(tx, n)
     steps = [Step("apply", word("apply"), word("locked"), code=CODES["apply"])]
     missing = not row["wound_threshold"] or not row["strain_threshold"]
-    steps.append(Step("xp_step", word("xp_step"), word("available", xp=row["experience"]),
+    steps.append(Step("xp_step", word("xp_step"), word("to_spend", xp=row["experience"]),
                       code=CODES["xp_step"], resume=missing))
     steps.append(Step("thresholds", word("thresholds"), missing=(word("save"),) if missing else (),
                       code=CODES["thresholds"], resume=not missing and thresholds_changed(tx, n, a, row)))
@@ -104,7 +109,7 @@ def order(tx, n, a):
                       code=CODES["motivation"]))
     steps.append(Step("shopping", word("shopping"), word("balance", credits=row["credits"]),
                       code=CODES["shopping"], resume=not a.get("details")))
-    return tuple(steps)
+    return tuple(replace(step, stage=(i, 11)) for i, step in enumerate(steps, 7))
 
 
 def warnings(tx, n, a, row, *, finishing=False):
@@ -114,6 +119,15 @@ def warnings(tx, n, a, row, *, finishing=False):
         yield "thresholds", word("again_finish" if finishing else "again")
     if need := motivation.missing(a):
         yield "motivation", need
+    from eotebot.advancement import raise_price
+    book = content().advancement
+    if book and any(score < book["characteristic_cap"] and raise_price(book, score) <= row["experience"]
+                    for score in sheet.scores(tx, n).values()):
+        yield "xp_step", word("unspent", xp=row["experience"])
+    if content().gear:
+        for held in sheet_rows.rows(tx, n, "gear").values():
+            if not held["worn"] and (item := gear.armour(held)):
+                yield "shopping", render("build_protection_note", item=escape(held["name"]), soak=item["soak"], defence=item["defence"])
     taken = sheet.skills(tx, n)
     for key, keys, _ in f.grants(a):
         if not keys:
@@ -123,16 +137,17 @@ def warnings(tx, n, a, row, *, finishing=False):
     if overflow(a, row):
         yield "shopping", word("overflow")
     yield from creation_undo.corrections(tx, n)
-    if finishing and sheet_rows.rows(tx, n, "weapons"):
+    if finishing and sheet_rows.rows(tx, n, "weapons").keys() - set(creation_undo.paid_weapons(tx, n)):
         yield "shopping", word("weapon_cost")
 
 
 def weapons():
-    return word("weapons_hint" if content().combat else "weapon_manual")
+    return word("weapon_cost" if content().combat else "weapon_manual")
 
 
 def review(tx, n, a, row):
     findings = []
+    stages = {step.key: step for step in order(tx, n, a)}
     issues = list(warnings(tx, n, a, row))
     for key, info in (("apply", escape(f.identity(a) + " · " + f.obligation_line(a))),
                       ("xp_step", word("available", xp=row["experience"])),
@@ -140,9 +155,10 @@ def review(tx, n, a, row):
                                           strain=row["strain_threshold"] or "—")),
                       ("motivation", "\n".join(map(escape, motivation.notes(a)))),
                       ("shopping", "\n".join((word("balance", credits=row["credits"]), weapons(), word("ship"))))):
-        notes = [info, *(text for step, text in issues if step == key)]
-        findings.append(Finding(key, word(key), Target(key), "\n".join(filter(None, notes))))
-    ready = not any(step.missing for step in order(tx, n, a))
+        missing = stages[key].missing
+        notes = [info, *(text for target, text in issues if target == key and text not in missing)]
+        findings.append(Finding(key, word(key), Target(key), "\n".join(filter(None, notes)), missing=missing))
+    ready = not any(step.missing for step in stages.values())
     return Panel((typed(),), findings=tuple(findings),
                  finish=Control("finish", render("sheets_finish"), confirm=True,
                                 finished_notice=word("already"), disabled=not ready))
@@ -150,7 +166,7 @@ def review(tx, n, a, row):
 
 def shopping(a, row, *, shared=False):
     left = room(a)
-    lines = [word("restricted"), weapons(), word("ship"), word("pocket", **content().creation["credits"]["pocket"])]
+    lines = [word("market"), weapons(), word("ship"), word("pocket", **content().creation["credits"]["pocket"])]
     if shared:
         lines.append(word("shared_notes"))
     if form := f.option(a):
@@ -180,9 +196,10 @@ def view(tx, n, a, key):
         return review(tx, n, a, row)
     if key == "xp_step":
         return panel([link(1, "sheet_skills"), link(2, "advance_title"), link(3, "tree_title")],
-                     f.spending(a), word("limits"), word("tree_limits"), word("carry"))
+                     *((f.spending(a),) if f.obligation_total(a) > 100 else ()),
+                     word("spend_skills"), word("spend_stats"), word("spend_trees"), word("carry"))
     if key == "thresholds":
-        return panel([button("save", kind="commit")], *threshold_lines(a, row, sheet.scores(tx, n)))
+        return panel([button("save", kind="commit")], *threshold_lines(tx, a, row, sheet.scores(tx, n)))
     if key == "motivation":
         return motivation.view(a, shared=bool(builds.read(tx, n)))
     if key == "shopping":

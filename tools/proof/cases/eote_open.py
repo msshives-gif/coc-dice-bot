@@ -7,6 +7,7 @@ from cases.eote_table import messages, private, reopen, scalar
 
 async def start(g):
     page = await g.cmd("sheet", name="Leaf", guided=True, open_build=True)
+    page = await g.press(page, "Open build here")
     assert page.has("Stop sharing") and page.has("Party size"), messages(g)
     return page
 
@@ -26,7 +27,10 @@ async def share(g):
     private(g)
     assert not scalar(g, "SELECT count(*) FROM eote_sheets")
     form = await g.cmd("sheet", guided=True, open_build=True)
-    first = await g.fill(form, "Leaf")
+    offer = await g.fill(form, "Leaf")
+    private(g)
+    assert not scalar(g, "SELECT count(*) FROM open_builds")
+    first = await g.press(offer, "Open build here")
     assert first.has("Stop sharing") and first.has("Party size"), messages(g)
     page = await g.option(first, "Party size", 0, who="peer")
     assert page.has("Choose type"), messages(g)
@@ -41,13 +45,23 @@ async def share(g):
     assert not scalar(g, "SELECT count(*) FROM open_builds")
 
 
+async def decline(g):
+    offer = await g.cmd("sheet", name="Leaf", guided=True, open_build=True)
+    await g.press(offer, "Cancel")
+    private(g)
+    assert "Not shared" in messages(g) and not scalar(g, "SELECT count(*) FROM open_builds")
+    page = await reopen(g)
+    private(g)
+    assert page.has("Party size") and not page.has("Stop sharing")
+
+
 async def journey(g):
     page = await start(g)
     receipts = []
     for action in (*READY, "Apply", "Confirm", "Advancement", "Raise characteristic", "Back to guided creation",
                    "Advancement", "Raise characteristic", (g.r.MENU, 0), "Confirm",
-                   "Back to guided creation", "Next", "Save thresholds", "Next", "Roll Motivation",
-                   "Next", "Gear", "Pick from list", (g.r.MENU, 0), "Add and pay", "Confirm",
+                   "Back to guided creation", "~Next", "Save thresholds", "~Next", "Roll Motivation",
+                   "~Next", "Gear", "Pick from list", (g.r.MENU, 0), "Add and pay", "Confirm",
                    "Back to guided creation", "Review", "Finish", "Confirm"):
         if isinstance(action, tuple):
             page = await g.option(page, *action, who="peer")
@@ -90,7 +104,13 @@ async def restart(g):
     await g.press(page, "Roll d100", who="peer", feed=[22])
     assert any(m["to"] == "everyone" and f"pressed by <@{g.uid('peer')}>" in str(m) for m in g.line["messages"])
     assert "Last press" in messages(g) and answers(g)["types"], messages(g)
-    await g.press(page, "Stop sharing")
+    recovery = await g.restart(page, "Review")
+    assert recovery.has("Post it again") and recovery.has("Stop sharing")
+    fresh = await g.press(recovery, "Post it again")
+    assert fresh.has("Stop sharing") and "still shared" in messages(g)
+    await g.restart(recovery, "Stop sharing")
+    assert scalar(g, "SELECT count(*) FROM open_builds") == 1
+    await g.restart(fresh, "Stop sharing")
     assert not scalar(g, "SELECT count(*) FROM open_builds")
 
 
@@ -103,12 +123,12 @@ async def race(g):
 
 
 async def cancel(g):
-    page = await follow(g, *READY, "Apply", "Cancel", "Apply", "Confirm", "Next", "Save thresholds", "Next")
+    page = await follow(g, *READY, "Apply", "Cancel", "Apply", "Confirm", "~Next", "Save thresholds", "~Next")
     assert page.get("Keep secret")[2].disabled
     form = await g.press(page, "Own Motivation", who="peer")
     page = await g.fill(form, "Star", who="peer")
     assert "Star" in messages(g)
-    page = await g.press(page, "Next", who="peer")
+    page = await g.press(page, "~Next", who="peer")
     form = await g.press(page, "Name and details", who="peer")
     page = await g.fill(form, "Edited", "Thoughtful", who="peer")
     assert "Edited" in messages(g)
@@ -119,7 +139,7 @@ async def cancel(g):
 
 
 async def remove(g):
-    warning = await follow(g, ("Party size", 0), "Delete")
+    warning = await follow(g, ("Party size", 0), "Review", "Delete")
     assert "Shared draft" in messages(g), messages(g)
     await g.press(warning, "Confirm", who="peer")
     assert not scalar(g, "SELECT count(*) FROM open_builds")
@@ -148,7 +168,7 @@ async def retire(g):
     purchase = scalar(g, pending)
     private_undo = await g.press(await g.press(page, "Back"), "Undo foundation")
     undo = scalar(g, pending)
-    warning = await g.press(await reopen(g), "Delete")
+    warning = await g.press(await g.press(await reopen(g), "Review"), "Delete")
     assert "Undo foundation" in messages(g) and "Advancement" in messages(g), messages(g)
     await g.press(warning, "Confirm")
     assert g.db.execute(ended, (purchase,)).fetchone()[0] == "deleted"
@@ -160,6 +180,7 @@ async def retire(g):
 
 def register(add):
     add("share", share)
+    add("decline", decline)
     add("journey", journey)
     add("restart", restart)
     add("race", race)

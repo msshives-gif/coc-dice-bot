@@ -204,6 +204,7 @@ COMBAT = {
     "death_departed": "Death Save #{number} for {name} had these steps open on departure · {steps}.",
     "death_due": "Death Save #{number} for {name} still needs {steps}.",
     "death_due_here": "{due} Use /vitals sheet:{sheet} in <#{channel}>.",
+    "death_due_menu": "{due} · <#{channel}>",
     "death_due_both": "duration and maximum Health loss",
     "death_due_duration": "duration",
     "death_due_loss": "maximum Health loss",

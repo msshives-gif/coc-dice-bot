@@ -161,6 +161,7 @@ class CreationReviewTests(unittest.TestCase):
         from apps.discord_bot.creation.choices_form import ChoicesFormView
         from apps.discord_bot.creation.points_views import AllocationStepView
         from engine.discord.sheet_editor import EditorForm
+        from engine.text.i18n import render
         from cocbot.characters.experience import ExperienceService
         from cocbot.characters.service import InvestigatorService
         inv_id = self.seven(picks=1)
@@ -195,7 +196,7 @@ class CreationReviewTests(unittest.TestCase):
         retry.channel_id = 900
         self.arun(modal.on_submit(retry))
         _, (notice,), page = retry.response.calls[0]
-        self.assertEqual(notice, "Saved.")
+        self.assertEqual(notice, render("box_previous", "en"))
         self.assertIn("Nothing stops Finish", page["embed"].description)
         self.assertFalse(page["view"].finish_btn.disabled)
 
@@ -643,7 +644,7 @@ class CreationReviewTests(unittest.TestCase):
                     self.check_quote(v)
                     rule(True)
                     reply = press(v.finish_btn.callback)[2]
-                    self.assertIn("Values changed", reply["content"])
+                    self.assertIn("Max HP 24 → 12", reply["embed"].footer.text)
                     self.assertIn("HP 12/12", reply["embed"].description)
                     self.assertIn("Finish anyway", reply["view"].finish_btn.label)
                     self.assertEqual(self.inv(iid).status, "draft")
@@ -654,7 +655,7 @@ class CreationReviewTests(unittest.TestCase):
                     CampaignService(conn).set_rules(keeper, cid, pulp_talents=3, pulp_low_hp=not low)
                 blocked = press(before.finish_btn.callback)[2]
                 self.assertTrue(blocked["view"].finish_btn.disabled)
-                self.assertIn("Values changed", blocked["content"])
+                self.assertIn("talents per hero 2 → 3", blocked["embed"].footer.text)
                 text = blocked["content"] + blocked["embed"].description
                 self.assertEqual(text.count("HP 24/24" if low else "HP 12/12"), 1)
                 with self.svc() as conn:
@@ -663,7 +664,7 @@ class CreationReviewTests(unittest.TestCase):
             other = go(draw()[1].finish_btn.callback)
             rule(False)
             _, second = route("restart", other)
-            self.assertIn("Values changed", press(other.finish_btn.callback)[2]["content"])
+            self.assertIn("Max HP 12 → 24", press(other.finish_btn.callback)[2]["embed"].footer.text)
             self.assertEqual(self.inv(iid).status, "draft")
             self.assertEqual(second.finish_btn.label, "Finish creation")
             # The public card uses the same quote, with real host admission and attribution.
@@ -687,7 +688,7 @@ class CreationReviewTests(unittest.TestCase):
                 self.assertIn(f"<@{actor}>", sent["content"])
                 view = sent["view"]
                 if view:
-                    self.assertIn("Values changed", sent["content"])
+                    self.assertIn("Max HP 24 → 12" if low else "Max HP 12 → 24", sent["embed"].footer.text)
                     self.assertIn("HP 12/12" if low else "HP 24/24", sent["embed"].description)
                     self.assertEqual(self.inv(iid).status, "draft")
             self.assertIsNone(view)

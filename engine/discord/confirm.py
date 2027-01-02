@@ -266,6 +266,8 @@ async def deliver(it, text, view=None, *, late=False, mine=None, host=None, stan
         return await replies.edit_private(it, text, view, **fields)
     if late:  # The message may already hold the next question. Never send a second set of controls.
         return await _send(it, text, None, fields)
+    if delivery.record(it).leave_source:
+        return await _send(it, text, view, fields)
     message = getattr(it, "message", None)
     mine = mine or _screen_pair(it)
 

@@ -434,6 +434,15 @@ def expired_action(path, it, pressed, items, lang):
             return matches[0]
 
 
+def continuation(it, roll, lang):
+    line = render("restart_roll_action", lang, id=roll.shown)
+    channel = getattr(it.message, "channel", None) or getattr(it, "channel", None)
+    if (str(roll.user_id) == str(it.user.id) and not replies.on_private_control(it)
+            and getattr(channel, "type", None) != discord.ChannelType.private):
+        line += " " + render("restart_roll_post", lang)
+    return line
+
+
 def _action(tx, path, it, roll, caption, lang, languages):
     from functools import partial
     from apps.discord_bot.play.combat import combat_luck_views as combat
@@ -446,7 +455,7 @@ def _action(tx, path, it, roll, caption, lang, languages):
     def matches(code, **params):
         return any(caption == label(code, loc, 80, **params) for loc in languages)
 
-    live = render("restart_roll_action", lang, id=roll.shown)
+    live = continuation(it, roll, lang)
     if any(matches(key) for key in ("am_btn_psy_fumble", "fx17w_month", "sw_w_btn_fatal", "fx17c2_name_patient")):
         if (history.campaign_post(tx, roll, it.channel_id) and audience.is_gm(tx, roll.campaign_id, user)):
             view = roll_view(path, roll, roll.investigator_name, lang, recovery=True)
@@ -455,9 +464,6 @@ def _action(tx, path, it, roll, caption, lang, languages):
             return render("action_gone", lang), None
         return
     roller = str(roll.user_id) == str(user)
-    channel = getattr(it.message, "channel", None) or getattr(it, "channel", None)
-    if roller and not replies.on_private_control(it) and getattr(channel, "type", None) != discord.ChannelType.private:
-        live += " " + render("restart_roll_post", lang)
     if any(caption.startswith(label("cb_btn_damage", loc, 80, weapon="{}").split("{}")[0]) for loc in languages):
         # expired_action already checked channel and concealment. Only a public receipt can cross users.
         if not roller and (roll.private or roll.opposed_of is not None or replies.on_private_control(it)):

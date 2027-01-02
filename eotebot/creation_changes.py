@@ -78,7 +78,7 @@ def fit_picks(a):
 
 
 def removed(before, a):
-    if "spec" in before and "spec" not in a and (tree := f.spec(before)):
+    if "spec" in before and before["spec"] != a.get("spec") and (tree := f.spec(before)):
         yield tree["label"]
     if "option" in before and "option" not in a:
         yield f.option(before)["label"]
@@ -106,6 +106,24 @@ def draw(call, a):
             needed = 2
         elif row["key"] not in types:
             types.append(row["key"])
+
+
+def discard(call, text):
+    return warning(call, loss=text, reason="discard", stamp=content().creation["digest"])
+
+
+def replacement(a, key):
+    if key == "roll" and f.labels(a):
+        return f.debt(a)
+    if key in ("mot_roll", "front"):
+        lost = []
+        for target in (("motive", "front") if key == "mot_roll" else ("front",)):
+            if result := a.get(target):
+                label = motivation.describe(result) or " · ".join(motivation.readings(result))
+                for category in result.get("pair", ()):
+                    label += " · " + f.find(motivation.categories(), category)["label"]
+                lost.append(flow.word(target) + " · " + label)
+        return " · ".join(lost)
 
 
 def record(call, a, key, choice, fields):
@@ -145,24 +163,25 @@ def record(call, a, key, choice, fields):
             extras.append(code)
     elif key == "none":
         a["extras"] = []
-    elif key == "species":
+    elif key in ("species", "career", "spec"):
         projected = a.copy()
-        if f.species(a) and choice != a["species"]:
-            reset(projected, "species")
+        if key in a and choice != a[key]:
+            reset(projected, key)
         projected[key] = choice
-        fit_picks(projected)
-        if lost := " · ".join(removed(a, projected)):
-            loss = render("build_species_loss", species=f.species(projected)["label"], items=escape(lost))
-            if issue := warning(call, loss=loss, reason="discard", stamp=content().creation["digest"]):
+        if key == "species":
+            fit_picks(projected)
+        lost = list(removed(a, projected))
+        if key == "career" and key in a:
+            lost.insert(0, f.career(a)["label"])
+        if lost:
+            label = getattr(f, key)(projected)["label"]
+            loss = render("build_" + key + "_loss", **{key: label}, items=escape(" · ".join(lost)))
+            if issue := discard(call, loss):
                 return issue
         a.clear()
         a.update(projected)
-    elif key in ("career", "spec"):
-        a[key] = choice
     elif key.startswith("form_"):
         a["option"] = key[5:]
-    elif key.startswith("reset_"):
-        reset(a, key[6:])
     elif key == "take":
         a.update(fields)
     else:
@@ -393,7 +412,7 @@ def make(call, change):
     if a is None and key == "finish" and sheet.sheet(tx, n)["finished"]:
         return refuse("build_already")
     detail = change.data.get("detail", "")
-    if (a is None or detail and (step != "species" or detail != "swap" or a.get("applied")) or
+    if (a is None or detail and (step not in ("species", "career", "spec") or detail != "swap" or a.get("applied")) or
             step != "review" and not any(s.key == step and s.available for s in flow.creation_steps(tx, n))):
         return refuse("build_invalid")
     panel = flow.step_view(tx, n, step, detail)
@@ -405,6 +424,11 @@ def make(call, change):
     if key in ("typed", "apply", "finish", "undo"):
         return handoff(call, a, key)
     choice = change.data.get("choice", "")
+    if detail == "swap" and choice == a.get(key):
+        return sheet_done(n, detail=Msg("build_unchanged"))
+    if old := replacement(a, key):
+        if issue := discard(call, render("build_replace", result=escape(old))):
+            return issue
     before = a.copy()
     lines = [Line("creation", step, key, json.dumps(fields) if key == "take" else choice)]
     if a.pop("applied", False):
@@ -422,7 +446,7 @@ def make(call, change):
         lost = [flow.word(k) for k in ("motive", "front") if k in before and before[k] != a.get(k)]
         if lost:
             return replace(sheet_done(n), detail=Msg("build_cleared", items=", ".join(lost)))
-    if key in ("species", "party", "agreed", "take") or key.startswith("reset_"):
+    if key in ("species", "career", "spec", "party", "agreed", "take"):
         if dropped := " · ".join(removed(before, a)):
             return replace(sheet_done(n), detail=Msg("build_cleared", items=escape(dropped)))
     return sheet_done(n)

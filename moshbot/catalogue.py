@@ -1,6 +1,6 @@
 """English interface. The installation supplies game lists and individual effects."""
 
-from engine.text.neutral import EXCEPTION_MESSAGES, STANDALONE_WAITING, TABLE_UTILITIES
+from engine.text.neutral import EXCEPTION_REVIEW, STANDALONE_WAITING, TABLE_UTILITIES
 from moshbot.catalogue_pdf import PDF
 from moshbot.catalogue_economy import ECONOMY
 from moshbot.catalogue_battle import BATTLE
@@ -17,7 +17,7 @@ NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 ENGLISH = {
     "skill_drop": "Remove {name}? The following skills will lack a prerequisite.",
     "sheet_uninstalled": "Class {name} is not installed. Resolve adjustments, trauma response, crew effects and session advantage manually.",
-    **EXCEPTION_MESSAGES,
+    **EXCEPTION_REVIEW,
     "sheet_blank_note": "Class blank · check trauma manually · PSG pp. 4–5.",
     "sheet_custom": "Class {name} · no automatic adjustments or trauma response. Settle both manually · PSG pp. 4–5.",
     "sheet_blank": "Finish without {fields}? No automatic class response. Enter it later in Details. The Warden will see a note.",
@@ -147,6 +147,7 @@ ENGLISH = {
     "crew_closed": "This effect is unavailable here or already taken. Only current eligible crew can accept it once.",
     "crew_from": "Roll #{number} · {effect}",
     "crew_waiting_title": "Waiting for the crew or Warden",
+    "crew_wait_menu": "Call #{key} · <@{user}> · {name} · {label} · <#{channel}>",
     "crew_waiting": "Call #{key} · <@{user}> · {name} · {label} in <#{channel}> · /warden withdraw",
     "crew_none": "No called checks waiting.",
     "crew_left": "{label} call {keys} for {name} closed on leaving the campaign.",

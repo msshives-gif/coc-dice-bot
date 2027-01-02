@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import discord
 
 from engine.discord.post_views import drop_buttons
-from engine.discord import contests, replies
+from engine.discord import contests, delivery, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.play.combat.combat_result import heavy_hitter_line
 from apps.discord_bot.play.combat.combat_views import DAMAGE_WINDOW, DamageView, luck_on
@@ -168,6 +168,10 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
     if not new:
         await replies.private(interaction, already_rolled(parent.db_path, dmg, lang))
         return
+    if dmg.hits:
+        totals = ", ".join(str(hit["total"]) for hit in dmg.hits)
+        delivery.record(interaction).outcome = Msg("recovery_damage", total=totals)
+
     async def post():
         view = damage_view(parent.db_path, dmg, lang, private)
         text = damage_text(dmg, lang, luck=luck_on(view), db_path=parent.db_path)

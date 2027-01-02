@@ -44,13 +44,15 @@ def waiting_host(it, campaign, character, start, *, change=None):
         roster(tx).require_gm(viewer, cid)
         for key, in campaigns.pending(tx, cid):
             ask = decision_types.read_in(tx, key)
-            text = render("crew_waiting", key=key, user=ask.user, name=escape_typed(ask.name or "—"),
+            fields = dict(key=key, user=ask.user, name=escape_typed(ask.name or "—"),
                           label=ask.snapshot["label"], channel=ask.channel)
+            text = render("crew_waiting", **fields)
             if ask.snapshot.get("note"):
                 text += "\n" + ask.snapshot["note"]
             when, = tx.execute("SELECT asked_at FROM question_records WHERE question_id=?", (key,)).fetchone()
             # The call's address is set only on the public receipt, never on a private reopening.
-            yield Waiting("crew_check", key=f"q{key}", detail=text, asked_at=when, channel=ask.channel, public_post=ask.message)
+            yield Waiting("crew_check", key=f"q{key}", detail=text, asked_at=when, channel=ask.channel,
+                          public_post=ask.message, menu_text=render("crew_wait_menu", **fields))
         from engine.table.exceptions_log import waiting as exceptions
         yield from exceptions(tx, cid, viewer)
         yield from death.waiting(tx, cid)
