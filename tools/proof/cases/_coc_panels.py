@@ -149,8 +149,8 @@ async def reopen(g, panel, row, data, feed, hero):
         return row
     boxes.inert(row, hero)
     if key == "create":
-        assert "/character create" in effects.text(row)
-        await g.r.new_sheet(g, "free")
+        retry = answer(g, find(row, "Create privately", "私下创建"))
+        row = await send(g, retry, panel.owner, ())
         target = locate(g, *panel.key)
     elif key == "stop":
         assert "/character edit" in effects.text(row)
@@ -184,7 +184,8 @@ async def reopen(g, panel, row, data, feed, hero):
         target = find(row, panel.caption)
     else:
         if key == "clear":
-            assert re.search("cleared|清除", effects.text(row))
+            assert has(row, "Search", "搜索") and not has(row, "Clear search", "清除搜索")
+            assert receipts.personal(row, panel.owner)["content"].startswith(receipts.LOSS)
             return row
         target = find(row, panel.caption)
     assert target[-1] == panel.owner
@@ -253,28 +254,40 @@ async def exercise(g, panel, way, target, data, name, hero):
         receipts.refused_copy(await send(g, data, "peer", feed, old=True))
         assert displayed(g, target)
     row = await send(g, data, panel.owner, feed, old=True)
-    if way == "fresh" and panel.effect in ("publish", "shareCancel"):
+    if panel.effect == "shareCancel":
+        last = receipts.personal(row, panel.owner)
+        assert not displayed(g, target) and not row["facts"] and not row["dice"]
+        assert "Nothing was shared." in last["content"] or "未共享任何内容。" in last["content"]
+        assert not has(row, "Cancel", "取消") and has(row, "Backstory", "背景故事")
+        return
+    if way == "fresh" and panel.effect == "publish":
         cleared, current = row["messages"]
         assert cleared["kind"] == "edit_message" and cleared["post"] == target[0]
-        assert not cleared["controls"] and not displayed(g, target)
+        status, = cleared["controls"]
+        assert cleared["private"] and status["disabled"] and not displayed(g, target)
+        assert status["label"] in ("Out of date. Continue below.", "界面已过期。请在下方继续。")
         assert current["kind"] == "followup" and current["private"] and current["to"] == panel.owner
     if way == "used":
-        if panel.effect in ("publish", "shareCancel"):
+        if panel.effect == "publish":
             last = receipts.personal(row, panel.owner)
             assert not row["facts"] and not row["dice"] and "/rolls" not in last["content"]
-            if panel.effect == "publish":
-                assert ("已在 <#" if panel.fixture[1] else "Sharing is set to <#") in last["content"]
-                assert shared == g.db.execute("SELECT count(*) FROM open_builds").fetchone()[0] == 1
-                assert effects.controls(row)
-            else:
-                assert panel.key in dict(offers(row))
-                assert has(row, "Open build here", "在这里公开创建")
+            assert ("已在 <#" if panel.fixture[1] else "Sharing is set to <#") in last["content"]
+            assert shared == g.db.execute("SELECT count(*) FROM open_builds").fetchone()[0] == 1
+            assert effects.controls(row)
             return
         receipts.used(panel, row, result, data, str(g.uid(panel.owner)), hero, name)
+        if panel.effect == "create":
+            from old_screens import LEADS
+            retry = answer(g, find(row, "Create privately", "私下创建"))
+            await g.restart()
+            expired = await send(g, retry, panel.owner, (), old=True)
+            assert not expired["facts"] and receipts.personal(expired, panel.owner)["content"].startswith(LEADS)
         return
+    if data.get("fields") and panel.effect != "bilingual":
+        from old_screens import directions
+        directions(receipts.personal(row, panel.owner), data["fields"])
     if panel.effect == "create":
         assert not row["facts"] and not row["dice"]
-        receipts.copy_back(row, data)
         receipts.lost(panel, row)
     result = await reopen(g, panel, row, data, feed, hero)
     check(g, panel, data, name, hero, getattr(g, "closing_before", before), result)

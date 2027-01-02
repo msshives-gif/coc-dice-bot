@@ -153,7 +153,8 @@ def waiting(tx, cid):
                     actions.append(corrections[scope])
             action = "end" if row["end_event"] else "hit"
             actions.append((name, f"ship:fight:{action}:{test}"))
-            yield waiting_feed.on_roll(tx, results.recorded_test(tx, test), label + " · " + name, actions=tuple(actions))
+            yield waiting_feed.on_roll(tx, results.recorded_test(tx, test), label + " · " + name,
+                                       key=f"hit:{test}", actions=tuple(actions))
         else:
             move = engagements.movement(tx, row)
             label += " · " + engagements.next_step(tx, row, move, "wait")
@@ -165,7 +166,7 @@ def waiting(tx, cid):
             public = event != opening and (not move or move["status"] == "revealed")
             yield waiting_feed.on_event(tx, event, label, "ship_combat" if public else None,
                                         fallback=(opening, "ship_combat", render("battle_open_link")),
-                                        actions=tuple(actions))
+                                        key=f"engagement:{opening}", actions=tuple(actions))
 
 
 async def press(it, custom):

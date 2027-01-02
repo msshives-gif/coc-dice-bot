@@ -171,7 +171,8 @@ def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
     # short wait tolerates transient file locks without blocking the bot for ten seconds.
     press = builds.current.get()
     timeout = (0.5 if press.acknowledged else 0) if press else 10
-    conn = _open(path, timeout=timeout) if launch._universal else sqlite3.connect(path, timeout=timeout)
+    # A standalone game needs the same successful-commit signal for a control's receipt.
+    conn = _open(path, timeout=timeout) if launch._universal or requests.current.get() else sqlite3.connect(path, timeout=timeout)
     conn.row_factory = sqlite3.Row
     try:
         install_functions(conn, path)

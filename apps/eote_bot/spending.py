@@ -17,6 +17,7 @@ def restore(it, code):
     match = re.fullmatch(r"sp:([1-9][0-9]{0,18}):(good|bad)", code)
     if match and int(match[1]) < 2**63:
         return recovery.recover(it, menu, int(match[1]), match[2])
+    return recovery.recover(it, replies.private, render("control_newer"))
 
 
 def controls(tx, state, viewer, place, buttons):

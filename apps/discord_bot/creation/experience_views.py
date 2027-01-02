@@ -357,6 +357,7 @@ class MythosModal(OwnedModal):
         self.value = self.add_text(label("xp_mythos_value", lang, 45), saved.mythos if saved else None, max_length=2,
                                    placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED),
                                    description=label("hint_mythos_value", lang, 100))
+        self.value.custom_id = "again:mythos"
         if getattr(parent, "never_believer", False):     # the Scholar is never a believer, so the answer is not asked
             self.believer = None
             self.add_text(label("sw_o_scholar_field", lang, 45), max_length=1,

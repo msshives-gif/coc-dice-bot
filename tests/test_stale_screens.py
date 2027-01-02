@@ -613,9 +613,9 @@ class ScreenTests(spec_tests.ScreenTests):
         from engine.discord import controls, step_place
 
         a = self.hero(occupation="doctor")
-        for lang, heading, name, repeat in (
-                ("en", "☑️ Skill choices", "Name of the specialization", "Repeat any unsaved choices or entries."),
-                ("zh", "☑️ 技能选择", "专精名称", "未保存的选择或输入请重做。")):
+        for lang, heading, name, opener in (
+                ("en", "☑️ Skill choices", "Name of the specialization", "Type another…"),
+                ("zh", "☑️ 技能选择", "专精名称", "填写其他……")):
             _, group = self.step(a, "choices", lang, group=1, category="knowledge")
             search = next(x for x in group.children if str(getattr(x, "emoji", "")) == "🔎")
             _, (query,), _ = self.click(search.callback)
@@ -626,10 +626,13 @@ class ScreenTests(spec_tests.ScreenTests):
                 with self.subTest(lang=lang, title=modal.title):
                     raw = controls.bare(modal.custom_id)
                     _, at = step_place.parse(raw, unbound=True)
-                    text, _ = self.build(lambda: recover(self.db, fake_interaction(OWNER), raw.split(":"),
-                                                         lang, at=at, form=True))
+                    field = naming.name_input if modal is naming else query.query_input
+                    it = fake_interaction(OWNER)
+                    it.data = {"components": [{"component": {"custom_id": field.custom_id, "value": "river"}}]}
+                    text, restored = self.build(lambda: recover(self.db, it, raw.split(":"), lang, at=at, form=True))
                     self.assertIn(heading, text)
-                    self.assertIn(repeat, text)
+                    labels = [getattr(b, "label", None) for b in restored["view"].children if not b.disabled]
+                    self.assertIn(opener if modal is naming else ("Search" if lang == "en" else "搜索"), labels)
                     self.assertEqual(name in text, modal is naming)
 
     def test_picker_navigation_warns_on_the_first_stale_press(self):

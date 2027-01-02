@@ -185,14 +185,14 @@ async def check(bot):
     before = rows(number)
     lost = "Ticks that were not saved were cleared. The saved choice is ticked below."
     text, view = await restored(restart, kit.button(dirty, "Next").custom_id)
-    assert text.startswith("This action is no longer available.") and lost in text and "1/3" in text, text
+    assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.") and lost in text and "1/3" in text, text
     assert ticked(view) == ["reel-1", "reel-5"] and not kit.button(view, "Wind").disabled
     for custom, values in ((menu(dirty).custom_id, ["e:reel-1"]), (kit.button(dirty, "Wind").custom_id, None)):
         text, view = await restored(restart, custom, values)
         assert lost in text and ticked(view) == ["reel-1", "reel-5"], text
     for custom, values in ((kit.button(clean, "Next").custom_id, None), (menu(clean).custom_id, [])):
         text, view = await restored(restart, custom, values)
-        assert text.startswith("This action is no longer available.") and lost not in text and view, text
+        assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.") and lost not in text and view, text
     categories, = [item for item in clean.children if isinstance(item, discord.ui.Select) and item is not menu(clean)]
     text, view = await restored(restart, categories.custom_id, ["c:silk"])
     assert "Category: Silk" in text and "no longer available" not in text and ticked(view) == ["reel-5"], text

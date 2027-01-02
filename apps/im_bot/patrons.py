@@ -233,12 +233,12 @@ def _private_ids(view, at):
 async def reopen(it, custom):
     """Dead controls route through the campaign handler. Never replay an expired confirmation."""
     if custom.startswith("patron:upload:"):
-        return await replies.private(it, label("pdf_expired"))
+        return await replies.private(it, render("old_screen") + "\n" + label("pdf_expired"))
     if custom.startswith("patron:input:"):
         fields = (item.get("component", item) for row in it.data.get("components", ())
                   for item in row.get("components", [row]))
         typed = " · ".join(item.get("value", "") for item in fields)
-        return await replies.private(it, _returned(label("open"), typed), allowed_mentions=discord.AllowedMentions.none())
+        return await replies.private(it, _returned(render("old_screen") + "\n" + label("open"), typed), allowed_mentions=discord.AllowedMentions.none())
     private = re.match(r"patron:private:(\d{1,19}):", custom)
     if private and (cid := int(private[1])) < 2**63:
         with get_conn(it.client.db_path) as tx:

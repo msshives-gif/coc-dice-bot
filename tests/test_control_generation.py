@@ -41,6 +41,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
             ("jbuild:", "sheet_edit"), ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
             ("screen:jtab:", "sheet_view"), ("jd:", "decisions"), ("screen:jwait:", "waiting"),
+            ("screen:jwhide:", "waiting"), ("screen:jwshow:", "waiting"),
             ("screen:jh:", "history"), ("screen:jhelp:", "help"), ("screen:jrules:", "campaign_rules")])
         # A claim is tried first and takes only what it says is its own: never an engine prefix, never a clash.
         old = ("age", "occupation", "choices", "allocation", "review", "archetype", "talents")

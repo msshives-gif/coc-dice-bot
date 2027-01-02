@@ -34,6 +34,7 @@ class WaitingQuestion:
     private_to: str | None = None
     concealed: bool = False
     other_roller: bool = False
+    key: str = ""
 
     @property
     def player_roll(self) -> bool:
@@ -192,13 +193,9 @@ def _destination(q, snapshot, link):
     return None, False, None
 
 
-def _damage_waiting(conn, q):
+def _damage_waiting(conn, q, damage, reverted):
     """The Apply button alone says nothing about whether a hero took a hit."""
     from cocbot import combat
-    damage = combat.damage_by_id(conn, q["damage_id"])
-    if not damage or damage.campaign_id != q["campaign_id"]:
-        return None
-    damage, reverted = combat.standing_damage(conn, damage)
     if combat.damage_complete(conn, damage):
         return None
     detail = damage.detail
@@ -251,12 +248,13 @@ def _payments(conn, campaign_id, investigator_id):
         payment = open_payment(conn, campaign_id, iid)
         if payment:
             yield iid, WaitingQuestion("payment", name, stored_time(payment.created_at),
-                                       None, None, None, None, str(payment.left))
+                                       None, None, None, None, str(payment.left),
+                                       key=f"pay:{iid}:{payment.event}")
 
 
 def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
     """These reminders live on the roll itself, without a separate question."""
-    from cocbot.campaigns.sanity_loss import WINDOW_SECONDS, can_enter, failed_reminder
+    from cocbot.campaigns.sanity_loss import WINDOW_SECONDS, can_enter, failed_reminder, latest_reverted_loss_event
     from cocbot.rolls.opposed import can_answer
     from cocbot.rolls.outcome import outcome
     from cocbot.rolls.service import RollService
@@ -314,9 +312,14 @@ def roll_reminders(conn, campaign_id, investigator_id, keeper, *, held=False):
                 link = linked_channel(conn, dest, parent)
                 if link and link[0] == int(campaign_id):
                     guild, channel, message = link[2], dest, post
+        key = f"roll:{roll.id}:{kind}"
+        if kind in ("loss", "loss.reverted"):
+            event = latest_reverted_loss_event(conn, roll.id)
+            if event is not None:
+                key += f":{event}"
         yield roll, WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
                               guild, channel, message, roll.id, can_reopen=reopen, concealed=concealed,
-                              other_roller=concealed and roll.user_id != str(keeper))
+                              other_roller=concealed and roll.user_id != str(keeper), key=key)
 
 
 def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing=False) -> list[WaitingQuestion]:
@@ -407,11 +410,14 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing
             repeats.add((kind, q["investigator_id"]))
         if kind.startswith("psychic"):
             rid = q["stored_roll"]
-            if ("psychic", rid) in repeats or not _cost_due(conn, q):
+            source = q["roll_id"]
+            cost = f"psychic:{rid}" if rid else f"q{q['question_id']}"
+            group = ("psychic", source or cost)
+            if group in repeats or not _cost_due(conn, q):
                 continue
-            repeats.add(("psychic", rid))
+            repeats.add(group)
             items.append(WaitingQuestion("psychic", q["name"], stored_time(q["asked_at"]),
-                                         None, q["channel_id"], None, rid, can_reopen=False))
+                                         None, q["channel_id"], None, rid, can_reopen=False, key=cost))
             continue
         if kind == "loss" or (kind == "bout" and "loss" in data):
             if kind == "loss" and q["roll_id"] in losses:
@@ -419,8 +425,20 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing
             if not can_enter(conn, keeper, q["roll_id"], decision=q["question_id"]):
                 continue
             losses.add(q["roll_id"])
+        occurrence = ""
         if kind in DAMAGE_OFFERS:
-            kind = _damage_waiting(conn, q)
+            from cocbot import combat
+            damage = combat.damage_by_id(conn, q["damage_id"])
+            if not damage or damage.campaign_id != q["campaign_id"]:
+                continue
+            damage, reverted = combat.standing_damage(conn, damage)
+            # A History reversal can revive the same hit on the same answered post.
+            if reverted:
+                reversal = max((row[0] for event in reverted for row in conn.execute(
+                    "SELECT reverted_by_event_id FROM campaign_events WHERE event_id=? AND reverted_by_event_id IS NOT NULL",
+                    (event,))), default=max(reverted))
+                occurrence = f"claim:{q['question_id']}:{reversal}"
+            kind = _damage_waiting(conn, q, damage, reverted)
             if not kind:
                 continue
         if q["damage_id"] and kind in ("damage.post", "blast_shares", "hits_left", "damage.ring", "tough"):
@@ -447,7 +465,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper, departing
                                (link and link[2]) or q["guild_id"], q["channel_id"], None if concealed else post,
                                q["stored_roll"], subject, reopen, q["question_id"], private=private,
                                private_to=recipient, concealed=concealed,
-                               other_roller=concealed and q["roller"] != str(keeper))
+                               other_roller=concealed and q["roller"] != str(keeper), key=occurrence)
         if kind in ("run.verdict", "run.end"):
             # A later roll or reveal can supply the first usable public link for the same decision.
             key = (kind, data["run"] if kind == "run.end" else q["roll_id"])

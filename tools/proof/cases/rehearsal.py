@@ -143,15 +143,13 @@ async def invite(g, fresh, campaign="Masks"):
     assert "join_button" in before
     if fresh:
         await g.restart()
-        done = await g.dead(done, key, "hero", True, fresh=True, components=True)
-        assert done.get(key)[1] is message
-        assert sheet_buttons(message) == before
+        joined = await g.dead(done, key, "hero", True, fresh=True, components=True)
     else:
         g.require_player("peer")
         await g.press(done, key, "peer")
         assert g.line["messages"][0].get("private") and not g.line["messages"][0].get("controls")
         assert sheet_buttons(message) == before
-    joined = await g.press(done, key)
+        joined = await g.press(done, key)
     joined_sheet(message, before)
     assert message.view.select_button.style.value == 2
     if not g.standard and campaign == "Masks":
@@ -184,10 +182,14 @@ async def refused(g, ended):
         await g.press(await g.keep("end"), "confirm_button", g.r.K)
     else:
         await g.cmd("campaign join", g.name["hero"])
-    await g.press(done, key)
+    if ended:
+        await g.restart()
+        await g.dead(done, key, "hero", True, fresh=True, components=True)
+    else:
+        await g.press(done, key)
     assert ("campaign has ended" if ended else "already play") in seen(g), seen(g)
     assert not any(m.get("to") == "everyone" for m in g.line["messages"])
-    assert sheet_buttons(message) == before
+    assert sheet_buttons(message) == (before - {"join_button"} if ended else before)
 
 
 async def destinations(g):
@@ -206,9 +208,8 @@ async def destinations(g):
     message = done.get("=Join Maps")[1]
     before = sheet_buttons(message)
     await g.restart()
-    revived = await g.dead(done, "=Join Masks", "hero", True, fresh=True, components=True)
-    assert revived.get("=Join Maps")[1] is revived.get("=Join Masks")[1] is message
-    await g.press(revived, "=Join Masks")
+    await g.dead(done, "=Join Masks", "hero", True, fresh=True, components=True)
+    assert "Masks" in seen(g)
     joined_sheet(message, before)
     public(g)
     await g.keep("panel")

@@ -338,9 +338,15 @@ async def _failed_games(first, second, root):
             client.open_games()
     assert tuple(client.started) == ("mosh", "eote"), client.failed
     with launch.using(fourth):
+        from engine.text.i18n import render
         address = controls.stamped("screen:jhelp:s")
+        unknown = [controls.stamped(code) for code in ("sp:1:unknown", "sp:0:good", "sp:9223372036854775808:bad")]
+        newer = render("control_newer")
     assert address.startswith("=")
     assert await _press(client, address, fourth, guild=91) == fourth.title
+    assert await _press(client, address, fourth, guild=91, reader="8") == fourth.title
+    for custom in unknown:
+        assert await _press(client, custom, fourth, guild=91) == newer
     shared = client.projection(["eote", "mosh"])
     assert shared.owners["test"] == ["eote", "mosh"]
     assert len(next(r for r in shared.payload if r["name"] == "test")["options"]) == 14
@@ -415,7 +421,7 @@ def _enable(client, *games):
         db.executemany("INSERT INTO server_games VALUES ('81', ?, 'owner', 'then')", [(g,) for g in games])
 
 
-def _payload(custom, kind=3, *, guild=81, locale="en-US", name="check", options=(), channel=82, parent=None):
+def _payload(custom, kind=3, *, guild=81, locale="en-US", name="check", options=(), channel=82, parent=None, reader=None):
     from datetime import timedelta
     from discord.utils import time_snowflake, utcnow
 
@@ -439,6 +445,9 @@ def _payload(custom, kind=3, *, guild=81, locale="en-US", name="check", options=
                                     mention_everyone=False, mentions=[], mention_roles=[], attachments=[], embeds=[],
                                     pinned=False, tts=False, flags=0, components=[dict(type=1, components=[
                                         dict(type=2, style=1, label="Open", custom_id=custom)])]))
+        if reader:
+            payload["message"].update(flags=64, interaction_metadata=dict(
+                id="94", type=2, user=dict(user, id=reader), authorizing_integration_owners={}))
     elif kind == 5:
         payload.update(data=dict(custom_id=custom, components=[]))
     else:

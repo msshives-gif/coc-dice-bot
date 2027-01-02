@@ -104,7 +104,7 @@ async def award(g, action, way):
                 await g.restart()
                 prompt = await send(g, entry, "hero", (), old=True)
                 assert not prompt["facts"] and not prompt["dice"]
-                assert "This press saved nothing." in effects.text(prompt)
+                assert "Nothing was saved by this press." in effects.text(prompt)
                 row = await send(g, answer(g, dict(offers(prompt))[key]), "hero", ())
                 (_, form), = offers(row)
                 value = g.views[form[:2]][0].value_input.default
@@ -135,7 +135,7 @@ async def award(g, action, way):
     from cases._coc_receipts import refused_copy
     refused_copy(await send(g, data, "peer", (), old=True))
     restored = await send(g, data, "hero", (), old=True)
-    assert "This press saved nothing." in effects.text(restored)
+    assert "Nothing was saved by this press." in effects.text(restored)
     if way == "used":
         assert "Saved choice" in effects.text(restored)
         assert ("Sea legends" if typed else "Bow") in effects.text(restored)

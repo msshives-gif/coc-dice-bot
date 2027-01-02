@@ -308,6 +308,12 @@ engine.discord.transfer.picker	Give	7e-en pulp-en
 engine.discord.transfer.picker	转让	7e-zh pulp-zh
 engine.discord.transfer.picker.<locals>.choose	Choose a server member	7e-en pulp-en
 engine.discord.transfer.picker.<locals>.choose	选择服务器成员	7e-zh pulp-zh
+engine.discord.waiting.press,custom=screen:jwhide	Dismiss an item…	pulp-en
+engine.discord.waiting.press,custom=screen:jwhide	移除一项…	pulp-zh
+engine.discord.waiting.press,custom=screen:jwhide	Restore an item…	pulp-en
+engine.discord.waiting.press,custom=screen:jwhide	恢复一项…	pulp-zh
+engine.discord.waiting.press,custom=screen:jwshow	Undo	pulp-en
+engine.discord.waiting.press,custom=screen:jwshow	撤销	pulp-zh
 engine.discord.waiting.press,custom=screen:jwait	Show items 1–6	pulp-en
 engine.discord.waiting.press,custom=screen:jwait	Show items 7–7	pulp-en
 engine.discord.waiting.press,custom=screen:jwait	Show items 7–8	pulp-en

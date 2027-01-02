@@ -304,6 +304,8 @@ class SizeModal(announcer.Modal):
         self.size = self.add_text(label(field, parent.lang, limits.FORM_LABEL), required=True, max_length=3,
                                   placeholder=label("b15a_size_ph", parent.lang, limits.FORM_HINT))
 
+        if parent.sheet:
+            self.size.custom_id = "again:link:reload"
         if parent.prompt:
             self.custom_id = parent.prompt.address("size")
             self.size.custom_id = "size"

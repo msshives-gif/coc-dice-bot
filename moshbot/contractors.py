@@ -652,10 +652,11 @@ def waiting(tx, cid):
         if row["owed"]:
             event, = tx.execute("SELECT max(event_id) FROM mosh_wages WHERE character_id=? "
                                 "AND (stage='unpaid' OR amount<due)", (row["character_id"],)).fetchone()
-            yield waiting_feed.on_event(tx, event, title(row) + " · " + render("contract_owed"), "shortfall")
+            yield waiting_feed.on_event(tx, event, title(row) + " · " + render("contract_owed"), "shortfall",
+                                        key=f"owed:{row['character_id']}:{event}")
         if item := wages.pending(tx, row["character_id"]):
             text = title(row) + " · " + wages.summary(item, actions=True)
-            yield waiting_feed.on_event(tx, item["event_id"], text, "quote")
+            yield waiting_feed.on_event(tx, item["event_id"], text, "quote", key=f"quote:{item['event_id']}")
 
 
 def warning(tx, cid, leaving):

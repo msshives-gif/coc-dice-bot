@@ -276,6 +276,7 @@ Check each upgraded database separately before going back across any migration.
   or any count still above zero, repair forward or use a compatible backup, reconcile
   subsequent writes and observe generation and roll numbering safeguards. Preserve
   the migration ledger and 022 objects.
+- **023** — An older build ignores `waiting_hidden`. Keep it.
 - Before crossing EotE migration 101 backwards, stop writes and back up the database.
   Use a copy and the newer reader. Count all rows in each of `eote_weapons`,
   `eote_cards` and `eote_injuries`, including archived sheets. Count open attack

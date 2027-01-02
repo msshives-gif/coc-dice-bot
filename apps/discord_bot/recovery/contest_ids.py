@@ -64,6 +64,9 @@ def restore(db_path, interaction, custom, lang):
                 if opposed_number(roll) and roll.campaign_id is not None:
                     return None, render("fx18x_npc_keeper", lang)
                 return None, render("cb_not_roller", lang)
+            from apps.discord_bot.play.combat.damage_views import damage_receipt
+            if receipt := damage_receipt(conn, db_path, roll, lang):
+                return None, Receipt(receipt)
         if action == "fight_back":
             return None, Receipt(render("opposed_weapon_resume", lang, id=roll.shown)) if can_answer(svc, roll, user) else closed
         view = recover_control(conn, db_path, roll, user, channel, lang,

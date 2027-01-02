@@ -617,7 +617,8 @@ def waiting(tx, cid):
         effect = next(item for item in crew.effects(roll) if item["slot"] == slot)
         lines = list(crew.status_lines(tx, roll, effect, history=True, only_open=True))
         if lines:
-            yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)))
+            name = render("ship_wait_group", n=len(lines)) if len(lines) > 1 else None
+            yield waiting_feed.on_roll(tx, roll, "\n".join((title, *lines)), key=f"offer:{test}:{slot}", name=name)
 
 
 def open_calls(tx, cid):

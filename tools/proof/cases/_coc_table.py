@@ -172,7 +172,7 @@ async def finish(g, row, data, owner, feed, label, outcome, action, step):
             assert last["private"] and last["to"] == owner and command in last["content"], row
             return await way_back(g, command, step, data, owner, feed, label, outcome, action)
     for _ in range(3):
-        if row["dice"] or effects.facts(row, "history"):
+        if row["dice"] or effects.facts(row, "history") or effects.facts(row, "dismissal"):
             break
         if "fields" in data:
             opener = recovered(row, {"Reopen form", "重新打开表单"})
@@ -294,7 +294,7 @@ async def run(g, source, step, checks, way, skip=None):
                         assert "Morgan" in body and "joined" in body and label.removeprefix("Join ") in body
                     elif outcome == "request":
                         assert ("Lamp" if g.standard else "Masks") in body
-                        assert ("已发送申请" if g.lang == "zh" else "Request sent") in body
+                        assert ("你的申请已在等待" if g.lang == "zh" else "Your request is already waiting for a Keeper") in body
                     else:
                         assert label in body and ("已选择" if g.lang == "zh" else "already chose") in body
                 else:
@@ -304,6 +304,9 @@ async def run(g, source, step, checks, way, skip=None):
                 defects.fail("L1", row)
             else:
                 await finish(g, row, data, owner, feed, label, outcome, action, step)
+        if outcome == "restored.target":
+            from cases._coc_restored import apply_once
+            await apply_once(g, row, owner)
         if ".dead_buttons.legacy_resume" in action:
             from cases import _coc_waiting
             await _coc_waiting.current(g, owner, way)

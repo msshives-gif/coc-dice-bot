@@ -313,6 +313,17 @@ class Handles:
             return None
         if column == "shown_id":
             return self.get("shown", value)
+        if group == "dismissal":
+            if column == "digest":
+                return self.get("digest", int(value, 16))
+            if column == "hidden_id":
+                return self.get("dismissal", value)
+            if column == "entry":
+                if __package__:
+                    from .journal_facts import waiting_entry
+                else:
+                    from journal_facts import waiting_entry
+                return waiting_entry(self, value, messages, first=True)
         if group == "reportShare" and column == "body":
             return self.report(value)
         if group == "notice" and column == "detail" and row["field"] == "weapon":

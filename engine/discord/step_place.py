@@ -237,5 +237,5 @@ def reopened(at, custom, modal):
     if at.code is not None and screen_tags.marked(custom, "c"):
         return "browse_lost"
     if at.code is not None and screen_tags.marked(custom, "e"):
-        return "action_again"
+        return "old_retry"
     return "sheets_unsaved" if modal else "sheets_again"

@@ -43,6 +43,7 @@ class Request:
 
     read_at: str = ""
     saved: bool = False
+    posted: bool = False
     sheet_pings: dict[int, tuple[str, ...]] = field(default_factory=dict)
     guild: int | None = None
 

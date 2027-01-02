@@ -116,7 +116,7 @@ class JoinOfferView(Question, OwnedView):
             else:
                 button.style = discord.ButtonStyle.secondary
 
-    async def reopen(self, interaction, offers, *, notice=None):
+    async def reopen(self, interaction, offers, *, notice):
         """Keep the original questions on the same sheet after a restart."""
         try:
             embed, view = self.redraw()
@@ -127,7 +127,7 @@ class JoinOfferView(Question, OwnedView):
         view.select_button.style = discord.ButtonStyle.secondary
         for offer in offers:
             offer.move_to(view)
-        await replies.edit_private(interaction, notice or render("con1c_recovered", self.ctx.lang), view,
+        await replies.edit_private(interaction, notice, view,
                                    embed=embed, fallback=True)
 
 

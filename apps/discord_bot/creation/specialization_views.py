@@ -171,6 +171,7 @@ class SpecNameModal(announcer.Modal):
         ph = sug[0] if sug else label(example, "en" if lang == "both" else lang, 100)
         self.name_input = self.add_text(label("spec_modal_label", lang, 45), required=True, max_length=specs.NAME_INPUT_MAX,
                                         placeholder=ph[:100])
+        self.name_input.custom_id = "again:name:" + parent.family
         self.base_input = None                            # a new Fighting, Firearms or custom skill: its base
         if parent.family in specs.TYPED_BASE:
             default = specs.TYPED_BASE[parent.family]

@@ -313,6 +313,7 @@ class PointsBoxModal(announcer.Modal):
         spec = FormField(pool, "", style="paragraph", initial=text, caption=label(field, lang, limits.FORM_LABEL),
                          maximum=BOX_MAX, placeholder=example or "")
         self.box = sheet_fields.add_field(self, spec, lang)
+        self.box.custom_id = "again:pool:" + pool
 
     def refused_submission(self, tx, lang, host=""):
         status = "" if host else "action_busy"

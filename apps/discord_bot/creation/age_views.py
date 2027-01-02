@@ -319,6 +319,7 @@ class AgeSplitModal(announcer.Modal):
             ti = self.add_text(label(code, lang, 45, stat=k, value=chars.get(k)), prefill.get(k),
                                required=True, max_length=3)
             self.inputs[k] = ti
+        next(iter(self.inputs.values())).custom_id = "again:split"
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()
@@ -346,6 +347,7 @@ class AgeModal(announcer.Modal):
         tag_form(self, parent)
         self.parent = parent
         self.age_input = self.add_text(label("ag_age_field", lang, 45), age, max_length=3)
+        self.age_input.custom_id = "again:age"
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         p = self.parent

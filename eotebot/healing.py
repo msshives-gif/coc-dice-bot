@@ -372,7 +372,7 @@ def pending_list(tx, cid, user):
     for test, n in decisions(tx, cid):
         if gm or str(user) == test.roller or str(user) in results.holder(tx, n)[0]:
             text = render("care_listed", n=test.shown, channel=test.channel, patient=n)
-            yield waiting_feed.on_roll(tx, test, text)
+            yield waiting_feed.on_roll(tx, test, text, key=f"care:{test.id}")
 
 
 def blockers(tx, n):

@@ -3173,7 +3173,7 @@ async def r_panel(g, what, route):
     elif what == "join":
         await g.press(live, 0, K)
     else:
-        if what=="set" and not live.views:
+        if what == "set" and not any(not b.disabled for v, _ in live.views for b in v.children):
             await g.cmd("character view", g.name[P])
             live = await g.cmd("adjust", hp="9")
         await g.press(live, key, actor)

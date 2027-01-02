@@ -12,35 +12,37 @@ def register(show):
         rules = "7e" if std else "pulp"
         for zh in ((False,) if std else (False, True)):
             if zh:
-                source, step = "witness_play.combat.护甲_守秘人.pulp_zh.fresh", 4
+                source = "witness_play.combat.护甲_守秘人.pulp_zh.fresh"
             elif std:
-                source, step = "witness_play.combat.armour_between_the_attack_and_the_targ.std.fresh", 4
+                source = "witness_play.combat.armour_between_the_attack_and_the_targ.std.fresh"
             else:
-                source, step = "witness_play.combat.armour_between_the_attack_and_the_targ.pulp.fresh", 4
+                source = "witness_play.combat.armour_between_the_attack_and_the_targ.pulp.fresh"
+            # Step 4 challenges the expired form as a bystander. Only the Keeper's submit publishes the post.
+            step = 5
             for key, en, cn in (("target", "Apply to… (Keeper)", "结算给……（守秘人）"),
                                 ("armour", "Armour (Keeper)", "护甲（守秘人）")):
                 wire(key, source, step, cn if zh else en, "damage.post", std=std, zh=zh, alternate="assistant")
             for key, en, cn in (("tick", "Tick Submachine Gun (yours)", "标记冲锋枪成长（本人）"),
                                 ("luck", "Spend Luck on a roll…", "对某次掷骰花费幸运…")):
-                luck = f"witness_play.combat.armour_between_the_attack_and_the_targ.{'std' if std else 'pulp'}.fresh"
-                at = source if zh else luck if key == "luck" else "R.fight.auto.old." + rules
-                wire(key, at, 4 if zh or key == "luck" else 3,
+                at = source if zh or key == "luck" else "R.fight.auto.old." + rules
+                wire(key, at, step if at == source else 3,
                      cn if zh else en, owner="peer", std=std, zh=zh)
             table = ("witness_play.tables.掷躁狂症_守秘人.pulp_zh.fresh" if zh else
                      "witness_play.tables.roll_a_mania_keeper.std.fresh" if std else "table_posts.restart.pick")
-            wire("result", table, 3, "查看结果" if zh else "View result", "table",
+            published = 4 if zh or std else 3
+            wire("result", table, published, "查看结果" if zh else "View result", "table",
                  std=std, zh=zh, alternate="assistant")
-            wire("condition", table, 3, "添加为状态（守秘人）" if zh else "Add as condition (Keeper)",
+            wire("condition", table, published, "添加为状态（守秘人）" if zh else "Add as condition (Keeper)",
                  "table.mark", std=std, zh=zh, alternate="assistant")
         wire("handgun", "R.fight.shots-pick.old." + rules, 5, "Tick Handgun (yours)", owner="peer", std=std)
         wire("robbed", "table_posts.restart.robbed" + (".std" if std else ""), 3, "View result", "table",
              owner="hero", std=std)
     for std, suffix, label in ((True, "std", "Which mania?"), (False, "pulp_zh", "哪种躁狂症？")):
-        show("tables.mania_form", "witness_play.restored.condition." + suffix + ".fresh", 5,
+        show("tables.mania_form", "witness_play.restored.condition." + suffix + ".fresh", 6,
              "engine.discord.decisions._Form,stored=table.mark", label, "restored.mania_form",
              std=std, zh=not std, fields={"line": "Station clocks"}, alternate="assistant")
     wire("crisis", "table_posts.restart.crisis", 3, "View result", "amnesia", "hero")
-    wire("crisis", "witness_play.tables.more.crisis.pulp_zh.fresh", 5, "查看结果", "amnesia", "hero", zh=True)
+    wire("crisis", "witness_play.tables.more.crisis.pulp_zh.fresh", 6, "查看结果", "amnesia", "hero", zh=True)
     wire("old_result", "table_posts.old.crisis", 3, "View result", owner="hero")
     wire("old_condition", "table_posts.old.pick", 3, "Add as condition (Keeper)")
     wire("phobia", "table_posts.old.named", 4, "Roll a phobia (Keeper)", "table", alternate="assistant")
@@ -49,9 +51,38 @@ def register(show):
         for talent, chosen in ((left, right), (right, left)):
             other = f"add_{chosen}_to_{person}".lower().replace(" ", "_")
             wire((person + "_" + talent).lower().replace(" ", "_"),
-                 f"witness_play.tables.{other}.pulp.fresh", 6 if person == "Morgan" else 3,
+                 f"witness_play.tables.{other}.pulp.fresh", 7 if person == "Morgan" else 4,
                  f"Add {talent} to {person}", "table", "hero")
 
+
+async def apply_once(g, row, owner):
+    from cases._coc_effects import controls, facts, inert, messages
+    from cases._coc_ways import answer, recovered, send
+
+    menu, = controls(row)
+    assert messages(row)[0]["private"] and messages(row)[0]["to"] == owner
+    target = recovered(row, {menu["placeholder"]})
+    pick = answer(g, target)
+    assert pick["choose"][0]["label"] == g.name["hero"]
+    applied = await send(g, pick, owner, ())
+    if g.lang == "zh":
+        # The sweep has three distinct targets. Choose the first volley.
+        assert [q["kind"] for q in facts(applied, "decision") if q.get("status") == "open"] == ["damage.auto"]
+        pick = answer(g, recovered(applied, {""}))
+        applied = await send(g, pick, owner, ())
+        pick = answer(g, recovered(applied, {"承受原伤害"}))
+        owner = "hero"
+        applied = await send(g, pick, owner, ())
+    damage, = facts(applied, "damage")
+    assert damage["armour"] == 2 and damage["roll"] == g.reader.ids.get("roll", 1)
+    hero = g.reader.ids.get("hero", g.iid["hero"])
+    hp = [7, 1, 0] if g.standard else [24, 19, 14] if g.lang == "zh" else [24, 18, 14, 11]
+    assert [(e["hero"], int(e["oldValue"]), int(e["newValue"]))
+            for e in facts(applied, "history") if e["field"] == "hp"] == [
+                (hero, before, after) for before, after in zip(hp, hp[1:])]
+    repeat = await send(g, pick, owner, ())
+    inert(repeat)
+    assert not repeat["facts"]
 
 
 def check(g, row, outcome, data):

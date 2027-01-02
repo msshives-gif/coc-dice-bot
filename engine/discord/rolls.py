@@ -391,7 +391,7 @@ async def recover(it, button=None):
         return await confirmation.closed(it, saved, lang)
     if saved and saved.tests:
         return await _saved(it, saved, False, button)
-    return await replies.private(it, render("action_again", lang))
+    return await replies.private(it, render("old_retry", lang))
 
 
 confirmation.asks("roll", "roll_post", _again, _back, shared=True)

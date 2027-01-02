@@ -168,7 +168,7 @@ async def after_restart(bot, n):
     # The ID cannot carry the write, so the bot says that nothing was done.
     for label in ("Gain again", "Remove"):
         again = whole(await click(bot, key(page, label)))
-        assert again["body"].startswith("This action is no longer available. Please start again.\n"), again["body"]
+        assert again["body"].startswith("This screen timed out or the bot restarted. Nothing was saved by this press.\nPlease start again.\n"), again["body"]
         assert f"▸ #{row} Damp" in again["body"]
     form = await press(bot, again, "Edit")
     assert [f.component.default for f in form.children][:2] == ["Damp", "Dewy"]
@@ -606,7 +606,7 @@ async def unstored_question(bot):
     bot = await restart(bot)
     for prompt in (finish, delete):
         answer = whole(await click(bot, key(prompt, "Confirm")))
-        assert answer["body"] == "This action is no longer available. Please start again.", answer
+        assert answer["body"] == "This screen timed out or the bot restarted. Nothing was saved by this press.\nPlease start again.", answer
     assert one(f"SELECT finished FROM im_sheets WHERE character_id={n}") == 0 and one(
         f"SELECT count(*) FROM characters WHERE character_id={n}") == 1
     return bot

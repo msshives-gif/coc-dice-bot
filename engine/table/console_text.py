@@ -25,6 +25,13 @@ class Waiting:
     detail: str = ""  # full, already localized instructions for a standalone list
     actions: tuple[tuple[str, str], ...] = ()  # labels and restartable control IDs
     link_label: str = "↗"
+    key: str = ""
+    source_event: int | None = None
+
+
+def entry_key(item: Waiting) -> str:
+    """One occurrence, shared by every screen that lists it."""
+    return item.key or (f"q{item.decision}" if item.decision is not None else "")
 
 
 def mention(user_id: object) -> str:

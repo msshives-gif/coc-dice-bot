@@ -454,10 +454,20 @@ def _action(tx, path, it, roll, caption, lang, languages):
                 return live, view
             return render("action_gone", lang), None
         return
-    if str(roll.user_id) != str(user):
-        return
+    roller = str(roll.user_id) == str(user)
+    channel = getattr(it.message, "channel", None) or getattr(it, "channel", None)
+    if roller and not replies.on_private_control(it) and getattr(channel, "type", None) != discord.ChannelType.private:
+        live += " " + render("restart_roll_post", lang)
     if any(caption.startswith(label("cb_btn_damage", loc, 80, weapon="{}").split("{}")[0]) for loc in languages):
+        # expired_action already checked channel and concealment. Only a public receipt can cross users.
+        if not roller and (roll.private or roll.opposed_of is not None or replies.on_private_control(it)):
+            return
         if not may_roll_damage(tx, roll, user):
+            return
+        from apps.discord_bot.play.combat.damage_views import damage_receipt
+        if receipt := damage_receipt(tx, path, roll, lang):
+            return receipt, None
+        if not roller:
             return
         try:
             damage, _, _ = history.pending_damage(tx, roll, it.channel_id, lang)
@@ -467,6 +477,8 @@ def _action(tx, path, it, roll, caption, lang, languages):
             view = RollActionsView(path, roll, it.user.display_name, lang, luck=False, damage=damage)
             return live, view
         return render("action_gone", lang), None
+    if not roller:
+        return
     grouped = set_of(tx, roll.id)
     if grouped and set_stray(tx, grouped[0]) == roll.id:
         from apps.discord_bot.play.combat.damage_views import add_stray_button, weapon_label

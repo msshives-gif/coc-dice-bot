@@ -184,16 +184,31 @@ def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
     return SanityLoss(**d, shown=shown_ids.shown(conn, roll_id))
 
 
-def chain_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
-    """The loss stored on this roll or on any roll of its chain of talent replacements."""
+def _chain_ids(conn: sqlite3.Connection, roll_id: int) -> List[int]:
     from cocbot.pulp.roll_talents import chain, replaced_by
     ids = list(chain(conn, roll_id))
     later = replaced_by(conn, roll_id)
     while later is not None and later not in ids:
         ids.append(later)
         later = replaced_by(conn, later)
+    return ids
+
+
+def chain_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
+    """The loss stored on this roll or on any roll of its chain of talent replacements."""
+    ids = _chain_ids(conn, roll_id)
     found = [x for x in (stored(conn, rid) for rid in ids) if x is not None]
     return next((x for x in found if is_standing(conn, x)), found[0] if found else None)
+
+
+def latest_reverted_loss_event(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
+    """A renewal follows the newest reverted loss, regardless of roll order."""
+    ids = _chain_ids(conn, roll_id)
+    marks = ",".join("?" for _ in ids)
+    return conn.execute(
+        "SELECT max(e.event_id) FROM coc_roll_details r JOIN campaign_events e "
+        "ON e.event_id=json_extract(r.sanity_loss_json, '$.event_id') "
+        f"WHERE r.roll_id IN ({marks}) AND e.reverted_by_event_id IS NOT NULL", ids).fetchone()[0]
 
 
 def is_standing(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
@@ -582,4 +597,4 @@ def preview_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int, gu
 
 __all__ = ["AlreadyApplied", "SanityLoss", "Side", "WINDOW_SECONDS", "apply_loss", "can_offer", "chain_loss",
            "check_press", "check_reduce", "is_sanity_roll", "offers_reduce", "is_standing", "standing_loss", "parse_loss", "preview_reduce", "reduce", "reduce_key",
-           "reduction", "stored"]
+           "latest_reverted_loss_event", "reduction", "stored"]

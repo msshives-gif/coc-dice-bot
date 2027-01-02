@@ -21,6 +21,30 @@ BUILD_TABLES = {
     "build_presses": ("buildPress", "request run character_id presser"),
 }
 
+WAITING = {"waiting_hidden": ("dismissal", "hidden_id campaign_id viewer entry digest hidden_at")}
+
+
+def waiting_entry(ids, value, messages, *, first=False):
+    """Translate the stored references in the menu choice, keeping the actual occurrence."""
+    if re.fullmatch(r"q[0-9]+", value):
+        return ["q", ids.get("decision" if first else "question", value[1:])]
+    kind, number, *parts = value.split(":")
+    if kind == "party":
+        return [kind, messages[number], *parts]
+    if kind == "pay":
+        return [kind, ids.get("hero", number), ids.get("payment", parts[0])]
+    if kind == "claim":
+        return [kind, ids.get("decision", number), ids.get("history", parts[0])]
+    if kind == "roll" and len(parts) == 2:
+        return [kind, ids.get("roll", number), parts[0], ids.get("history", parts[1])]
+    if kind == "owed":
+        return [kind, ids.get("sheet", number), ids.get("event", parts[0])]
+    if kind == "outside":
+        return [kind, ids.get("sheet", number), ids.get("request", ":".join(parts))]
+    group = "event" if kind in ("quote", "engagement", "death") else "roll"
+    return [kind, ids.get(group, number), *parts]
+
+
 COUNT_TABLES = {
     "campaign_counts": ("counts", "campaign_id revision actor request created_at operation reason previous balances holds"),
 }
@@ -159,6 +183,8 @@ def schema(db, declared):
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not t.startswith("sqlite_")}
     if "posts" in names:
         declared = declared | {"posts": (None, POST_COLUMNS)}
+    if "waiting_hidden" in names:
+        declared = declared | WAITING
     if "archived_characters" in names:
         declared = declared | {"archived_characters": ("archived", "character_id archived_at archived_by")}
     if "open_builds" in names:
@@ -309,6 +335,13 @@ class Handles:
     def field(self, table, column, value, raw, messages, links, interactions=None):
         if value is None:
             return None
+        if table == "waiting_hidden":
+            if column == "digest":
+                return self.get("digest", int(value, 16))
+            if column == "hidden_id":
+                return self.get("dismissal", value)
+            if column == "entry":
+                return waiting_entry(self, value, messages)
         if table == "events" and raw["kind"] == "sheet.retired" and column in ("ref", "lines"):
             # An unfinished save belongs to the injury event. A sealed result and
             # other roll decisions refer to the test itself. Check both addresses.

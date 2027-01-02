@@ -509,6 +509,7 @@ class ChoicesModal(announcer.Modal):
                 self.add_item(discord.ui.Label(text=shown_part["label"], description=shown_part["description"],
                                                component=item))
             self.inputs.append(item)
+        self.inputs[0].custom_id = f"again:choices:{index}"
 
     def answers(self) -> List[Tuple[Tuple[str, ...], Optional[str]]]:
         out: List[Tuple[Tuple[str, ...], Optional[str]]] = []

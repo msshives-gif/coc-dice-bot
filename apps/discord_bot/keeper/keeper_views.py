@@ -44,7 +44,7 @@ from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name, wa
 from cocbot.ui.quick_adjust_text import armour_note
 
 
-def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int = 0) -> Tuple[discord.Embed, "DetailView"]:
+def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int = 0, *, change=None) -> Tuple[discord.Embed, "DetailView"]:
     from apps.discord_bot.sheet.sheet_view import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
@@ -64,7 +64,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
     view = tag(DetailView(ctx, campaign_id, entry), "console", investigator_id, campaign_id)
     return waiting.panel(to_embed(screen), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
                          lang=ctx.lang, campaign=campaign_id, character=investigator_id, start=start,
-                         feed=party_status.feed(ctx.db_path, waiting_feed), row=2)
+                         feed=party_status.feed(ctx.db_path, waiting_feed), row=2, change=change)
 
 
 # --- generic confirmation ----------------------------------------------------------------
@@ -248,7 +248,7 @@ class AdjustModal(KeeperModal):
         if parent["status"] != "open":
             view, prompt = recover(self.ctx.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
                                    self.ctx.lang, custom=bare(self.custom_id))
-            await replies.private(interaction, prompt or panel_text(self.ctx, "con1c_recovered" if view else "fxcc_new_form"),
+            await replies.private(interaction, prompt or panel_text(self.ctx, "old_screen" if view else "fxcc_new_form"),
                                   view)
             return
         with self.forwarding(interaction, "magic", "typed.zero", "typed.resist", "bout", "console"):

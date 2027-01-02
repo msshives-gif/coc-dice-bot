@@ -136,6 +136,12 @@ async def marks(g):
         await g.press(post, "~Tick", who)
     for who in (OUTSIDE, r.E, r.K):
         await g.press(post, "damage_buttons.0", who, feed=(4, 1))
+    await g.restart()
+    await g.dead(post, "damage_buttons.0", r.P, True, components=True)
+    receipt, = g.line["messages"]
+    assert receipt["private"] and not g.line["dice"]
+    assert "already rolled" in receipt["content"] and "Club" in receipt["content"]
+    assert "1D6 [4] + DB 1D4 [1] = **5**" in receipt["content"]
     await g.detail("hero", 1)
 
 

@@ -116,7 +116,7 @@ async def expire(g, form):
     await g.restart()
     await g.dead(page, "form" if form else "=Skip Gadget", "hero", True,
                  fields={"value_input": "Radio"} if form else None)
-    assert "answers expired" in text(g) and "Start again on Talents" in text(g) and not held(g), text(g)
+    assert "Nothing was saved by this press" in text(g) and "Start again on Talents" in text(g) and not held(g), text(g)
 
 
 def register(add):

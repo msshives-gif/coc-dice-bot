@@ -8,10 +8,11 @@ import discord
 from engine import launch
 from engine.storage import builds
 from engine.discord import (
-    announcer, confirm, controls, interactions, step_layout, open_build, replies, screen_tags, sheet_page, sheets, sheet_viewer,
+    announcer, confirm, controls, form_drafts, interactions, step_layout, open_build, replies, screen_tags,
+    sheet_page, sheets, sheet_viewer,
 )
 from engine.discord.channels import at_channel
-from engine.discord.sheet_fields import add_field, capture, operation, submitted
+from engine.discord.sheet_fields import add_field, box_marker, capture, operation, submitted
 from engine.errors import CharacterError, StaleScreen
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -21,8 +22,8 @@ from engine.text import limits
 from engine.text.i18n import localize, render
 
 
-def _tag(view, viewer, key, index):
-    return screen_tags.tag(view, key, viewer.character, f"{viewer.user}.{index}", ctx=view)
+def _tag(view, viewer, key, index, *, marker=""):
+    return screen_tags.tag(view, key, viewer.character, f"{viewer.user}.{index}", ctx=view, marker=marker)
 
 
 def draw(tx, path, viewer, index, back=None):
@@ -72,12 +73,14 @@ class EditorView(sheets.Controls):
         if model.refresh_on_form:
             self.form_fields = self._refresh_card
         kinds = {}
+        self.form_buttons = {}
         for item in model.buttons:
             press = partial(self.press, item=item, model=model)
             press.defer_update = item.defer_update
             button = self.add(item.title, press, row=item.row,
                               emoji=item.emoji, style=discord.ButtonStyle[item.style], disabled=item.disabled)
             setattr(self, item.key + "_button", button)
+            self.form_buttons[item.key] = button
             if item.key == model.forward:
                 kinds[button] = "step"
         if model.forward:
@@ -158,7 +161,8 @@ class EditorForm(announcer.Modal):
         for field in form.fields:
             self.inputs[field.key] = control = add_field(self, field, viewer.lang)
             setattr(self, field.key + "_input", control)
-        _tag(self, viewer, "jform", index)
+        form_drafts.mark_inputs(self.inputs.values(), form.key)
+        _tag(self, viewer, "jform", index, marker=box_marker(form.key))
 
     async def interaction_check(self, interaction):
         capture(self, interaction)

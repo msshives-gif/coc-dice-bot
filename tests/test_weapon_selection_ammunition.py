@@ -957,26 +957,28 @@ class WeaponListRepairTests(SheetControlsBase):
         self.arun(form.on_submit(right))
         self.assertEqual(self.q("SELECT name FROM investigator_weapons WHERE name='Oak'"), [("Oak",)])
 
-    def test_expired_search_does_not_claim_a_restart_or_ask_twice(self):
+    def test_expired_search_returns_query_and_names_the_button_once(self):
         from datetime import timedelta
         from engine.discord import controls, picker
-        for lang, retry, restart in (("en", "Search again.", "restarted"), ("zh", "请重新搜索。", "重启")):
+        for lang, retry, lead in (("en", "Open **Search**", "This screen timed out or the bot restarted."),
+                                  ("zh", "请打开「搜索」", "界面已超时或机器人已重启。")):
             self.language(lang)
             form = self.form(self.sheet(words="knife")[1])
             for old in (False, True):
                 i = self.it(modal=True)
+                i.data = {"components": [{"component": {"type": 4, "value": "needle"}}]}
                 i.message.created_at = self.bot.started_at + timedelta(seconds=-1 if old else 1)
                 self.arun(picker.restore(i, controls.bare(form.custom_id)))
                 text = self.said(i)[0]
-                self.assertEqual(restart in text, old, text)
+                self.assertTrue(text.startswith(lead), text)
                 self.assertEqual(text.count(retry), 1)
-                self.assertIn("were not applied" if lang == "en" else "没有生效", text)
+                self.assertIn("> needle", text)
             clear = self.it()
             clear.data = {"component_type": 2}
             clear.message.created_at = self.bot.started_at + timedelta(seconds=1)
             button = self.labelled(self.sheet(words="knife")[1], "Clear search", "清除搜索")
             self.arun(picker.restore(clear, controls.bare(button.custom_id)))
-            self.assertNotIn(restart, self.said(clear)[0])
+            self.assertTrue(self.said(clear)[0].startswith(lead), self.said(clear)[0])
 
     def test_each_way_back_says_where_it_goes(self):
         """Opus 1b and 2, Astra 6: the question's list goes Back to its question; the weapons page's list and card go

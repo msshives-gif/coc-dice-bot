@@ -68,10 +68,11 @@ class DeadButtonTests(unittest.TestCase):
             calls.append(("edit", kw)); resp._response_type = discord.InteractionResponseType.message_update
 
         async def send(resp, content=None, **kw):
-            calls.append(("send", content)); resp._response_type = discord.InteractionResponseType.channel_message
+            calls.append(("send", content, kw.get("ephemeral")))
+            resp._response_type = discord.InteractionResponseType.channel_message
 
         async def follow(hook, content=None, **kw):
-            calls.append(("followup", content))
+            calls.append(("followup", content, kw.get("ephemeral")))
 
         async def run():
             live = discord.ui.View(timeout=60)
@@ -93,26 +94,34 @@ class DeadButtonTests(unittest.TestCase):
             del calls[:]
             self.bot._connection.parse_interaction_create(_press(self.old, 5))
             await asyncio.sleep(0.2)
-            return live_calls
+            public = calls[:]
+            calls.clear()
+            payload = _press(self.old, 5)
+            payload["message"]["flags"] = 64
+            self.bot._connection.parse_interaction_create(payload)
+            await asyncio.sleep(0.2)
+            return live_calls, public
 
         with mock.patch.object(discord.InteractionResponse, "edit_message", edit), \
                 mock.patch.object(discord.InteractionResponse, "send_message", send), \
                 mock.patch.object(discord.Webhook, "send", follow):
             with self.assertLogs("engine.discord.response_watch", level="WARNING") as timing:
-                live_calls = self.t.arun(run())
+                live_calls, public = self.t.arun(run())
         self.assertEqual(len(timing.records), 1)
         self.assertIn("screen:occupation", timing.output[0])
         self.assertNotIn("Private Job", timing.output[0])
-        self.assertEqual([("send", "live")], live_calls)                       # one answer, the view's own
-        self.assertEqual(("edit", {"view": None}), calls[0])                    # the dead buttons go
-        self.assertEqual("followup", calls[1][0])
+        self.assertEqual([("send", "live", None)], live_calls)                       # one answer, the view's own
+        self.assertEqual(public, [("send", calls[1][1], True)])
+        self.assertEqual("edit", calls[0][0])
+        self.retired(calls[0][1])
+        self.assertEqual(("followup", True), (calls[1][0], calls[1][2]))
         self.assertIn("restart", calls[1][1])
         # The post shows no roll footer (a random id, no embed): no roll is known, so neither a number nor
         # "don't reroll" is given, only where to look.
         self.assertNotIn("/rolls", calls[1][1])
         self.assertIn("original command", calls[1][1])
         self.assertNotIn("/check", calls[1][1])
-        self.assertIn("no longer works", calls[1][1])
+        self.assertIn("Nothing was saved by this press.", calls[1][1])
         self.assertNotIn("/keeper", calls[1][1])
         self.assertEqual(2, len(calls))
 
@@ -122,8 +131,9 @@ class DeadButtonTests(unittest.TestCase):
         form.type = discord.InteractionType.modal_submit
         form.data = {"custom_id": "old-form"}
         self.t.arun(reply(self.bot, form))
-        warning, pointer = play.text_of(form.response.calls[0]).splitlines()
-        self.assertIn("without saving", warning)
+        warning, direction, pointer = play.text_of(form.response.calls[0]).splitlines()
+        self.assertIn("Nothing was saved by this press.", warning)
+        self.assertIn("Reopen the form", direction)
         self.assertIn("/keeper panel", pointer)
 
         old = SimpleNamespace(created_at=utcnow() - datetime.timedelta(minutes=5), embeds=[])
@@ -132,8 +142,9 @@ class DeadButtonTests(unittest.TestCase):
             press.type = discord.InteractionType.component
             press.data = {"custom_id": f"tr3_adjust:1:{action}"}
             self.t.arun(reply(self.bot, press))
-            warning, pointer = press.followup.calls[0][0][0].splitlines()
-            self.assertIn("confirmation expired", warning)
+            warning, direction, pointer = play.text_of(press.response.calls[0]).splitlines()
+            self.assertIn("Nothing was saved by this press.", warning)
+            self.assertIn("/adjust", direction)
             self.assertIn("/keeper panel", pointer)
 
     def test_concealed_post_survives_restart_but_only_one_copy_can_publish(self):
@@ -148,7 +159,7 @@ class DeadButtonTests(unittest.TestCase):
         old = original.response.calls[0][2]["view"]
         ctx = Ctx(self.t.db, KEEPER, GUILD, "en", TABLE)
         self.assertNotIn("Post it", render_roster(ctx, self.t.cid)[0].description)
-        message = SimpleNamespace(created_at=utcnow(), embeds=[])
+        message = SimpleNamespace(created_at=utcnow(), embeds=[], flags=SimpleNamespace(ephemeral=True))
         dead = play.it(KEEPER, TABLE, message=message)
         dead.type = discord.InteractionType.component
         dead.data = {"custom_id": bare(old.post_button.custom_id)}
@@ -307,6 +318,12 @@ class DeadButtonTests(unittest.TestCase):
         self.assertEqual(dict(channel=str(TABLE), message=str(full.id), visibility="public", recipient=None),
                          saved["snapshot"]["delivery"])
 
+    def retired(self, options):
+        self.assertEqual(set(options), {"view"})  # No write of stale content or embeds.
+        status, = options["view"].children
+        self.assertTrue(status.disabled)
+        self.assertEqual(status.label, "Out of date. Continue below.")
+
     def test_expired_editor_reopens_the_named_draft_and_checks_ownership(self):
         from apps.discord_bot.recovery.dead_buttons import reply
         from apps.discord_bot.posts.panels import Ctx
@@ -316,28 +333,35 @@ class DeadButtonTests(unittest.TestCase):
             draft = InvestigatorService(c).create(ALICE, "Morgan")
         _, panel = render_panel(Ctx(self.t.db, ALICE, GUILD, "en", TABLE), draft.id)
 
-        def restart(uid, *, reader=ALICE, direct=False):
+        def restart(uid, *, reader=ALICE, direct=False, group=False, legacy=False):
             old = SimpleNamespace(created_at=utcnow(), embeds=[], flags=SimpleNamespace(ephemeral=not direct),
                                   interaction_metadata=SimpleNamespace(user=SimpleNamespace(id=reader)))
-            if direct:
-                old.channel = SimpleNamespace(type=discord.ChannelType.private)
+            if direct or group:
+                old.channel = SimpleNamespace(type=discord.ChannelType.group if group else discord.ChannelType.private)
+            if legacy:
+                old.interaction, old.interaction_metadata = old.interaction_metadata, SimpleNamespace(user=None)
             press = play.it(uid, TABLE, message=old)
             press.type = discord.InteractionType.component
             press.data = {"custom_id": bare(panel.bio_button.custom_id)}
             self.t.arun(reply(self.bot, press))
             (kind, args, options), = press.response.calls
-            if reader is not None and uid != reader:
+            if group or (reader is not None and uid != reader):
                 self.assertEqual("send_message", kind)
                 self.assertTrue(options["ephemeral"])
                 self.assertFalse(press.followup.calls)
                 return args, options
             self.assertEqual("edit_message", kind)
-            self.assertIsNone(options["view"])
+            if direct:
+                self.assertEqual(options, {"view": None})
+            else:
+                self.retired(options)
             result, = press.followup.calls
             return result
 
         self.assertNotIn("embed", restart(ERIN)[1])
         self.assertNotIn("embed", restart(ERIN, direct=True)[1])
+        self.assertNotIn("embed", restart(ERIN, legacy=True)[1])
+        restart(ALICE, direct=True, group=True)
         for reader, direct in ((None, True), (None, False), (ALICE, True)):
             self.assertIn("Morgan", restart(ALICE, reader=reader, direct=direct)[1]["embed"].title)
         args, restored = restart(ALICE)
@@ -345,7 +369,8 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("Morgan", restored["embed"].title)
         press = play.it(ALICE, TABLE)
         self.t.arun(restored["view"].bio_button.callback(press))
-        self.assertEqual("Morgan", press.response.calls[0][1][0].name_input.default)
+        bio = press.response.calls[0][1][0]
+        self.assertEqual("Morgan", bio.name_input.default)
 
         # A legacy form has no trustworthy sheet address. Return only the
         # sender's text, never the active sheet or another person's draft.
@@ -360,7 +385,8 @@ class DeadButtonTests(unittest.TestCase):
         self.assertEqual("send_message", kind)
         self.assertTrue(options["ephemeral"])
         self.assertFalse(options.get("view") or options.get("embed"))
-        self.assertIn("Nothing was saved. Copy your changes into the current form.\n> Norwegian\n", args[0])
+        self.assertIn("Nothing was saved by this press.\n"
+                      "Enter it again using the directions below.\n> Norwegian\n", args[0])
         for command in ("/pulp talents", "/character edit", "/character create"):
             self.assertIn(command, args[0])
         self.assertNotIn("obsolete", args[0])
@@ -399,7 +425,7 @@ class DeadButtonTests(unittest.TestCase):
             (kind, args, options), = press.response.calls
             if uid == reader:
                 self.assertEqual("edit_message", kind)
-                self.assertIsNone(options["view"])
+                self.retired(options)
                 (args, options), = press.followup.calls
             else:
                 self.assertEqual([], press.followup.calls)
@@ -418,6 +444,24 @@ class DeadButtonTests(unittest.TestCase):
             c.commit()
         warning(ERIN)
         warning(ALICE)
+        old.components[0].children[0].label = "Cancel"
+        warning(ALICE)  # The transferred sheet cannot replace the matching reader's old warning.
+        warning(ERIN)
+        old.components[0].children[0].label = "Open build here"
+        from engine.discord import sheet_open
+        for key in (bare(bio.custom_id), f"screen:jrows:{TABLE}:{draft.id}:{ALICE}.1.0.0:abc"):
+            submit = play.it(ALICE, TABLE)
+            submit.client, submit.type = self.bot, discord.InteractionType.modal_submit
+            submit.data = {"custom_id": key, "components": [{"component": {"type": 4, "value": word}}
+                                                            for word in ("Cedar", "Rain")]}
+            with mock.patch("engine.discord.sheets.draw", side_effect=AssertionError("transferred sheet")):
+                self.t.arun(sheet_open.restore(submit, key))
+            (method, args, reply_options), = submit.response.calls
+            self.assertEqual(method, "send_message")
+            self.assertTrue(reply_options["ephemeral"])
+            self.assertFalse(reply_options.get("view") or reply_options.get("embed"))
+            self.assertIn("> Cedar\n> Rain", args[0])
+            self.assertNotIn("Morgan", args[0])
         custom = f"screen:share:{TABLE}:{draft.id}:editor.{ERIN}:" + "b" * 22
         old.components[0].children[0].custom_id = custom
         warning(ERIN, reader=ERIN, allowed=True)
@@ -432,21 +476,58 @@ class DeadButtonTests(unittest.TestCase):
             svc = CampaignService(c)
             closed = svc.create(KEEPER, "Old", guild_id=GUILD)
             active = svc.create(KEEPER, "New", guild_id=GUILD)
+            named = svc.create(KEEPER, str(closed.id), guild_id=GUILD)
+            svc.invite(KEEPER, named.id, ALICE)
         menu = JoinOfferView(Ctx(self.t.db, ALICE, GUILD, "en", TABLE), self.t.ada_id, [closed, active])
         old.components = [SimpleNamespace(children=list(menu.children))]
         with self.t.conn() as c:
             end(c, KEEPER, closed.id)
-        for item in menu.children:
-            press = play.it(ALICE, TABLE, message=old)
-            press.type = discord.InteractionType.component
-            press.data = {"custom_id": bare(item.custom_id)}
-            self.t.arun(reply(self.bot, press))
-            (kind, args, options), = press.response.calls
-            self.assertEqual("edit_message", kind)
-            if item == menu.join_button:
-                self.assertEqual(render("fxcc_ended", "en"), options["content"])
-            self.assertEqual(["Join New"], [b.label for b in options["view"].children
-                                            if getattr(b, "label", "").startswith("Join ")])
+        from apps.discord_bot.sheet.editor import CreateModal
+        for destination in (closed.id, None):
+            create = CreateModal(Ctx(self.t.db, ALICE, GUILD, "en", TABLE), campaign_id=destination)
+            submit = play.it(ALICE, TABLE)
+            submit.client, submit.type = self.bot, discord.InteractionType.modal_submit
+            submit.data = {"custom_id": bare(create.custom_id), "components": [{"component": {
+                "custom_id": create.name_input.custom_id, "type": 4, "value": "Cedar"}}]}
+            self.t.arun(reply(self.bot, submit))
+            (kind, args, options), = submit.response.calls
+            self.assertTrue(options["ephemeral"])
+            self.assertIn("> Cedar", args[0])
+            retry = play.it(ALICE, TABLE)
+            retry.client = self.bot
+            self.t.arun(options["view"].children[0].callback(retry))
+            (kind, args, options), = retry.response.calls
+            if destination:
+                self.assertTrue(options["ephemeral"])
+                self.assertIn("Choose a campaign again", args[0])
+            else:
+                self.assertEqual(kind, "send_modal")
+                self.assertIsNone(args[0].campaign_id)
+        press = play.it(ALICE, TABLE, message=old)
+        press.type = discord.InteractionType.component
+        press.client = self.bot
+        press.data = {"custom_id": bare(menu.join_button.custom_id), "component_type": 2}
+        self.t.arun(reply(self.bot, press))
+        (kind, args, options), = press.response.calls
+        self.assertEqual("edit_message", kind)
+        self.assertEqual(render("fxcc_ended", "en"), options["content"])
+        self.assertEqual(["Join New"], [b.label for b in options["view"].children
+                                        if getattr(b, "label", "").startswith("Join ")])
+
+        # With only the stored address, leave this post alone and give the owner a usable private offer.
+        old.components = []
+        retry = play.it(ALICE, TABLE, message=old)
+        retry.type, retry.client = discord.InteractionType.component, self.bot
+        retry.data = {"custom_id": bare(menu.children[1].custom_id), "component_type": 2}
+        self.t.arun(reply(self.bot, retry))
+        (kind, args, options), = retry.response.calls
+        self.assertEqual("send_message", kind)
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("haven’t joined yet", args[0])
+        offer = options["view"].join_button
+        self.assertEqual("Join New", offer.label)
+        self.assertFalse(offer.disabled)
+        self.assertEqual(bare(menu.children[1].custom_id).split(":")[:2], bare(offer.custom_id).split(":")[:2])
 
     def test_reopen_failure_restores_rollers_push_and_luck_in_original_channel(self):
         self.t.put(iid=self.t.erin_id, hp=12)
@@ -533,30 +614,56 @@ class DeadButtonTests(unittest.TestCase):
         self.assertIn("tick no → yes", line)
         self.assertNotIn("1D10", line)
 
-    def test_peer_cannot_retire_damage_on_a_shared_roll_after_restart(self):
+    def test_dead_press_never_changes_a_post_others_can_see(self):
         from apps.discord_bot.recovery.dead_buttons import reply
+        from engine.text.i18n import label, render
 
+        button = self.post.damage_buttons[0]
         message = SimpleNamespace(created_at=utcnow(), embeds=[self.embed], edit=mock.AsyncMock(),
-                                  components=[discord.ActionRow(row) for row in self.post.to_components()])
-        self.assertIn(self.post.tick_button, self.post.children)
-        self.assertIn(self.post.luck_button, self.post.children)
-        for actor in (ERIN, ALICE):
-            press = play.it(actor, TABLE, message=message)
-            press.type = discord.InteractionType.component
-            press.data = {"custom_id": bare(self.old), "component_type": 2}
-            self.t.arun(reply(self.bot, press))
-            (kind, args, options), = press.response.calls
+                                  content="Ada hit", flags=SimpleNamespace(ephemeral=False),
+                                  components=[SimpleNamespace(children=[button])])
+
+        def press(actor, item):
+            it = play.it(actor, TABLE, message=message)
+            it.type = discord.InteractionType.component
+            it.data = {"custom_id": bare(item.custom_id), "component_type": 2}
+            self.t.arun(reply(self.bot, it))
+            (kind, args, options), = it.response.calls
             self.assertEqual(kind, "send_message")
             self.assertTrue(options["ephemeral"])
-            self.assertFalse(press.followup.calls)
+            self.assertFalse(it.followup.calls)
             message.edit.assert_not_awaited()
-            if actor == ERIN:
-                self.assertFalse(options.get("view"))
-                self.assertTrue(args[0])
-            else:
-                damage, = options["view"].children
-                self.assertEqual(damage.label, self.post.damage_buttons[0].label)
-                self.assertFalse(damage.disabled)
+            self.assertEqual(message.content, "Ada hit")
+            return args[0], options.get("view")
+
+        for actor in (ERIN, KEEPER, ALICE):
+            with self.subTest(actor=actor):
+                text, view = press(actor, button)
+                if actor == ERIN:
+                    self.assertEqual(text, "⚠️ " + render("refuse_actor", "en"))
+                    self.assertIsNone(view)
+                elif actor == ALICE:
+                    self.assertIn("Ignore the old button still on the post.", text)
+                    damage, = view.children
+                    self.assertEqual(damage.label, button.label)
+                    self.assertFalse(damage.disabled)
+                else:
+                    self.assertIn("/keeper panel", text)
+                    self.assertIsNone(view)
+        with self.subTest(action="understanding"):
+            use = SimpleNamespace(label=label("fx18w_use", "en", 80), custom_id="a" * 32)
+            message.components[0].children = [use]
+            self.assertIn("/pulp talents", press(ERIN, use)[0])
+        self.assertIn(self.post.tick_button, self.post.children)
+        self.assertIn(self.post.luck_button, self.post.children)
+        message.components = [discord.ActionRow(row) for row in self.post.to_components()]
+        self.assertEqual(press(ERIN, button), ("⚠️ " + render("refuse_actor", "en"), None))
+        with mock.patch("engine.discord.replies.language", return_value="zh"):
+            self.assertEqual(press(ERIN, button), ("⚠️ 此项属于其他人。", None))
+            self.assertIn("请忽略原帖上保留的旧按钮。", press(ALICE, button)[0])
+        damage, = press(ALICE, button)[1].children
+        self.assertEqual(damage.label, button.label)
+        self.assertFalse(damage.disabled)
 
     def test_rolls_gives_a_stored_attack_its_damage_again(self):
         i = play.it(ALICE, TABLE)
@@ -568,6 +675,18 @@ class DeadButtonTests(unittest.TestCase):
         self.t.arun(view.damage_buttons[0].callback(p))
         self.assertIn("1D10 [7] = **7**", play.text_of(p.response.calls[0]))
         self.assertIsNotNone(p.response.calls[0][2]["view"].apply_button)     # the damage post's Apply follows
+        from apps.discord_bot.recovery.dead_buttons import reply
+        message = SimpleNamespace(created_at=utcnow(), embeds=[self.embed], flags=SimpleNamespace(ephemeral=False),
+                                  components=[discord.ActionRow(row) for row in self.post.to_components()])
+        for actor in (KEEPER, ALICE, ERIN):
+            press = play.it(actor, TABLE, message=message)
+            press.type = discord.InteractionType.component
+            press.data = {"custom_id": bare(self.old), "component_type": 2}
+            self.t.arun(reply(self.bot, press))
+            (kind, args, options), = press.response.calls
+            self.assertTrue(options["ephemeral"])
+            self.assertEqual("1D10 [7] = **7**" in args[0], actor != ERIN)
+            self.assertFalse(press.followup.calls)
         self.assertEqual([("5",)], [tuple(r) for r in self.t.reader.execute(
             "SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'")])  # no second round
         i = play.it(ALICE, TABLE)

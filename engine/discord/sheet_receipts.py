@@ -214,7 +214,7 @@ async def _announce(it, channel_id, *args, check=None, standalone=False, fallbac
         options.setdefault("wait", True)
         with notifications.attempt(options):
             return await it.followup.send(*args, **options)
-    delivery.shown(it)
+    delivery.shown(it, public=True)
     return sent
 
 

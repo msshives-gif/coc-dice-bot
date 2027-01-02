@@ -149,7 +149,7 @@ def earlier(ask, lang):
     return render("arr_previous", lang, result=result(ask, lang))
 
 
-async def close_changed(it, ctx, iid, key=None):
+async def close_changed(it, ctx, iid, key=None, *, recovered=False):
     """A card with a request can only close that request, never a later one."""
     with service(ctx) as svc:
         ask = latest(svc.conn, iid) if key is None else decision_types.read_in(svc.conn, key)
@@ -157,7 +157,8 @@ async def close_changed(it, ctx, iid, key=None):
             return render("action_gone", ctx.lang) if key is not None else None
         if ask.status != "open":
             return earlier(ask, ctx.lang) if key is not None else None
-    return await _close_invalid(it, ctx.db_path, ask, ctx.lang)
+    closed = await _close_invalid(it, ctx.db_path, ask, ctx.lang)
+    return render("arr_closed_changed", ctx.lang) if recovered and closed else closed
 
 
 async def _close_invalid(it, path, ask, lang):

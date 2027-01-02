@@ -369,6 +369,12 @@ waiting.denial.std
 waiting.denial.std_zh
 waiting.history.pulp
 waiting.history.pulp_zh
+waiting.hide.pulp
+waiting.hide.pulp_zh
+waiting.restore.pulp
+waiting.restore.pulp_zh
+waiting.show.pulp
+waiting.show.pulp_zh
 waiting.page6.pulp
 waiting.page6.pulp_zh
 waiting.page7.pulp

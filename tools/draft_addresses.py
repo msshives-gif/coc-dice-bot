@@ -36,6 +36,17 @@ def dice():
 
 
 FINDER = not Path("apps/discord_bot/creation/archetype_points_views.py").exists()
+ONE_PRESS = Path("apps/discord_bot/recovery/private_buttons.py").is_file()
+LEAD = "This screen timed out or the bot restarted. Nothing was saved by this press."
+OWNER = "Ask the owner to check /character edit. If archived, the owner can use /character restore."
+OPENERS = {
+    "talent form": "Mental talents… → Lore → Take", "search": "Search", "mixed": "Fill in choices",
+    "group search": "Search", "interest search": "Search", "group name": "Type another…",
+    "second family": "Type another…", "interest name": "Type another…", "age": "Change age",
+    "edit one": "Edit one skill… → Accounting", "points edit": "Type occupation points", "box": "Type occupation points",
+}
+NAME_FORMS = {"group name": "Pilot", "second family": "Lore", "interest name": "Survival"}
+RETURNED = {*OPENERS, "sheet.characteristics", "open form", "editor pages", "catalogue"}
 
 
 # Address kind and detail, visible action (button or menu), then distinguishing text.
@@ -229,12 +240,21 @@ async def prepare(g, kind):
             sheet = await D.numbers(g, page, "manual")
             options = await g.press(sheet, "~Pulp options")
             warning = await g.press(options, "~Switch to Call of Cthulhu 7e")
-            return g.mark(warning, "~Cancel")  # old suffix has no verb, so reopen before switching
+            # Both choices on the same quote, exercised on separate copies of the database.
+            g.mark(warning, "~Cancel")
+            return g.mark(warning, "~Switch to Call of Cthulhu 7e")
         warning = await g.press(page, "~Rules")
         g.mark(warning, "~Switch to Pulp Cthulhu")
         if kind == "switch cancelled":
+            before = state(g)
+            mid, cid, _ = g.targets["~Switch to Pulp Cthulhu"]
+            # Queue the switch as the client saw it, before Cancel edits this card in place.
+            g.queued[mid] = g.messages[mid].save()
             other = await g.dead(warning, "~Cancel", D.P, True)
-            await g.press(other, "~Cancel")
+            if ONE_PRESS:
+                cancelled(g, kind, mid, D.bare_id(cid), other, before)
+            else:
+                await g.press(other, "~Cancel")
             assert draft(g)["ruleset"] == "coc7e"
         return warning
     if kind.startswith("method"):
@@ -465,6 +485,34 @@ def action(page, label):
     return hits[0]
 
 
+def cancelled(g, kind, mid, raw, page, before):
+    """Only the original pending question changes, exactly as on a live Cancel."""
+    finish = kind == "finish cancel"
+    qid = int(raw.split(":")[1])
+    q = question(g, qid)
+    assert q["kind"] == ("sheet.finish" if finish else "sheet.ruleset")
+    assert q["character_id"] == draft(g)["investigator_id"] and q["user_id"] == str(g.uid(D.P))
+    assert (q["status"], q["answer"], q["answered_by"]) == ("withdrawn", "cancel", q["user_id"])
+    assert q["ended_at"] and not g.line["dice"]
+    rows = list(before["question_records"])
+    index, = [i for i, row in enumerate(rows) if row[0] == qid]
+    original = dict(zip(q.keys(), rows[index]))
+    assert original["status"] == "open" and original["answer"] is None
+    assert dict(q) == dict(original, status="withdrawn", answer="cancel", answered_by=q["user_id"], ended_at=q["ended_at"])
+    rows[index] = tuple(q)
+    assert state(g) == dict(before, question_records=rows)
+    msg, = g.line["messages"]
+    assert msg["private"] and msg["kind"] == "edit_message" and msg["message"] == mid
+    assert msg["content"] == ("Cancelled." if finish else "Cancelled. Nothing changed.")
+    assert "Morgan" in shown(msg) and not page.has("~Cancel")
+    if finish:
+        assert "Review" in shown(msg) and "Accountant" in shown(msg)
+        action(page, "Finish (145 points unspent)…")
+    else:
+        action(page, "Bio")
+        action(page, "Pulp options" if kind == "switch back" else "Rules")
+
+
 def shown(message):
     parts = [message.get("content") or ""]
     for embed in message["embeds"]:
@@ -472,6 +520,42 @@ def shown(message):
         for field in embed.get("fields", ()):
             parts.extend((field["name"], field["value"]))
     return "\n".join(parts).replace("**", "")
+
+
+def fields(form):
+    for row in form["components"]:
+        yield row.get("component") or row["components"][0]
+
+
+def returned_form(form, body):
+    """Compare the submitted fields, including empty-on-open inputs, with the private answer."""
+    from engine.text.post_text import escape_lines
+    assert body.startswith(LEAD + "\n") and body.count(LEAD) == 1, body
+    for field in fields(form):
+        if field["type"] == 4:
+            assert field["value"] and "> " + escape_lines(field["value"]).replace("\n", "\n> ") in body, body
+        elif field["type"] == 21:
+            assert field["options"][0]["label"] in body, body
+
+
+def tagged(form):
+    return any(D.bare_id(f["custom_id"]).startswith("again:") for f in fields(form))
+
+
+def retry_path(page, body, path):
+    assert body.startswith(LEAD + f"\nOpen **{path}** and enter your text again.\n"), body
+    opener, *steps = path.split(" → ")
+    item = page.get(action(page, opener))[2]
+    assert not item.disabled
+    if steps:
+        assert steps[0] in [o.label for o in item.options]
+        if len(steps) == 2:
+            action(page, steps[1])
+
+
+def resume(g, reason, destination="Occupation & skills"):
+    return (LEAD + "\n" + reason + "\nResume the draft with "
+            f"`/character edit investigator:{draft(g)['investigator_id']}` → **{destination}**.")
 
 
 async def pending(g, kind, raw, page, before):
@@ -713,6 +797,13 @@ async def withdraw(g, recovery, raw, page, key, before):
 def issued(g, kind):
     """Freeze both generations independently of the receiving renderer, including child forms."""
     kind = kind[6:]
+    if kind in RETURNED:
+        for form in g.forms.values():
+            for i, field in enumerate(fields(form)):
+                if field["type"] == 4 and not field.get("value"):
+                    field["value"] = f"Ink{i}"[:field.get("max_length") or 4]
+                if field["type"] == 21:
+                    field["values"] = [field["options"][0]["value"]]
     if kind in ("unspent", "finish free", "finish cancel"):
         from engine.discord import confirm
         _, cid, _ = next(iter(g.targets.values()))
@@ -732,13 +823,14 @@ def issued(g, kind):
         return issued_place(g, kind)
     if kind.startswith("switch"):
         from cocbot.sheet import editor
-        _, cid, _ = next(iter(g.targets.values()))
-        row = question(g, int(D.bare_id(cid).split(":")[1]))
+        ids = [int(D.bare_id(cid).split(":")[1]) for _, cid, _ in g.targets.values()]
+        assert len(set(ids)) == 1 and len(ids) == (2 if kind == "switch back" else 1)
         # Earlier Cancel only left the screen. Its still-open row must remain answerable on upgrade.
         current = hasattr(editor, "switch_terms")
+        closed = current and kind == "switch cancelled"
+        row = question(g, ids[0])
         assert (json.loads(row["snapshot"])["prompt"] is not None) == current
-        cancelled = current and kind == "switch cancelled"
-        assert (row["status"], row["answer"]) == (("withdrawn", "cancel") if cancelled else ("open", None))
+        assert (row["status"], row["answer"]) == (("withdrawn", "cancel") if closed else ("open", None))
     if kind == "method replaced":
         from cocbot.campaigns import questions as store
         _, cid, _ = next(iter(g.targets.values()))
@@ -839,7 +931,15 @@ async def check(g, kind, recovery):
                        and kind in m["content"] for m in messages), messages
         else:
             assert all(m["private"] for m in messages)
-            if kind.startswith("basic "):
+            if ONE_PRESS and modal and kind in RETURNED:
+                returned_form(recovery.saved["forms"][cid], body)
+            if ONE_PRESS and kind in ("list", "range", "page", "values", "points", "points command", "points fixing"):
+                edit, reply = messages
+                assert edit["kind"] == "edit_message" and edit["message"] == mid and reply["kind"] == "followup"
+                assert edit["controls"] == [dict(type="button", disabled=True, label="Out of date. Continue below.")]
+            if ONE_PRESS and (kind == "finish cancel" or kind == "switch back" and label == "~Cancel"):
+                cancelled(g, kind, mid, raw, page, before)
+            elif kind.startswith("basic "):
                 confirm = kind == "basic confirm"
                 assert raw.startswith("c:editor:" if confirm else "x:editor:")
                 assert draft(g)["status"] == "draft"
@@ -851,7 +951,11 @@ async def check(g, kind, recovery):
                     assert len(after["question_records"]) == len(before["question_records"]) + 1
                     assert after["question_records"].pop()[1] == "sheet.step"
                 assert before == after, [k for k in before if before[k] != after[k]]
-                if kind == "switch cancelled" and question(g, int(raw.split(":")[1]))["status"] == "withdrawn":
+                if kind == "switch back" and label == "~Cancel":
+                    assert "Pending decision" in body and "clears: characteristics, Luck" in shown(messages[-1])
+                    back = await g.press(page, action(page, "Cancel"))
+                    cancelled(g, kind, messages[-1]["message"], raw, back, before)
+                elif kind == "switch cancelled" and question(g, int(raw.split(":")[1]))["status"] == "withdrawn":
                     assert "character edit" in body and not messages[-1].get("controls")
                     assert draft(g)["ruleset"] == "coc7e"
                 elif kind in QUESTIONS and not raw.startswith("question:"):
@@ -879,17 +983,41 @@ async def check(g, kind, recovery):
                     if FINDER and kind == "archetype points":
                         caption, identity = "Type archetype points", ["Pick skills", "0 of 100"]
                     text = shown(messages[-1])
+                    marked_form = ONE_PRESS and modal and tagged(recovery.saved["forms"][cid])
+                    if marked_form and kind in NAME_FORMS:
+                        # A tagged name form returns directly to that family instead of category selection.
+                        caption = "Type another…"
+                        identity = [part for part in identity if part not in ("Choose a category below", "Pick skills")]
+                        identity.append(NAME_FORMS[kind])
                     for part in ("Morgan", *identity):
                         assert part in text, (kind, part)
                     if kind == "second family":
                         from engine.discord.step_place import parse
                         part = parse(raw, unbound=True)[1].detail
-                        assert ("Category: Knowledge" if part.second else "Choose a category below") in text
+                        if not marked_form:
+                            assert ("Category: Knowledge" if part.second else "Choose a category below") in text
                         assert "Arabic" not in text
                     button = action(page, caption)
                     if modal:
                         from apps.discord_bot.recovery import screen_recovery
-                        if hasattr(screen_recovery, "return_entries"):
+                        if ONE_PRESS:
+                            if marked_form:
+                                retry_path(page, body, OPENERS[kind])
+                            else:
+                                assert body.startswith(LEAD + "\nEnter it again.\n")
+                                assert f"/character edit investigator:{draft(g)['investigator_id']}" in body
+                                if kind == "talent form":
+                                    menu = page.get(action(page, "Mental talents…"))[2]
+                                    assert not menu.disabled and "Lore" in [o.label for o in menu.options]
+                                    assert "Start again on Talents." in body
+                                else:
+                                    assert not page.get(button)[2].disabled
+                                if kind in ("group name", "second family", "group search"):
+                                    hint = "☑️ Skill choices"
+                                    if kind != "group search":
+                                        hint += " · Name of the specialization"
+                                    assert hint in body.splitlines()
+                        elif hasattr(screen_recovery, "return_entries"):
                             from engine.text.post_text import escape_lines
                             assert body.startswith("Nothing was saved. Copy your changes into the current form.")
                             for row in recovery.saved["forms"][cid]["components"]:
@@ -902,10 +1030,16 @@ async def check(g, kind, recovery):
                         from engine.discord.screen_tags import marked
                         loss = marked(raw, "d") and Path("engine/discord/step_preview.py").is_file()
                         assert ("Unsaved changes were lost" in body) == loss
-                        assert "This press saved nothing" in body
+                        if ONE_PRESS:
+                            assert body == resume(g, "Unsaved changes were lost." if loss else "Enter any missing choices again.")
+                        else:
+                            assert "This press saved nothing" in body
                         assert "Credit Rating 35" not in text and "Accounting 20" not in text
                     if kind in ("list", "range", "page"):      # an old list control applies nothing, and says so
-                        assert "This screen expired. This press saved nothing." in body, body
+                        if ONE_PRESS:
+                            assert body == resume(g, "Enter any missing choices again."), body
+                        else:
+                            assert "This screen expired. This press saved nothing." in body, body
                     if kind == "swap":
                         assert "Check the arrangement" in body and not page.get(button)[2].disabled
                     if kind == "withdraw":
@@ -922,7 +1056,13 @@ async def check(g, kind, recovery):
                     assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw)
                     assert question(g, raw.split(":")[1])["kind"] == kind and page.has("~Bio")
                     if D.PHONE and kind in ("sheet.roll", "sheet.characteristics"):
-                        assert "**Edit** → **Characteristics**" in body and page.has("characteristics_button")
+                        assert page.has("characteristics_button")
+                        if ONE_PRESS:
+                            direction = ("Open **Characteristics** and enter your text again." if modal
+                                         else "Please start again.\nOpen **Characteristics**.")
+                            assert body.startswith(LEAD + "\n" + direction) and "**Edit**" not in body
+                        else:
+                            assert "**Edit** → **Characteristics**" in body
                     if modal:
                         assert "Nothing was saved" in body
                 elif kind == "row Treasured" and raw.startswith("screen:jedit:"):
@@ -951,11 +1091,20 @@ async def check(g, kind, recovery):
                     place(g, kind, raw, page, body, before)
                 elif kind.startswith("open "):
                     assert re.fullmatch(r"jbuild:[0-9a-f]{32}", raw) and not page.views
-                    assert "expired. Ask the owner" in body
+                    if ONE_PRESS:
+                        assert body.splitlines()[:2] == [LEAD, OWNER] and len(messages) == 1
+                    else:
+                        assert "expired. Ask the owner" in body
                 elif kind == "start":
                     assert raw.startswith(f"screen:create:{g.ch}:0::") and "/character create" in body
                 else:
                     editor(g, kind, label, raw, page, modal, body)
+                    if ONE_PRESS and modal and kind == "editor pages":
+                        if tagged(recovery.saved["forms"][cid]):
+                            paths = ("Bio", "Edit… → Significant people", "Edit… → Portrait & pronouns")
+                            retry_path(page, body, paths[int(label[-1])])
+                        else:
+                            assert body.startswith(LEAD + "\nEnter it again.\n")
                     # Pre-shared tabs, weapon selection and search form on the same subject.
                     old = {"editor pages": "editor", "sections": "weapons", "catalogue": "catalogue"}[kind]
                     legacy = game_coc.LEGACY[old](cid, None)
@@ -972,6 +1121,10 @@ async def check(g, kind, recovery):
         await recovery.press(*target)
         assert not g.line["dice"]
         again = state(g)
+        if ONE_PRESS and (kind in ("finish cancel", "switch cancelled") or kind == "switch back" and label == "~Cancel"):
+            receipt, = g.line["messages"]
+            assert receipt["content"].startswith("This was already cancelled.\n") and not receipt["controls"]
+            assert f"/character edit investigator:{draft(g)['investigator_id']}" in receipt["content"]
         for _ in range(fresh_rows(kind, raw)):
             assert again["question_records"].pop()[1] == "sheet.step"
         assert again == saved, [k for k in saved if saved[k] != again[k]]
@@ -993,7 +1146,10 @@ def phone_post(g, kind, raw, page, body):
         if kind == "values":
             from engine.discord.step_place import parse
             assert parse(raw, unbound=True)[1].code == 7
-            assert "This press saved nothing" in body
+            if ONE_PRESS:
+                assert body == resume(g, "Enter any missing choices again.", "Characteristics")
+            else:
+                assert "This press saved nothing" in body
         else:
             assert raw.startswith("question:")
             q = question(g, int(raw.split(":")[1]))
@@ -1021,7 +1177,11 @@ def editor(g, kind, label, raw, page, modal, body):
         n = int(label[-1])
         tag, hint = ("jform" if modal else "jedit"), fr"{user}\.{n}"
         button = editor_action(page, n)
-        if n == 0 and D.PHONE:
+        if ONE_PRESS:
+            assert "**Characteristics**" not in body and body.startswith(LEAD + "\n")
+            if not modal:
+                assert body == LEAD + "\nPlease start again."
+        elif n == 0 and D.PHONE:
             assert "**Edit** → **Characteristics**" in body
     elif kind == "sections":
         tag, hint = "jsec", fr"{user}\.4897\.0\.1" + (r"\.r\d+" if modal else "")
@@ -1033,7 +1193,9 @@ def editor(g, kind, label, raw, page, modal, body):
         button = "~Add to sheet" if card else "~Search"
     assert re.fullmatch(fr"screen:{tag}:{g.ch}:{g.iid[D.P]}:{hint}:[a-f0-9]+", raw), raw
     assert page.has(button), (label, body)
-    if modal:
+    if modal and ONE_PRESS and kind == "catalogue":
+        assert body.startswith(LEAD + "\nOpen **Search** and enter your text again.\n")
+    elif modal:
         assert "not applied" in body if kind == "catalogue" else "Nothing was saved" in body
 
 
@@ -1079,8 +1241,11 @@ def place(g, kind, raw, page, body, before):
         # thirteen values, eleven a page: the second page holds two, each to convert or discard, and a turn back
         assert (values[-1] == "<" and len(values) == 5) if newer else (values[-1] == ">" and len(values) == 23)
     elif kind == "points fixing":       # an expired preview says so, fixing or not; its press saved nothing
-        assert "This preview expired. Unsaved changes were lost." in body, body
-        assert "This press saved nothing" in body and "Occupation skills" in text and "Credit Rating 35" not in text
+        if ONE_PRESS:
+            assert body == resume(g, "Unsaved changes were lost."), body
+        else:
+            assert "This preview expired. Unsaved changes were lost." in body and "This press saved nothing" in body
+        assert "Occupation skills" in text and "Credit Rating 35" not in text
     else:
         assert "Skill choices" in text and "Accountant" in text
         icon = {getattr(i, "label", None): str(getattr(i, "emoji", None)) for i in items}

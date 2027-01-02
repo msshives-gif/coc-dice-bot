@@ -40,7 +40,7 @@ def test_held_helper_forms_return_only_the_host_warning_and_the_submitters_entri
         method = MethodPreview(ctx, inv, POINT_BUY, "60 55 65 50 40 70 50 70", inv.rev).attach()
         _, points = preview_screen(ctx, inv.id, "interest", text="Climb: 10")
         for transition, warning in (("revision", "changed from another screen"), ("reopen", "Sharing is set to <#12>"),
-                                    ("stop", "Sharing is off"), ("move", "This screen expired")):
+                                    ("stop", "Sharing is off"), ("move", "Ask the owner")):
             edits = (await hold(method, "**55** 60"), await hold(points, "Climb: **23**"))
             with one_tx(conn) as tx:
                 if transition == "revision":

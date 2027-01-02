@@ -363,6 +363,18 @@ async def exercise(g, opener, kind, mode):
             post = await g.dead(answer.posts, answer.key, who, True, components=True)
         else:
             post = await g.restart(answer.posts, answer.key, who)
+        if kind == "join.offer":
+            assert "Request sent. A Keeper of **Masks**" in str(g.line["messages"])
+            assert not post.has("join_button")
+            assert sum(m.get("to") == "everyone" for m in g.line["messages"]) == 1
+            from unittest.mock import patch
+            with patch.object(g, "emit", wraps=g.emit) as emitted:
+                await g.dead(answer.posts, answer.key, who, True, components=True)
+            receipt, = g.line["messages"]
+            assert receipt["private"] and receipt["to"] == "hero" and not emitted.call_args.args[0]["facts"]
+            assert "Your request is already waiting for a Keeper of **Masks**." in receipt["content"]
+            await g.keep("panel")
+            return
         if kind in ("sheet.resources", "sheet.skill", "sheet.characteristics"):
             button = {"sheet.resources": "resources", "sheet.skill": "skill", "sheet.characteristics": "chars1"}[kind]
             post = await g.r.edit_form(g, post, button)

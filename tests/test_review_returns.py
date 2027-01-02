@@ -249,7 +249,7 @@ class ReviewReturnTests(unittest.TestCase):
         _, at = step_place.parse(raw, unbound=True)
         before = self.inv(iid).rev
         text, shown = screen_recovery._step(self.ctx(), iid, at, "", "", False, preview=places.lost_preview(raw))
-        self.assertIn("This preview expired. Unsaved changes were lost.", text)
+        self.assertIn("This screen timed out or the bot restarted. Nothing was saved by this press.\nUnsaved changes were lost.", text)
         self.assertTrue(shown["view"].ctx.fixing)
         self.assertEqual(self.inv(iid).rev, before)
 

@@ -596,6 +596,8 @@ in `/rolls`. The roll caps healing at the damage present then. Apply caps it aga
 at current damage. A check with no benefit counts but needs no decision. Decline if the selected injury is already gone. Settle pending care before Archive or a move. Campaign end
 and unlink close pending care for cards there.
 
+**Dismiss an item…** in `/rolls pending:true` hides it only for you. Use **Undo** now or **Show dismissed…** later to bring it back. Pending care still blocks another treatment.
+
 On **Recovery** the owner or card maker can preview and confirm **Stimpack** for
 living patients or **Repair patch** for droids. Check supplies and timing yourself.
 **A day has passed** clears both counts only. **Rest a night** also heals wounds and

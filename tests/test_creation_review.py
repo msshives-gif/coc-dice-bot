@@ -277,7 +277,7 @@ class CreationReviewTests(unittest.TestCase):
         for detail, expected in (("Antiquarian", "Take Antiquarian"), ("Unknown trade", "Search")):
             parts = f"screen:occupation:0:{iid}:{detail}:abc".split(":")
             text, page = self.build(lambda: recover(self.db, fake_interaction(ALICE), parts, "en"))
-            self.assertIn("This press saved nothing", text)
+            self.assertIn("Nothing was saved by this press", text)
             self.assertTrue(any((getattr(item, "label", "") or "").startswith(expected)
                                 for item in page["view"].children))
             self.assertEqual(self.inv(iid).occupation_id, 1)
@@ -318,7 +318,7 @@ class CreationReviewTests(unittest.TestCase):
                     text, page = reopen(item)
                     self.assertIn(reason, page["embed"].description)
                     self.assertTrue(page["view"].pick.disabled)
-                    self.assertIn("This press saved nothing", text)
+                    self.assertIn("Nothing was saved by this press", text)
                     continue
                 view, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(item.custom_id)))
                 self.assertIn(reason, view.card.description)
@@ -360,7 +360,7 @@ class CreationReviewTests(unittest.TestCase):
         raw = bare(age.age_buttons["ag_btn_save"].custom_id)
         view, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=raw))
         self.assertIsNone(view)
-        self.assertLess(text.index("This press saved nothing"), text.index("Resume the draft"))
+        self.assertLess(text.index("Nothing was saved by this press"), text.index("Resume the draft"))
 
     def test_restart_quotes_current_unspent_points_on_the_original_finish(self):
         from apps.discord_bot.recovery.question_recovery import recover

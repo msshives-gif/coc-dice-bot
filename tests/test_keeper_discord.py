@@ -1087,7 +1087,7 @@ class KeeperDiscordTests(unittest.TestCase):
         method, args, options = self.old(BOB, custom, message).response.calls[0]
         self.assertEqual((method, options["ephemeral"]), ("send_message", True))
         self.assertIn("Your investigators", args[0])
-        self.assertTrue(args[0].startswith("Screen reopened. Your choice wasn’t applied. Choose again."))
+        self.assertTrue(args[0].startswith("This screen timed out or the bot restarted. Nothing was saved by this press.\nScreen reopened. Your choice wasn’t applied. Choose again."))
         self.assertNotIn("Ada", args[0])
 
     def test_keeper_sheet_is_read_only_and_who_sees_it_is_asked_at_every_press(self):

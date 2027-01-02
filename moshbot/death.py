@@ -141,7 +141,8 @@ def waiting_to_roll(tx, campaign):
         if carried:
             step = render("death_carried") + " · " + step
         text = render("death_recover", sheet=number, name=escape(row["name"]), step=f"<@{row['owner']}> · {step}")
-        yield waiting_feed.on_event(tx, row["event_id"], text, None if carried else "wound")
+        yield waiting_feed.on_event(tx, row["event_id"], text, None if carried else "wound",
+                                    key=f"death:{row['event_id']}:roll")
 
 
 def waiting(tx, campaign, leaving=None, *, warning=False):
@@ -158,7 +159,8 @@ def waiting(tx, campaign, leaving=None, *, warning=False):
     for row in rows:
         text = render("death_pending", name=escape(row["name"]), number=shown[row["test_id"]],
                       sheet=row["character_id"], channel=row["channel"])
-        yield waiting_feed.on_event(tx, row["seal_event"], text, "covered")
+        yield waiting_feed.on_event(tx, row["seal_event"], text, "covered",
+                                    key=f"death:{row['event_id']}:wait")
 
 
 def unfinished(tx, campaign, character=None):
@@ -210,7 +212,8 @@ def waiting_steps(tx, campaign):
                           sheet=row["character_id"], channel=row["channel"])
         else:
             text = manual(tx, row, moves, ended=False)
-        yield waiting_feed.on_event(tx, latest or row["seal_event"], text, "remaining" if latest else "revealed")
+        yield waiting_feed.on_event(tx, latest or row["seal_event"], text, "remaining" if latest else "revealed",
+                                    key=f"death:{row['event_id']}:steps")
 
 
 def warning(tx, campaign, leaving):

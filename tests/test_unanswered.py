@@ -684,7 +684,7 @@ class GameSites(unittest.TestCase):
         from apps.discord_bot.recovery import dead_buttons
         from tests.test_keeper_concealed_checks import TABLE
         t = self.concealed_fixture()
-        post = SimpleNamespace(components=[], flags=SimpleNamespace(ephemeral=False), id=6,
+        post = SimpleNamespace(components=[], flags=SimpleNamespace(ephemeral=True), id=6,
                                created_at=discord.utils.utcnow(), edited_at=None, embeds=[], content="")
         press = self.keeper_press(t, TABLE, message=post, type=discord.InteractionType.component,
                                   data={"custom_id": "anything", "component_type": 2}, locale=None)

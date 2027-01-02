@@ -9,7 +9,7 @@ from apps.discord_bot.keeper.history_posts import render_history
 from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor
-from engine.discord import screen_tags
+from engine.discord import form_drafts, replies, screen_tags
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.table import audience
@@ -18,7 +18,7 @@ from engine.text.i18n import label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, post=None, captions=()):
+def _step(ctx, iid, at, screen, detail, form, *, preview=False, retry="", post=None, captions=()):
     """Old hints and shared places use one current draw. Never replay a choice or a form."""
     from apps.discord_bot.creation.creation_views import attach, draw_step
     from cocbot.occupations.creation_steps import draft_direction, recoverable
@@ -56,9 +56,9 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
                     state.update(previous_core=old, reroll=(core, old))
         # A preview opened from a Review Fix is still a preview: only its way back (fix) is set; it stays for the draw.
         if preview and step == "talents":
-            notices = [render("pc_tal_expired", lang)]
+            notices = [render("old_screen", lang), render("pc_tal_expired", lang)]
         if preview and step == "allocation" and not {k: v for k, v in state.items() if k != "fix"}:
-            notices = [render("preview_lost", lang), render("creation_press_no_save", lang)]
+            notices = [render("preview_lost", lang)]
         if not recoverable(inv, step, state):
             raise ValueError("Step unavailable")
         if post and state.get("screen") == "package":
@@ -72,12 +72,22 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, po
                     "AND json_extract(snapshot,'$.data.rev')=? AND json_extract(snapshot,'$.data.state.target')='mythos'",
                     (iid, post, ctx.channel_id, ctx.owner_id, at.revision)).fetchone()
                 if row and questions.allowed(svc.conn, q := questions.get(svc.conn, row[0]), ctx.owner_id, ctx.channel_id):
-                    view, text = package_decisions.resume(svc.conn, ctx.db_path, q, lang, notices[0])
-                    return text, {"view": view, "embed": view.card} if view else {}
+                    view, text = package_decisions.resume(svc.conn, ctx.db_path, q, lang, "")
+                    return notices[0] + "\n" + text, {"view": view, "embed": view.card} if view else {}
+        if form and at.revision == inv.rev:
+            kind, _, choice = retry.partition(":")
+            page = choice.partition(":")[0]
+            if kind == "one" and step == "allocation" and page.isdecimal() and len(page) <= 4:
+                state["page"] = int(page)
+            if kind == "name" and choice and (step == "choices" and "group" in state or
+                                               step == "allocation" and "screen" in state):
+                from cocbot import specializations
+                if specializations.is_family(choice):
+                    state["naming"] = choice
         group_form = form and "group" in state
         if group_form:
             # Older unmarked forms could be either Search or a name. Give only the shared advice.
-            suffix = " · " + render("spec_modal_label", lang) if naming else ""
+            suffix = " · " + render("spec_modal_label", lang) if retry.startswith("name:") else ""
             notices.append("☑️ " + render("u1_step_choices", lang) + suffix)
         if "group" in state and at.revision not in (-1, inv.rev):
             notices.append(render("steps_stale", lang))
@@ -164,14 +174,17 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
         if at or screen in STEPS:
             if not at and not re.fullmatch(r"[a-f0-9]+", parts[5]):
                 return render("screen_gone", lang), {}
-            naming = form and screen == "jstep" and screen_tags.marked(":".join(parts), "f")
+            retry = form_drafts.retry_key(interaction) if form else ""
+            if form and not retry and screen == "jstep" and screen_tags.marked(":".join(parts), "f"):
+                # Older group forms identify a name entry but do not carry the family.
+                retry = "name:"
             captions = ()
             if at and at.code == STEPS.index("archetype") and not at.window and not form:
                 from engine.discord.controls import on_message
                 if on_message(interaction):
                     captions = [getattr(item, "label", None) for row in interaction.message.components
                                 for item in row.children]
-            return _step(ctx, iid, at, screen, detail, form, naming=naming, captions=captions,
+            return _step(ctx, iid, at, screen, detail, form, retry=retry, captions=captions,
                          post=getattr(getattr(interaction, "message", None), "id", None) if not form and at else None,
                          preview=bool(at and (not form or screen == "jstep" and at.code == places.STEPS.index("talents"))
                                       and places.lost_preview(":".join(parts))))
@@ -228,7 +241,6 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
 
 async def return_entries(it, line, controls):
     """Return only the submitter's own text and still offered choices. Never apply it."""
-    from engine.discord import form_drafts
     view = controls.get("view")
     offered = {value: name for part in getattr(view, "texts", {}).values()
                for name, value in part.get("options", ())}
@@ -242,4 +254,57 @@ async def return_entries(it, line, controls):
                 if isinstance(selected, str):
                     selected = (selected,)
                 values.extend(offered[key] for key in selected if key in offered)
-    return await form_drafts.give_back(it, values, screen=line, reopen=False, **controls)
+    lang = replies.presser_language(None, it)
+    key = form_drafts.retry_key(it)
+    route = _opener(view, key, lang)
+    if route and not getattr(view, "question_kind", None) and not hasattr(view, "expect_note"):
+        # The player is already here. Don't send them to a different step via a slash command.
+        line = render("pc_tal_expired", lang) if key.startswith("talent:") and hasattr(view, "take_button") else ""
+    line = (line or "").removeprefix(render("old_screen", lang)).lstrip()
+    return await form_drafts.give_back(it, values, header=route, screen=line or "", reopen=False,
+                                       recovery=True, lang=lang, **controls)
+
+
+def _opener(view, key, lang):
+    """Use the current, localized label. A field hint cannot name a control that's no longer here."""
+    if not view:
+        return ""
+    kind, _, detail = key.partition(":")
+    def button(code):
+        return next((b for b in view.children if getattr(b, "label", None) == label(code, lang, 80)), None)
+
+    item = None
+    if kind in ("age", "split"):
+        buttons = getattr(view, "age_buttons", {})
+        item = buttons.get("ag_btn_" + kind) or buttons.get("ag_btn_resplit")
+    elif kind == "choices":
+        buttons = getattr(view, "form_buttons", ())
+        if detail.isdecimal() and len(detail) == 1 and int(detail) < len(buttons):
+            item = buttons[int(detail)]
+    elif kind == "one":
+        item = getattr(view, "edit_select", None)
+        skill = detail.partition(":")[2]
+        if choice := next((o for o in getattr(item, "options", ()) if o.value == skill), None):
+            return form_drafts.direction(lang, item, choice.label)
+    elif kind == "pool":
+        item = getattr(view, "box_buttons", {}).get(detail) or getattr(view, "box_button", None)
+    elif kind == "mythos":
+        item = button("xp_edit_mythos") or getattr(view, "pick", None)
+        if choice := next((o for o in getattr(item, "options", ()) if o.value == "mythos"), None):
+            return form_drafts.direction(lang, item, choice.label)
+    elif kind == "search":
+        item = getattr(view, "search_button", None) or button("btn_search")
+    elif kind == "custom":
+        item = getattr(view, "custom_button", None)
+    elif kind == "name":
+        item = getattr(view, "type_button", None) or getattr(view, "skill_select", None)
+        if not item and (buttons := getattr(view, "add_buttons", ())):
+            item = buttons[0] if len(buttons) == 1 else None
+    elif kind == "talent":
+        item = button("hc_btn_type") or getattr(view, "choices_button", None)
+        for menu in getattr(view, "table_selects", {}).values():
+            if choice := next((o for o in menu.options if o.value.removeprefix("e:") == detail), None):
+                return form_drafts.direction(lang, menu, choice.label + " → " + view.take_button.label)
+    elif kind == "create":
+        item = view.children[0]
+    return form_drafts.direction(lang, item)

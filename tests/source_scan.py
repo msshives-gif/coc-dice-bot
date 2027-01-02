@@ -61,12 +61,20 @@ def scan():
     )
 
     reads, rolls, bases, captions = [], [], [], set()
+    unkeyed = []
     for folder in ("engine", "apps", *RULES):
         for path in (ROOT / folder).rglob("*.py"):
             name = path.relative_to(ROOT).as_posix()
             text = path.read_text(encoding="utf-8-sig")
             tree = indexed[name] if name in indexed else ast.parse(text, filename=name)
             nodes = list(ast.walk(tree))
+            if "Waiting(" in text or "WaitingQuestion(" in text or "waiting_feed.on_" in text:
+                for node in nodes:
+                    if isinstance(node, ast.Call) and ast.unparse(node.func) in (
+                            "Waiting", "WaitingQuestion", "console_text.Waiting", "waiting_feed.on_event", "waiting_feed.on_roll"):
+                        if not any(k.arg in ("key", "decision", "question_id") and not (
+                                isinstance(k.value, ast.Constant) and not k.value.value) for k in node.keywords):
+                            unkeyed.append(f"{name}:{node.lineno}")
             if folder != "engine" and "engine" in text:
                 for line, read in private_reads(nodes, engine, classes):
                     reads.append(f"{name}:{line} {read}")
@@ -79,7 +87,7 @@ def scan():
                         bases.append((name, node.lineno, node.name, parents))
             if folder == "apps" or path.parent == ROOT / "engine/discord" or name == "cocbot/rolls/offers.py":
                 captions.update(caption_keys(nodes))
-    return dict(reads=reads, rolls=rolls, bases=bases, captions=sorted(captions),
+    return dict(reads=reads, rolls=rolls, bases=bases, captions=sorted(captions), unkeyed=unkeyed,
                 forbidden={code: violations(code) for code in forbidden},
                 allowed={code: violations(code) for code in allowed})
 

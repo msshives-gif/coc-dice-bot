@@ -94,4 +94,4 @@ def waiting(tx, campaign, viewer):
     for n, in tx.execute("SELECT character_id FROM campaign_cast WHERE campaign_id=? "
                          "AND status='active' ORDER BY character_id", (campaign,)):
         if audience.sheet_access(tx, viewer, n, campaign, gm_page=True) and (note := latest(tx, n)):
-            yield Waiting("outside", detail=f"#{n} · {note[1]}", asked_at=note[2])
+            yield Waiting("outside", detail=f"#{n} · {note[1]}", asked_at=note[2], key=f"outside:{n}:{note[0]}")

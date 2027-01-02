@@ -106,8 +106,9 @@ def draw(tx, it, viewer, place, lang, opened=None):
                     lambda interaction, row: move(interaction, place=here._replace(row=row)))
     submit = partial(sheets.change, revision=revision, token=section.token, screen=here)
     if forms and section.form and section.add:
-        view.add(localize(section.add, lang), partial(sheets.edit, character=character, form_key=section.form,
-                                                      place=here._replace(row=0)), disabled=bool(section.full))
+        button = view.add(localize(section.add, lang), partial(sheets.edit, character=character, form_key=section.form,
+                                                               place=here._replace(row=0)), disabled=bool(section.full))
+        view.form_buttons["add:" + section.form] = button
     if viewer.access == audience.EDIT and (section.pick or section.host) and any(map(sheet_viewer._uses, PICKERS)):
         from engine.discord import picker  # the picker is drawn on top of this module
         host = dict(section.hosts).get("editor" if here.editor else here.origin, section.host)
@@ -119,22 +120,25 @@ def draw(tx, it, viewer, place, lang, opened=None):
         greyed = target in section.greyed   # shown, not pressable now; a press that still arrives reaches the game
         if target.startswith("form:"):
             if forms:
-                view.add(localize(title, lang), partial(sheets.edit, character=character, form_key=target[5:],
-                                                        place=here._replace(row=0)), disabled=greyed)
+                button = view.add(localize(title, lang), partial(sheets.edit, character=character, form_key=target[5:],
+                                                                 place=here._replace(row=0)), disabled=greyed)
+                view.form_buttons["add:" + target[5:]] = button
         elif writes:
             act = contracts.Change(target, character, (), "", {"section": section.key})
             view.add(localize(title, lang), partial(submit, change=act),
                      disabled=greyed)
     if forms and section.form and (selected or section.heading):
         can_edit = selected and (section.editable is None or selected.id in section.editable)
-        view.add(render("sheets_edit", lang), partial(sheets.edit, character=character, form_key=section.form,
-                                                     row=here.row, place=here,
-                                                     expected=revision if section.token else None),
-                 disabled=not can_edit)
+        button = view.add(render("sheets_edit", lang), partial(sheets.edit, character=character, form_key=section.form,
+                                                              row=here.row, place=here,
+                                                              expected=revision if section.token else None),
+                          disabled=not can_edit)
+        view.form_buttons["edit:" + section.form] = button
     if selected and forms:
         for form_key, title in section.edits:
-            view.add(localize(title, lang), partial(sheets.edit, character=character, form_key=form_key,
-                                                    row=selected.id, place=here))
+            button = view.add(localize(title, lang), partial(sheets.edit, character=character, form_key=form_key,
+                                                             row=selected.id, place=here))
+            view.form_buttons["edit:" + form_key] = button
     if writes and section.heading and not selected and section.remove:
         view.add(localize(section.remove, lang), partial(move, place=here), disabled=True)
     if selected and writes:
@@ -160,7 +164,8 @@ def draw(tx, it, viewer, place, lang, opened=None):
             callback = (partial(_links()[key], character=character, place=here, revision=revision, row=selected)
                         if available else partial(move, place=here))
             greyed = needs_row and selected is not None and key in selected.greyed
-            view.add(localize(title, lang), callback, disabled=not available or greyed)
+            button = view.add(localize(title, lang), callback, disabled=not available or greyed)
+            view.form_buttons["link:" + key] = button
     if window:
         view.add(render("sheets_previous", lang), partial(move, place=here._replace(window=window-1, row=0)))
     if window + 1 < count:

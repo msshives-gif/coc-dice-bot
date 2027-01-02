@@ -483,16 +483,19 @@ async def restore(it, custom):
         return await replies.private(it, render("action_gone", lang))
     if await sheet_viewer.allowed(it, user, channel):
         notes = []
-        # A held filter and a submitted form need one retry. Only an older post establishes a restart.
         if searched or modal:
-            message = getattr(it, "message", None)
-            shown = getattr(message, "edited_at", None) or getattr(message, "created_at", None)
-            started = getattr(it.client, "started_at", None)
-            restarted = shown and started and shown < started
             key = "browse_unapplied" if modal else "browse_lost"
-            notes.append(render(key if restarted else "browse_retry", lang))
-        if not modal and not picked:
-            notes.append(render("action_again", lang))
+            notes.append(render(key, lang))
+        if not notes and not picked:
+            notes.append(render("old_retry", lang))
         text, view = _draw(it, character, restore=(where, category, page, entry, values[0] if picked else None),
                            above=notes, lost=many and screen_tags.marked(custom, "d"))
+        if modal and GAME.sheet_editor:
+            from engine.discord import form_drafts
+            button = next((b for b in getattr(view, "children", ())
+                           if getattr(b, "label", "") == render("browse_search", lang)), None)
+            return await form_drafts.give_back(it, form_drafts.incoming(it),
+                                               header=form_drafts.direction(lang, button), view=view,
+                                               screen=text.removeprefix(notes[0]).lstrip(), lang=lang,
+                                               recovery=True, reopen=False)
         return await replies.private(it, text, view)

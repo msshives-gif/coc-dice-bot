@@ -122,6 +122,18 @@ def _check_comparison(tx, roll, interaction):
         guard(tx, first)
 
 
+def already_rolled(path, dmg, lang):
+    return render("cb_already", lang) + "\n" + damage_text(dmg, lang, luck=False, db_path=path)
+
+
+def damage_receipt(tx, path, roll, lang):
+    """The caller has checked the actor, channel and roll. Look up only this attack's weapon."""
+    from cocbot.combat_damage import PICK_KEY
+    for key in (PICK_KEY, NPC_KEY):
+        if dmg := C.damage_by_key(tx, f"dmg:{roll.id}:{key}"):
+            return already_rolled(path, dmg, lang)
+
+
 async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None, npc=None, question=None) -> None:
     lang = replies.language(parent.db_path, interaction)
     try:
@@ -154,7 +166,7 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
         await replies.reply_error(interaction, e, parent.db_path)
         return
     if not new:
-        await replies.private(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False, db_path=parent.db_path)}")
+        await replies.private(interaction, already_rolled(parent.db_path, dmg, lang))
         return
     async def post():
         view = damage_view(parent.db_path, dmg, lang, private)
@@ -166,8 +178,7 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
             async def send(part, **options):
                 if opposed:
                     contests.check_destination(parent.db_path, interaction.channel_id)
-                target = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-                return await target(part, **options)
+                return await replies.sender(interaction)(part, **options)
 
             from engine.table import pings
             owners = (attack.user_id,) if attack.investigator_id and not dmg.detail.get("npc") else ()

@@ -219,7 +219,11 @@ async def mixed_post(bot, phase):
         else:
             assert "Characteristics 1 · Spark" in names(answer)
         expired = reply(await click(bot, form_id, modal=True))
-        assert "expired" in expired["body"] and any(s.startswith("Characteristics") for s in names(expired))
+        # The receiving version supplies the expiry notice on mixed-version presses.
+        from engine.text import box_text
+        notice = ("This screen timed out or the bot restarted. Nothing was saved by this press."
+                  if hasattr(box_text, "outdated") else "This form expired.")
+        assert notice in expired["body"] and any(s.startswith("Characteristics") for s in names(expired))
         assert query("SELECT * FROM im_characteristics") == before
     await bot.close()
 
@@ -776,7 +780,7 @@ async def replay_deleted_form(bot):
     with get_conn(DB) as writer, one_tx(writer):
         expired = await click(bot, bare(spend.custom_id), modal=True)
         assert expired.response.calls[0][0] == "defer"
-        assert "This form expired. Nothing was saved." in reply(expired)["body"]
+        assert "This screen timed out or the bot restarted. Nothing was saved by this press." in reply(expired)["body"]
     recovered = await click(bot, bare(form.custom_id), modal=True)
     for retry in (live, defaults, recovered):
         page = reply(retry)

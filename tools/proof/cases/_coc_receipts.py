@@ -98,7 +98,7 @@ def copy_back(row, data):
     assert not row["dice"]
     from engine.text.post_text import escape_lines
     body = personal(row, "hero")["content"]
-    assert body.startswith(("Nothing was saved. Copy", "未保存。请将更改复制")), body
+    assert body.startswith(LOSS), body
     for field in data["fields"]:
         if "choices" in field:
             for item in field["choices"]:
@@ -115,16 +115,15 @@ def refused_copy(row):
     assert not row["facts"] and not row["dice"]
 
 
-LOSS = ("Nothing was saved. Copy your changes into the current form.", "未保存。请将更改复制到当前表单。", "The expired form saved nothing. Enter the values again.", "表单已失效，内容未保存。请重新输入。",
-        "This form expired. Nothing was saved. Enter it again.", "表单已过期，未保存任何内容。请重新填写。",
-        "Reopen the form. It expired without saving.", "请重新打开表单，原表单已过期，未保存。")
+LOSS = ("This screen timed out or the bot restarted. Nothing was saved by this press.",
+        "界面已超时或机器人已重启。本次操作未保存任何内容。")
 
 
 def lost(panel, row):
     message = personal(row, panel.owner)
     body = message.get("content", "").removeprefix("⚠️ ")
     if panel.effect == "search":
-        assert "not applied. Search again." in body or "没有生效。请重新搜索。" in body
+        assert "Search" in body or "搜索" in body
     elif panel.effect == "bilingual":
         assert "colt" in body
     else:
@@ -163,7 +162,7 @@ def used(panel, row, first, data, user, hero, name):
     key = panel.effect
     if key == "create":
         # Already submitted. The named draft must have been created in the first press.
-        assert "/character create" in body and effects.facts(first, "hero")
+        assert ("Create privately" in body or "私下创建" in body) and effects.facts(first, "hero")
         return
     if key == "draftRoll":
         assert "/rolls" in body and effects.facts(first, "roll")
@@ -190,6 +189,9 @@ def used(panel, row, first, data, user, hero, name):
         return
     if key == "stop":
         assert "/character edit" in body and "/character restore" in body
+        return
+    if body.startswith(LOSS) and list(offers(row)):
+        assert name in str(last), (name, body[:100])
         return
     if body.startswith(("This action is no longer available. Please start again.", "此操作已不可用。请重新开始。",
                         "**Weapons list", "**武器列表", "机器人重启后搜索已清除", "A restart cleared the search.")):

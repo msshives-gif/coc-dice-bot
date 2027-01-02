@@ -98,6 +98,7 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 | Language | standing | English only to start. |
 | Readings | standing | From the book's text each time, never from earlier work (section 4). |
 | Controls | standing | The same in every screen of every game: a control the thing has but cannot use now is greyed; one it never has is not shown; a two-way switch shows only the side that applies; a refusal is private and says who can act. |
+| Expired controls | standing | A game that clears dead cards must use `engine/discord/recovery.py::clear_dead`. Leave shared posts intact and answer the presser privately. |
 | Creation screens | standing | Follow [Guided character creation](#guided-character-creation) for steps, spending and the way back. |
 | Pushes and deploys | standing | As the Pushing bullet in AGENTS.md says: reviewed work may be pushed and the live bots restarted without asking each time; a force push always asks. |
 | What players see | default | Each secret number gets one switch, starting as the book has it. NPC cards' exact numbers stay with the GM. |

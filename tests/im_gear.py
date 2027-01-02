@@ -320,10 +320,10 @@ async def restarted(bot, n, w, loaded):
     card = await pick(bot, listing, "e:rolled-newspaper")
     bot = await restart(bot)
     again = whole(await click(bot, key(section, "Reload")))
-    assert again["body"].startswith("This action is no longer available. Please start again.\n"), again["body"]
+    assert again["body"].startswith("This screen timed out or the bot restarted. Nothing was saved by this press.\nPlease start again.\n"), again["body"]
     assert f"▸ #{w} Pinwheel" in again["body"]
     back = whole(await click(bot, key(card, "Take")))
-    assert "This action is no longer available." in back["body"] and "**Rolled Newspaper**" in back["body"], back["body"]
+    assert "Nothing was saved by this press." in back["body"] and "**Rolled Newspaper**" in back["body"], back["body"]
     assert one(f"SELECT count(*) FROM im_weapons WHERE character_id={n} AND entry='rolled-newspaper'") == 0
     it = kit.message(bot)
     it.type = discord.InteractionType.component

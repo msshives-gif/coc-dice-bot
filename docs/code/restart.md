@@ -22,27 +22,27 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   adds cogs, registers free commands and syncs globally. Only after a successful upload does it
   clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::amnesia_view`) lasts only as long as
   the process. The Amnesia decision still answers by its stored address after that.
-- **Plain buttons.** When none of the recovery cases under "A press on a dead control" applies,
-  pressing a button after a restart sends the presser a private
-  line: "The bot restarted. Keep the original result, don't reroll." plus a hint. The hint is `/rolls roll:<n>`
-  when the post carries a roll footer or a `roll:<n>:` custom id. Otherwise it suggests using
-  `/rolls roll:<number>` or asking the Keeper. A Keeper or assistant of the
-  channel's campaign gets no roll hint, only the pointer to **Waiting on you** in `/keeper panel`. The bot
-  takes the buttons off the post (`edit_message(view=None)`) only when the post is private or the pressed
-  button is its only control still enabled: a shared public post keeps its other decisions.
-- **Forms half filled in.** A form submitted after a restart is lost: the reply is "Reopen the form. It
-  expired without saving." When the form was a stored question, a **Reopen form** button comes with it. A
-  creation or editor form with a `screen:` id reopens its saved screen. An editor submission that already
-  committed has a receipt, so a duplicate delivery reports the saved result.
-- **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
-  of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
-  time with `GameBot.started_at`, set when the process starts.
+- **Old controls.** Timeout and restart have the same private explanation in
+  `engine/text/box_text.py`. A press that completes an action or finds its receipt shows the outcome.
+  A private Join offer goes through the ordinary Join callback when the original offer can be identified.
+  Cancelling a sharing warning returns to the draft. A repeated damage press shows the recorded result.
+- **Old posts.** When recovery retires an only-you card, a disabled label in the control row points to
+  the new answer. Neither content nor embeds are sent back with the edit.
+  The first game uses `engine/discord/recovery.py::clear_dead` for this cleanup.
+  Any game that clears dead cards must use it. Only an ephemeral card or
+  one-to-one DM with no known different reader can lose controls this way. Public posts and group DMs
+  keep every control, even when the owner presses the only button. A stored outcome can still redraw a post.
+- **Forms.** The editor and creation screens return unsaved text privately with a route back on the
+  current card. A field can identify the control to name. It never authorizes opening a sheet or
+  saving an answer. A submission that already committed has its own receipt. A shared build's
+  opaque address alone cannot authorize drawing the sheet. Other stored questions may offer
+  **Reopen form**.
 - **In-memory state.** Module-level registries of live posts, used to edit a post again later:
   `apps/discord_bot/play/combat/combat_views.py::damage_posts`,
   `apps/discord_bot/play/wounds/wound_followups.py::wound_posts`, `apps/discord_bot/play/sanity/sanity_day_views.py::int_posts`. After a
   restart a later change cannot redraw those old posts. A view's `message` (set by
   `engine/discord/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
-  would have run out: they stay visible until someone presses one. The creation screens' per-player display
+  would have run out. Public buttons can stay visible even after a press. The creation screens' per-player display
   choice (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`) resets.
   `engine/discord/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep retries them.
@@ -326,8 +326,8 @@ roll itself.
    left as they are and the reply carries the fresh control with "Recovered after restart or timeout.", or a
    line saying why the offer no longer stands. When nothing can be recovered (the question is closed, or the
    presser may not answer it), the reply is the plain restart text, or for an opposed id a line that the action
-   is no longer open to the presser. Outside the recovery cases above, the buttons are taken off the post first unless it is
-   a shared public post, as described under "What does not survive". A Keeper's reply ends with the pointer to
+   is no longer open to the presser. A bystander on another player's roll gets a private ownership refusal.
+   Cleanup only affects the presser's private card. A Keeper's reply ends with the pointer to
    **Waiting on you**.
 
 ### Screens
@@ -463,6 +463,8 @@ address:
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
 | `screen:jrules:` | `campaign_rules` | reopen saved values for the same GM and campaign, returning any submitted text privately | no draft or save survives |
 | `screen:jwait:` | `waiting` | a button press through `engine/discord/waiting.py::press` | — |
+| `screen:jwhide:` | `waiting` | Dismiss through `engine/discord/waiting.py::press` | — |
+| `screen:jwshow:` | `waiting` | Undo through `engine/discord/waiting.py::press` | — |
 | `screen:jpick:` | `picker` (part of `pick_screens`) | a press or a form; `picker.restore` checks which | — |
 | `screen:jstep:` | `steps` or the host's `Commands.step_restore` | a press or a form reopens the saved step. The host accepts only a coded place | — |
 | `screen:jopen:` | `sheet_view` | button opening a section on the named page | — |
@@ -728,6 +730,17 @@ pressing anything. It reads the database only and never rebuilds a view. The lis
 and current campaign role, then calls the game's `waiting_host` to draw the same panel from fresh data.
 If the range has emptied, it returns to the start. A failed feed says it is unavailable. An empty one
 leaves the host alone.
+
+`screen:jwhide:<place>:<snapshot><nonce>` carries the same five numbers as paging in compact form
+([stored names](stored-names.md)). The older five-hex-field menu still routes. New menus also check
+the viewer's current entries against the snapshot before hiding one. Dismiss stores a preference
+in `waiting_hidden` for that campaign, viewer, occurrence and version of the line. Relative age is
+excluded. Only matching open entries count toward **Show dismissed…**. Its menu can restore one
+or go back, and `screen:jwait:x<viewer>:…` keeps paging within the dismissed list. A successful
+whole-list read drops absent keys and obsolete versions. Detail pages never prune preferences.
+`screen:jwshow:<viewer>:<channel>:<campaign>:<character>:<hidden_id>` removes that viewer’s
+dismissal and checks whether the entry is still open. Neither control changes the original post,
+the underlying decision or anyone else’s list.
 
 `cocbot/ui/keeper_text.py::waiting_feed` supplies `wl_` plus the kind with dots turned into underscores.
 A registered decision uses its audience and viewer-specific `waiting_label` instead. A missing key gets

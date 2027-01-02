@@ -101,12 +101,17 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
     if not (press and (press.saved or press.receipt)):
         if draft:
             return await form_drafts.unavailable(it, words("build_expired", lang))
-        if form_drafts.returned(it):
-            return await form_drafts.expired(it, saved_before=form_drafts.shared_saved(it))
+        if form_drafts.returned(it) or (custom and it.type is discord.InteractionType.modal_submit):
+            saved = form_drafts.shared_saved(it)
+            if custom and not saved and launch.current().sheet_editor:
+                return await form_drafts.give_back(it, form_drafts.incoming(it), header=words("build_expired", lang),
+                                                   recovery=True, lang=lang, reopen=False)
+            return await form_drafts.expired(it, saved_before=saved)
     if not build:
         if menu_reset.is_menu(it) and menu_reset.live_host(it) is not None:
             return await notice(it, "screen_menu_redrawn")
-        return await notice(it, "build_expired")
+        lang = replies.presser_language(None, it)
+        return await replies.private(it, render("old_screen", lang) + "\n" + words("build_expired", lang))
     try:
         with get_conn(it.client.db_path) as tx:
             active = builds.read(tx, build.character)
@@ -136,6 +141,8 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
         text = press.receipt + "\n" + text
     elif press and press.saved:
         text = (receipt or render("action_saved", lang)) + "\n" + text
+    elif text == words("build_expired", lang):
+        text = render("old_screen", lang) + "\n" + text
     return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
 
 

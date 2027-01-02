@@ -136,7 +136,7 @@ def _waiting(path, saved, tx, campaign, character, viewer, lang):
             if seat and seat.character_id == row.investigator_id:
                 yield _progress(Waiting("party", "wl_party", asked_at=view.asked_at, name=row.name,
                                         subject=row.label or view.ro.label, player_roll=True, guild=link[2],
-                                        channel=channel, public_post=str(post)), done)
+                                        channel=channel, public_post=str(post), key=f"party:{post}:{uid}"), done)
 
 
 def seated(view):

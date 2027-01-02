@@ -314,7 +314,7 @@ class SectionTests(weapons.SheetControlsBase):
             self.assertIn("Ash", current.card.title)
         self.assertEqual(self.inv.get(ALICE, other.id).rev, now.rev)
         other_form = self.opened(current, "Bio")
-        self.assertIn("expired", self.said(self.restore(other_form, modal=True))[0])
+        self.assertIn("Nothing was saved by this press", self.said(self.restore(other_form, modal=True))[0])
 
     def test_unchanged_editor_form_stays_consumed_without_claiming_a_save(self):
         iid = self.inv.create(ALICE, "Fern").id
@@ -756,7 +756,7 @@ class SectionTests(weapons.SheetControlsBase):
         for form in forms:
             with self.subTest(form.title):
                 self.assertEqual(self.said(self.send(form, "2"))[0], "This is no longer available.")
-                self.assertEqual(self.said(self.restore(form, modal=True))[0], "This is no longer available.")
+                self.assertTrue(self.said(self.restore(form, modal=True))[0].endswith("This is no longer available."))
 
     def test_each_talent_has_a_usable_choice_example(self):
         for row, key in enumerate(("psychic_power", "lore", "gadget"), 1):

@@ -92,6 +92,7 @@ class SkillSearchModal(announcer.Modal):
                                          getattr(parent.picker, "query", "") or None, required=True, max_length=40,
                                          placeholder=getattr(parent, "search_example", None) or
                                          label("survival_label", "zh" if lang == "zh" else "en", 100))
+        self.query_input.custom_id = "again:search"
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.picker_navigate(interaction, category=None, query=self.query_input.value.strip(), page=0)

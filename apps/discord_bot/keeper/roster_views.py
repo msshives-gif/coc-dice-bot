@@ -19,18 +19,18 @@ from cocbot.ui.keeper_text import roster_screen, waiting_feed
 from engine.text.i18n import label
 
 
-def waiting_host(interaction, campaign, character, start):
+def waiting_host(interaction, campaign, character, start, *, change=None):
     ctx = campaign_command_context(interaction.client.db_path, interaction)
-    return console(ctx, campaign, character, start)
+    return console(ctx, campaign, character, start, change=change)
 
 
-def console(ctx, campaign, character, start=0):
+def console(ctx, campaign, character, start=0, *, change=None):
     if character:
-        return render_detail(ctx, campaign, character, start)
-    return render_roster(ctx, campaign, start)
+        return render_detail(ctx, campaign, character, start, change=change)
+    return render_roster(ctx, campaign, start, change=change)
 
 
-def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.Embed, "RosterView"]:
+def render_roster(ctx: Ctx, campaign_id: int, start: int = 0, *, change=None) -> Tuple[discord.Embed, "RosterView"]:
     with campaigns(ctx) as svc:
         camp, member = svc.get(ctx.owner_id, campaign_id)
         entries = svc.roster(ctx.owner_id, campaign_id)          # Keeper roles only
@@ -44,7 +44,7 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
     from engine.discord import transfer
     return waiting.panel(transfer.panel(ctx, campaign_id, to_embed(screen)), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
                          lang=ctx.lang, campaign=campaign_id, start=start,
-                         feed=party_status.feed(ctx.db_path, waiting_feed), row=2)
+                         feed=party_status.feed(ctx.db_path, waiting_feed), row=2, change=change)
 
 
 # --- roster --------------------------------------------------------------------------------

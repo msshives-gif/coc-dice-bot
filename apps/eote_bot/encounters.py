@@ -164,7 +164,7 @@ def restore(bot, it):
     if match and int(match[1]) < 2**63:
         return recovery.recover(it, press, int(match[1]), match[2])
     if re.match(r"rv\d+:", code):
-        return recovery.recover(it, replies.private, render("care_reopen"))
+        return recovery.recover(it, replies.private, render("old_screen") + "\n" + render("care_reopen"))
     return campaign_screen.reopen_request(bot, it)
 
 

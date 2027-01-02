@@ -84,6 +84,8 @@ def schema(db):
     if shown:
         declared = declared | {"roll_counter": journal_facts.COUNTER,
                                "rolls": ("roll", declared["rolls"][1] + " shown_id")}
+    if "waiting_hidden" in names:
+        declared = declared | journal_facts.WAITING
     logical = declared
     if "event_reversals" in names:
         declared = with_history(logical)

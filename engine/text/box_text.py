@@ -1,6 +1,24 @@
 """Bilingual wording for typed values and recovery of unsaved forms."""
 
+_EN = "This screen timed out or the bot restarted. Nothing was saved by this press."
+_ZH = "界面已超时或机器人已重启。本次操作未保存任何内容。"
+
+def outdated(en="", zh=""):
+    """Shared opening for a game's bilingual restart instructions."""
+    return (_EN + ("\n" + en if en else ""), _ZH + ("\n" + zh if zh else ""))
+
+
 ENGLISH = {
+    "old_screen": _EN,
+    "recovered_screen": "Recovered after restart or timeout.",
+    "old_retry": _EN + "\nPlease start again.",
+    "old_card": "Out of date. Continue below.",
+    "form_again": "Open **{control}** and enter your text again.",
+    "form_here": "Use the same option on this card to reopen the form.",
+    "form_menu": "Choose the same entry in **{menu}** to reopen the form.",
+    "form_row": "Choose a row in **{menu}**, then use **{button}** when available to enter it again.",
+    "form_route": "Enter it again using the directions below.",
+    "share_cancelled": "Nothing was shared.",
     "cr_numbers": "Numbers…",
     "cr_line": "One value per line",
     "cr_allowed": "{switch} accepts {values}.",
@@ -35,6 +53,16 @@ ENGLISH = {
 }
 
 CHINESE = {
+    "old_screen": _ZH,
+    "recovered_screen": "已在重启或超时后恢复。",
+    "old_retry": _ZH + "\n请重新开始。",
+    "old_card": "界面已过期。请在下方继续。",
+    "form_again": "请打开「{control}」重新输入。",
+    "form_here": "请在这张卡上选择原来的选项，重新打开表单。",
+    "form_menu": "请在「{menu}」中选择原来的项目，重新打开表单。",
+    "form_row": "请在「{menu}」中选择一项，待「{button}」可用时重新输入。",
+    "form_route": "请按下方指引重新输入。",
+    "share_cancelled": "未共享任何内容。",
     "cr_numbers": "数值…",
     "cr_line": "每行一个数值",
     "cr_allowed": "{switch}可填{values}。",

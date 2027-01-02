@@ -542,7 +542,7 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         it.type, it.data = discord.InteractionType.modal_submit, dict(custom_id=bare(form.custom_id), components=[])
         await dead_buttons.reply(it.client, it)
         text = visible_reply(it)[1][0]
-        self.assertIn("This press saved nothing.", text)
+        self.assertTrue(text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press."))
         self.assertNotIn("Your unsaved entries", text)
 
     async def test_late_mythos_returns_typed_entries_after_package_save(self):

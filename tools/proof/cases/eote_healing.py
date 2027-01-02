@@ -356,7 +356,42 @@ async def single_triumph(g):
     await lookup(g, "peer")
 
 
+async def pending_care(g):
+    _, patient = await pair(g)
+    await confirm(g, "cast adjust", sheet=patient, field="wounds", amount=6, reason="Fall")
+    await confirm(g, "test", "hero", subject="root_binding", target=patient, feed=[1]*3 + [3]*12)
+    return await g.cmd("rolls", pending=True, who=GM)
+
+
+async def dismissed_care(g):
+    page = await pending_care(g)
+    hidden = await g.option(page, g.r.MENU, who=GM)
+    return await g.option(hidden, g.r.MENU, who=GM)
+
+
+async def remaining_hit(g):
+    from cases.eote_fights import opening
+    post = await opening(g)
+    page = await g.cmd("rolls", pending=True, who=GM)
+    await g.option(page, g.r.MENU, who=GM)
+    await g.fill(await g.press(post, "Buy critical (1–1)"), "1", feed=(13,))
+    test = scalar(g, "SELECT test_id FROM tests")
+    copy = await g.cmd("rolls", who="peer", roll=test)
+    await g.press(copy, "Apply 13 · Bruise", who="peer")
+    page = await g.cmd("rolls", pending=True, who=GM)
+    assert page.get(g.r.MENU)[2].options[0].value.startswith("hit:"), messages(g)
+
+
 def register(add):
+    from cases.eote_controls import attempt, then
+
+    add("remaining_hit", remaining_hit)
+
+    for fresh in (True, False):
+        add(f"restore.{fresh}", attempt(dismissed_care, None, GM, fresh, None))
+        add(f"hide.{fresh}", attempt(pending_care, None, GM, fresh, None))
+        add(f"undo.{fresh}", attempt(then(pending_care, None, GM), "Undo", GM, fresh, None))
+
     add("single_dose", single_dose)
     add("single_triumph", single_triumph)
     add("alerts", alerts)

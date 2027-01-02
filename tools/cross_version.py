@@ -184,6 +184,7 @@ interaction = D.play.it
 class Table(D.SheetGame):
     def __init__(self, bot, db, fixtures, standard, zh, log):
         self.messages = {}
+        self.queued = {}
         self.log = log
         self.targets = {}
         self.forms = {}
@@ -391,6 +392,83 @@ def weapon_results(log):
         yield row
 
 
+def private_continuation(original, row):
+    messages = row["messages"]
+    return (row["post"] == original and len(messages) == 1
+            and messages[0]["kind"] == "send_message" and messages[0]["private"])
+
+
+def kept_public_post(saved, name, prior, current):
+    """Across the cleanup change only the old executable strips a public row before the same answer."""
+    from engine.discord import recovery
+    kept, stripped = (current, prior) if hasattr(recovery, "clear_dead") else (prior, current)
+    mid = saved["targets"][name][0]
+    original = saved["messages"][str(mid)]
+    if original["private"] or not private_continuation(original, kept) or kept["dice"]:
+        return False
+    answer, = kept["messages"]
+    edit = dict(kind="edit_message", message=mid, private=False, content=original["content"],
+                embeds=original["embeds"], controls=[])
+    return stripped == dict(kept, post=dict(original, components=[]),
+                            messages=[edit, dict(answer, kind="followup")])
+
+
+def old_screen_transition(saved, name, prior, current):
+    """The last live release predates both the language change and private-only cleanup.
+
+    Reconstruct its exact transcript from the expected changes only. Even the followup's
+    message number and the controls on the continuation must agree in both directions.
+    """
+    from cocbot.catalogue import CATALOG
+    old, new = (prior, current) if "restart_roll_post" in CATALOG else (current, prior)
+    if name not in ROLL_REPLIES or not new["messages"] or new["dice"]:
+        return False
+    earlier, now = ROLL_REPLIES[name]
+    mid, cid, _ = saved["targets"][name]
+    original = saved["messages"][str(mid)]
+    answer = new["messages"][-1]
+    if not answer["private"] or answer["content"] != now or answer["embeds"]:
+        return False
+    previous = dict(answer, content=earlier)
+    clear = dict(kind="edit_message", message=mid, private=original["private"],
+                 content=original["content"], embeds=original["embeds"], controls=[])
+    if original["private"]:
+        if name not in ("talents", "choice", "confirm") or answer["kind"] != "followup":
+            return False
+        status = {"disabled": True, "label": "Out of date. Continue below."}
+        button = dict(status, type=2, style=2, custom_id=cid.removesuffix(D.bare_id(cid)) + "retired")
+        if new["post"] != dict(original, components=[dict(type=1, components=[button])]):
+            return False
+        if new["messages"] != [dict(clear, controls=[dict(status, type="button")]), answer]:
+            return False
+    elif not private_continuation(original, new):
+        return False
+    elif name not in ("understanding", "sanity"):
+        return old == dict(new, messages=[previous])
+    return old == dict(new, post=dict(original, components=[]),
+                       messages=[clear, dict(previous, kind="followup")])
+
+
+_LEAD = draft_addresses.LEAD + "\n"
+_KEEPER = "See **Waiting on you** in `/keeper panel` for open questions and roll numbers."
+_HEAL = "Reopen your roll here with `/rolls roll:4`."
+_PARTY = "Run `/keeper party` with the same check, select the same people and prompt them again."
+_TALENT = "The player can reopen the question with `/pulp talents` for this investigator."
+ROLL_REPLIES = {
+    "heal": ("⚠️ " + _HEAL + "\nThe bot restarted. Keep the original result, don’t reroll.",
+             "⚠️ " + _LEAD + "Keep the original result, don’t reroll.\n" + _HEAL),
+    "sanity": ("Recovered after restart or timeout.\n" + _KEEPER, _LEAD + _KEEPER),
+    "understanding": ("This button expired. " + _TALENT, _LEAD + _TALENT),
+    "confirm": ("This warning expired. " + _PARTY, _LEAD + _PARTY),
+    **{key: ("This press saved nothing.\n" + text, _LEAD + text) for key, text in (
+        ("talents", "Choose or change a talent's choice…"),
+        ("choice", "**Fast Load** needs a choice: pick the skill it is for."))},
+    **{key: (f"This press saved nothing. Continue here for roll #{n}.",
+             _LEAD + f"Continue here for roll #{n}. Ignore the old button still on the post.")
+       for key, n in (("damage", 3), ("stray", 2))},
+}
+
+
 def changed_restart(kind, saved, name, prior, current):
     """Compare a known restart transition. Keep every other transcript field exact."""
     from apps.discord_bot.recovery import roll_controls
@@ -400,7 +478,16 @@ def changed_restart(kind, saved, name, prior, current):
     original = saved["messages"][str(mid)]
     if old != dict(new, messages=old["messages"], post=old["post"]) or new["dice"]:
         return False
-    # Both versions must leave shared posts alone and clear the same single-action posts.
+    if name in ("damage", "stray") and not original["private"] and private_continuation(original, current):
+        from cocbot.catalogue import CATALOG
+        earlier, later = (prior, current) if "restart_roll_post" in CATALOG else (current, prior)
+        number = 2 if name == "stray" else 3
+        text = ("This screen timed out or the bot restarted. Nothing was saved by this press.\n"
+                f"Continue here for roll #{number}.")
+        if private_continuation(original, earlier) and earlier["messages"][0]["content"] == text:
+            answer = dict(earlier["messages"][0], content=text + " Ignore the old button still on the post.")
+            return later == dict(earlier, messages=[answer])
+    # Both versions must leave public posts alone, even with just one action.
     if not new["messages"] or len(new["messages"]) != len(old["messages"]):
         return False
     if new["post"] != old["post"] or new["messages"][:-1] != old["messages"][:-1]:
@@ -447,7 +534,7 @@ def changed_restart(kind, saved, name, prior, current):
         else:
             want = "⚠️ Use `/pulp talents` and pick the talent to make or change its choice."
     messages = old["messages"]
-    if kind == "choices":
+    if kind == "choices" and original["private"]:
         if len(messages) != 2 or old["post"] != dict(original, components=[]):
             return False
         edit, earlier = messages
@@ -468,13 +555,25 @@ RESTART_CHANGES = {"choices": ("choice", "talents", "understanding", "confirm"),
 
 
 async def check_random_posts(g, kind, recovery):
+    from cocbot.catalogue import CATALOG
+    from engine.discord import recovery as engine_recovery
+
     for name, (mid, cid, who) in recovery.saved["targets"].items():
         live_only = D.bare_id(cid).startswith("weapon:")
         before = effects(g.state()) if live_only or D.bare_id(cid).startswith("ja:") else None
-        check_read = name in RESTART_CHANGES.get(kind, ())
+        check_read = name in ROLL_REPLIES and kind in RESTART_CHANGES
         prior = effects(g.state()) if check_read else None
         page = await recovery.press(mid, cid, who)
         g.line["post"] = g.messages[mid].save()
+        # Check this receiver even when both versions made the same mistake.
+        if hasattr(engine_recovery, "clear_dead") and (kind == "choices" or check_read):
+            original = recovery.saved["messages"][str(mid)]
+            if not original["private"] and not private_continuation(original, g.line):
+                recovery.problems.append(f"{name} must keep the public post and send one private answer")
+            if check_read and "restart_roll_post" in CATALOG:
+                answer = g.line["messages"][-1]
+                if not answer.get("private") or answer.get("content") != ROLL_REPLIES[name][1]:
+                    recovery.problems.append(f"{name} missing private restart instructions")
         if check_read and (g.line["dice"] or effects(g.state()) != prior):
             recovery.problems.append(f"{name} restart changed state or rolled dice")
         if kind == "roll buttons" and name in ("pick", "list") and has_options() and D.bare_id(cid).startswith("ja:"):
@@ -1598,7 +1697,8 @@ async def make(file, kind, std, zh, result):
                 with closing(D.sqlite_open(file)) as dst:
                     db.backup(dst)
                 saved = dict(fixtures=fixtures, channel=g.ch, n=g.n, next_id=next(g.ids),
-                             messages={str(mid): m.save() for mid, m in g.messages.items()},
+                             messages={str(mid): g.queued[mid] if mid in g.queued else m.save()
+                                       for mid, m in g.messages.items()},
                              forms=g.forms, targets=g.targets)
                 result["saved"] = saved
                 if kind in draft_addresses.CASES:
@@ -1645,6 +1745,21 @@ async def pending_removal(g, recovery, rollback):
 
 
 async def press(file, kind, std, zh, result, *, rollback=False):
+    if kind == "draft switch back":
+        # Reopening the same warning twice would share one question. Exercise both real
+        # buttons independently, with the original quote still open on each press.
+        copy = file.with_name("cancel " + file.name)
+        shutil.copyfile(file, copy)
+        saved = result["saved"]
+        for label, target in saved["targets"].items():
+            branch = dict(result, saved=dict(saved, targets={label: target}))
+            await press_saved(copy if label == "~Cancel" else file, kind, std, zh, branch, rollback=rollback)
+            result["migrations"] = branch["migrations"]
+        return
+    await press_saved(file, kind, std, zh, result, rollback=rollback)
+
+
+async def press_saved(file, kind, std, zh, result, *, rollback=False):
     saved, failures = result["saved"], result["failures"]
     with closing(D.connect(str(file))) as db:
         result["migrations"] = bootstrap(db)
@@ -1881,7 +1996,11 @@ async def worker(mode, folder):
                         if kind in RESTART_CHANGES and len(before) == len(after):
                             before = list(before)
                             for i, name in enumerate(result["saved"]["targets"], 1):
-                                if (name in RESTART_CHANGES[kind] and before[i] != after[i]
+                                if before[i] == after[i]:
+                                    continue
+                                if (old_screen_transition(result["saved"], name, before[i], after[i])
+                                        or kept_public_post(result["saved"], name, before[i], after[i])
+                                        or name in RESTART_CHANGES[kind]
                                         and changed_restart(kind, result["saved"], name, before[i], after[i])):
                                     before[i] = after[i]  # local comparison only, keep both original logs
                         if before != after:

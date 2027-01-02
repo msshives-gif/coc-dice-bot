@@ -53,7 +53,7 @@ async def pending(it, conflict):
     return await replies.private(it, "", view, embed=embed)
 
 
-def waiting_host(it, campaign, character, start):
+def waiting_host(it, campaign, character, start, *, change=None):
     def feed(tx, cid, character, viewer, lang):
         table = check_table(tx, it.channel_id, viewer)
         if not table.get("role") or table["cid"] != cid:
@@ -63,7 +63,8 @@ def waiting_host(it, campaign, character, start):
         yield from hits.waiting(tx, cid, viewer)
         yield from healing.pending_list(tx, cid, viewer)
 
-    return waiting.listing(it, campaign, start, feed, title="fight_pending_title", empty="fight_nothing")
+    return waiting.listing(it, campaign, start, feed, change=change,
+                           title="fight_pending_title", empty="fight_nothing")
 
 
 async def actor(it, n, missing):

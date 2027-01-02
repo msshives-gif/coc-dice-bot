@@ -24,7 +24,7 @@ from engine.discord.tasks import pending as _TASKS
 from engine.discord import game_free, menu_reset, open_build, tasks
 from engine.config import GAME
 from engine.discord import (
-    action_groups, announcer, attacks, confirm, controls, decisions, help, history, picker, replies, roll_posts, rolls,
+    action_groups, announcer, attacks, confirm, controls, decisions, delivery, help, history, picker, replies, roll_posts, rolls,
     campaign_rules, sheet_editor, sheet_open, sheets, step_place, steps, waiting,
 )
 from engine.game import SCREENS, resolve
@@ -35,6 +35,40 @@ from engine.table.confirmation import Button
 from engine.text.i18n import render
 
 log = logging.getLogger(__name__)
+
+
+def only_you(it) -> bool:
+    """A component on an ephemeral card or one-to-one DM with no known different reader."""
+    message = getattr(it, "message", None)
+    if getattr(it, "type", None) is not discord.InteractionType.component or message is None:
+        return False
+    channel = getattr(message, "channel", None) or getattr(it, "channel", None)
+    kind = getattr(channel, "type", None)
+    if kind == discord.ChannelType.group:
+        return False
+    direct = kind == discord.ChannelType.private
+    if not direct and not replies.on_private_control(it):
+        return False
+    for attr in ("interaction_metadata", "interaction"):
+        meta = getattr(message, attr, None)
+        reader = getattr(getattr(meta, "user", None), "id", None)
+        if reader is not None:
+            return str(reader) == str(it.user.id)
+    recipient = getattr(getattr(channel, "recipient", None), "id", None) if direct else None
+    return recipient is None or str(recipient) == str(it.user.id)
+
+
+async def clear_dead(it) -> bool:
+    """A dead press may change only its presser's private card. Leave shared posts intact and answer privately."""
+    if not only_you(it):
+        return False
+    try:
+        await it.response.edit_message(view=None)
+    except discord.HTTPException:
+        log.warning("Could not take dead buttons off a post")
+        return False
+    delivery.not_an_answer(it)
+    return True
 
 
 def refuse(it, code):
@@ -155,7 +189,7 @@ async def _decision(it, custom):
         if saved is None and asked is not None:
             return await confirm.ended(it, button, asked, lang)
         if saved is None:       # nothing to act on, and nothing to call cancelled: no receipt is written
-            return await replies.private(it, render("action_gone" if cancelling else "action_again", lang))
+            return await replies.private(it, render("action_gone" if cancelling else "old_retry", lang))
         if cancelling or saved.status in ("cancelled", "refused"):
             return await confirm.closed(it, saved, lang)
         if asked and not asked.asker:
@@ -166,7 +200,7 @@ async def _decision(it, custom):
         if cancelling:
             return await confirm.cancel(it, button, confirm.Ask(name, asked.terms, in_place=asked.in_place))
         if not name:     # a live callback without a restart presenter
-            return await replies.private(it, render("action_again", replies.language(path, it)))
+            return await replies.private(it, render("old_retry", replies.language(path, it)))
     asker = confirm.lookup(name)
     if asker is None or not GAME.uses(asker.screen):
         return await _newer(it)
@@ -300,7 +334,8 @@ register("c:", "confirm", _decision, (discord.InteractionType.component,))
 register("x:", "confirm", _decision, (discord.InteractionType.component,))
 register(decisions.PREFIX, "decisions", decisions.restore)
 register(history.PREFIX, "history", history.restore, (discord.InteractionType.component,))
-register(waiting.PREFIX, "waiting", waiting.press, (discord.InteractionType.component,))
+for prefix in (waiting.PREFIX, waiting.HIDE, waiting.SHOW):
+    register(prefix, "waiting", partial(waiting.press, restored=True), (discord.InteractionType.component,))
 register(help.PREFIX, "help", help.restore, (discord.InteractionType.component,))
 
 

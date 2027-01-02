@@ -201,7 +201,10 @@ async def recovered(g, page):
     assert all(m["private"] for m in row["messages"])
     # Handles in the tape expand the six-character codes. Measure the actual sends.
     clear, *answers = row["messages"]
-    assert clear["kind"] == "edit_message" and not clear["controls"]
+    status, = clear["controls"]
+    assert clear["kind"] == "edit_message" and status["disabled"]
+    en, zh = "Out of date. Continue below.", "界面已过期。请在下方继续。"
+    assert status["label"] == {"en": en, "zh": zh, "both": f"{en} / {zh}"}[row["language"]]
     assert answers and all(m["kind"] == "followup" for m in answers)
     assert all(m["to"] == "keeper" for m in row["messages"])
     raw = [m["content"] for m in g.line["messages"]]

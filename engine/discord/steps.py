@@ -688,7 +688,7 @@ async def restore(it, custom):
             if getattr(view, "place", None) == at:
                 if control := sheet_fields.fresh_control(view.boxes, custom, lang):
                     return await it.response.send_modal(Inputs(it, at, control))
-            return await replies.private(it, render("box_fresh", lang) + "\n" + text, view)
+            return await replies.private(it, render("old_screen", lang) + "\n" + render("box_fresh", lang) + "\n" + text, view)
         await _update(it)
         notice = step_place.reopened(at, custom, it.type is discord.InteractionType.modal_submit)
         await _show(it, at._replace(live=False), notice)

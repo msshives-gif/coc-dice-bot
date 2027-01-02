@@ -58,9 +58,18 @@ async def refusal(g, route):
     assert "Waiting for the Keeper" in str(g.line["messages"])
     if route == "recover_changed":
         await g.submit(await g.r.edit_form(g, await g.edit(r.HERO), "chars1"), STR="30", APP="45")
-        await g.restart(asked, "withdraw_button", who="hero")
-        assert any(m["private"] and "changed" in (m.get("content") or "") and m.get("embeds")
-                   for m in g.line["messages"])
+        from unittest.mock import patch
+        with patch.object(g, "emit", wraps=g.emit) as emitted:
+            await g.restart(asked, "withdraw_button", who="hero")
+        facts = emitted.call_args.args[0]["facts"]
+        assert facts and all(k.startswith("decision/") for k in facts)
+        assert any(v.get("answer") == "expired" and v.get("status") == "stale" for v in facts.values())
+        _, question, receipt = g.line["messages"]
+        assert not question["private"] and {b["label"] for b in question["controls"] if b["disabled"]} == {
+            "Approve", "Refuse"}
+        assert receipt["private"] and receipt["to"] == "hero" and receipt["embeds"]
+        assert receipt["content"].startswith("The draft changed, so this request was closed. Your sheet was unchanged.")
+        assert "Nothing was saved" not in receipt["content"]
         return
     if route in ("older", "older_live"):
         await g.press(asked, "refuse_button", r.K)

@@ -2,7 +2,7 @@
 from apps.discord_bot.posts.panels import ctx_for
 from apps.discord_bot.posts.questions import Receipt
 from cocbot.campaigns.service import CampaignService
-from engine.discord.campaign_screen import text
+from engine.discord.campaign_screen import screen, text
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
@@ -30,7 +30,7 @@ def closed(path, it, q, lang):
                     return None, render("draft_expired", lang)
                 return view, view.prompt()
             if data["command"] in ("roll", "check", "against"):
-                return None, Receipt(render("nb_used", lang) + " " + render("roll_pages_expired", lang))
+                return None, Receipt(render("roll_pages_expired", lang) + " " + render("nb_used", lang))
             return None, render("nb_used", lang)
         svc = CampaignService(tx)
         cid, iid = data["campaign"], q["investigator_id"]
@@ -42,7 +42,7 @@ def closed(path, it, q, lang):
             except CharacterError:
                 return None, render("screen_gone", lang)
             if member.status == "requested" and member.pending_character_id == iid:
-                return None, Receipt(text("requested", lang, name=inv.name, campaign=camp.name))
+                return None, Receipt(render("join_waiting", lang, campaign=screen().display_name(camp.name, markdown=False)))
             if member.status == "active" and (seat := svc.participant(cid, iid)) and seat.status == "active":
                 return None, Receipt(text("joined", lang, name=inv.name, campaign=camp.name))
         return None, render("action_gone", lang)

@@ -294,30 +294,31 @@ async def run(g, source, step, checks, way):
     previous = g.bot
     await g.restart()
     assert g.bot is not previous
-    for data, owner, feed, _, _, expected in saved:
+    for data, owner, feed, other, _, expected in saved:
+        address = data.get("press")
+        message = g.views[address["post"], address["edition"]][1] if address else None
+        public = message is not None and not message.flags.ephemeral
+        challenge = await send(g, data, other, feed, old=True)
+        public_cleanup(challenge)
         result = await send(g, data, owner, feed, old=True)
-        public_cleanup(g.scenario, data, result)
+        # A stored action can legitimately update its public record or open a form.
+        if public and not result["facts"] and not result["dice"] and result["messages"][0]["kind"] != "send_modal":
+            public_cleanup(result)
         if way == "used":
             effects.inert(result)
+            if g.scenario == "witness_play.combat.roll_damage_club.std.used":
+                receipt, = result["messages"]
+                assert receipt["private"] and "already rolled" in receipt["content"]
+                assert "Club" in receipt["content"] and "= **10**" in receipt["content"]
         else:
             await finish(g, result, data, owner, feed, expected)
 
 
-def public_cleanup(scenario, data, result):
-    """Check the original public delivery as well as the private answer."""
-    story = scenario.removeprefix("witness_play.").rsplit(".", 1)[0]
-    if story in {"combat.revolver.std", "combat.revolver.pulp", "combat.ignore_the_fumble_10_luck.pulp",
-                 "combat.ignore_the_fumble_of_shot_1_10_luck.pulp"}:
-        reply, = result["messages"]
-        assert reply["kind"] == "send_message" and reply["private"]
-    elif story in {"combat.roll_damage_blackjack_cosh.pulp", "combat.apply_the_fumble.pulp",
-                   "combat.apply_the_fumble.std", "combat.ignore_the_fumble_10_luck.pulp.C.fumble.ignore",
-                   "combat.follow.jam.pulp_zh", "wounds.choose_dying_patient.pulp",
-                   "pulp.answer_received_use_insane_understandi.pulp", "pulp.已获回答_消耗疯狂理解.pulp_zh"}:
-        clear, reply = result["messages"]
-        assert clear["kind"] == "edit_message" and clear["post"] == data["press"]["post"]
-        assert not clear["private"] and not clear["controls"]
-        assert reply["kind"] == "followup" and reply["private"]
+def public_cleanup(result):
+    """A dead press must leave the original post intact and answer only its presser."""
+    assert not result["facts"] and not result["dice"]
+    reply, = result["messages"]
+    assert reply["kind"] == "send_message" and reply["private"] and reply["to"] == result["actor"]
 
 
 def recovered(row, wanted):
@@ -425,7 +426,7 @@ async def finish(g, row, original, owner, feed, expected):
         paid_copy = g.scenario.startswith(("witness_play.combat.ignore_the_fumble_", "witness_play.combat.follow.jam."))
         if paid_copy:
             prompt = next(m for m in row["messages"] if m["post"] == target[0])
-            assert prompt["private"] and ("saved nothing" in prompt["content"] or "未保存" in prompt["content"])
+            assert prompt["private"] and ("Nothing was saved by this press" in prompt["content"] or "未保存" in prompt["content"])
         row = await press(target, row, retry=True)
         if "choose" in original and "choose" not in row["input"]:
             target = next((json.loads(v[8:]) for k, v in row["coverage"] if k == "offered"), None)

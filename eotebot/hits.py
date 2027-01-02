@@ -162,7 +162,8 @@ def waiting(tx, cid, user):
             continue
         name = escape_typed(shot.get("target_name", ""))
         text = f"#{test.shown} · <#{test.channel}> · {name} #{shot['target']} · " + " ".join(instructions(tx, test, due))
-        yield waiting_feed.on_roll(tx, test, text)
+        # Settling an injury can bring the highest open part back down to an earlier value.
+        yield waiting_feed.on_roll(tx, test, text, key=f"hit:{test.id}:{test.history[-1].version}")
 
 
 def offers(tx, state):

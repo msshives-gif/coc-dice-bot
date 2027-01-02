@@ -301,6 +301,12 @@ The waiting list uses `screen:jwait:<viewer>:<channel>:<campaign>:<character>:<s
 numbers are hexadecimal. A zero character means the roster and the range starts at a zero-based offset.
 `engine/discord/waiting.py::press` reads it live and after restart. Older waiting buttons share the
 Console's `screen:console:` tag and reopen the same host at the beginning.
+`screen:jwait:x<viewer>:…` pages through dismissed entries. The menu uses
+`screen:jwhide:<place>:<snapshot><nonce>`. Place is the five unsigned 64-bit numbers in big-endian
+order, encoded as unpadded URL-safe base64. Snapshot and nonce are each 12 hex digits. A fresh nonce
+lets a client pick the same value after Undo. Older menus with the five hex fields still work.
+Values are occurrence keys, `dismissed`, `back` or `undo:<hex dismissal id>`.
+`screen:jwshow:` replaces the offset with the dismissal ID from `waiting_hidden`.
 
 History uses `screen:jh:<action>:<viewer>:<channel>:<campaign>:<character>:<start>` with the same
 five numbers as the waiting list. Back, Refresh, Older, Newer use b, r, o and n. The row menu uses

@@ -179,6 +179,11 @@ async def restore(it, custom):
                          else partial(sheets.redraw, character=character, editor_index=index))
                 return await present(it, saved, character, redraw=again)
         answer = form_drafts.unavailable if modal and screen == "form" else None
+        if modal and launch.current().sheet_editor:
+            async def answer(it, reason):
+                # Admission and duplicate-receipt checks ran above. Never fetch a draft or redraw here.
+                return await form_drafts.give_back(it, form_drafts.incoming(it), header=reason, lang=lang,
+                                                   recovery=True, reopen=False)
         if character and not await sheet_viewer._may_see(it, character, campaign, answer=answer):
             return None
         if screen == "tab":     # it names its page: opened as the live tab opens it
@@ -186,6 +191,31 @@ async def restore(it, custom):
         text, view = sheets.draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
         if modal and screen == "form" and screen_tags.marked(custom, "f") and not launch.current().sheet_editor:
             return await form_drafts.expired(it, text, view)
+        if modal and launch.current().sheet_editor:
+            key = form_drafts.retry_key(it)
+            direction = ""
+            if view:
+                buttons = getattr(view, "form_buttons", {})
+                if screen == "form":
+                    menu = getattr(view, "edit_select", None)
+                    if not key:
+                        # A fieldless submission can still carry a navigation hint.
+                        choices = set(buttons) | {o.value for o in getattr(menu, "options", ())}
+                        matches = [k for k in choices if screen_tags.marked(custom, sheet_fields.box_marker(k))]
+                        if len(matches) == 1:
+                            key = matches[0]
+                    if menu and (option := next((o for o in menu.options if o.value == key), None)):
+                        direction = form_drafts.direction(lang, menu, option.label)
+                item = buttons.get(key)
+                if not direction and item in view.children:
+                    direction = form_drafts.direction(lang, item)
+                    if not direction and screen == "rows":
+                        menu = next((c for c in view.children if getattr(c, "options", None)
+                                     and c.placeholder and not c.disabled), None)
+                        if menu:
+                            direction = render("form_row", lang, menu=menu.placeholder, button=item.label)
+            return await form_drafts.give_back(it, form_drafts.incoming(it), header=direction,
+                                               screen=text, view=view, recovery=True, lang=lang, reopen=False)
         if screen == "edit" and view and not launch.current().sheet_editor:
             # Old IDs identify only a page. The posted caption, when present, identifies its button.
             posted = getattr(getattr(it, "message", None), "components", ())
@@ -200,12 +230,12 @@ async def restore(it, custom):
         if screen == "page" and campaign and view and launch.current().texts.exceptions and screen_tags.marked(custom, "ac"):
             text = render(launch.current().texts.exceptions.retry, lang) + "\n" + text
         elif modal and view is not None:
-            text = render("sheets_unsaved", lang) + "\n" + text
+            text = render("sheets_unsaved", lang) + "\n" + (text or render("form_here", lang))
         elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
-            retry = render("action_again", lang)
-            text = text + "\n" + retry if match[11] else retry + "\n" + text
+            retry = render("old_retry", lang)
+            text = retry + "\n" + text
         elif screen == "edit" and view and not text:
-            text = "\n".join(filter(None, (render("action_again", lang), text)))
+            text = "\n".join(filter(None, (render("old_retry", lang), text)))
         if route := launch.current().sheet_recovery_hint(screen, index):
             text = "\n".join(filter(None, (text, render(route, lang))))
         return await replies.private(it, text, view)

@@ -12,7 +12,7 @@ from engine import launch
 from engine.game import resolve
 from engine.storage import builds
 from engine.discord import announcer, controls, open_build, registry, replies, screen_tags, sheet_page
-from engine.discord import delivery, sheet_fields
+from engine.discord import delivery, form_drafts, sheet_fields
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.discord.post_views import drop_buttons
 from engine.text import limits
@@ -55,6 +55,7 @@ class Controls(announcer.View):
             self.user = builds.owner(it.user.id)
             self.channel = getattr(it, "channel_id", None)
         self.public = public
+        self.form_buttons = {}
         self.selection_changed = False
         self.message = None
         self.card = None   # a page drawn as a card goes with its controls
@@ -533,6 +534,9 @@ class SheetForm(announcer.Modal):
                                 initial=initial if self.prefilled and not self.inputs else default,
                                 what_blank_does=description), lang)
             self.inputs.append((field, entry, control))
+        if place and launch.current().sheet_editor:
+            key = ("edit:" if row is not None else "add:") + form.key
+            form_drafts.mark_inputs((control for _, _, control in self.inputs), key)
         screen = "sec" if place and form.token else "rows" if place else "form"
         tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
 

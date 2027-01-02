@@ -18,12 +18,12 @@ def present(tx, campaign, character, *, card=False):
     return player(tx, campaign, character) is not None
 
 
-def on_roll(tx, test, detail, **options):
-    return Waiting("test", detail=detail, asked_at=test.created_at, channel=test.channel,
+def on_roll(tx, test, detail, *, key, **options):
+    return Waiting("test", key=key, detail=detail, asked_at=test.created_at, channel=test.channel,
                    public_post=results.post_id(tx, test.id, test.channel), **options)
 
 
-def on_event(tx, event, detail, purpose=None, *, fallback=None, **options):
+def on_event(tx, event, detail, purpose=None, *, key, fallback=None, **options):
     """A fallback (event, purpose, label) supplies only the link, never the time of the wait."""
     row = tx.execute("SELECT created_at FROM events WHERE event_id=?", (event,)).fetchone()
     address = results.receipt_address(tx, event, purpose) if row and purpose else None
@@ -32,5 +32,5 @@ def on_event(tx, event, detail, purpose=None, *, fallback=None, **options):
         options["link_label"] = label
         address = results.receipt_address(tx, source, kind)
     channel, post = address or (None, None)
-    return Waiting("event", detail=detail, asked_at=row[0] if row else None, channel=channel,
+    return Waiting("event", key=key, source_event=event, detail=detail, asked_at=row[0] if row else None, channel=channel,
                    public_post=post, **options)

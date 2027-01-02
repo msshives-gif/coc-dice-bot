@@ -125,7 +125,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         code = closed_code(linked)
                         notice = render(code, lang)
                         if code != "creation_proposal_changed":
-                            notice = render("creation_press_no_save", lang) + "\n" + notice
+                            notice = render("old_screen", lang) + "\n" + notice
                         return None, Receipt(notice + "\n" + sheet_hint)
                     if linked["kind"] in ("sheet.age", "sheet.undo_age") or store.cancelled_for_good(linked):
                         # How it was settled: saved, cancelled on another copy, or no longer available.
@@ -268,7 +268,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         return step_layout.pending(view, view.title, lang, hint=sheet_hint)
                     if q["kind"] == "sheet.method":
                         return view.recovered(sheet_hint)
-                    prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
+                    prompt = (prompt or render("old_screen", lang)) + "\n" + sheet_hint
                 found.append((view, prompt))
         if roll:
             # An ordinary roll owns the decision now. Retain the position of the old

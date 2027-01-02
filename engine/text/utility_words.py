@@ -37,3 +37,24 @@ TABLE_UTILITIES = {
                     "Use up to 1,000 characters, once per person every 20 seconds per game. "
                     "Check any attached file for spoilers before sharing.",
 }
+
+
+# Shared delivery notices and the matching /help reminder.
+PING_TEXT = {
+    "missing": ("Discord says these people aren't in the server. I couldn't notify them.",
+                "Discord 显示以下用户不在服务器中，未能通知他们。"),
+    "channel": ("These people can't see the channel. I couldn't notify them.",
+                "以下用户无法查看此频道，未能通知他们。"),
+    "overflow": ("Discord allows 100 people per action. I couldn't notify these others.",
+                 "每次操作最多通知 100 人。以下用户未收到通知。"),
+    "failed": ("I couldn't confirm notification for these people. Please tell them directly.",
+               "无法确认以下用户是否收到通知，请直接联系他们。"),
+    "help": ("The bot tags you for visible changes others make to your sheet or a question or roll waiting for you. "
+             "Requests tag the {role}.",
+             "他人对角色卡作出你可见的更改，或有问题或掷骰等你处理时，机器人会提醒你。申请会提醒{role}。"),
+}
+
+
+def ping_text(key, lang):
+    en, zh = PING_TEXT[key]
+    return en + "\n" + zh if lang == "both" else zh if lang == "zh" else en

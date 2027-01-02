@@ -59,7 +59,7 @@ class TalentChoiceTests(_Base):
         self.assertEqual("Cable", next(k.note for k in self.inv().talents if k == "gadget"))
         self.pulp_cmd("talent_remove", it(ALICE), "gadget")
         line, controls = restore_award(ctx, self.ada_id, "gadget", None)
-        self.assertEqual("This press saved nothing.\nThe hero does not have Gadget.", line)
+        self.assertEqual("This screen timed out or the bot restarted. Nothing was saved by this press.\nThe hero does not have Gadget.", line)
         self.assertEqual({}, controls)
 
     def test_funded_power_cannot_be_renamed(self):

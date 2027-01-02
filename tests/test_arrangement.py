@@ -457,11 +457,11 @@ class DiscordTests(unittest.TestCase):
     def test_expiry_reopens_only_a_matching_preview_and_never_writes(self):
         pending = self.pick(self.open()["view"], "EDU", "INT")["view"]
         text, restored = self.expired(pending.save_button)
-        self.assertIn("saved nothing", text)
+        self.assertIn("Nothing was saved by this press", text)
         self.assertIn("**EDU** 70", restored["embed"].description)
         half = self.pick(pending, "STR")["view"]
         ask = self.click(half.back_button.callback)[2]["view"]
-        self.assertIn("saved nothing", self.expired(half.pick)[0])
+        self.assertIn("Nothing was saved by this press", self.expired(half.pick)[0])
         # A restart dispatches the exit prompt through the older sheet routes first.
         from datetime import datetime, timezone
         from types import SimpleNamespace
@@ -476,15 +476,17 @@ class DiscordTests(unittest.TestCase):
         self.arun(dead_buttons.reply(it.client, it))
         (kind, args, kwargs), = it.response.calls
         self.assertEqual(kind, "edit_message")
-        self.assertIsNone(kwargs["view"])
+        status, = kwargs["view"].children
+        self.assertTrue(status.disabled)
+        self.assertEqual(status.label, "Out of date. Continue below.")
         (args, kwargs), = it.followup.calls
         self.assertTrue(kwargs["ephemeral"])
-        self.assertIn("saved nothing", args[0])
+        self.assertIn("Nothing was saved by this press", args[0])
         self.assertEqual(self.chars(), ROLLS)
         other = self.pick(self.open()["view"], "STR", "CON")["view"]
         self.click(other.save_button.callback)
         text, current = self.expired(pending.save_button)
-        self.assertIn("saved nothing", text)
+        self.assertIn("Nothing was saved by this press", text)
         self.assertTrue(current["view"].save_button.disabled)
         stale = self.click(pending.save_button.callback)[2]
         self.assertIn("EDU 70", stale["content"])

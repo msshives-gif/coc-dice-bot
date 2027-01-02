@@ -235,6 +235,7 @@ class TalentChoiceModal(announcer.Modal):
         self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45),
                                          getattr(parent, "unsaved", None), required=True,
                                          max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX, placeholder=ph[:100])
+        self.value_input.custom_id = "again:talent:" + parent.talent_key
 
     async def interaction_check(self, interaction):
         return await self.parent.interaction_check(interaction)
@@ -345,7 +346,7 @@ def restore_award(ctx, iid, key, submission, *, pending=None):
         inv = InvestigatorService(tx).get(ctx.owner_id, iid, include_archived=False)
     keys = choosable(inv.talents)
     lang = ctx.lang
-    lines = [render("creation_press_no_save", lang)]
+    lines = [render("old_screen", lang)]
     if inv.status != STATUS_READY:
         return "\n".join(lines + [render("action_gone", lang)]), {}
     if not key:

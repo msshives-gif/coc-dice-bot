@@ -42,7 +42,7 @@ async def legacy(g, kind, modal=False):
         row = await send(g, dict(press=g.address(view, msg, item)), "hero", (), old=True)
         assert not row["facts"] and not row["dice"]
         reply, = row["messages"]
-        assert reply["private"] and reply["to"] == "hero" and "no longer available" in reply["content"]
+        assert reply["private"] and reply["to"] == "hero" and "Nothing was saved by this press." in reply["content"]
         assert any(c.get("label") == "Bio" for c in reply["controls"])
         assert ("Characteristics" in reply["content"]) == (kind == "sheet.roll")
 

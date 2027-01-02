@@ -73,6 +73,7 @@ class MethodModal(OwnedModal):
                           maximum=200, style="paragraph", placeholder=ph,
                           caption=label("sw_p_m_label", lang, limits.FORM_LABEL))
         self.box = sheet_fields.add_field(self, field, lang)
+        self.box.custom_id = "again:" + method
 
     def refused_submission(self, tx, lang, host=""):
         status = "" if host else "action_busy"
@@ -177,9 +178,9 @@ class MethodPreview(Question, OwnedView):
     def recovered(self, hint):
         self.recovery_hint = hint
         lang = self.ctx.lang
-        notice = (render("creation_press_no_save", lang) + "\n" + self.reason
-                  if self.reason else render("creation_recovered_values", lang))
-        return step_layout.pending(self, self.title, lang, prompt=notice + "\n" + self.choices(), hint=hint)
+        notice = self.reason or render("creation_recovered_values", lang)
+        view, body = step_layout.pending(self, self.title, lang, prompt=notice + "\n" + self.choices(), hint=hint)
+        return view, render("old_screen", lang) + "\n" + body
 
     async def current(self, interaction, *, submitted=None):
         with service(self.ctx) as svc:

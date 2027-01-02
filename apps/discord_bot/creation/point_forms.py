@@ -169,6 +169,10 @@ class SkillEditModal(announcer.Modal):
 
         self.occ_input = box("occ", o, left_o) if is_occupation else None
         self.int_input = box("int", i, left_i)
+        from engine.discord import form_drafts
+        hint = f"one:{parent.page}:{skill_key}"
+        form_drafts.mark_inputs(filter(None, (self.occ_input, self.int_input)),
+                                hint if len(hint) <= 90 else f"one:{parent.page}")
 
     async def interaction_check(self, interaction):
         return await self.parent.interaction_check(interaction)

@@ -75,7 +75,7 @@ CORRUPTION = {
     "corr_keep": "rolled result",
     "corr_denied": "Only the sheet owner or a current GM for this cast member can act.",
     "corr_late": "That choice has changed. Resume with /wound corruption or /cast corruption.",
-    "corr_expired": "These controls expired. The sheet owner can reopen with /wound corruption without an amount. A GM can use /cast corruption.",
+    "corr_expired": "The sheet owner can reopen with /wound corruption without an amount. A GM can use /cast corruption.",
     "corr_applied": "This Corruption test has already been applied.",
     "corr_done": "This Corruption decision is finished. Nothing is waiting.",
     "corr_invalid": "Use Mutation or Malignancy, a unique name (up to 60 characters) and a summary (up to 300).",

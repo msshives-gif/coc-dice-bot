@@ -41,7 +41,7 @@ async def recover_table_control(db, interaction, parts, lang, *, free_add=False)
     if (view and hasattr(view, "sanity_post_id") and msg
             and not getattr(getattr(msg, "flags", None), "ephemeral", False)):
         view.sanity_post = msg
-    await replies.private(interaction, line or render("con1c_recovered", lang), view)
+    await replies.private(interaction, line or render("old_screen", lang), view)
     return True
 
 

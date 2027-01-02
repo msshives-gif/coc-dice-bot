@@ -575,7 +575,9 @@ class Returns(KeeperAdjustBase):
         _, buttons = self.join()
         with self.reader:
             questions.finish(self.reader, buttons["dying"].question.question_id, "stale", "bot", "expired")
-        self.assertIn("expired", play.text_of(self.click(buttons["dying"]).response.calls[0]))
+        text = play.text_of(self.click(buttons["dying"]).response.calls[0])
+        self.assertIn("Nothing was saved by this press.", text)
+        self.assertIn("/keeper panel", text)
 
     def test_a_failing_warning_does_not_stop_the_join(self):
         self.kadjust(hp="-12")

@@ -8,6 +8,19 @@ from cocbot.campaigns.service import CampaignService
 from engine.storage.connection import get_conn
 
 
+async def cancel(it, question, view, lang):
+    from apps.discord_bot.posts.panels import ctx_for
+    from apps.discord_bot.keeper.keeper_views import show
+    ctx = ctx_for(it.client.db_path, it, lang)
+    cid, iid = question["campaign_id"], question["investigator_id"]
+    data = question["snapshot"]["data"]
+    if "deny" in data:
+        return await restore_request(ctx, cid, iid, question["question_id"], data)._cancel(it)
+    with view.answering(it, "cancel", withdrawn=True):
+        pass
+    await show(it, ctx, lambda: render_detail(ctx, cid, iid), content=panel_text(ctx, "kp_cancelled"))
+
+
 def restore_console(conn, ctx, q):
     from apps.discord_bot.recovery.question_recovery import resume
     from apps.discord_bot.play.sanity.bout_gate import TypedLoss, BoutQuestionView

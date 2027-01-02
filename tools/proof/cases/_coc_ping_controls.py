@@ -118,7 +118,7 @@ def declare(add):
     add("combat.notice_attack_tie", "witness_play.combat.follow.notice_swap.pulp_zh.used", 6,
         "apps.discord_bot.play.rolls.comparisons.ruling.<locals>.judge,key=tie,stored=tie",
         "花费 3 幸运：赢下平局", "hero", "price", zh=True)
-    add("rolls.notice_recover_brawl", "witness_play.rolls.follow.notice_brawl.pulp_zh.fresh", 6,
+    add("rolls.notice_recover_brawl", "witness_play.rolls.follow.notice_brawl.pulp_zh.fresh", 7,
         "apps.discord_bot.play.rolls.offer_posts.update_tick,stored=tick",
         "标记斗殴成长（本人）", "hero", "tick:brawl", zh=True)
     add("rolls.notice_divination", "witness_play.pulp.follow.notice_psychic.pulp_zh.used", 4,

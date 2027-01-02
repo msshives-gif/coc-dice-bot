@@ -19,6 +19,31 @@ def incoming(it):
                  if isinstance(item.get("value"), str))
 
 
+def mark_inputs(inputs, opener):
+    """Keep the route on every field. A submission can omit unanswered fields."""
+    for index, field in enumerate(inputs):
+        field.custom_id = f"again:{opener}#{index}"
+
+
+def retry_key(it):
+    """A field can name its opener on the redrawn screen. Never use this hint to load or save data."""
+    for row in (it.data or {}).get("components", ()):
+        for item in row.get("components", ()) or (row.get("component", {}),):
+            key = controls.bare(item.get("custom_id") or "")
+            if key.startswith("again:"):
+                return key[6:].partition("#")[0]
+    return ""
+
+
+def direction(lang, item, option=""):
+    if item is None or item.disabled:
+        return ""
+    title = getattr(item, "label", None) or item.placeholder
+    if option:
+        title += " → " + option
+    return render("form_again", lang, control=title)
+
+
 def capture(form, it, values):
     if getattr(form, "keep_draft", False):
         delivery.record(it).draft = Draft(form, tuple(values), it.user.id)
@@ -76,11 +101,22 @@ def saved(tx, it, custom):
     return prior is not None and prior.status in ("done", "replayed")
 
 
-async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False, reopen=True, embed=None):
+async def give_back(it, values, *, header="", view=None, errors=(), screen="", previous=False, reopen=True, embed=None,
+                    recovery=False, lang=None):
     """Keep the retry and the first reasons together. Never clip the player's input."""
-    lang = replies.presser_language(None, it)
+    lang = lang or replies.presser_language(None, it)
     title = "box_previous" if previous else "box_blocked" if errors else "box_return"
     lines = [] if header == render("sheets_unsaved", lang) else [render(title, lang)]
+    if recovery:
+        # A form issued before input tags has no specific opener. Keep the re-entry instruction.
+        lines = [render("sheets_unsaved" if view is not None and not header else "old_screen", lang)]
+        if not header:
+            if view is not None:
+                menu = getattr(view, "edit_select", None)
+                lines.append(render("form_menu", lang, menu=menu.placeholder) if menu and not menu.disabled
+                             else render("form_here", lang))
+            elif screen:
+                lines.append(render("form_route", lang))
     if header:
         lines.append(limits.fit(header, 380))
     if view is None and reopen:

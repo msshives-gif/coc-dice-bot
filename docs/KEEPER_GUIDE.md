@@ -155,6 +155,7 @@ a failed post. An inconclusive membership lookup still allows a ping. Discord se
 can mute it. If the bot stops before posting, a ping can be lost. Check outstanding
 requests and rolls with the Keeper after a restart. A missing alert never settles a question.
 Keep an eye on **Waiting on you** in `/keeper panel`.
+**Dismiss an item…** hides it only for you and leaves the post unchanged. Use **Undo** now or **Show dismissed…** later to bring it back.
 
 ### 谁会收到提醒
 
@@ -171,6 +172,7 @@ Keep an eye on **Waiting on you** in `/keeper panel`.
 一次最多提醒 100 人，其余人会列在消息中。若确认某人已离开服务器或看不到频道，或超出上限、
 发送失败无法确认通知，机器人会私下告诉操作者。查询超时仍会尝试提醒。个人设置可能屏蔽提醒。
 发帖前若机器人停止运行，提醒可能丢失。问题仍然待处理，请守秘人在守秘人面板查看。
+**移除一项…**只会隐藏你自己列表中的该项，原帖不变。可立即按**撤销**，也可稍后选**查看已移除项…**恢复。
 
 ## After a bot restart
 - Unless you press a dead button, the bot says nothing: open `/keeper panel`, read Waiting on

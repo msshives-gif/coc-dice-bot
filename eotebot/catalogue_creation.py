@@ -19,7 +19,7 @@ CREATION = {
     "share_build_closed": "This draft is no longer shared. The owner can check /sheet.",
     "share_build_elsewhere": "Sheet #{id} is shared in <#{channel}>. Reopen it there with /sheet.",
     "share_build_retired": "This shared screen has been replaced.",
-    "share_build_expired": "Screen expired. Ask the owner to reopen the sheet with /sheet.",
+    "share_build_expired": "Ask the owner to reopen the sheet with /sheet.",
     "share_screen_menu_redrawn": "That menu changed. Use the latest shared screen.",
     "share_build_changed": "The draft changed. Ask the owner to reopen it with /sheet.",
     "share_build_old_buttons": "The old buttons no longer work.",

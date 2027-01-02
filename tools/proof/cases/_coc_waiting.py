@@ -49,6 +49,29 @@ async def page(g, span):
         await g.press(menu, "~查看第" if g.lang == "zh" else "~Show items", g.r.K)
 
 
+def via_confirm(source, owner):
+    """Press the old question's Confirm as its owner. Cancel exits and a peer gets a refusal."""
+    async def open_question(g, step):
+        from cases._coc_ways import answer, prepare, send
+        from old_screens import LEADS
+        await prepare(g, source, step - 1)  # stop at the restart, before the first dead press
+        assert g.n == step - 1
+        cancel = next(t for t, item in reversed(g.editions.items()) if item["label"] in ("Cancel", "取消"))
+        assert cancel[2] == 1
+        first = (*cancel[:2], 0)
+        assert g.editions[first]["label"] in ("Confirm", "确认", "Confirm (Keeper)", "确认（守秘人）",
+                                              "Run it again", "再掷一次")
+        row = await send(g, answer(g, (*first, owner)), owner, (), old=True)
+        reply = row["messages"][-1]
+        assert reply["private"] and reply["to"] == owner and reply["content"].startswith(LEADS)
+    return open_question
+
+
+async def dismissal(g, undo):
+    from cases.waiting import abandoned
+    await abandoned(g, undo)
+
+
 def register(show):
     base = "apps.discord_bot."
     questions = "recovery.question_recovery."
@@ -58,19 +81,22 @@ def register(show):
             label = "继续" if zh else "Resume"
             variant = "std" if std else "pulp"
             def resume(key, source, step, action, who="hero"):
+                if isinstance(source, str) and source.startswith("witness_play.luck."):
+                    source = via_confirm(source, who)
                 show("waiting." + key, source, step, base + action, label, "waiting." + key,
                      std=std, zh=zh, who=who)
 
             suffix = variant + ("_zh" if zh else "")
-            show("waiting.denial", "witness_play.campaign.review.cancel." + suffix + ".fresh", 11,
+            show("waiting.denial", via_confirm("witness_play.campaign.review.cancel." + suffix + ".fresh", "keeper"), 11,
                  "engine.discord.campaign_requests.Denial.present,stored=console",
                  label, "waiting.denial", std=std, zh=zh, other="third")
             if zh:
                 resume("adjust", "witness_play.keeper.form.adjust." + suffix + ".used", 6,
                        "recovery.console_recovery.restore_console.<locals>.write,stored=console", "keeper")
+            # The Chinese roll-again story challenges the old button before the player's press.
             resume("personal", f"witness_play.luck.再掷一次.{variant}_zh.fresh" if zh else
                    ("witness_play.luck.cancel.std.a_pulp.standard.recovery.en.fresh" if std else
-                    "pending_answers.restart.personal.luck"), 9 if zh or std else 6,
+                    "pending_answers.restart.personal.luck"), 10 if zh else 9 if std else 6,
                    "play.luck.pulp_cog.confirm_recovery,stored=personal.luck")
             if not std or not zh:
                 resume("campaign", "witness_play.luck.取消.pulp_zh.a_campaign.explicit.zh.fresh" if zh else
@@ -106,6 +132,15 @@ def register(show):
             resume("tough", "B.tough.expired", 3, questions + "rebuild.<locals>.pay,stored=spend")
 
 
+    from cases.waiting import dismissed
+    for zh in (False, True):
+        show("waiting.restore", dismissed, None, "engine.discord.waiting.press,custom=screen:jwhide",
+             "恢复一项…" if zh else "Restore an item…", "waiting.restore", zh=zh)
+        for undo, verb, caption in ((False, "hide", "移除一项…" if zh else "Dismiss an item…"),
+                                    (True, "show", "撤销" if zh else "Undo")):
+            show("waiting." + verb, dismissal, undo, "engine.discord.waiting.press,custom=screen:jw" + verb,
+                 caption, "waiting." + verb, zh=zh)
+
     for span in ("1–6", "7–7", "7–8"):
         for zh in (False, True):
             show("waiting.page" + span[-1], page, span, "engine.discord.waiting.press,custom=screen:jwait",
@@ -122,6 +157,20 @@ def check(g, row, outcome, data):
     labels = [c.get("label") for c in controls(row)]
     body = str(row["messages"])
     assert not row["dice"] and not facts(row, "history")
+    if key in ("hide", "show", "restore"):
+        assert ("投掷 NPC 伤害" if g.lang == "zh" else "roll NPC damage") in body, body
+        hidden = key == "hide"
+        en = "Dismissed from your list" if hidden else "Back on your list"
+        zh = "已从你的列表移除" if hidden else "已放回你的列表"
+        assert (zh if g.lang == "zh" else en) in body
+        change, = [value for key, value in row["facts"].items() if key.startswith("dismissal/")]
+        assert (change is not None) == hidden
+        if hidden:
+            assert ("已移除 1 项" if g.lang == "zh" else "1 dismissed") in body
+            assert ("查看已移除项…" if g.lang == "zh" else "Show dismissed…") in body
+            assert ("撤销" if g.lang == "zh" else "Undo") in labels
+        assert all(m["private"] for m in row["messages"] if m["kind"] != "defer")
+        return
     if "–" in key:
         first, last = map(int, key.split("–"))
         rolls = [g.reader.ids.get("roll", rid) for rid, in g.db.execute(

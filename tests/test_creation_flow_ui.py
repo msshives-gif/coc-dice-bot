@@ -495,7 +495,7 @@ class CreationFlowUITests(unittest.TestCase):
         view = preview()
         custom = bare(view.save_button.custom_id)
         restored, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
-        self.assertIn("saved nothing", text)
+        self.assertIn("Nothing was saved by this press", text)
         self.assertIn("EDU 70", text)
         edit = self.click(restored.children[1].callback)[1][0]
         leave = self.click(restored.children[2].callback)[2]["view"]
@@ -507,7 +507,7 @@ class CreationFlowUITests(unittest.TestCase):
             self.assertIn("already cancelled", args[0])
         closed, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
         self.assertIsNone(closed)
-        self.assertLess(text.index("saved nothing"), text.index("/character edit"))
+        self.assertLess(text.index("Nothing was saved by this press"), text.index("/character edit"))
         self.assertIsNone(self.inv(iid).characteristics["EDU"])
 
         custom = bare(preview("60 60 60 60 50 50 50 90").children[2].custom_id)

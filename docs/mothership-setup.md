@@ -421,6 +421,7 @@ a failed post. An inconclusive membership lookup still allows a ping. Discord se
 can mute it. If the bot stops before posting, a ping can be lost. Check outstanding
 requests and rolls with the Warden after a restart. A missing alert never settles a question.
 Use `/warden waiting` to find outstanding calls and `/campaign required` to reopen them.
+**Dismiss an item…** hides it only for you. Use **Undo** now or **Show dismissed…** later to bring it back. Use `/warden withdraw` to cancel a call.
 
 If the bot stops after saving End engagement but before posting, the channel can be
 missing the end notice. The bot does not resend it on restart. The Warden can check

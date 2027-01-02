@@ -44,7 +44,7 @@ class BilingualForms(KeeperAdjustBase):
         yield specialization_views.SpecNameModal(step)
         yield pulp_talent_choice.TalentChoiceModal(step)
         yield experience_views.MythosModal(step)
-        points = SimpleNamespace(ctx=ctx, investigator_id=inv.id, rev=inv.rev, keys=["spot_hidden"], values={},
+        points = SimpleNamespace(ctx=ctx, investigator_id=inv.id, rev=inv.rev, page=0, keys=["spot_hidden"], values={},
                                  names={}, mode="set", left=100, unknown=set(), points={}, extra=lambda key: 0)
         yield point_forms.SkillEditModal(points, "spot_hidden", True)
         yield points_views.PointsBoxModal(points, "interest")

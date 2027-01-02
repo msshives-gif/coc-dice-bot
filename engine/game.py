@@ -346,7 +346,7 @@ class Game:
     history_browser: str | None = None  # () -> campaign History feed, host and undo decision
     creation_selector: str | None = None  # published choice that can identify this game's campaign
     waiting_members: bool = False  # allow seated players to page their own filtered feed
-    waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
+    waiting_host: str | None = None  # (interaction, campaign, character or None, start, *, change=None) -> private card and controls
     sheet_entries: str | None = None
     sheet_editor: str | None = None
     editor_form: str | None = None

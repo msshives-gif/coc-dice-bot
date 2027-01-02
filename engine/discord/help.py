@@ -265,16 +265,18 @@ class View(announcer.View):
         await open_page(it, (self.menu.values or [None])[0], 0)
 
 
-async def open_page(it, topic: str | None = None, page: int = 0):
+async def open_page(it, topic: str | None = None, page: int = 0, *, restored=False):
     """Draw the starting card or a topic's page for the presser, in place of the panel pressed (a new private
     message for the command itself, or when the panel cannot be edited)."""
     declared = resolve(GAME.help)()
     lang, start = _situation(it.client.db_path, it, declared)
     embed, view = draw(declared, lang, start, topic, page)
     # The native option name remains correct in single-game installations.
-    from engine.discord import merged
+    from engine.discord import merged, recovery
     embed.description = merged.join_text(it, embed.description)
     sheet_receipts.private_only()
+    if restored and not recovery.only_you(it):
+        return await replies.private(it, None, view, embed=embed)
     await replies.in_place(it, None, view, embed=embed)
 
 
@@ -285,8 +287,8 @@ async def restore(it, custom):
         return await replies.refuse(it, "gone", it.client.db_path)
     if match[2]:
         values = it.data.get("values") or [None]
-        return await open_page(it, values[0] if isinstance(values[0], str) else None)
-    return await open_page(it, match[3], int(match[4] or 0))
+        return await open_page(it, values[0] if isinstance(values[0], str) else None, restored=True)
+    return await open_page(it, match[3], int(match[4] or 0), restored=True)
 
 
 def register(bot) -> None:

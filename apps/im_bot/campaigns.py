@@ -502,7 +502,7 @@ async def _reopen(it, custom):
     if it.type is discord.InteractionType.modal_submit and custom.startswith(Profile.PREFIX):
         return await Profile.expired(it)
     if custom.startswith("corruption:"):
-        return await replies.private(it, corruption.closed(it) or render("corr_expired"))
+        return await replies.private(it, corruption.closed(it) or render("old_screen") + "\n" + render("corr_expired"))
     if custom.startswith("inf:"):
         return await influence.reopen(it, custom)
     if custom.startswith("patron:"):

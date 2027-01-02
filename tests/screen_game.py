@@ -787,7 +787,7 @@ async def decision_orders(bot, log):
     restart = await boot()
     snapshot = saved()
     again, _ = await stale(restart, button(lost, "Confirm").custom_id)
-    assert again == "This action is no longer available. Please start again."
+    assert again == "This screen timed out or the bot restarted. Nothing was saved by this press.\nPlease start again."
     for code in confirmations:
         replay, _ = await stale(restart, code)
         assert "Stitched" in replay or "Hidden stitch" in replay
@@ -944,7 +944,7 @@ async def sections(bot, number):
     assert "**Tucks**" in (await press(bot, rows, "Press"))[0]
     restart = await boot()
     text, view = await stale(restart, button(rows, "Press").custom_id)
-    assert text.startswith("This action is no longer available. Please start again.\n")
+    assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.\nPlease start again.\n")
     assert f"▸ #{first} teal" in text and button(view, "Press"), (text, button(rows, "Back").custom_id)
     it = interaction(restart)
     it.type = discord.InteractionType.component
@@ -953,7 +953,7 @@ async def sections(bot, number):
     await asyncio.gather(*recovery._TASKS)
     assert f"▸ #{first} teal" in answer(it)[0]
     again, view = await stale(restart, old_form.custom_id, modal=True)
-    assert again.startswith("This form expired. Nothing was saved. Enter it again.") and "**Tucks**" in again and view
+    assert again.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.\nEnter it again.") and "**Tucks**" in again and view
     text, ask = await press(restart, view, "Unpick")
     assert text == f"Unpick tuck {first}?"
     text, rows = await press(restart, ask, "Confirm")
@@ -1131,7 +1131,7 @@ async def check():
     _, edited = await submit(bot, form, "flax", "tuft", submit_id)
     after = saved()
     replay, reopened = await stale(bot, form.custom_id, modal=True, request=submit_id)
-    assert "Stitched" in replay and "flax" in replay and reopened and "Nothing was saved." not in replay
+    assert "Stitched" in replay and "flax" in replay and reopened and "Nothing was saved" not in replay
     assert saved() == after
     assert after[0] == [(1, "flax", "tuft", 0, 1)] and len(after[1]) == len(before[1]) + 1
     assert (await submit(bot, form, "flax", "tuft", submit_id))[0].startswith("Stitched")
@@ -1186,7 +1186,7 @@ async def check():
         assert word in text and restored_view and restored[-1] == expected
     retry, page = await stale(bot, form.custom_id, modal=True)
     assert retry.startswith("Saved.") and "burlap" in retry and page
-    assert "Nothing was saved." in (await stale(bot, unsubmitted.custom_id, modal=True))[0]
+    assert "Nothing was saved by this press." in (await stale(bot, unsubmitted.custom_id, modal=True))[0]
     assert restored[-1] == ("form", 1, "0")
     # A Cancel is kept across the restart: its Confirm still says so, and writes nothing.
     assert (await stale(bot, button(cancelled_finish, "Confirm").custom_id))[0] == "This was already cancelled."
@@ -1244,7 +1244,7 @@ async def check():
     # A confirmation no question was stored for is never acted on, nor called cancelled, and writes nothing.
     mine = Button("start_test", 1, "", None, str(USER), str(CHANNEL), 2**31 - 1, bytes(12), 2).encode()
     before = saved()
-    assert (await stale(bot, mine))[0] == render("action_again", "en")
+    assert (await stale(bot, mine))[0] == render("old_retry", "en")
     assert (await stale(bot, "x" + mine[1:]))[0] == render("action_gone", "en") and saved() == before
     # A stored roll question in a sheet-only game: its Confirm is from a newer version here, its Cancel still
     # works (Cancel needs no screen of the game's).
@@ -1492,14 +1492,14 @@ async def reels(bot, number):
     restart = await boot()
     snapshot = saved(), query("SELECT count(*) FROM tucks")
     text, view = await restored_pick(restart, button(second, "Next").custom_id)
-    assert text.startswith("This action is no longer available.") and "2/3" in text and view, text
+    assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.") and "2/3" in text and view, text
     text, view = await restored_pick(restart, button(found, "Clear search").custom_id)
-    assert text.startswith("A restart cleared the search.") and "Category: Silk" in text and "found for" not in text, text
+    assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.") and "Category: Silk" in text and "found for" not in text, text
     text, view = await restored_pick(restart, choice(found, "e:reel-50").custom_id, "e:reel-50")
     # The held search is dropped on a card too, and the card says so (its Back goes to the unfiltered list).
-    assert text == "A restart cleared the search. Search again to filter the list.\n**The shelf**\n**Reel 50 silk**\nFibre: silk", text
+    assert text == "This screen timed out or the bot restarted. Nothing was saved by this press.\nSearch again to filter the list.\n**The shelf**\n**Reel 50 silk**\nFibre: silk", text
     text, view = await restored_pick(restart, button(card, "Take").custom_id)
-    assert "no longer available" in text and "**Reel 12 linen**" in text and (saved(), query("SELECT count(*) FROM tucks")) == snapshot
+    assert "Nothing was saved by this press." in text and "**Reel 12 linen**" in text and (saved(), query("SELECT count(*) FROM tucks")) == snapshot
     # Take arriving as a form instead of a press writes nothing, as before the router.
     assert "were not applied" in (await stale(restart, button(card, "Take").custom_id, modal=True))[0]
     assert (saved(), query("SELECT count(*) FROM tucks")) == snapshot
@@ -1619,9 +1619,9 @@ async def hosted(bot, number):
     restart = await boot()
     snapshot = query(count)
     text, view = await restored_pick(restart, button(second, "Next").custom_id)
-    assert text.startswith("This action is no longer available.") and "2/3" in text and view, text
+    assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.") and "2/3" in text and view, text
     text, view = await restored_pick(restart, button(card, "Take").custom_id)
-    assert "no longer available" in text and "**Reel 14 silk**" in text and query(count) == snapshot, text
+    assert "Nothing was saved by this press." in text and "**Reel 14 silk**" in text and query(count) == snapshot, text
     # A host code outside its band never aliases a host by its remainder.
     custom = button(second, "Next").custom_id
     code = str(picker.HOST_CODES + picker.HOSTS["bench"].code)
@@ -1733,7 +1733,7 @@ async def listed(bot, number):
         text, _ = await press(bot, question, "Confirm")
         assert "no longer available" in text
         text, reopened = await restored_pick(bot, discard.custom_id)
-        assert text.startswith("Screen reopened. Your choice wasn’t applied. Choose again.")
+        assert text.startswith("This screen timed out or the bot restarted. Nothing was saved by this press.\nScreen reopened. Your choice wasn’t applied. Choose again.")
         assert button(reopened, "Discard").disabled
         _, back = await press(bot, detail, "Back to the list")
         assert next(o for o in choice(back, "c:used").options if o.default).value == "c:used"

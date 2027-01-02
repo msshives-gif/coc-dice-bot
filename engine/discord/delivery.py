@@ -17,7 +17,8 @@ from weakref import WeakKeyDictionary, WeakValueDictionary
 
 import discord
 
-from engine.storage import builds
+from engine.storage import builds, requests
+from engine.text import box_text
 
 _SHOWS = {"send_message", "edit_message", "send_modal"}
 _FIRST_ANSWERS = {discord.InteractionResponseType.channel_message, discord.InteractionResponseType.message_update,
@@ -116,6 +117,7 @@ class Record:
     sheet: SheetPress | None = None
     form: bool = False           # the response successfully opened a modal
     editing: asyncio.Task | None = None  # this press's task inside card_edit
+    retiring: str = ""  # inert status in place of expired private controls
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     pings: dict[str, str] = field(default_factory=dict)  # per press, never saved
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
@@ -143,8 +145,10 @@ def record(it) -> Record:
     return found
 
 
-def shown(it) -> None:
+def shown(it, *, public=False) -> None:
     rec = record(it)
+    if public and (request := requests.current.get()):
+        request.posted = True
     rec.shown = True
     rec.sent += 1
     if rec.noted and not rec.notifying and rec.status is Status.SAVED:
@@ -186,13 +190,67 @@ class _Recorded:
         value = getattr(self._inner, name)
         if not callable(value) or (name not in self._shows and not (self._response and name == "defer")):
             return value
-        return _Call(self._it, value, name if self._response else "")
+        return _Call(self._it, value, name if self._response else "", followup=name == "send")
 
     def __setattr__(self, name, value):
         setattr(self._inner, name, value)
 
 
 _UPDATES = (discord.InteractionType.component, discord.InteractionType.modal_submit)
+
+
+_RECEIPTS = {words["old_screen"]: words["recovered_screen"] for words in (box_text.ENGLISH, box_text.CHINESE)}
+
+
+def _continuation(message):
+    if isinstance(message, _Continuation):
+        return message
+    if getattr(getattr(message, "flags", None), "ephemeral", False) is True:
+        text = getattr(message, "content", None)
+        if isinstance(text, str) and text.partition("\n")[0] in _RECEIPTS:
+            return _Continuation(message)
+    return message
+
+
+class _Continuation:
+    """A private recovery answer may outlive the press that produced its no-save line.
+
+    Direct edits (including later confirmation callbacks) and interaction updates
+    use the request active at edit time, never the one that opened the card.
+    """
+    def __init__(self, message):
+        self.message = message
+
+    def __getattr__(self, name):
+        return getattr(self.message, name)
+
+    def receipt(self, fields):
+        request = requests.current.get()
+        if not request or not (request.saved or request.posted):
+            return
+        text = fields.get("content", self.content)
+        if not text:
+            return
+        # Only replace the bot's opening line(s). The same words in a player's
+        # returned text, a new receipt or a quoted field are not a recovery lead.
+        lines = text.split("\n")
+        for index, line in enumerate(lines):
+            if line not in _RECEIPTS:
+                break
+            lines[index] = _RECEIPTS[line]
+        if lines[0] in _RECEIPTS.values():
+            fields["content"] = "\n".join(lines)
+            fields.setdefault("allowed_mentions", discord.AllowedMentions.none())
+
+    async def edit(self, **fields):
+        self.receipt(fields)
+        return await self.message.edit(**fields)
+
+
+def _update(it, fields):
+    message = getattr(it, "message", None)
+    if isinstance(message, _Continuation) and not record(it).retiring:
+        message.receipt(fields)
 
 
 def _remember_prompt(view, sent):
@@ -206,17 +264,28 @@ def _remember_prompt(view, sent):
             and hasattr(message, "edit") and hasattr(message, "id")):
         for part in getattr(view, "parts", (view,)):
             if hasattr(part, "private_prompt"):
-                part.private_prompt = message
+                part.private_prompt = _continuation(message)
 
 
 class _Call:
     """One recorded method. Other attributes (a test double's call count) read through to the method."""
 
-    def __init__(self, it, method, response_call=""):
+    def __init__(self, it, method, response_call="", *, original=False, followup=False):
         self._it, self._method, self._name = it, method, response_call
+        self._original = original
+        self._followup = followup
 
     async def __call__(self, *args, **kwargs):
         try:
+            if self._name == "edit_message" and kwargs == {"view": None} and (notice := record(self._it).retiring):
+                # A component-only PATCH cannot overwrite newer content or embeds.
+                from engine.discord import announcer
+                status = announcer.View()
+                status.add_item(discord.ui.Button(label=notice, disabled=True, custom_id="retired"))
+                status.stop()
+                kwargs["view"] = status
+            elif self._name == "edit_message" or self._original and record(self._it).original == "update":
+                _update(self._it, kwargs)
             card = record(self._it).build
             modal = self._name == "send_modal"
             target = (args[0] if args else kwargs["modal"]) if modal else kwargs.get("view")
@@ -241,10 +310,11 @@ class _Call:
             rec.public_pending = not update and not kwargs.get("ephemeral", False)
             rec.original = rec.original or ("update" if update else "message")
             return result                # an acknowledgement, not an answer
+        public = (self._name == "send_message" or self._followup) and not kwargs.get("ephemeral")
         rec.public_pending = False
         if self._name:
             rec.original = rec.original or ("update" if self._name == "edit_message" else "message")
-        shown(self._it)
+        shown(self._it, public=public)
         if modal:
             rec.form = True
             if card:
@@ -257,6 +327,8 @@ class _Call:
 
 
 async def _edit_original(self, **kwargs):
+    if record(self).original == "update":
+        _update(self, kwargs)
     try:
         result = await _ORIGINAL_EDIT(self, **kwargs)
     except discord.HTTPException as error:
@@ -296,6 +368,9 @@ def watch(it, *, control=False):
         return rec
     real = isinstance(it, discord.Interaction)
     try:
+        message = getattr(it, "message", None)
+        if (continued := _continuation(message)) is not message:
+            it.message = continued
         response = _Recorded(it, it.response, _SHOWS, response=True)
         followup = _Recorded(it, it.followup, {"send", "edit_message"})
         if real:
@@ -305,7 +380,7 @@ def watch(it, *, control=False):
             it.response, it.followup = response, followup
             edit = getattr(it, "edit_original_response", None)
             if edit is not None and not isinstance(edit, _Call):
-                it.edit_original_response = _Call(it, edit)
+                it.edit_original_response = _Call(it, edit, original=True)
         rec.watched = True
     except (AttributeError, TypeError):
         pass  # an interaction stand-in without these parts: nothing to record

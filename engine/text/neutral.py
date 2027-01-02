@@ -3,7 +3,7 @@
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
 from engine.text import box_text, housekeeping
-from engine.text.utility_words import TABLE_UTILITIES
+from engine.text.utility_words import TABLE_UTILITIES, ping_text
 
 # Only registered by games with reviewable journal entries.
 EXCEPTION_MESSAGES = {
@@ -162,7 +162,7 @@ ENGLISH = {
     "preview_leave": "Changes haven't been saved. Save before leaving?",
     "preview_discard": "Discard",
     "preview_keep": "Keep editing",
-    "preview_lost": "This preview expired. Unsaved changes were lost.",
+    "preview_lost": box_text.ENGLISH["old_screen"] + "\nUnsaved changes were lost.",
     "preview_saved": "The earlier preview was saved.",
     "steps_review": "Review",
     "steps_jump": "Go to another step…",
@@ -177,6 +177,17 @@ ENGLISH = {
     "steps_needed": "Still needed · {what}",
     "history_back": "Back",
     "history_cancelled": "Cancelled — nothing changed.",
+    "waiting_hide_pick": "Dismiss an item…",
+    "waiting_hidden": "Dismissed from your list: {item}. Still open. The original post is unchanged.",
+    "waiting_undo": "Undo",
+    "waiting_shown": "Back on your list: {item}.",
+    "waiting_hide_gone": "That item is no longer on this list.",
+    "waiting_show_gone": "Nothing to undo.",
+    "waiting_already": "Already dismissed from your list; it is still open.",
+    "waiting_count": "{n} dismissed",
+    "waiting_browse": "Show dismissed…",
+    "waiting_restore": "Restore an item…",
+    "waiting_return": "Back to waiting list",
     "waiting_title": "Waiting on you ({n})",
     "waiting_players": "Players still to roll ({n})",
     "waiting_more": "and {n} more",
@@ -218,8 +229,8 @@ ENGLISH = {
     "sheets_changed": "This list changed. Pick a row again.",
     "sheets_remove_changed": "The sheet changed. Review it, select the row and press Remove again.",
     **box_text.ENGLISH,
-    "sheets_unsaved": "This form expired. Nothing was saved. Enter it again.",
-    "sheets_again": "Screen reopened. Your choice wasn’t applied. Choose again.",
+    "sheets_unsaved": box_text.ENGLISH["old_screen"] + "\nEnter it again.",
+    "sheets_again": box_text.ENGLISH["old_screen"] + "\nScreen reopened. Your choice wasn’t applied. Choose again.",
     "sheets_empty": "You have no sheets yet.",
     "sheets_edit": "Edit",
     "sheets_finish": "Finish",
@@ -250,11 +261,11 @@ ENGLISH = {
     "browse_none": "Nothing matches “{words}”.",
     "browse_empty": "This list is empty.",
     "browse_choose": "Choose an entry to see its card.",
-    "browse_lost": "A restart cleared the search. Search again to filter the list.",
+    "browse_lost": box_text.ENGLISH["old_screen"] + "\nSearch again to filter the list.",
     "browse_gone": "That entry is no longer on the list.",
     "browse_found_in": "{count} found for “{words}” in {name}.",
     "browse_none_in": "Nothing in {name} matches “{words}”.",
-    "browse_unapplied": "The bot restarted, so the words you searched for were not applied. Search again.",
+    "browse_unapplied": box_text.ENGLISH["old_screen"] + "\nThe words you searched for were not applied. Search again.",
     "browse_retry": "The words you searched for were not applied. Search again.",
     "ticks_choose": "Tick entries in the menu. Ticks on other pages are kept.",
     "ticks_take": "Take",
@@ -265,7 +276,7 @@ ENGLISH = {
     "ticks_left": "{step} · Your saved choices are unchanged.",
     "ticks_late": "This screen changed. Your press wasn't applied. Use the latest screen.",
     "ticks_stale": "The draft changed. These ticks weren't saved.",
-    "ticks_reopen": "Screen reopened. Your press wasn't applied. Unsaved ticks were cleared.",
+    "ticks_reopen": box_text.ENGLISH["old_screen"] + "\nScreen reopened. Your press wasn't applied. Unsaved ticks were cleared.",
     "ticks_count": "Ticked: {count} of up to {most}.",
     "ticks_exact": "Ticked: {count} of {most}.",
     "ticks_range": "Ticked: {count} (choose {least} to {most}).",
@@ -279,7 +290,7 @@ ENGLISH = {
     "ticks_clear": "Clear ticks",
     "ticks_save": "Save",
     "ticks_changed": "The sheet changed. Showing the saved choice ({count}) · {entries}",
-    "ticks_return": "Unsaved ticks and filters were cleared. Reopen the list from this step.",
+    "ticks_return": box_text.ENGLISH["old_screen"] + "\nUnsaved ticks and filters were cleared. Reopen the list from this step.",
     "refuse_not_yours": "This isn’t yours to use.",
     "refuse_private": "Only the person who opened this can use it.",
     "refuse_actor": "This belongs to someone else.",
@@ -439,7 +450,7 @@ CHINESE = {
     "preview_leave": "更改尚未保存。离开前要保存吗？",
     "preview_discard": "放弃更改",
     "preview_keep": "继续编辑",
-    "preview_lost": "预览已过期，未保存的更改已丢失。",
+    "preview_lost": box_text.CHINESE["old_screen"] + "\n未保存的更改已丢失。",
     "preview_saved": "之前预览的内容已保存。",
     "steps_review": "检查",
     "steps_jump": "跳转到其他步骤…",
@@ -454,6 +465,17 @@ CHINESE = {
     "steps_needed": "还需要 · {what}",
     "history_back": "返回",
     "history_cancelled": "已取消，未作任何更改。",
+    "waiting_hide_pick": "移除一项…",
+    "waiting_hidden": "已从你的列表移除：{item}。该项仍待处理，原帖未变。",
+    "waiting_undo": "撤销",
+    "waiting_shown": "已放回你的列表：{item}。",
+    "waiting_hide_gone": "该项已不在此列表中。",
+    "waiting_show_gone": "没有可撤销的操作。",
+    "waiting_already": "已从你的列表移除，该项仍待处理。",
+    "waiting_count": "已移除 {n} 项",
+    "waiting_browse": "查看已移除项…",
+    "waiting_restore": "恢复一项…",
+    "waiting_return": "返回待办列表",
     "waiting_title": "等你处理（{n}）",
     "waiting_players": "玩家待检定（{n}）",
     "waiting_more": "另有 {n} 项",
@@ -494,8 +516,8 @@ CHINESE = {
     "sheets_changed": "列表已更改，请重新选择一项。",
     "sheets_remove_changed": "角色卡已更改。请查看角色卡，重新选择一项，再按「移除」。",
     **box_text.CHINESE,
-    "sheets_unsaved": "表单已过期，未保存任何内容。请重新填写。",
-    "sheets_again": "已重新打开界面。上次的选择未生效，请重新选择。",
+    "sheets_unsaved": box_text.CHINESE["old_screen"] + "\n请重新填写。",
+    "sheets_again": box_text.CHINESE["old_screen"] + "\n已重新打开界面。上次的选择未生效，请重新选择。",
     "sheets_empty": "你还没有角色卡。",
     "sheets_edit": "编辑",
     "sheets_finish": "完成",
@@ -526,11 +548,11 @@ CHINESE = {
     "browse_none": "没有与“{words}”匹配的内容。",
     "browse_empty": "此列表为空。",
     "browse_choose": "选择一项以查看详情。",
-    "browse_lost": "机器人重启后搜索已清除。请重新搜索以筛选列表。",
+    "browse_lost": box_text.CHINESE["old_screen"] + "\n请重新搜索以筛选列表。",
     "browse_gone": "该项已不在列表中。",
     "browse_found_in": "在{name}中找到 {count} 项与“{words}”匹配的内容。",
     "browse_none_in": "{name}中没有与“{words}”匹配的内容。",
-    "browse_unapplied": "机器人已重启，你搜索的词没有生效。请重新搜索。",
+    "browse_unapplied": box_text.CHINESE["old_screen"] + "\n你搜索的词没有生效。请重新搜索。",
     "browse_retry": "你搜索的词没有生效。请重新搜索。",
     "ticks_choose": "在菜单中勾选条目。其他页的勾选会保留。",
     "ticks_take": "选取",
@@ -541,7 +563,7 @@ CHINESE = {
     "ticks_left": "{step} · 已保存的选择未变。",
     "ticks_late": "界面已更改，本次操作未生效。请使用最新界面。",
     "ticks_stale": "草稿已更改，本次勾选未保存。",
-    "ticks_reopen": "已重新打开界面。本次操作未生效，未保存的勾选已清除。",
+    "ticks_reopen": box_text.CHINESE["old_screen"] + "\n已重新打开界面。本次操作未生效，未保存的勾选已清除。",
     "ticks_count": "已勾选：{count} 项（最多 {most} 项）。",
     "ticks_exact": "已勾选：{count}/{most} 项。",
     "ticks_range": "已勾选：{count} 项（可选 {least} 至 {most} 项）。",
@@ -555,7 +577,7 @@ CHINESE = {
     "ticks_clear": "清除勾选",
     "ticks_save": "保存",
     "ticks_changed": "角色卡已更改。当前已保存的选择（{count} 项）· {entries}",
-    "ticks_return": "未保存的勾选和筛选条件已清除。请从此步骤重新打开列表。",
+    "ticks_return": box_text.CHINESE["old_screen"] + "\n未保存的勾选和筛选条件已清除。请从此步骤重新打开列表。",
     "refuse_not_yours": "你不能使用此项。",
     "refuse_private": "只有打开此项的人可以使用。",
     "refuse_actor": "此项属于其他人。",
@@ -675,23 +697,3 @@ def template(code: str, lang: str) -> str:
     if code in CAMPAIGN_REFUSALS:
         return CAMPAIGN_REFUSALS[code][int(lang == "zh")]
     return CATALOGUES.get(lang, {}).get(code, ENGLISH[code])
-
-# Shared delivery notices and the matching /help reminder.
-PING_TEXT = {
-    "missing": ("Discord says these people aren't in the server. I couldn't notify them.",
-                "Discord 显示以下用户不在服务器中，未能通知他们。"),
-    "channel": ("These people can't see the channel. I couldn't notify them.",
-                "以下用户无法查看此频道，未能通知他们。"),
-    "overflow": ("Discord allows 100 people per action. I couldn't notify these others.",
-                 "每次操作最多通知 100 人。以下用户未收到通知。"),
-    "failed": ("I couldn't confirm notification for these people. Please tell them directly.",
-               "无法确认以下用户是否收到通知，请直接联系他们。"),
-    "help": ("The bot tags you for visible changes others make to your sheet or a question or roll waiting for you. "
-             "Requests tag the {role}.",
-             "他人对角色卡作出你可见的更改，或有问题或掷骰等你处理时，机器人会提醒你。申请会提醒{role}。"),
-}
-
-
-def ping_text(key, lang):
-    en, zh = PING_TEXT[key]
-    return en + "\n" + zh if lang == "both" else zh if lang == "zh" else en

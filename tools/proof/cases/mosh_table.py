@@ -1539,7 +1539,7 @@ async def save_routes(g):
     await g.press(wound, "Death Save")
     assert f"/vitals sheet:{n}" in str(g.line["messages"])
     await g.cmd("warden waiting", who=WARDEN)
-    assert str(g.line["messages"]).count("/vitals") == 1
+    assert shown(g).count("/vitals") == 1
     held = await g.cmd("vitals", sheet=n)
     await g.press(held, "Check vitals · one turn")
     assert "Coma" in shown(g)

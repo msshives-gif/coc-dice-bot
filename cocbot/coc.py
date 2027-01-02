@@ -25,8 +25,6 @@ class InvestigatorGame(Game):
     def sheet_recovery_hint(self, screen, index):
         if screen == "rows" and index == 8059:  # pre-Backstory possessions section
             return "sheet_moved_possessions"
-        if screen in ("edit", "form") and index == 0:  # old inputs shared the main page tag
-            return "sheet_moved_characteristics"
 
     def confirmation_kind(self, action, need):
         if action.kind == "editor":

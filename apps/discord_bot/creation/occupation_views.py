@@ -580,6 +580,7 @@ class OccupationSearchModal(announcer.Modal):
         self.parent = parent
         self.query_input = self.add_text(label("occ_search_label", lang, 45), parent.query, max_length=40,
                                          placeholder=label("occ_search_example", lang, 100))
+        self.query_input.custom_id = "again:search"
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.parent.search(interaction, self.query_input.value)
@@ -651,6 +652,7 @@ class HomebrewModal(announcer.Modal):
         tag_form(self, parent)
         self.parent = parent
         self.name_input = self.add_text(label("hb_label_name", lang, 45), required=True, max_length=64)
+        self.name_input.custom_id = "again:custom"
         self.credit_input = self.add_text(label("hb_label_credit", lang, 45), required=True, max_length=7,
                                           placeholder="10-40")
         self.formula_input = self.add_text(label("hb_label_formula", lang, 45), "EDU*4", required=True, max_length=20,

@@ -301,8 +301,10 @@ async def shared(bot, number):
     form = kit.answer(await post.press("Type"))
     # Only the opaque address remains after restart, for both the button and its modal.
     with patch.object(open_build.builds, "read", side_effect=AssertionError("opaque lookup")):
-        assert (await kit.stale(bot, kit.button(post.view, "Type").custom_id))[0] == "build_expired"
-        assert (await kit.stale(bot, form.custom_id, modal=True))[0] == "build_expired"
+        lead = "This screen timed out or the bot restarted. Nothing was saved by this press."
+        assert (await kit.stale(bot, kit.button(post.view, "Type").custom_id))[0] == lead + "\nbuild_expired"
+        text, view = await kit.stale(bot, form.custom_id, modal=True)
+        assert view is None and text.startswith(lead + "\nEnter it again.") and "Reopen" in text, text
     form.at = form.at._replace(character=other)
     assert kit.answer(await post.press("wrong", form=form))[0] == "build_elsewhere"
     form = kit.answer(await post.press("Type"))

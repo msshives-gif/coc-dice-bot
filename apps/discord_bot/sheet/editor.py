@@ -24,7 +24,7 @@ from cocbot.sheet.sections import TOKEN, edit_notice
 from engine.storage import builds
 from engine.discord import sheet_receipts, delivery, open_build
 from apps.discord_bot.posts.panels import OwnedView
-from engine.discord import replies, screen_tags, sheet_editor
+from engine.discord import form_drafts, replies, screen_tags, sheet_editor
 from engine.discord.channels import at_channel
 from engine.discord.sheet_fields import add_field
 from engine.errors import CharacterError
@@ -122,6 +122,7 @@ class CreateModal(OwnedModal):
         self.ruleset_asked = ruleset_asked      # the ruleset option the campaign's replaced (None: none)
         for field in spec.fields:
             setattr(self, field.key + "_input", add_field(self, field, ctx.lang))
+        self.name_input.custom_id = f"again:create:{campaign_id or 0}:{ruleset or ''}"
 
     async def interaction_check(self, interaction):
         return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id,
@@ -305,7 +306,12 @@ def modal(ctx, inv, key, *, review=False, keys=None, pages=None):
     if key in ("chars1", "chars2") and not review:
         back = partial(render_step, ctx, inv.id, "characteristics")
     index = 1 if key.startswith("backstory") or key == "story" else 2 if key in ("gear", "look", "money") else 0
-    return sheet_editor.EditorForm(ctx.db_path, viewer(ctx, inv.id), spec, index, back=back)
+    form = sheet_editor.EditorForm(ctx.db_path, viewer(ctx, inv.id), spec, index, back=back)
+    if key == "backstory":
+        form_drafts.mark_inputs(form.inputs.values(), "backstory:" + spec.fields[0].key)
+    elif key in ("chars1", "chars2"):
+        form_drafts.mark_inputs(form.inputs.values(), "characteristics")
+    return form
 
 
 def return_step(interaction, character, origin):
@@ -363,7 +369,7 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
     return await open_creation(it, ctx, iid, "review" if key == "finish" else key)
 
 
-async def sharing(it, ctx, iid, revision, *, review=False, recovered=False):
+async def sharing(it, ctx, iid, revision, *, review=False, recovered=False, cancelled=False):
     """Only the owner can change the audience. Warn before publishing an existing draft."""
     if str(it.user.id) != str(ctx.owner_id):
         return await replies.refuse(it, "not_yours", audience="owner")
@@ -417,7 +423,10 @@ async def sharing(it, ctx, iid, revision, *, review=False, recovered=False):
 
     async def cancel(interaction):
         card, controls = draw()
-        await replies.edit_private(interaction, "", controls, embed=card, fallback=True)
+        await replies.edit_private(interaction, render("share_cancelled", ctx.lang), controls, embed=card, fallback=True)
+
+    if cancelled:
+        return await cancel(it)
 
     prompt = OwnedView(ctx)
     for key, callback in (("build_open", enable), ("action_cancel", cancel)):
@@ -425,7 +434,9 @@ async def sharing(it, ctx, iid, revision, *, review=False, recovered=False):
         button.callback = callback
         prompt.add_item(button)
     page = "review" if review else "editor"
-    screen_tags.tag(prompt, "share", iid, f"{page}.{ctx.owner_id}")
+    detail = f"{page}.{ctx.owner_id}"
+    screen_tags.tag_item(prompt.children[1], "share", iid, detail, ctx=ctx, marker="c")
+    screen_tags.tag(prompt, "share", iid, detail)
     if recovered:
-        return await replies.private(it, render("build_warning", ctx.lang), prompt)
+        return await replies.private(it, render("old_screen", ctx.lang) + "\n" + render("build_warning", ctx.lang), prompt)
     await replies.edit_private(it, render("build_warning", ctx.lang), prompt, clear_embed=True, fallback=True)

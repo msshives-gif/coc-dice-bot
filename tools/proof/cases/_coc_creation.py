@@ -179,13 +179,16 @@ async def exercise(g, panel, way, emitted, target, data, feed, before, subject, 
     if way == "fresh" and panel.effect in DOUBLE:
         receipts.refused_copy(await send(g, data, "peer", feed, old=True))
     restored = await send(g, data, panel.owner, feed, old=True)
+    if way == "fresh" and data.get("fields"):
+        from old_screens import directions
+        directions(receipts.personal(restored, panel.owner), data["fields"])
     if panel.effect in PRIVATE:
         receipts.copy_back(restored, data)
     if way == "used":
         boxes.inert(restored)
         receipts.personal(restored, panel.owner)
         if panel.effect == "join":
-            assert ("已发送申请" if panel.fixture[1] else "Request sent") in effects.text(restored)
+            assert ("你的申请已在等待" if panel.fixture[1] else "Your request is already waiting for a Keeper") in effects.text(restored)
             assert "Rita" in str(first["messages"]) or effects.facts(first, "membership")
             return
         if panel.effect == "viewDraft":
